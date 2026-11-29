@@ -22,7 +22,7 @@
         <span id="guest-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.925 20.056a6 6 0 0 0-11.851.001"/><circle cx="12" cy="11" r="4"/><circle cx="12" cy="12" r="10"/></svg></span>
         <span id="account-avatar" hidden></span>
       </button>
-      <button id="more" class="menu-toggle" type="button" popovertarget="room-menu" aria-label="更多" title="更多" hidden><span aria-hidden="true"></span></button>
+      <button id="more" class="menu-toggle" type="button" popovertarget="room-menu" aria-label="更多" title="更多"><span aria-hidden="true"></span></button>
     </div>
     <div id="account-menu" popover aria-label="账户">
       <button id="account" type="button">登录或注册</button>
@@ -35,6 +35,7 @@
       <button id="updates" type="button" hidden>更新公告</button>
       <button id="player-view" type="button" hidden>参赛视图</button>
       <button id="host-view" type="button" hidden>房间管理</button>
+      <button id="about" type="button">关于客户端</button>
     </div>
   </nav>
   <main>
@@ -45,6 +46,7 @@
         <div class="match-action" id="match-action" hidden>
           <button id="join-player" class="primary" type="button" hidden>加入比赛</button>
           <button id="ready" class="primary" type="button" aria-pressed="false" hidden>准备</button>
+          <button id="leave-player" class="caution" type="button" hidden>退出本场</button>
           <button id="connect" class="primary" type="button" hidden>进入 CS2</button>
         </div>
         <div class="entry-actions">
@@ -127,6 +129,29 @@
     <header class="sheet-heading"><h2 id="force-title">确认强制准备</h2></header>
     <div class="sheet-content"><p>将以下玩家标记为已准备</p><ul id="force-players"></ul></div>
     <div class="dialog-actions"><button id="force-cancel" type="button" autofocus>取消</button><button id="force-confirm" class="primary" type="button">确认强制准备</button></div>
+  </dialog>
+  <dialog id="leave-dialog" aria-labelledby="leave-title">
+    <header class="sheet-heading"><h2 id="leave-title">退出本场比赛？</h2></header>
+    <div class="sheet-content"><p>你会从参赛名单移除，草台杯账号仍保持登录。</p></div>
+    <div class="dialog-actions">
+      <button id="leave-cancel" type="button" autofocus>继续候场</button>
+      <button id="leave-confirm" class="caution" type="button">确认退出</button>
+    </div>
+  </dialog>
+  <dialog id="about-dialog" aria-labelledby="about-title">
+    <header class="sheet-heading"><h2 id="about-title">关于客户端</h2></header>
+    <div class="sheet-content">
+      <dl class="version-list">
+        <dt>当前版本</dt><dd id="current-version">—</dd>
+        <dt>本站推荐版本</dt><dd id="site-version">—</dd>
+      </dl>
+      <p id="version-status" role="status"></p>
+    </div>
+    <div class="dialog-actions">
+      <button id="about-close" type="button" autofocus>关闭</button>
+      <button id="about-check" type="button">检查更新</button>
+      <button id="about-download" class="primary" type="button" hidden>下载本站安装包</button>
+    </div>
   </dialog>
   <dialog id="profile-dialog" aria-labelledby="edit-profile-title">
     <header class="sheet-heading"><h2 id="edit-profile-title">昵称与头像</h2></header>

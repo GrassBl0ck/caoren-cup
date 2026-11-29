@@ -5,7 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import express from 'express';
-import { canStartDesktopRoom, ForceRoomReady, loadDesktopRoomAdmins } from './desktop-formal-room';
+import { canStartDesktopRoom, ForceRoomReady, loadDesktopRoomAdmins, roomActionReminder } from './desktop-formal-room';
 import { registerDesktopRoomRoutes } from './identity/desktop-room-routes';
 import { LobbyIdentityService } from './identity/identity-service';
 import { IdentityStore } from './identity/identity-store';
@@ -13,6 +13,37 @@ import { attachMembershipToSession } from './identity/session-integration';
 import { createTestLoginAccount } from './identity/test-account-helper';
 import { createInitialSession } from './session-manager';
 import { GamePhase } from './types';
+
+test('room reminders identify only a pending action for that participant and stable voting turns', () => {
+    const room = createInitialSession();
+    const player = room.players.p = { playerId: 'p', role: 'Player', name: 'P', rosterTeam: 'A', isReady: false };
+    const other = room.players.q = { playerId: 'q', role: 'Player', name: 'Q', rosterTeam: 'B', isReady: false };
+    room.phase = GamePhase.MapBan;
+    room.mapVote = { team: 'A', votes: {}, timeoutAt: 400 };
+    const firstTurn = roomActionReminder(room, player, 100);
+    assert.ok(firstTurn);
+    assert.equal(roomActionReminder(room, other, 100), undefined);
+    assert.equal(roomActionReminder(room, undefined, 100), undefined);
+    room.mapVote.timeoutAt = 500;
+    assert.equal(roomActionReminder(room, player, 100), firstTurn);
+    room.mapVote.votes.p = 'Nuke';
+    assert.equal(roomActionReminder(room, player, 100), undefined);
+    room.mapVote.votes = {};
+    room.bannedMaps.push('Dust II');
+    assert.notEqual(roomActionReminder(room, player, 100), firstTurn);
+    assert.equal(roomActionReminder(room, player, 501), undefined);
+    room.phase = GamePhase.PlayerDraft;
+    room.captains.A = 'p';
+    room.draftCaptainsActive = true;
+    room.draftOrder = ['A', 'A', 'B'];
+    room.draftIndex = 0;
+    const draftBatch = roomActionReminder(room, player, 100);
+    assert.ok(draftBatch);
+    room.draftIndex = 1;
+    assert.equal(roomActionReminder(room, player, 100), draftBatch);
+    room.draftIndex = 2;
+    assert.equal(roomActionReminder(room, player, 100), undefined);
+});
 
 test('admin email file grants only an enabled, verified account and an empty list keeps web hosting', async (t) => {
     const dir = await mkdtemp(path.join(tmpdir(), 'caoren-admins-'));

@@ -15,8 +15,10 @@ const { connectGameServer } = require('./game-connect');
 const { inspectWindowsSteam, launchWorldwide, waitForCs2Window } = require('./windows-steam');
 const { steamProfile } = require('./steam-avatar');
 const { WorkshopMaps } = require('./workshop-maps');
+const { DemoDownloads } = require('./demo-downloads');
+const { MatchAttention } = require('./match-attention');
 
-const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/2.6.0';
+const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/2.6.1';
 const clientDir = app.isPackaged
   ? process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))
   : path.resolve(__dirname, '..');
@@ -29,6 +31,7 @@ const roomEndpoints = new Map([
   ['visit', ['/api/player-center/desktop-room/visit', 'POST']],
   ['room', ['/api/player-center/desktop-room', 'GET']],
   ['join', ['/api/player-center/desktop-room/join', 'POST']],
+  ['leave', ['/api/player-center/desktop-room/leave', 'POST']],
   ['steamAvatar', ['/api/player-center/desktop-room/steam-avatar', 'POST']],
   ['profile', ['/api/player-center/desktop-room/profile', 'POST']],
   ['action', ['/api/player-center/desktop-room/action', 'POST']],
@@ -38,6 +41,7 @@ const roomEndpoints = new Map([
   ['server', ['/api/public/server-status', 'GET']],
   ['announcement', ['/api/lobby-announcement', 'GET']],
   ['history', ['/api/player-center/match/archive', 'GET']],
+  ['installer', ['/api/public/desktop-installer', 'GET']],
 ]);
 const archiveIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const demoNamePattern = /^[\p{L}\p{N}_-]{1,176}\.dem$/u;
@@ -94,6 +98,35 @@ function requireTrustedIpc(event) {
 }
 
 function registerDesktopIpc() {
+  const demoDownloads = new DemoDownloads({
+    reveal: saved => shell.showItemInFolder(saved),
+    isFile: saved => fs.statSync(saved, { throwIfNoEntry: false })?.isFile() === true,
+  });
+  const attention = new MatchAttention(
+    () => !!BrowserWindow.getFocusedWindow(),
+    () => {
+      const player = roleWindows.get('player');
+      const target = !mainWindow.isVisible() && !mainWindow.isMinimized() && player ? player : mainWindow;
+      target.flashFrame(true);
+    },
+  );
+  app.on('browser-window-focus', () => {
+    for (const win of [mainWindow, roleWindows.get('player')]) if (win && !win.isDestroyed()) win.flashFrame(false);
+  });
+  ipcMain.on('caoren:room:attention', (event, matchId, action) => {
+    if (!isLocalRoomEvent(event) || typeof matchId !== 'string' || !archiveIdPattern.test(matchId)) return;
+    if (typeof action === 'string' && /^(?:roll|draft:\d{1,4}|map:[AB]:\d{1,4}|side:[AB]|ability-ban|ability-draft:\d{1,4}|join-server)$/.test(action)) {
+      attention.consider(matchId, action);
+    }
+  });
+  ipcMain.handle('caoren:room:app-version', event => {
+    if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
+    return app.getVersion();
+  });
+  ipcMain.handle('caoren:room:open-installer', async event => {
+    if (!isLocalRoomEvent(event) || !commandCenterUrl) throw new Error('IPC_SOURCE_NOT_ALLOWED');
+    await shell.openExternal(new URL('/downloads/caotai-cup-setup.msi', commandCenterUrl).href);
+  });
   const workshop = new WorkshopMaps();
   ipcMain.handle('caoren:workshop-maps', (event, operation, id) => {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
@@ -186,10 +219,13 @@ function registerDesktopIpc() {
   ipcMain.handle('caoren:room:download-demo', (event, matchId, file) => {
     if (!isLocalRoomEvent(event) || !commandCenterUrl) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     if (typeof matchId !== 'string' || !archiveIdPattern.test(matchId) ||
-        typeof file !== 'string' || !demoNamePattern.test(file) || !file.includes('_' + matchId + '_')) return false;
+        typeof file !== 'string' || !demoNamePattern.test(file) || !file.includes('_' + matchId + '_')) return { status: 'failed' };
     const endpoint = '/api/player-center/match/archive/' + matchId + '/demo/' + encodeURIComponent(file);
-    event.sender.downloadURL(new URL(endpoint, commandCenterUrl).href);
-    return true;
+    return demoDownloads.download(event.sender, new URL(endpoint, commandCenterUrl).href, file);
+  });
+  ipcMain.handle('caoren:room:reveal-demo', (event, id) => {
+    if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
+    return typeof id === 'string' && demoDownloads.showInFolder(id);
   });
   ipcMain.handle('caoren:player-center:auto-login', async (event) => {
     requireTrustedIpc(event);
@@ -227,7 +263,7 @@ function createMissingConfigWindow() {
     }
   });
 
-  mainWindow.loadURL(noticePage('未配置服务器', '请在程序旁新建 server.json，将 {"website":"https://cup.example.org"} 中的网址换成服主提供的地址，保存后重新启动。也可设置环境变量 CAOREN_COMMAND_CENTER_URL。'));
+  mainWindow.loadURL(noticePage('未配置服务器', `客户端版本：${app.getVersion()}\n\n请在程序旁新建 server.json，将 {"website":"https://cup.example.org"} 中的网址换成服主提供的地址，保存后重新启动。也可设置环境变量 CAOREN_COMMAND_CENTER_URL。`));
 
 }
 

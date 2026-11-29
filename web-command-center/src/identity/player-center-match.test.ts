@@ -192,6 +192,38 @@ test('waiting leave keeps the player-center session and allows a fresh membershi
     assert.notEqual(Object.values(runtime.session.players)[0].membershipId, oldMembershipId);
 });
 
+test('desktop room leave applies only to the confirmed match and player seat', async (t) => {
+    const runtime = await startRuntime('desktop-leave');
+    t.after(runtime.close);
+    const account = await openPlayerCenter(runtime, '407');
+    const { body } = await requestJson(`${runtime.baseUrl}/api/player-center/match/join`, 'POST', {}, account.cookie);
+    assert.equal(body.success, true);
+    const { session } = runtime;
+    const player = Object.values(session.players).find(seat => seat.identityId === account.identity.identityId)!;
+    session.players.host = { playerId: 'host', identityId: player.identityId, role: 'Admin', name: 'Host', isReady: false };
+    const request = { sessionId: session.sessionId, matchId: session.matchId, playerId: player.playerId };
+    const leave = (changes = {}) => requestJson(`${runtime.baseUrl}/api/player-center/desktop-room/leave`, 'POST', { ...request, ...changes }, account.cookie);
+    assert.equal((await leave({ matchId: 'stale' })).body.error, 'room_changed');
+    assert.equal((await leave({ playerId: 'host' })).body.error, 'room_changed');
+    session.phase = GamePhase.CaptainSelection;
+    assert.equal((await leave()).body.error, 'match_not_waiting');
+    session.phase = GamePhase.Lobby;
+    const leaveMembership = runtime.service.leaveMembership.bind(runtime.service);
+    runtime.service.leaveMembership = (id, canLeave) => {
+        session.phase = GamePhase.CaptainSelection;
+        return leaveMembership(id, canLeave);
+    };
+    assert.equal((await leave()).body.error, 'match_not_waiting');
+    assert.equal(runtime.service.getMembership(player.membershipId!)?.leftAt, undefined);
+    runtime.service.leaveMembership = leaveMembership;
+    session.phase = GamePhase.Lobby;
+    const result = await leave();
+    assert.equal(result.body.joined, false);
+    assert.equal(session.players[player.playerId], undefined);
+    assert.equal(session.players.host.role, 'Admin');
+    assert.equal((await requestJson(`${runtime.baseUrl}/api/player-center/me`, 'GET', undefined, account.cookie)).status, 200);
+});
+
 test('disabled account invalidates the web session before it can join', async (t) => {
     const runtime = await startRuntime('disabled');
     t.after(runtime.close);

@@ -20,6 +20,7 @@
 - 自建服务将 `STEAM_BINDING_ORIGIN` 设为玩家实际访问的 HTTPS 源地址。如需本机代理，可将 `STEAM_BINDING_PROXY_URL` 设为本机回环 HTTP 代理地址。客户端通过程序旁的 `server.json` 或环境变量 `CAOREN_COMMAND_CENTER_URL` 指定本站 HTTPS 地址。
 - 将 `CAOREN_ROOM_ADMIN_CONFIG` 指向服务端私有 JSON 文件，格式为 `{"adminEmails":["host@example.com"]}`。填写已验证的管理员邮箱，修改后重启网页服务。管理员可选择玩家或主持身份。
 - 把同版 MSI 放入 `public/downloads/caotai-cup-setup.msi`，也可用 `CAOTAI_INSTALLER_PATH` 指向安装包。浏览器首页会显示实际文件大小。
+  同时把 `CAOTAI_INSTALLER_VERSION` 设为这个 MSI 的三段版本号（例如 `2.6.0`），换包时一并更新。未设置时，「关于客户端」仍可下载本站安装包，但不会判断是否有新版。
 
 ## 存储升级与回滚
 

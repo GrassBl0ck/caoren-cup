@@ -36,6 +36,49 @@ export function canStartDesktopRoom(session: GameSession): boolean {
         participants.every(player => player.lobbyReady && /^7656119\d{10}$/.test(player.steamId ?? ''));
 }
 
+export function roomActionReminder(room: GameSession, player?: Player, now = Date.now()): string | undefined {
+    if (player?.role !== 'Player') return;
+    const { playerId, rosterTeam: team } = player;
+    switch (room.phase) {
+        case GamePhase.Roll:
+            if ((['A', 'B'] as const).some(side => room.captains[side] === playerId && room.rollValues[side] === null))
+                return 'roll';
+            break;
+        case GamePhase.PlayerDraft: {
+            const activeTeam = room.draftOrder[room.draftIndex];
+            if (!room.draftCaptainsActive || !activeTeam || room.captains[activeTeam] !== playerId ||
+                (room.draftPickTimeoutAt != null && room.draftPickTimeoutAt <= now)) break;
+            let batchStart = room.draftIndex;
+            while (batchStart > 0 && room.draftOrder[batchStart - 1] === activeTeam) batchStart--;
+            return `draft:${batchStart}`;
+        }
+        case GamePhase.MapBan: {
+            const vote = room.mapVote;
+            if (vote && vote.timeoutAt > now && vote.team === team && !vote.votes[playerId])
+                return `map:${team}:${room.bannedMaps.length}`;
+            break;
+        }
+        case GamePhase.SidePick: {
+            const vote = room.sideVote;
+            if (vote && vote.timeoutAt > now && vote.team === team && !vote.votes[playerId]) return `side:${team}`;
+            break;
+        }
+        case GamePhase.AbilityBan: {
+            const ban = room.abilityBanState;
+            if (team && ban && ban.timeoutAt > now && ban.orderedPlayers[team].includes(playerId) &&
+                !ban.confirmedPlayerIds.includes(playerId)) return 'ability-ban';
+            break;
+        }
+        case GamePhase.AbilityDraft: {
+            const draft = room.abilityDraftState;
+            if (draft && !draft.failure && draft.timeoutAt > now &&
+                draft.batches[draft.currentBatchIndex]?.playerIds.includes(playerId) &&
+                !draft.confirmedPlayerIds.includes(playerId)) return `ability-draft:${draft.currentBatchIndex}`;
+            break;
+        }
+    }
+}
+
 type AdminAccountLookup = { getLoginAccount(id: string): Pick<LoginAccountRecord, 'enabled' | 'email' | 'emailVerifiedAt'> | undefined };
 
 export function loadDesktopRoomAdmins(configPath?: string) {

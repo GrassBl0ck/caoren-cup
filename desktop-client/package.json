@@ -1,6 +1,6 @@
 {
   "name": "caoren-cup-desktop-client",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "private": true,
   "description": "Caotai Cup player-center Windows desktop client.",
   "main": "src/main.js",
@@ -31,6 +31,7 @@
       "src/brand.png",
       "src/client-config.js",
       "src/cs2-key-config.js",
+      "src/demo-downloads.js",
       "src/desktop-auth-client.js",
       "src/device-credentials.js",
       "src/game-connect.js",
@@ -39,6 +40,7 @@
       "src/local-images.js",
       "src/login-preferences.js",
       "src/main.js",
+      "src/match-attention.js",
       "src/popup-windows.js",
       "src/popup.css",
       "src/preload.js",

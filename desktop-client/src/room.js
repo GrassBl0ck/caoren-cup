@@ -26,6 +26,7 @@ const errors = {
   match_not_waiting: '本场已开始，管理员可以处理补位。',
   room_changed: '本场房间已更新，请重试。',
   room_phase_locked: '当前阶段暂不能执行此操作。',
+  match_leave_unavailable: '暂时无法退出本场，请稍后重试。',
   admin_required: '请先以管理员身份进入房间。',
   server_response_unavailable: '服务器暂时没有返回房间信息。',
   match_server_unavailable: '比赛服暂不可用，请检查开服状态后重试。',
@@ -46,6 +47,7 @@ let bindings;
 let bindingFlow;
 let scope = 'room';
 let forceToken;
+let leaveSeat;
 let autoJoinMatch;
 let pendingJoin = false;
 let receivedGameConnection = false;
@@ -71,7 +73,7 @@ function feedback(value, source = '') {
 }
 function playerAction() {
   if (!inRoom || byId('match-action').hidden || !room?.playerId) return null;
-  const button = byId('match-action').querySelector('button:not([hidden])');
+  const button = byId('match-action').querySelector('.primary:not([hidden])');
   return { id: button?.id, label: button?.textContent, disabled: !!button?.disabled || busy,
     matchId: room.state.matchId, playerId: room.playerId, message: byId('feedback').textContent };
 }
@@ -231,7 +233,6 @@ function render() {
   renderAccountAvatar(room?.profile ?? account);
   setVisible('room-floor', inRoom);
   byId('rules').classList.toggle('is-new', !!account?.guidePending);
-  setVisible('more', !!account);
   byId('phase').textContent = waiting ? (modeLabel(currentMode) || '比赛') + '候场'
     : labels[state?.phase] || state?.phase || '比赛房间';
   setVisible('roster', !!state);
@@ -314,7 +315,8 @@ function render() {
   byId('onboarding-action').textContent = action;
   setVisible('onboarding-action', !!action);
   setVisible('controls', !!room && activeSteamBound);
-  setVisible('match-action', inRoom && !!room && activeSteamBound);
+  const canLeave = inRoom && waiting && me?.role === 'Player';
+  setVisible('match-action', inRoom && !!room && (activeSteamBound || canLeave));
   setVisible('profile', !!account);
   setVisible('skins', !!account);
   byId('account').textContent = account ? '账户资料' : '登录或注册';
@@ -325,7 +327,9 @@ function render() {
   setVisible('updates', !!account);
   setVisible('player-view', !!me);
   byId('player-view').disabled = !me;
-  setVisible('ready', waiting && canMatch);
+  setVisible('ready', waiting && canMatch && activeSteamBound);
+  setVisible('leave-player', canLeave);
+  byId('leave-player').disabled = busy;
   const readyButton = byId('ready');
   readyButton.textContent = me?.lobbyReady ? '取消准备' : '准备';
   readyButton.setAttribute('aria-pressed', String(!!me?.lobbyReady));
@@ -350,6 +354,12 @@ function render() {
   setVisible('copy-connect', mayJoin && !!server?.connectUrl && !seat?.connected);
   setVisible('auto-join-label', canMatch && !!state && state.phase !== 'Scoreboard' && !serverReady);
   byId('auto-join').checked = !!state?.matchId && autoJoinMatch === state.matchId;
+
+  if (inRoom && me?.role === 'Player') {
+    if (room.actionReminder) desktop.remindMatchAction(state.matchId, room.actionReminder);
+    if (mayJoin && serverReady && !seat?.connected && !receivedGameConnection &&
+        !pendingJoin && autoJoinMatch !== state.matchId) desktop.remindMatchAction(state.matchId, 'join-server');
+  }
 
   const items = me?.gameRole === 'Undercover' ? Object.values(me.taskGrid ?? {}) : [];
   setVisible('tasks', items.length > 0);
@@ -386,6 +396,7 @@ async function refresh() {
       if (epoch !== viewEpoch) return;
       if (result.body.success) {
         const changed = account?.identityId !== result.body.identityId;
+        if (changed) clearHistoryView();
         account = result.body;
         if (changed || !steam) void updateSteam();
         if (changed || !bindings) {
@@ -395,7 +406,10 @@ async function refresh() {
         }
         void syncSteamAvatar();
       }
-      else if (result.status === 401) account = undefined;
+      else if (result.status === 401 && account) {
+        account = undefined;
+        clearHistoryView();
+      }
       render();
       return;
     }
@@ -404,6 +418,7 @@ async function refresh() {
     if (epoch !== viewEpoch) return;
     if (roomReply.status === 401 || (roomReply.body.identityId && roomReply.body.identityId !== account?.identityId)) {
       account = undefined;
+      clearHistoryView();
       leaveRoomView();
       return;
     }
@@ -594,6 +609,45 @@ byId('host-view').onclick = () => {
   else if (!byId('join-host').hidden) byId('join-host').focus();
 };
 byId('updates').onclick = () => desktop.openRoomPage('updates');
+const versionMessage = value => { byId('version-status').textContent = value; };
+async function checkClientVersion() {
+  const check = byId('about-check');
+  const download = byId('about-download');
+  if (check.disabled) return;
+  check.disabled = true;
+  download.hidden = true;
+  byId('site-version').textContent = '—';
+  versionMessage('正在读取本站安装包信息…');
+  try {
+    const current = await desktop.appVersion();
+    byId('current-version').textContent = current;
+    const { status, body } = await desktop.roomRequest('installer');
+    if (status !== 200) return versionMessage('本站暂未提供客户端版本信息。');
+    if (body.downloadAvailable !== true) return versionMessage('本站暂未提供安装包。');
+    download.hidden = false;
+    download.textContent = '下载本站安装包';
+    const validVersion = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+    if (typeof body.version !== 'string' || !validVersion.test(body.version)) return versionMessage('本站未标注安装包版本。');
+    byId('site-version').textContent = body.version;
+    if (!validVersion.test(current)) return versionMessage('');
+    const installed = current.split('.').map(Number);
+    const differences = body.version.split('.').map((part, i) => Number(part) - installed[i]);
+    const comparison = differences.find(value => value !== 0) ?? 0;
+    if (comparison > 0) download.textContent = '下载新版';
+    versionMessage(comparison > 0 ? '本站有新版可下载。' : comparison === 0 ? '当前已经是本站推荐版本。' : '当前版本比本站推荐版本更新。');
+  } catch { versionMessage('暂时无法检查更新，请重试。'); }
+  finally { check.disabled = false; }
+}
+byId('about').onclick = () => {
+  byId('about-dialog').showModal();
+  void checkClientVersion();
+};
+byId('about-close').onclick = () => byId('about-dialog').close();
+byId('about-check').onclick = checkClientVersion;
+byId('about-download').onclick = async () => {
+  try { await desktop.openInstaller(); }
+  catch { versionMessage('无法打开下载链接，请通过本站网页下载。'); }
+};
 byId('player-view').onclick = () => desktop.openRoomPage('phase');
 byId('account').onclick = () => desktop.openRoomPage(account ? 'account' : 'login');
 async function openGuide() {
@@ -611,16 +665,77 @@ byId('skins').onclick = () => desktop.openRoomPage('skins');
 const historyMatches = byId('history-matches');
 const historyResult = byId('history-result');
 const historyMessage = value => { byId('history-status').textContent = value; };
+const demoTransfers = new Map();
+let historyRequest = 0;
 byId('history-close').onclick = () => byId('history-dialog').close();
+function clearHistoryView() {
+  historyRequest++;
+  demoTransfers.clear();
+  historyMatches.replaceChildren();
+  historyResult.replaceChildren();
+  byId('history-dialog').close();
+}
 function scoreLabel(match) {
   return `${match.mapName || '地图未记录'} · ${match.scoreA ?? '—'} 比 ${match.scoreB ?? '—'}`;
 }
+function demoRow(matchId, file, index) {
+  const key = matchId + '/' + file;
+  const row = textElement('div', '', 'demo-download');
+  const label = '下载 Demo ' + (index + 1);
+  const button = textElement('button', label);
+  button.type = 'button';
+  const message = textElement('p', '', 'demo-status');
+  message.setAttribute('role', 'status');
+  let completedId;
+  async function showTransfer(transfer) {
+    button.disabled = true;
+    message.textContent = '等待保存或下载完成…';
+    const result = await transfer;
+    if (result.status === 'completed') {
+      completedId = result.id;
+      message.textContent = '已下载：' + result.filename;
+      button.textContent = '打开文件位置';
+    } else if (result.status === 'cancelled') {
+      message.textContent = '已取消下载。';
+      button.textContent = label;
+    } else {
+      message.textContent = '下载失败，请重试。';
+      button.textContent = '重试：' + label;
+    }
+    button.disabled = false;
+  }
+  button.onclick = async () => {
+    if (completedId) {
+      button.disabled = true;
+      try { if (await desktop.revealDemo(completedId)) return; }
+      catch { /* The saved file may no longer be accessible. */ }
+      finally { button.disabled = false; }
+      completedId = undefined;
+      demoTransfers.delete(key);
+      message.textContent = '找不到已下载的文件，可重新下载。';
+      button.textContent = '重试：' + label;
+      return;
+    }
+    const transfer = desktop.downloadDemo(matchId, file).catch(() => ({ status: 'failed' }));
+    demoTransfers.set(key, transfer);
+    void transfer.then(result => {
+      if (result.status !== 'completed' && demoTransfers.get(key) === transfer) demoTransfers.delete(key);
+    });
+    await showTransfer(transfer);
+  };
+  const previous = demoTransfers.get(key);
+  if (previous) void showTransfer(previous);
+  row.append(button, message);
+  return row;
+}
 async function showArchive(match) {
+  const request = ++historyRequest;
   historyResult.replaceChildren();
   setVisible('history-result', false);
   historyMessage('正在读取比赛详情…');
   try {
     const { body } = await desktop.roomRequest('archive', { matchId: match.matchId });
+    if (request !== historyRequest) return;
     if (!body.success) return historyMessage('暂时无法读取这场比赛。');
     historyMessage('');
     const stats = textElement('ul', '');
@@ -631,19 +746,9 @@ async function showArchive(match) {
     }
     historyResult.append(textElement('h3', scoreLabel(body)), stats);
     if (body.serverExpiresAt) historyResult.append(textElement('p', '服务器下载截止时间 ' + new Date(body.serverExpiresAt).toLocaleString('zh-CN')));
-    for (const [index, file] of body.demos.entries()) {
-      const button = textElement('button', '下载 Demo ' + (index + 1));
-      button.type = 'button';
-      button.onclick = async () => {
-        try {
-          if (await desktop.downloadDemo(body.matchId, file)) return historyMessage('已请求下载。');
-        } catch { /* The same retry message covers a failed request. */ }
-        historyMessage('无法开始下载，请重试。');
-      };
-      historyResult.append(button);
-    }
+    body.demos.forEach((file, index) => historyResult.append(demoRow(body.matchId, file, index)));
     setVisible('history-result', true);
-  } catch { historyMessage('战绩读取失败，请重试。'); }
+  } catch { if (request === historyRequest) historyMessage('战绩读取失败，请重试。'); }
 }
 desktop.onRoomArchive(matchId => {
   historyMatches.replaceChildren();
@@ -651,12 +756,14 @@ desktop.onRoomArchive(matchId => {
   void showArchive({ matchId });
 });
 byId('history').onclick = async () => {
+  const request = ++historyRequest;
   historyMatches.replaceChildren();
   setVisible('history-result', false);
   historyMessage('正在读取已归档的比赛…');
   byId('history-dialog').showModal();
   try {
     const { body } = await desktop.roomRequest('history');
+    if (request !== historyRequest) return;
     if (!body.success) return historyMessage('暂时无法读取战绩。');
     historyMessage(body.matches.length ? '' : '还没有已归档的比赛。');
     for (const match of body.matches) {
@@ -667,7 +774,7 @@ byId('history').onclick = async () => {
       item.append(button);
       historyMatches.append(item);
     }
-  } catch { historyMessage('战绩读取失败，请重试。'); }
+  } catch { if (request === historyRequest) historyMessage('战绩读取失败，请重试。'); }
 };
 const profileMessage = value => { byId('profile-message').textContent = value; };
 byId('profile-cancel').onclick = () => byId('profile-dialog').close();
@@ -803,6 +910,33 @@ byId('join-host').onclick = async () => {
   if (await act('join', { as: 'admin' }) && room?.playerId) await openBothViews();
 };
 byId('ready').onclick = () => act('action', { action: 'ready', ready: !room.state.players[room.playerId]?.lobbyReady });
+const leaveDialog = byId('leave-dialog');
+byId('leave-player').onclick = () => {
+  if (busy || !room?.playerId || room.state.phase !== 'Lobby') return;
+  leaveSeat = { sessionId: room.state.sessionId, matchId: room.state.matchId, playerId: room.playerId };
+  leaveDialog.showModal();
+};
+byId('leave-cancel').onclick = () => leaveDialog.close();
+leaveDialog.addEventListener('close', () => { if (!leaveDialog.open) leaveSeat = undefined; });
+byId('leave-confirm').onclick = async () => {
+  const seat = leaveSeat;
+  leaveDialog.close();
+  if (busy || !seat) return;
+  const epoch = viewEpoch;
+  busy = true;
+  render();
+  try {
+    const { status, body } = await desktop.roomRequest('leave', seat);
+    if (epoch !== viewEpoch) return;
+    if (status === 404) return feedback('本站暂不支持在这里退出，请到参赛视图取消参赛。');
+    if (!body.success) return feedback(errors[body.error] || '退出失败，请重试。');
+    if (room?.state.matchId === seat.matchId && room.playerId === seat.playerId) {
+      void desktop.openRoomPage('close-player');
+      feedback('已退出本场，账号仍保持登录。');
+    }
+  } catch { if (epoch === viewEpoch) feedback('退出失败，请重试。'); }
+  finally { busy = false; await refresh(); render(); }
+};
 byId('start').onclick = () => act('action', { action: 'start' });
 byId('mode-choice').onchange = event => act('action', { action: 'change-mode', modeId: event.target.value });
 byId('open-server').onclick = () => act('action', { action: 'open-server' });

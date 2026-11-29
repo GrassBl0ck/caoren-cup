@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('caorenDesktop', Object.freeze({
   ...(process.isMainFrame && location.protocol === 'file:' ? {
     keybinds: (operation, request) => ipcRenderer.invoke('caoren:keybinds', operation, request),
     workshopMaps: (operation, id) => ipcRenderer.invoke('caoren:workshop-maps', operation, id),
+    appVersion: () => ipcRenderer.invoke('caoren:room:app-version'),
+    openInstaller: () => ipcRenderer.invoke('caoren:room:open-installer'),
+    remindMatchAction: (matchId, action) => ipcRenderer.send('caoren:room:attention', matchId, action),
+    downloadDemo: (matchId, file) => ipcRenderer.invoke('caoren:room:download-demo', matchId, file),
+    revealDemo: id => ipcRenderer.invoke('caoren:room:reveal-demo', id),
   } : {}),
   inspectSteam: avatarSteamIds => ipcRenderer.invoke('caoren:steam:status', avatarSteamIds),
   roomRequest: (operation, payload) => ipcRenderer.invoke('caoren:room:request', operation, payload),
@@ -39,7 +44,6 @@ contextBridge.exposeInMainWorld('caorenDesktop', Object.freeze({
     }
   },
   copyConnectCommand: (url) => ipcRenderer.invoke('caoren:room:copy-connect', url),
-  downloadDemo: (matchId, file) => ipcRenderer.invoke('caoren:room:download-demo', matchId, file),
   logoutDevice: () => ipcRenderer.invoke('caoren:auth:logout'),
 }));
 

@@ -90,7 +90,6 @@ button.caution { color: #edbd7c; }
   color: inherit;
 }
 #account-menu { right: calc(var(--gutter) + 48px); }
-.bar:has(#more[hidden]) #account-menu { right: var(--gutter); }
 :is(#room-menu,#account-menu) button { display: block; width: 100%; border: 0; background: transparent; text-align: left; }
 :is(#room-menu,#account-menu) button:is(:hover, [aria-current="page"]) { background: var(--field); }
 .scene {
@@ -213,8 +212,8 @@ aside { padding-left: clamp(18px, 3vw, 36px); border-left: 1px solid var(--line)
 }
 #steam-name { font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; min-width: 0; }
 .callout button { margin-top: 10px; }
-#onboarding-text:empty, #feedback:empty { display: none; }
-#feedback:not(:empty), #onboarding-text:not(:empty) { margin-top: 10px; }
+#onboarding-text:empty, #feedback:empty, #version-status:empty, .demo-status:empty { display: none; }
+#feedback:not(:empty), #onboarding-text:not(:empty), #version-status:not(:empty) { margin-top: 10px; }
 #match-details { margin-bottom: 12px; }
 .empty { color: var(--muted); }
 .tasks { border-top: 1px solid var(--line); padding-top: 12px; }
@@ -230,6 +229,8 @@ dialog::backdrop { background: #080909bf; }
 .sheet-content p { color: var(--muted); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px; border-top: 1px solid var(--line); }
 .dialog-actions button { min-width: 74px; min-height: 38px; }
+.version-list { display: grid; grid-template-columns: 1fr auto; gap: 6px 14px; margin: 0; }
+.version-list dd { margin: 0; font-variant-numeric: tabular-nums; }
 .avatar-editor, .avatar-actions { display: flex; align-items: center; gap: 12px; }
 .avatar-actions { flex-wrap: wrap; gap: 8px; }
 #profile-preview { width: 76px; height: 76px; flex: none; background: var(--field); border: 1px solid var(--edge); }
@@ -246,6 +247,8 @@ dialog::backdrop { background: #080909bf; }
 #history-matches { max-height: 40vh; overflow: auto; }
 #history-matches button { width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--line); }
 #history-result:not([hidden]) { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 12px; }
+.demo-download { display: grid; gap: 6px; justify-items: start; padding: 10px 0; border-top: 1px solid var(--line); }
+.demo-status { overflow-wrap: anywhere; }
 
 @media (max-width: 750px) {
   .floor { grid-template-columns: minmax(0, 1.3fr) minmax(175px, 1fr); gap: 16px; }

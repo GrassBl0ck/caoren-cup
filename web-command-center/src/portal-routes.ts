@@ -9,11 +9,20 @@ export function registerBoardPages(app: express.Express, options: {
     sessions: PlayerCenterSessionStore;
     pagesDirectory: string;
     installerPath?: string;
+    installerVersion?: string;
 }) {
     const publicDirectory = path.resolve(options.pagesDirectory, '..', 'public');
     const installerRoute = '/downloads/caotai-cup-setup.msi';
     const installer = options.installerPath || process.env.CAOTAI_INSTALLER_PATH ||
         path.join(publicDirectory, installerRoute.slice(1));
+    const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
+    const installerVersion = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(configuredVersion) ? configuredVersion : null;
+    app.get('/api/public/desktop-installer', async (_req, res) => {
+        const file = await stat(installer).catch(() => null);
+        const downloadAvailable = !!file?.isFile() && file.size > 0;
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable });
+    });
     app.get(installerRoute, (_req, res) => {
         res.set('Cache-Control', 'no-cache');
         res.download(installer, '草台杯客户端-安装程序.msi');

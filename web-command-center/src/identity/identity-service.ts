@@ -980,11 +980,11 @@ export class LobbyIdentityService {
         });
     }
 
-    async leaveMembership(membershipId: string): Promise<boolean> {
+    async leaveMembership(membershipId: string, canLeave?: () => boolean): Promise<boolean> {
         const now = this.now();
         return this.store.mutate((data) => {
             const membership = data.memberships[membershipId];
-            if (!membership) return false;
+            if (!membership || (canLeave && (membership.leftAt || membership.blockedAt || !canLeave()))) return false;
             membership.leftAt = now;
             membership.updatedAt = now;
             return true;

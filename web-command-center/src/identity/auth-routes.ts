@@ -549,22 +549,42 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         });
     });
 
-    app.post('/api/player-center/match/leave', async (req, res) => {
+    const leaveMatch = (specificSeat: boolean): express.RequestHandler => async (req, res) => {
         const centerSession = await requirePlayerCenterSession(req, res);
         if (!centerSession) return;
         const activeSession = getActiveSession();
-        if (activeSession.phase !== 'Lobby') {
-            return res.status(409).json({ success: false, error: 'match_not_waiting' });
-        }
+        const { sessionId, matchId, playerId } = req.body ?? {};
         const membership = service.listMemberships(activeSession.sessionId).find((candidate) =>
             candidate.identityId === centerSession.identityId && !candidate.blockedAt,
         );
+        const stillSameRoom = () => getActiveSession() === activeSession &&
+            (!specificSeat || (sessionId === activeSession.sessionId && matchId === activeSession.matchId));
+        const stillSameSeat = () => {
+            if (!specificSeat) return true;
+            const seat = typeof playerId === 'string' ? activeSession.players[playerId] : undefined;
+            return !!membership && seat?.role === 'Player' && seat.membershipId === membership.membershipId;
+        };
+        const roomChanged = () => res.status(409).json({ success: false, error: 'room_changed' });
+        if (!stillSameRoom() || !stillSameSeat()) return roomChanged();
+        const stillWaiting = () => activeSession.phase === 'Lobby';
+        const matchStarted = () => res.status(409).json({ success: false, error: 'match_not_waiting' });
+        if (!stillWaiting()) return matchStarted();
         if (membership) {
-            await service.leaveMembership(membership.membershipId);
-            await dependencies.onPlayerCenterMatchLeft?.(centerSession.identityId, membership.membershipId);
+            let left: boolean;
+            try {
+                left = await service.leaveMembership(membership.membershipId, () =>
+                    stillSameRoom() && stillSameSeat() && stillWaiting());
+            } catch {
+                return res.status(503).json({ success: false, error: 'match_leave_unavailable' });
+            }
+            if (left) await dependencies.onPlayerCenterMatchLeft?.(centerSession.identityId, membership.membershipId);
+            else if (!stillSameRoom() || !stillSameSeat()) return roomChanged();
+            else if (!stillWaiting()) return matchStarted();
         }
         return res.json({ success: true, ...playerCenterMatchView(centerSession.identityId) });
-    });
+    };
+    app.post('/api/player-center/match/leave', sameOrigin, leaveMatch(false));
+    app.post('/api/player-center/desktop-room/leave', sameOrigin, leaveMatch(true));
 
     app.post('/api/player-center/account/erase', sameOrigin, async (req, res) => {
         const current = await requirePlayerCenterSession(req, res);

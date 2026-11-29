@@ -19,6 +19,7 @@ test('public downloads and existing desktop pages share URLs without sharing pre
         sessions: { use: async (token: string) => token === 'fixture' ? { identityId: 'player', accountUpdatedAt: 1 } : null } as any,
         pagesDirectory: path.resolve(__dirname, '..', 'pages'),
         installerPath,
+        installerVersion: '2.10.0',
     });
     const server = app.listen(0, '127.0.0.1');
     t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(folder, { recursive: true }); });
@@ -88,7 +89,12 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.equal(part.status, 206);
     assert.equal((await part.arrayBuffer()).byteLength, 16);
     assert.match(download.headers.get('content-disposition') || '', /attachment/);
+    const info = await get('/api/public/desktop-installer');
+    assert.equal(info.status, 200);
+    assert.match(info.headers.get('cache-control') || '', /no-store/);
+    assert.deepEqual(await info.json(), { version: '2.10.0', downloadAvailable: true });
     await rm(installerPath);
+    assert.deepEqual(await (await get('/api/public/desktop-installer')).json(), { version: null, downloadAvailable: false });
     const fallback = await (await get('/')).text();
     assert.match(fallback, /客户端安装包暂不可用/);
     assert.match(fallback, /href="\/room"/);

@@ -301,17 +301,18 @@ registerIdentityAuthRoutes(app, {
         saveSessionSnapshotNow();
         broadcastState();
     },
-    onPlayerCenterMatchLeft: (identityId) => {
-        const removed = removeIdentityFromSession(getSession(), identityId);
+    onPlayerCenterMatchLeft: (identityId, membershipId) => {
+        const room = getSession();
+        const seat = Object.values(room.players).find(player => player.role !== 'Admin' &&
+            player.identityId === identityId && player.membershipId === membershipId);
+        if (!seat || !removeIdentityFromSession(room, identityId)) return;
         for (const socket of io.sockets.sockets.values()) {
-            if (socket.data.identityId !== identityId) continue;
+            if (socket.data.identityId !== identityId || socket.data.playerId !== seat.playerId) continue;
             clearSocketMatchPermission(socket, '你已退出本场比赛，玩家中心账号仍保持登录。');
             socket.emit('PLAYER_CENTER_MATCH_ENDED', { message: '你已退出本场比赛。' });
         }
-        if (removed) {
-            broadcastState();
-            saveSessionSnapshotNow();
-        }
+        broadcastState();
+        saveSessionSnapshotNow();
     },
 });
 

@@ -177,6 +177,45 @@ summary {
   cursor: pointer;
 }
 
+#workshop-maps p {
+  color: var(--cc-muted);
+  margin: 12px 0;
+}
+
+.workshop-map-list {
+  margin: 0;
+}
+
+.workshop-map-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6rem max-content;
+  gap: 10px 18px;
+  padding: 10px 0;
+}
+
+.workshop-map-name small {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--cc-muted);
+}
+
+.workshop-map-size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.workshop-map-link {
+  text-decoration: none;
+  padding: 6px 12px;
+  border: 1px solid var(--cc-line-strong);
+  border-radius: var(--cc-radius);
+}
+
+.workshop-map-link:hover {
+  background: var(--cc-hover);
+}
+
 code {
   display: block;
   overflow-wrap: anywhere;
@@ -206,4 +245,9 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   .hero { padding-top: 24px; }
   nav { gap: 10px; }
   header { gap: 12px; }
+}
+
+@media (max-width: 480px) {
+  .workshop-map-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .workshop-map-link { grid-column: 1 / -1; justify-self: start; }
 }

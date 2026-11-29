@@ -1,7 +1,7 @@
 import { gameAvatars, validateAvatarJpeg } from '../game-avatars';
 import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
-import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, syncRoomPresence } from '../desktop-formal-room';
+import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, roomActionReminder, syncRoomPresence } from '../desktop-formal-room';
 import { formalServerLifecycle } from '../formal-server-lifecycle';
 import { GAME_MODE_MANIFESTS } from '../game-mode';
 import { canConfirmUndercoverReady, enqueueMatchRuntimeCommand } from '../match-runtime-orchestrator';
@@ -104,6 +104,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             hosting: !!admin,
             playerId: player?.playerId,
             selectedSteamId: player?.steamId,
+            actionReminder: req.path === prefix ? roomActionReminder(room, player) : undefined,
             state,
             profile: { name: identity?.displayName, avatarJpeg: identity?.avatarJpeg, avatarLogo: identity?.avatarLogo, steamAvatarEnabled: identity?.steamAvatarEnabled === true },
             modes: Object.values(GAME_MODE_MANIFESTS).map(mode => ({
