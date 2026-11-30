@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { constants as zlib } from 'node:zlib';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import jpeg from 'jpeg-js';
@@ -30,13 +31,21 @@ function gamePng(image: { width: number; height: number; data: Uint8Array }) {
             rgb.data[target + 3] = 255;
         }
     }
-    return PNG.sync.write(rgb, { colorType: 2 });
+    const adaptive = PNG.sync.write(rgb, { colorType: 2 });
+    // Flat logo art can compress better without a row filter. Keep the original
+    // encoding whenever it wins; both variants are identical 64 × 64 RGB PNGs.
+    const unfiltered = PNG.sync.write(rgb, {
+        colorType: 2, filterType: 0, deflateStrategy: zlib.Z_DEFAULT_STRATEGY,
+    });
+    return unfiltered.length < adaptive.length ? unfiltered : adaptive;
 }
 
 export class GameAvatars {
     private queue: Promise<void> = Promise.resolve();
     private logo?: Buffer;
     constructor(private readonly directory?: string) {}
+
+    get configured(): boolean { return Boolean(this.directory); }
 
     private async write(name: string, png: Buffer) {
         const dest = path.join(this.directory!, name);
@@ -97,3 +106,14 @@ export class GameAvatars {
     }
 }
 export const gameAvatars = new GameAvatars(process.env.CAOTAI_CS_AVATAR_DIR?.trim());
+
+export async function syncSavedGameAvatar(identity: IdentityRecord): Promise<boolean> {
+    try {
+        await gameAvatars.sync(identity);
+        return true;
+    } catch {
+        // The account save has already committed; the next profile sync or room join may retry.
+        console.warn('[草台杯] 资料已保存，服内头像同步失败。');
+        return false;
+    }
+}

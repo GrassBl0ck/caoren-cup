@@ -97,6 +97,7 @@ public sealed class PlayerLoadout
     }
 
     public string SteamId { get; }
+    public SkinLoadoutScope? Scope { get; set; }
 
     public void SetWeapon(TeamSide team, WeaponSelection selection)
     {

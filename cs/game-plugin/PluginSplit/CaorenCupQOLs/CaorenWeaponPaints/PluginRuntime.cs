@@ -90,7 +90,7 @@ public partial class CaorenWeaponPaintsPlugin
             ConnectionTimeout = 5
         };
         _repository = new MySqlLoadoutRepository(builder.ConnectionString);
-        _mutations = new LoadoutMutationService(_repository, _loadoutCache);
+        _mutations = new LoadoutMutationService(_repository, _loadoutCache, CanWriteScope);
         _reloads = new LoadoutReloadService(_repository, _loadoutCache);
 
         if (_catalog is not null)
@@ -108,6 +108,7 @@ public partial class CaorenWeaponPaintsPlugin
 
         _ = InitializeDatabaseAsync(hotReload);
         AddTimer(30f, CheckDatabaseHealth, TimerFlags.REPEAT);
+        if (Config.EnableSharedSkinGroups) AddTimer(3f, RefreshSharedAccountBindings, TimerFlags.REPEAT);
     }
 
     private void StopRuntime()
@@ -127,6 +128,9 @@ public partial class CaorenWeaponPaintsPlugin
         _loadingPlayers.Clear();
         _pendingRefresh.Clear();
         _refreshCooldowns.Clear();
+        _sharedRequests.Clear();
+        _pendingShared.Clear();
+        _sharedUnknown.Clear();
     }
 
     private async Task InitializeDatabaseAsync(bool hotReload)
@@ -322,6 +326,11 @@ public partial class CaorenWeaponPaintsPlugin
 
     private async Task ReloadAndRequestRefreshAsync(CCSPlayerController player, bool force)
     {
+        if (Config.EnableSharedSkinGroups)
+        {
+            await LoadSharedPlayerAsync(player, force, notify: true).ConfigureAwait(false);
+            return;
+        }
         if (_reloads is null || !WeaponPaintsUtility.IsPlayerValid(player))
         {
             return;
@@ -383,6 +392,9 @@ public partial class CaorenWeaponPaintsPlugin
         _loadingPlayers.TryRemove(steamId, out _);
         _pendingRefresh.TryRemove(steamId, out _);
         _refreshCooldowns.TryRemove(steamId, out _);
+        _sharedRequests.Remove(steamId);
+        _pendingShared.Remove(steamId);
+        _sharedUnknown.Remove(steamId);
         _loadoutCache.Remove(steamId);
         ClearSlot(player.Slot);
         return HookResult.Continue;
@@ -394,6 +406,7 @@ public partial class CaorenWeaponPaintsPlugin
         if (WeaponPaintsUtility.IsPlayerValid(player) && player is not null)
         {
             _pendingRefresh.TryRemove(player.SteamID.ToString(), out _);
+            if (Config.EnableSharedSkinGroups) ApplyPendingSharedAtSpawn(player);
             var identity = CaptureRefreshIdentity(player);
             AddTimer(0.2f, () => ApplyAll(player, identity), TimerFlags.STOP_ON_MAPCHANGE);
         }
@@ -494,12 +507,20 @@ public partial class CaorenWeaponPaintsPlugin
             ? TeamSide.Terrorist
             : TeamSide.CounterTerrorist;
         var defIndex = activeWeapon.AttributeManager.Item.ItemDefinitionIndex;
-        var selection = _loadoutCache.Get(attacker.SteamID.ToString())?.GetWeapon(team, defIndex);
+        var appliedLoadout = _loadoutCache.Get(attacker.SteamID.ToString());
+        if (appliedLoadout is null) return HookResult.Continue;
+        WeaponSelection? selection;
+        lock (appliedLoadout) selection = appliedLoadout.GetWeapon(team, defIndex)?.Clone();
         if (selection?.StatTrakEnabled != true || _mutations is null)
         {
             return HookResult.Continue;
         }
 
+        if (appliedLoadout.Scope?.GroupId is not null)
+        {
+            _ = IncrementSharedStatTrakAsync(attacker, activeWeapon, appliedLoadout, team, selection);
+            return HookResult.Continue;
+        }
         var copy = selection.Clone();
         copy.StatTrakCount++;
         _ = PersistStatTrakAsync(attacker, team, copy);
@@ -545,6 +566,11 @@ public partial class CaorenWeaponPaintsPlugin
 
     private async Task LoadPlayerAsync(CCSPlayerController player)
     {
+        if (Config.EnableSharedSkinGroups)
+        {
+            await LoadSharedPlayerAsync(player, force: false).ConfigureAwait(false);
+            return;
+        }
         if (_repository is null || !WeaponPaintsUtility.IsPlayerValid(player))
         {
             return;
@@ -613,6 +639,13 @@ public partial class CaorenWeaponPaintsPlugin
     {
         _databaseConnected = true;
         RequestRefresh(player, false);
+        if (_loadoutCache.Get(player.SteamID.ToString())?.Scope is { GroupId: not null } scope)
+        {
+            foreach (var other in Utilities.GetPlayers().Where(p => p.SteamID != player.SteamID && WeaponPaintsUtility.IsPlayerValid(p)))
+            {
+                if (CanWriteScope(other.SteamID.ToString(), scope)) _ = LoadSharedPlayerAsync(other, force: false);
+            }
+        }
     }
 
     private void RequestRefresh(CCSPlayerController player, bool force)

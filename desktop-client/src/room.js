@@ -889,11 +889,18 @@ byId('profile-save').onclick = async () => {
   try {
     const result = await desktop.roomRequest('profile', { name: byId('profile-name').value, avatarJpeg: uploadAvatar, avatarMode: avatarEdited ? avatarMode : undefined });
     if (!result.body.success) {
-      profileMessage(result.body.error === 'display_name_invalid' ? '请输入 1 到 32 个有效字符作为昵称。' : '保存失败，请重试。');
+      profileMessage(result.body.error === 'display_name_invalid'
+        ? '昵称须为 1–32 个字符，可用文字、数字、空格和常用标点，不支持 Emoji 或装饰符号。'
+        : '保存失败，请重试。');
       return;
     }
     byId('profile-dialog').close();
-    feedback('资料已保存。');
+    const sync = result.body.gameProfileSync;
+    const timings = [
+      sync?.nickname ? '昵称在候场更新，正式对局中等本局结束。' : '',
+      sync?.avatarSyncPending ? '服内头像暂未同步。' : sync?.avatar ? '头像在下次进服时生效。' : '',
+    ];
+    feedback('资料已保存。' + timings.join(''));
   } catch { profileMessage('保存失败，请重试。'); }
   finally { busy = false; await refresh(); }
 };

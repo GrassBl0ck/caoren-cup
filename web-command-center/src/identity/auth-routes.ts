@@ -1,4 +1,4 @@
-import { gameAvatars } from '../game-avatars';
+import { gameAvatars, syncSavedGameAvatar } from '../game-avatars';
 import express from 'express';
 import path from 'node:path';
 import { getSession } from '../session-manager';
@@ -268,6 +268,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         sameOrigin,
         publicOrigin: process.env.STEAM_BINDING_ORIGIN,
         proxyUrl: process.env.STEAM_BINDING_PROXY_URL,
+        onBound: syncSavedGameAvatar,
     });
     if (dependencies.desktopRoomActions) registerDesktopRoomRoutes(app, {
         ...dependencies.desktopRoomActions,
@@ -364,7 +365,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         }
         try {
             const activeSessionId = getActiveSession().sessionId;
-            await service.bindVerifiedGameIdentity(session.identityId, ticket.steamId, ticket.name, activeSessionId);
+            const identity = await service.bindVerifiedGameIdentity(session.identityId, ticket.steamId, ticket.name, activeSessionId);
+            await syncSavedGameAvatar(identity);
             bindingGuard.clear(keys);
             if (getActiveSession().sessionId === activeSessionId) {
                 const membership = service.listMemberships(activeSessionId).find(candidate =>

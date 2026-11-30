@@ -1,5 +1,5 @@
 import { WeaponPaintsCatalog } from './catalog';
-import type { CosmeticKind, CosmeticUpdate, LoadoutRepository, SkinAuditEntry } from './repository';
+import type { CosmeticKind, CosmeticUpdate, LoadoutRepository, SkinAuditEntry, SkinGroupScope } from './repository';
 import type { ResolvedSkinActor } from './permissions';
 import { isWeaponAvailableForTeam } from './team-policy';
 import { validateTeam, validateWeaponUpdate } from './validation';
@@ -21,11 +21,11 @@ export class WeaponPaintsService {
         return this.repository.health();
     }
 
-    load(actor: ResolvedSkinActor) {
-        return this.repository.load(actor.targetSteamId);
+    load(actor: ResolvedSkinActor, scope?: SkinGroupScope) {
+        return this.repository.load(actor.targetSteamId, scope);
     }
 
-    async saveWeapon(actor: ResolvedSkinActor, raw: Record<string, any>) {
+    async saveWeapon(actor: ResolvedSkinActor, raw: Record<string, any>, scope?: SkinGroupScope, refreshIds?: string[], expectedCount?: number) {
         const update = validateWeaponUpdate(raw);
         if (!this.catalog.hasWeaponPaint(update.weaponDefIndex, update.paintId)) {
             throw new Error('所选武器皮肤不在服务器本地目录中。');
@@ -50,12 +50,12 @@ export class WeaponPaintsService {
             team: update.team,
             weaponDefIndex: update.weaponDefIndex,
             paintId: update.paintId,
-        }));
-        this.requestSafeRefresh(actor.targetSteamId);
+        }), scope, expectedCount);
+        this.refreshPlayers(refreshIds ?? [actor.targetSteamId]);
         return update;
     }
 
-    async saveCosmetic(actor: ResolvedSkinActor, raw: Record<string, any>) {
+    async saveCosmetic(actor: ResolvedSkinActor, raw: Record<string, any>, scope?: SkinGroupScope, refreshIds?: string[]) {
         const team = validateTeam(raw.team);
         const kind = String(raw.kind || '') as CosmeticKind;
         const itemKey = String(raw.itemKey || '').trim();
@@ -69,18 +69,18 @@ export class WeaponPaintsService {
                     : !itemKey || this.catalog.hasSimpleItem(kind === 'MusicKit' ? 'music' : 'pin', Number(itemKey));
         if (!valid) throw new Error('所选装饰品不在服务器本地目录中，或不适用于当前阵营。');
         const update: CosmeticUpdate = { team, kind, itemKey };
-        await this.repository.saveCosmetic(actor.targetSteamId, update, auditFor(actor, 'save_cosmetic', { team, kind, itemKey }));
-        this.requestSafeRefresh(actor.targetSteamId);
+        await this.repository.saveCosmetic(actor.targetSteamId, update, auditFor(actor, 'save_cosmetic', { team, kind, itemKey }), scope);
+        this.refreshPlayers(refreshIds ?? [actor.targetSteamId]);
         return update;
     }
 
-    async reset(actor: ResolvedSkinActor, teamRaw?: unknown) {
+    async reset(actor: ResolvedSkinActor, teamRaw?: unknown, scope?: SkinGroupScope, refreshIds?: string[]) {
         const team = teamRaw === undefined || teamRaw === null || teamRaw === '' ? undefined : validateTeam(teamRaw);
         if (actor.actorRole !== 'Admin' && team === undefined) {
             throw new Error('玩家只能清空自己的当前阵营配置。');
         }
-        await this.repository.reset(actor.targetSteamId, team, auditFor(actor, 'reset', { team: team || 'all' }));
-        this.requestSafeRefresh(actor.targetSteamId);
+        await this.repository.reset(actor.targetSteamId, team, auditFor(actor, 'reset', { team: team || 'all' }), scope);
+        this.refreshPlayers(refreshIds ?? [actor.targetSteamId]);
     }
 
     async forceRefresh(actor: ResolvedSkinActor) {
@@ -89,8 +89,10 @@ export class WeaponPaintsService {
         this.enqueueRefresh(`wp_refresh ${actor.targetSteamId}`);
     }
 
-    private requestSafeRefresh(steamId: string) {
-        this.enqueueRefresh(`wp_refresh ${steamId} safe`);
+    refreshPlayers(steamIds: readonly string[]) {
+        for (const id of new Set(steamIds)) {
+            if (/^7656119\d{10}$/.test(id)) this.enqueueRefresh(`wp_refresh ${id} safe`);
+        }
     }
 
     private requireAdmin(actor: ResolvedSkinActor) {

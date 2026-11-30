@@ -189,9 +189,17 @@ test('desktop participants and hosts must use verified account identities and oc
     assert.equal(browserHost.hosting, false);
     assert.equal((await request('host', '/join', { as: 'admin', steamId: alternate }, 'desktop-room', true)).status, 403);
     assert.equal((await request('host', '/action', { action: 'start', steamId: alternate }, 'desktop-room', true)).status, 403);
-    assert.equal((await request('player', '/profile', { name: 'Web Player' }, 'room')).status, 200);
+    for (const [entry, name] of [['room', '小草·Café'], ['desktop-room', '[CT] 小草_07']]) {
+        const renamed = await request('player', '/profile', { name }, entry);
+        assert.equal(renamed.status, 200);
+        assert.equal((await renamed.json()).name, name);
+        const rejected = await request('player', '/profile', { name: `${name}😄` }, entry);
+        assert.equal(rejected.status, 400);
+        assert.deepEqual(await rejected.json(), { success: false, error: 'display_name_invalid' });
+        assert.equal(room.players[before.playerId].name, name);
+    }
     await request('player', '/join', { as: 'player', steamId: player });
-    assert.equal(room.players[before.playerId].name, 'Web Player');
+    assert.equal(room.players[before.playerId].name, '[CT] 小草_07');
     const hostView = await (await request('host')).json();
     const seats = Object.values(hostView.state.players) as Array<{ role: string }>;
     assert.equal(hostView.hosting, true);

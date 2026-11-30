@@ -16,6 +16,7 @@
 
 ## 玩家账户与 CS 身份
 
+- 玩家在网页或 Windows 客户端保存草台杯游戏昵称时，可用普通文字、数字、空格和常用标点；不支持 Emoji、装饰符号和零宽字符。不改变 Steam 昵称。旧昵称不会被自动改动；只换头像时可以保留原昵称。
 - 玩家可用已验证的邮箱和密码登录。在客户端选择参赛 Steam 账号，通过 Steam 授权页面完成绑定。
 - 自建服务将 `STEAM_BINDING_ORIGIN` 设为玩家实际访问的 HTTPS 源地址。如需本机代理，可将 `STEAM_BINDING_PROXY_URL` 设为本机回环 HTTP 代理地址。客户端通过程序旁的 `server.json` 或环境变量 `CAOREN_COMMAND_CENTER_URL` 指定本站 HTTPS 地址。
 - 将 `CAOREN_ROOM_ADMIN_CONFIG` 指向服务端私有 JSON 文件，格式为 `{"adminEmails":["host@example.com"]}`。填写已验证的管理员邮箱，修改后重启网页服务。管理员可选择玩家或主持身份。
@@ -23,6 +24,13 @@
   同时把 `CAOTAI_INSTALLER_VERSION` 设为这个 MSI 的三段版本号（例如 `2.6.0`），换包时一并更新。未设置时，「关于客户端」仍可下载本站安装包，但不会判断是否有新版。
 
 ## 存储升级与回滚
+
+### CS2 服内资料与共享皮肤组
+
+- `CAOREN_CS_PROFILE_SYNC=1` 启用服内昵称；配套更新网页桥接。正式对局使用开赛时的昵称，候场、热身及赛后才应用已保存的新昵称。
+- 服内头像沿用 `CAOTAI_CS_AVATAR_DIR` 和比赛服的 `sv_reliableavatardata 1`。网页进程需能写入头像目录。头像以下次连接为准。
+- `CAOREN_SKIN_GROUPS=1` 需要配套的网页、桥接和换肤插件，且换肤插件配置中 `EnableSharedSkinGroups` 为 `true`。先在测试库启动网页，检查组表初始化和旧 Steam 搭配，再联调游戏端。网页数据库账号需要组表的创建及读写权限；换肤插件需要组表的读写权限。
+- 关闭网站的共享开关和换肤插件的 `EnableSharedSkinGroups`，恢复原有按 Steam 号读取的搭配。原配置与独立皮肤组都保留。回退到不支持新协议的旧网站前先关闭插件开关。
 
 账户存储由 schema 3 升为 4，增加可独立于 Steam 的已验证邮箱账户。加载旧版 1/2/3 时使用既有原子持久化机制保存，保留 `.previous` 快照，维持已存在账号、身份和关联记录；版本 1/2 沿用此前密码迁移策略。
 

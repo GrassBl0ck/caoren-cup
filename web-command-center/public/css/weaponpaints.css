@@ -14,6 +14,13 @@
 .weaponpaints-header { display:flex; justify-content:space-between; gap:20px; align-items:flex-start; padding:20px 22px; border-bottom:1px solid var(--border); }
 .weaponpaints-header h2 { margin:4px 0; }
 .weaponpaints-header p { margin:0; color:var(--muted); }
+.weaponpaints-skin-groups { padding:14px 22px; border-bottom:1px solid var(--border); }
+.weaponpaints-skin-groups h3, .weaponpaints-skin-groups p { margin:0 0 8px; }
+.weaponpaints-skin-groups summary { margin-top:10px; cursor:pointer; }
+.weaponpaints-group-controls { display:flex; align-items:end; flex-wrap:wrap; gap:8px 12px; margin-top:8px; }
+.weaponpaints-group-controls label { display:grid; gap:4px; min-width:0; max-width:100%; }
+.weaponpaints-group-controls label :is(input,select) { max-width:100%; }
+.weaponpaints-skin-groups[hidden], .weaponpaints-group-controls[hidden] { display:none !important; }
 .weaponpaints-health { padding:10px 18px; background:var(--panel-soft); color:var(--muted); }
 .weaponpaints-health.ok { color:var(--cc-success); background:var(--cc-success-soft); }
 .weaponpaints-health.error { color:var(--cc-danger); background:var(--cc-danger-soft); }

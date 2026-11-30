@@ -4,7 +4,7 @@ using MySqlConnector;
 
 namespace CaorenCup.WeaponPaints.Persistence;
 
-public sealed class MySqlLoadoutRepository : ILoadoutRepository
+public sealed partial class MySqlLoadoutRepository : ILoadoutRepository
 {
     private const string SelectWeapons =
         """
@@ -64,36 +64,64 @@ public sealed class MySqlLoadoutRepository : ILoadoutRepository
             cancellationToken: cancellationToken)).ConfigureAwait(false) == 1;
     }
 
-    public async Task<PlayerLoadout> LoadAsync(string steamId, CancellationToken cancellationToken = default)
+    public Task<PlayerLoadout> LoadAsync(string steamId, CancellationToken cancellationToken = default) =>
+        LoadForAccountAsync(steamId, null, cancellationToken);
+
+    public async Task<PlayerLoadout> LoadForAccountAsync(string steamId, string? accountId, CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
-        var parameter = new { SteamId = steamId };
+        await using var transaction = accountId is null ? null
+            : await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        var scope = accountId is null ? null : await ReadScopeAsync(connection, transaction!, accountId, false, cancellationToken).ConfigureAwait(false);
+        var grouped = scope?.GroupId is not null;
+        var parameter = new { SteamId = scope?.GroupId ?? steamId };
         var weapons = await connection.QueryAsync<WeaponRow>(new CommandDefinition(
-            SelectWeapons, parameter, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            ScopedSql(SelectWeapons, grouped), parameter, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         var stickers = await connection.QueryAsync<StickerRow>(new CommandDefinition(
-            SelectStickers, parameter, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            ScopedSql(SelectStickers, grouped), parameter, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
         var cosmetics = await connection.QueryAsync<CosmeticRow>(new CommandDefinition(
-            SelectCosmetics, parameter, cancellationToken: cancellationToken)).ConfigureAwait(false);
+            ScopedSql(SelectCosmetics, grouped), parameter, transaction, cancellationToken: cancellationToken)).ConfigureAwait(false);
 
-        return LoadoutRecordMapper.Map(steamId, weapons, stickers, cosmetics);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        var loadout = LoadoutRecordMapper.Map(steamId, weapons, stickers, cosmetics);
+        loadout.Scope = scope;
+        return loadout;
     }
 
-    public async Task SaveWeaponAsync(
+    public Task SaveWeaponAsync(
         string steamId,
         TeamSide team,
         WeaponSelection selection,
+        CancellationToken cancellationToken = default) =>
+        SaveScopedWeaponAsync(steamId, null, team, selection, null, cancellationToken);
+
+    internal async Task SaveScopedWeaponAsync(
+        string steamId, SkinLoadoutScope? scope, TeamSide team, WeaponSelection selection, int? expectedCount,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            await AssertScopeAsync(connection, transaction, scope, cancellationToken).ConfigureAwait(false);
+            var key = scope?.GroupId ?? steamId;
+            var grouped = scope?.GroupId is not null;
+            var count = selection.StatTrakCount;
+            if (grouped)
+            {
+                var current = await connection.QuerySingleOrDefaultAsync<int?>(new CommandDefinition(
+                    "SELECT stattrak_count FROM skin_group_weapon_loadouts WHERE steamid=@Key AND team=@Team AND weapon_defindex=@DefIndex FOR UPDATE",
+                    new { Key = key, Team = (byte)team, DefIndex = selection.WeaponDefIndex }, transaction,
+                    cancellationToken: cancellationToken)).ConfigureAwait(false) ?? 0;
+                if (expectedCount is null || expectedCount == count) count = current;
+                else if (expectedCount != current) throw new InvalidOperationException("StatTrak 计数已变化，请刷新配置后再修改。");
+            }
             var keychain = selection.Keychain;
             await connection.ExecuteAsync(new CommandDefinition(
-                SchemaSql.UpsertWeapon,
+                ScopedSql(SchemaSql.UpsertWeapon, grouped),
                 new
                 {
-                    SteamId = steamId,
+                    SteamId = key,
                     Team = (byte)team,
                     selection.WeaponDefIndex,
                     selection.PaintId,
@@ -101,7 +129,7 @@ public sealed class MySqlLoadoutRepository : ILoadoutRepository
                     selection.Seed,
                     selection.NameTag,
                     selection.StatTrakEnabled,
-                    selection.StatTrakCount,
+                    StatTrakCount = count,
                     KeychainId = keychain?.Id ?? 0,
                     KeychainOffsetX = keychain?.OffsetX ?? 0,
                     KeychainOffsetY = keychain?.OffsetY ?? 0,
@@ -116,15 +144,16 @@ public sealed class MySqlLoadoutRepository : ILoadoutRepository
                 await ExecuteStickerAsync(
                     connection,
                     transaction,
-                    steamId,
+                    key,
                     team,
                     selection.WeaponDefIndex,
                     write.Slot,
                     write.Sticker,
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, grouped).ConfigureAwait(false);
             }
 
             await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            selection.StatTrakCount = count;
         }
         catch
         {
@@ -158,18 +187,27 @@ public sealed class MySqlLoadoutRepository : ILoadoutRepository
             cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task SaveCosmeticAsync(
+    public Task SaveCosmeticAsync(
         string steamId,
         TeamSide team,
         CosmeticKind kind,
         string itemKey,
+        CancellationToken cancellationToken = default) =>
+        SaveScopedCosmeticAsync(steamId, null, team, kind, itemKey, cancellationToken);
+
+    internal async Task SaveScopedCosmeticAsync(
+        string steamId, SkinLoadoutScope? scope, TeamSide team, CosmeticKind kind, string itemKey,
         CancellationToken cancellationToken = default)
     {
         await using var connection = await OpenAsync(cancellationToken).ConfigureAwait(false);
+        await using var transaction = scope is null ? null : await connection.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        if (transaction is not null) await AssertScopeAsync(connection, transaction, scope, cancellationToken).ConfigureAwait(false);
         await connection.ExecuteAsync(new CommandDefinition(
-            SchemaSql.UpsertCosmetic,
-            new { SteamId = steamId, Team = (byte)team, Kind = kind.ToString(), ItemKey = itemKey ?? string.Empty },
+            ScopedSql(SchemaSql.UpsertCosmetic, scope?.GroupId is not null),
+            new { SteamId = scope?.GroupId ?? steamId, Team = (byte)team, Kind = kind.ToString(), ItemKey = itemKey ?? string.Empty },
+            transaction,
             cancellationToken: cancellationToken)).ConfigureAwait(false);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<MySqlConnection> OpenAsync(CancellationToken cancellationToken)
@@ -195,10 +233,11 @@ public sealed class MySqlLoadoutRepository : ILoadoutRepository
         ushort weaponDefIndex,
         byte slot,
         StickerSelection sticker,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool grouped = false)
     {
         return connection.ExecuteAsync(new CommandDefinition(
-            SchemaSql.UpsertSticker,
+            ScopedSql(SchemaSql.UpsertSticker, grouped),
             new
             {
                 SteamId = steamId,

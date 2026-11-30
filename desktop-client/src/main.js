@@ -18,7 +18,7 @@ const { WorkshopMaps } = require('./workshop-maps');
 const { DemoDownloads } = require('./demo-downloads');
 const { MatchAttention } = require('./match-attention');
 
-const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/2.6.1';
+const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/2.6.3';
 const clientDir = app.isPackaged
   ? process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))
   : path.resolve(__dirname, '..');

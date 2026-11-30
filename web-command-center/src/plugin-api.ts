@@ -47,6 +47,7 @@ import { getGameModeRoundRules } from './game-mode-rounds';
 import { GAME_MODE_MANIFESTS } from './game-mode';
 import { PluginHeartbeatOrder } from './plugin-heartbeat-order';
 import { saveSessionSnapshotNow, scheduleSessionSnapshotSave } from './session-persistence';
+import { profileHeartbeat } from './identity/game-profile-sync';
 import { enqueueAbilityRuntimeStop } from './ability-runtime-orchestrator';
 import {
     applyMatchCombatBatch, applyMatchRuntimeHeartbeat,
@@ -340,6 +341,9 @@ export function registerPluginRoutes(app: express.Express, deps: {
             matchId: session.matchId,
             phase: session.phase,
             bindingStatus: lobbyIdentityService.checkCsBindings(req.body?.bindingCheckSteamIds),
+            playerProfiles: req.body?.playerProfileProtocolVersion === 1
+                ? profileHeartbeat(session, req.body?.bindingCheckSteamIds, lobbyIdentityService)
+                : undefined,
             gameModeId: session.gameModeRuntime?.modeId ?? session.matchOptions.gameModeId,
             gameModeRevision: session.gameModeRuntime?.revision,
             scoreCT: session.liveGameData.scoreCT || 0,

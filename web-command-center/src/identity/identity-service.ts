@@ -18,6 +18,10 @@ const TOKEN_IDLE_MS = 30 * DAY_MS;
 const TOKEN_ABSOLUTE_MS = 180 * DAY_MS;
 const TOKEN_ROTATE_MS = 30 * DAY_MS;
 
+const displayNameText = /^[\x20-\x7E\u3000\uFF01-\uFF5E\p{L}\p{Mn}\p{Mc}\p{Nd}\p{P}]+$/u;
+// ASCII digits, # and * are normal text by themselves, even though they can start a keycap emoji.
+const invalidDisplayNameInput = /[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![#*0-9])\p{Emoji}/u;
+
 type RandomBytes = (size: number) => Buffer;
 
 interface ServiceOptions {
@@ -291,27 +295,33 @@ export class LobbyIdentityService {
         });
     }
 
-    async updateDesktopProfile(identityId: string, nameRaw: unknown, avatarRaw?: unknown, mode?: unknown, lobbySessionId?: string) {
+    async updateDesktopProfile(identityId: string, nameRaw: unknown, avatarRaw?: unknown, mode?: unknown,
+        renameSession?: string | (() => string | undefined)) {
         const name = typeof nameRaw === 'string' ? nameRaw.trim().normalize('NFC') : '';
-        if (!name || [...name].length > 32 || Buffer.byteLength(name, 'utf8') > 127 || /[\p{Cc}\p{Cf}]/u.test(name)) {
-            throw new Error('display_name_invalid');
-        }
+        const validName = typeof nameRaw === 'string' && !invalidDisplayNameInput.test(nameRaw) &&
+            displayNameText.test(name) && [...name].length <= 32 && Buffer.byteLength(name, 'utf8') <= 127;
         const avatar = isDesktopAvatar(avatarRaw) ? avatarRaw : undefined;
+        const updatingAvatar = avatarRaw !== undefined || mode !== undefined;
         if (avatarRaw !== undefined && avatarRaw !== null && !avatar) throw new Error('avatar_invalid');
         if (mode !== undefined && mode !== 'steam' && mode !== 'logo' && mode !== 'custom') throw new Error('avatar_invalid');
         if ((mode === 'custom' && !avatar) || (avatar && (mode === 'logo' || mode === 'steam'))) throw new Error('avatar_invalid');
         return this.store.mutate(data => {
             const identity = data.identities[identityId];
             if (!identity || !data.accounts[identityId]?.enabled) throw new Error('account_unavailable');
-            if (lobbySessionId) {
-                const active = Object.values(data.memberships).filter(m => m.sessionId === lobbySessionId && !m.leftAt && !m.blockedAt);
-                const member = active.find(m => m.identityId === identityId);
-                if (member && active.some(m => m.identityId !== identityId && m.nickname === name)) throw new Error('nickname_in_use');
-                if (member) { member.nickname = name; member.updatedAt = this.now(); }
+            // Old nicknames remain readable and must not prevent an avatar-only edit.
+            if (!validName && !(updatingAvatar && nameRaw === identity.displayName)) throw new Error('display_name_invalid');
+            if (validName) {
+                const lobbySessionId = typeof renameSession === 'function' ? renameSession() : renameSession;
+                if (lobbySessionId) {
+                    const active = Object.values(data.memberships).filter(m => m.sessionId === lobbySessionId && !m.leftAt && !m.blockedAt);
+                    const member = active.find(m => m.identityId === identityId);
+                    if (member && active.some(m => m.identityId !== identityId && m.nickname === name)) throw new Error('nickname_in_use');
+                    if (member) { member.nickname = name; member.updatedAt = this.now(); }
+                }
+                identity.displayName = name;
+                identity.customDisplayName = true;
             }
-            identity.displayName = name;
-            identity.customDisplayName = true;
-            if (avatarRaw !== undefined || mode !== undefined) {
+            if (updatingAvatar) {
                 if (avatar) identity.avatarJpeg = avatar;
                 else delete identity.avatarJpeg;
                 if (mode === 'steam') identity.steamAvatarEnabled = true;
@@ -367,6 +377,19 @@ export class LobbyIdentityService {
             }
         }
         return Object.fromEntries(entries);
+    }
+
+    gameAccountIds(steamIds: readonly unknown[]): Record<string, string | null> {
+        const requested = new Set(steamIds.slice(0, 128).map(strictSteamId).filter((id): id is string => !!id));
+        const result: Record<string, string | null> = Object.fromEntries([...requested].map(id => [id, null]));
+        const data = this.store.snapshot();
+        for (const identity of Object.values(data.identities)) {
+            if (!data.accounts[identity.identityId]?.enabled) continue;
+            for (const id of requested) {
+                if (isVerifiedSteamIdentity(identity, id)) result[id] = identity.identityId;
+            }
+        }
+        return result;
     }
 
     async findOrCreateSteamAccount(steamIdRaw: unknown) {

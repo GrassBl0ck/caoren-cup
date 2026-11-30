@@ -8,11 +8,15 @@ import { cancelPluginCommands } from '../plugin-command-queue';
 import { getSession } from '../session-manager';
 import { findPlayerById } from '../player-utils';
 import type { Player } from '../types';
+import { connectedProfileSteamIds, skinGroupsEnabled } from '../identity/game-profile-sync';
+import { isVerifiedSteamIdentity } from '../identity/identity-types';
 import { resolveSkinActor, type SkinActorPlayer } from './permissions';
 import { buildBridgeHealth, publicWeaponPaintsHealth } from './health';
 import { weaponPaintsRuntime } from './runtime';
 import type { WeaponPaintsSettingsStore } from './settings';
 import type { WeaponPaintsService } from './service';
+import type { SkinAuditEntry, SkinGroupScope } from './repository';
+import { groupIdPattern, sameSkinGroup, validateSkinGroupName, type SkinGroupSource } from './skin-groups';
 
 export const WEAPONPAINTS_ACTION = 'WEAPONPAINTS_ACTION';
 export const WEAPONPAINTS_ADMIN = 'WEAPONPAINTS_ADMIN';
@@ -113,16 +117,84 @@ const executeResolvedWeaponPaintsAction = async (
     service: WeaponPaintsService,
     actor: ReturnType<typeof resolveSkinActor>,
     payload: Record<string, any>,
+    scope?: SkinGroupScope,
+    refreshIds?: string[],
 ) => {
     switch (String(payload.action || '')) {
-        case 'load': return service.load(actor);
-        case 'saveWeapon': return service.saveWeapon(actor, payload.weapon || {});
-        case 'saveCosmetic': return service.saveCosmetic(actor, payload.cosmetic || {});
-        case 'reset': return service.reset(actor, payload.team);
+        case 'load': return service.load(actor, scope);
+        case 'saveWeapon': return service.saveWeapon(actor, payload.weapon || {}, scope, refreshIds,
+            Number.isInteger(payload.expectedStatTrakCount) ? payload.expectedStatTrakCount : undefined);
+        case 'saveCosmetic': return service.saveCosmetic(actor, payload.cosmetic || {}, scope, refreshIds);
+        case 'reset': return service.reset(actor, payload.team, scope, refreshIds);
         case 'forceRefresh': return service.forceRefresh(actor);
         default: throw new Error('未知的换肤操作。');
     }
 };
+
+const legacyMutations = new Set(['saveWeapon', 'saveCosmetic', 'reset']);
+const groupActions = new Set(['createGroup', 'renameGroup', 'activateGroup']);
+
+async function handleSkinGroupAction(
+    service: WeaponPaintsService,
+    actor: ReturnType<typeof resolveSkinActor>,
+    payload: Record<string, any>,
+    identityId: string,
+) {
+    const groups = weaponPaintsRuntime.requireGroupRepository();
+    const current = await groups.listGroups(identityId);
+    const identity = lobbyIdentityService.getIdentity(identityId);
+    if (!identity || !lobbyIdentityService.getLoginAccount(identityId)?.enabled ||
+        !isVerifiedSteamIdentity(identity, actor.targetSteamId)) throw new Error('请先验证草台杯账号的 Steam 绑定。');
+    const sourceIds = [identity.steamId, ...identity.additionalSteamIds ?? []]
+        .filter((id): id is string => !!id && isVerifiedSteamIdentity(identity, id));
+    const refreshIds = connectedProfileSteamIds(getSession(), sourceIds);
+    const scope = { identityId, active: current.active };
+    const audit = (action: SkinAuditEntry['action']): SkinAuditEntry => ({ ...actor, action });
+    if (payload.action === 'load') {
+        return { ...await service.load(actor, scope), skinGroups: { ...current, sourceIds } };
+    }
+    if (legacyMutations.has(payload.action)) {
+        const expected = payload.expectedGroup === undefined ? null : payload.expectedGroup;
+        if (!sameSkinGroup(current.active, expected)) throw new Error('启用组已变化，请刷新换肤中心后再编辑。');
+        return executeResolvedWeaponPaintsAction(service, actor, payload, scope, current.active ? refreshIds : undefined);
+    }
+    if (payload.action === 'createGroup') {
+        let source: SkinGroupSource | undefined;
+        if (payload.sourceSteamId !== undefined) {
+            if (!sourceIds.includes(payload.sourceSteamId) || payload.sourceGroupId !== undefined) throw new Error('请选择本人已绑定的 Steam 账号。');
+            source = { steamId: payload.sourceSteamId };
+        } else if (payload.sourceGroupId !== undefined) {
+            if (!current.groups.some(group => group.id === payload.sourceGroupId)) throw new Error('找不到这个皮肤组。');
+            source = { groupId: payload.sourceGroupId };
+        }
+        try {
+            const created = await groups.createGroup(identityId, validateSkinGroupName(payload.name), source, audit('create_group'));
+            if (created.activated) service.refreshPlayers(refreshIds);
+            return created;
+        } catch (error) {
+            if ((error as { code?: string })?.code === 'ER_DUP_ENTRY') throw new Error('这个皮肤组名称已经存在。');
+            throw error;
+        }
+    }
+    if (typeof payload.groupId === 'string' && groupIdPattern.test(payload.groupId)) {
+        if (payload.action === 'renameGroup') {
+            try {
+                await groups.renameGroup(identityId, payload.groupId, validateSkinGroupName(payload.name), audit('rename_group'));
+                return;
+            } catch (error) {
+                if ((error as { code?: string })?.code === 'ER_DUP_ENTRY') throw new Error('这个皮肤组名称已经存在。');
+                throw error;
+            }
+        }
+        if (payload.action === 'activateGroup') {
+            if (await groups.activateGroup(identityId, payload.groupId, payload.expectedGroup, audit('activate_group'))) {
+                service.refreshPlayers(refreshIds);
+            }
+            return;
+        }
+    }
+    throw new Error('未知的皮肤组操作。');
+}
 
 export const registerWeaponPaintsSocketHandlers = (socket: Socket) => {
     socket.on(WEAPONPAINTS_STATUS, async (callback?: (response: unknown) => void) => {
@@ -186,11 +258,24 @@ export const registerWeaponPaintsSocketHandlers = (socket: Socket) => {
                 identityService: lobbyIdentityService,
                 requestedSteamId: payload?.targetSteamId,
             });
-            const data = await executeResolvedWeaponPaintsAction(
-                weaponPaintsRuntime.requireService(),
-                actor,
-                payload || {},
-            );
+            const service = weaponPaintsRuntime.requireService();
+            const input = payload || {};
+            let data;
+            if (skinGroupsEnabled() && actor.actorRole === 'Player') {
+                data = await handleSkinGroupAction(service, actor, input, String(socket.data.identityId));
+            } else {
+                if (groupActions.has(input.action)) throw new Error('当前身份不能管理共享皮肤组。');
+                let scope: SkinGroupScope | undefined;
+                if (skinGroupsEnabled() && legacyMutations.has(input.action)) {
+                    const owner = lobbyIdentityService.findIdentityBySteamId(actor.targetSteamId);
+                    if (owner && isVerifiedSteamIdentity(owner, actor.targetSteamId)) {
+                        const { active } = await weaponPaintsRuntime.requireGroupRepository().listGroups(owner.identityId);
+                        if (active) throw new Error('该玩家正在使用共享组，请由组主人修改。');
+                        scope = { identityId: owner.identityId, active: null };
+                    }
+                }
+                data = await executeResolvedWeaponPaintsAction(service, actor, input, scope);
+            }
             respond({ success: true, data });
         } catch (error) {
             if (hadPlayerCenterSession && !socket.data.identityId) socket.emit('PLAYER_CENTER_SESSION_INVALID');

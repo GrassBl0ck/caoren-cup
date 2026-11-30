@@ -16,6 +16,7 @@ public sealed class CaorenWeaponPaintsConfig : BasePluginConfig
     public override int Version { get; set; } = 1;
 
     public bool Enabled { get; set; } = true;
+    public bool EnableSharedSkinGroups { get; set; }
     public string DatabaseHost { get; set; } = "127.0.0.1";
     public int DatabasePort { get; set; } = 3306;
     public string DatabaseUser { get; set; } = string.Empty;

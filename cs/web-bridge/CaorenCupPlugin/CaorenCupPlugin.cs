@@ -189,6 +189,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         });
         AddCommandListener("jointeam", OnJoinTeamCommand, HookMode.Pre);
         _outboundWorker = Task.Run(() => ProcessOutboundQueueAsync(_outboundCts.Token));
+        SkinAccountDirectory.Publish(ReadSkinAccount);
 
         _timers.Add(AddTimer(Math.Max(3, _config.HeartbeatSeconds), () =>
         {
@@ -238,6 +239,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     public override void Unload(bool hotReload)
     {
+        SkinAccountDirectory.Clear(ReadSkinAccount);
+        _skinAccounts = null;
         CleanupAuthority("plugin unload");
         StopDemoRecordingIfNeeded();
         CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled = false;
@@ -934,6 +937,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 heartbeatSequence = heartbeatRequest.Sequence,
                 mapName = SafeMapName(),
                 bindingCheckSteamIds = GetConnectedRealPlayerSteamIds().ToArray(),
+                playerProfileProtocolVersion = 1,
                 formalHostMatchId = Environment.GetEnvironmentVariable("CAOREN_FORMAL_MATCH_ID"),
                 matchRuntimeProtocolVersion = _matchRuntimeBridge is null ? 0 : 1,
                 abilitySyncProtocolVersion = CaorenCupAbilityAccess.TryGet() is null ? 0 : 1,
@@ -991,7 +995,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                         heartbeatRequest.Sequence,
                         state?.MatchId);
                 }
-                LogDebug("Heartbeat OK: {Text}", text);
+                if (state?.PlayerProfiles is null) LogDebug("Heartbeat OK: {Text}", text);
+                else LogDebug("Heartbeat OK: player profile response received.");
             }
             else
             {
@@ -1064,6 +1069,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var ownsHostedMatch = _matchRuntimeBridge?.RequiresAuthority == true;
         var localMatchLive = CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle == GameModeLifecycleState.Live;
         if (ownsHostedMatch && state?.MatchId != _matchRuntimeBridge!.Snapshot.MatchId) return;
+        ApplyPlayerProfilesOnGameThread(state, ownsHostedMatch && localMatchLive);
         if (!ownsHostedMatch)
         {
             _webMatchRuntimeEnabled = state?.MatchRuntimeEnabled == true;
@@ -2648,6 +2654,7 @@ public sealed class PluginCommand
 public sealed class PluginHeartbeatResponse
 {
     [JsonPropertyName("bindingStatus")] public Dictionary<string, bool>? BindingStatus { get; set; }
+    [JsonPropertyName("playerProfiles")] public PlayerProfileHeartbeat? PlayerProfiles { get; set; }
     [JsonPropertyName("matchController")] public string? MatchController { get; set; }
     [JsonPropertyName("matchRuntimeEnabled")] public bool MatchRuntimeEnabled { get; set; }
     [JsonPropertyName("matchRuntime")] public MatchRuntimeSnapshot? MatchRuntime { get; set; }

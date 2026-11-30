@@ -24,6 +24,56 @@ const makeService = async (name: string, nowRef = { value: 1_000 }) => {
     return { dir, store, service, nowRef };
 };
 
+test('custom nicknames accept ordinary multilingual text and reject emoji and invisible characters', async (t) => {
+    const { dir, service } = await makeService('nickname-characters');
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const { identity } = await createTestLoginAccount(service, {
+        steamId: '76561198000000700', nickname: 'Steam Player',
+    });
+    const id = identity.identityId;
+    const examples = [
+        ['  小草·Café（替補）１２  ', '小草·Café（替補）１２'],
+        ['[CT] Grass_07 #*1 +&/!', '[CT] Grass_07 #*1 +&/!'],
+        ['さくら　하늘 ١٢٣ मराठी', 'さくら　하늘 ١٢٣ मराठी'],
+        ['Cafe\u0301', 'Café'],
+        ['草'.repeat(32), '草'.repeat(32)],
+        ['𠀀'.repeat(31) + '草', '𠀀'.repeat(31) + '草'],
+    ];
+    for (const [input, expected] of examples) {
+        assert.equal((await service.updateDesktopProfile(id, input)).displayName, expected);
+    }
+    for (const input of [
+        '小草😄', '阿明🎮', '☀', '‼', '#️⃣', '*️⃣', '1️⃣', '1\u20e3', '★', '♥', '♪',
+        '小\u200d草', '小草\uFEFF', '草\uFE0F', 'a\u034f', '小\t草', '小草\n', '   ',
+        '草'.repeat(33), '𠀀'.repeat(32),
+    ]) {
+        await assert.rejects(service.updateDesktopProfile(id, input), /display_name_invalid/, JSON.stringify(input));
+    }
+    assert.equal(service.getIdentity(id)?.displayName, examples.at(-1)?.[1]);
+});
+
+test('a previously saved nickname outside the new rules does not block changing just the avatar', async (t) => {
+    const { dir, store, service } = await makeService('legacy-nickname-avatar');
+    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const { identity } = await createTestLoginAccount(service, {
+        steamId: '76561198000000709', nickname: 'Steam Player',
+    });
+    const id = identity.identityId;
+    const oldName = '旧昵称😄';
+    await store.mutate(data => {
+        data.identities[id].displayName = oldName;
+        data.identities[id].customDisplayName = true;
+    });
+
+    await assert.rejects(service.updateDesktopProfile(id, '不同的😄', undefined, 'logo'), /display_name_invalid/);
+    assert.equal(service.getIdentity(id)?.avatarLogo, undefined);
+    const saved = await service.updateDesktopProfile(id, oldName, undefined, 'logo');
+    assert.equal(saved.displayName, oldName);
+    assert.equal(saved.avatarLogo, true);
+    assert.equal((await service.updateDesktopProfile(id, '新昵称')).displayName, '新昵称');
+    await assert.rejects(service.updateDesktopProfile(id, oldName, undefined, 'steam'), /display_name_invalid/);
+});
+
 test('verified additional Steam IDs persist, belong to one account and do not replace the selected match identity', async (t) => {
     const { dir, service } = await makeService('multiple-steam-ids');
     t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -183,6 +233,11 @@ test('avatar preferences survive reload and export the selected image for each v
     const read = (key: string) => fs.readFileSync(path.join(gameDir, key + '.png'));
     await game.initialize(service.avatarIdentities());
     const logo = read('default');
+    const decodedLogo = PNG.sync.read(logo);
+    assert.equal(decodedLogo.width, 64);
+    assert.equal(decodedLogo.height, 64);
+    assert.ok(logo.length < PNG.sync.write(decodedLogo, { colorType: 2 }).length,
+        'the stock 64×64 game avatar should be smaller than the previous encoder output');
     assert.deepEqual(read(primary), logo);
     assert.deepEqual(read(secondary), logo);
     await assert.rejects(service.rememberSteamAvatar(id, '76561198000000953', red), /game_binding_required/);
@@ -194,6 +249,8 @@ test('avatar preferences survive reload and export the selected image for each v
     assert.notDeepEqual(steam, logo);
     assert.ok(steam.length <= 16384);
     const image = PNG.sync.read(steam);
+    assert.ok(steam.length <= PNG.sync.write(image, { colorType: 2 }).length,
+        'custom images must not grow relative to the previous encoder');
     assert.equal(image.width, 64);
     assert.equal(image.height, 64);
     assert.ok(image.data[0] > 220 && image.data[1] < 20);

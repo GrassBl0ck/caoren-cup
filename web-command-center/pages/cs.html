@@ -776,6 +776,26 @@
             <button id="weaponpaints-reset-btn" type="button" class="danger-btn">重置当前玩家</button>
             <button id="weaponpaints-force-btn" type="button">管理员强刷</button>
         </div>
+        <section id="weaponpaints-skin-groups" class="weaponpaints-skin-groups" aria-labelledby="weaponpaints-skin-groups-title" hidden>
+            <h3 id="weaponpaints-skin-groups-title">皮肤组</h3>
+            <p id="weaponpaints-skin-group-active" class="muted-line" role="status"></p>
+            <div id="weaponpaints-skin-group-switch" class="weaponpaints-group-controls" hidden>
+                <label>选择皮肤组<select id="weaponpaints-skin-group-select"></select></label>
+                <button id="weaponpaints-skin-group-activate" type="button">启用所选组</button>
+            </div>
+            <details id="weaponpaints-skin-group-manage">
+                <summary>管理皮肤组</summary>
+                <form id="weaponpaints-skin-group-create" class="weaponpaints-group-controls">
+                    <label>新组名称<input id="weaponpaints-skin-group-name" required maxlength="64"></label>
+                    <label>搭配来源<select id="weaponpaints-skin-group-source" required></select></label>
+                    <button type="submit">创建皮肤组</button>
+                </form>
+                <form id="weaponpaints-skin-group-rename" class="weaponpaints-group-controls" hidden>
+                    <label>所选组的新名称<input id="weaponpaints-skin-group-new-name" required maxlength="64"></label>
+                    <button type="submit">改名</button>
+                </form>
+            </details>
+        </section>
         <div class="weaponpaints-team-bar" role="tablist" aria-label="阵营配置">
             <button type="button" class="active" data-wp-team="3">CT 配置</button>
             <button type="button" data-wp-team="2">T 配置</button>

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { fetch as proxyFetch, ProxyAgent } from 'undici';
 import type { LobbyIdentityService } from './identity-service';
-import { isVerifiedSteamIdentity } from './identity-types';
+import { isVerifiedSteamIdentity, type IdentityRecord } from './identity-types';
 import { steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
 
 type CenterSession = { identityId: string; sessionId: string };
@@ -15,6 +15,7 @@ interface BindingDependencies {
     publicOrigin?: string;
     proxyUrl?: string;
     verify?: typeof verifySteamOpenIdAssertion;
+    onBound?: (identity: IdentityRecord) => Promise<boolean>;
 }
 
 const PREFIX = '/api/player-center/steam-binding';
@@ -130,8 +131,10 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
         if (!flow.verified || !flow.steamId) return res.status(202).json({ success: false, pending: true });
         flows.delete(flowId);
         try {
-            await dependencies.service.linkVerifiedSteamIdentity(session.identityId, flow.steamId);
-            return res.json({ success: true, steamId: flow.steamId });
+            const identity = await dependencies.service.linkVerifiedSteamIdentity(session.identityId, flow.steamId);
+            // Binding is already committed. A file write failure must not turn it into a failed binding.
+            const avatarSync = await dependencies.onBound?.(identity).catch(() => false);
+            return res.json({ success: true, steamId: flow.steamId, ...(avatarSync === false && { avatarSyncPending: true }) });
         } catch (err) {
             return error(res, 409, err instanceof Error && err.message === 'steam_identity_in_use'
                 ? 'steam_identity_in_use' : 'steam_binding_failed');

@@ -7,6 +7,7 @@ import { buildWeaponPaintsHealth, type WeaponPaintsHealthInput } from './health'
 import { createWeaponPaintsConnectionOptions, MySqlLoadoutRepository } from './mysql-repository';
 import { WeaponPaintsService } from './service';
 import { requireWeaponPaintsWebEnabled, WeaponPaintsSettingsStore } from './settings';
+import { skinGroupsEnabled } from '../identity/game-profile-sync';
 
 export const resolveWeaponPaintsDataRoot = (cwd: string, configuredRoot?: string) => {
     if (configuredRoot) return path.resolve(cwd, configuredRoot);
@@ -46,10 +47,10 @@ export class WeaponPaintsRuntime {
         try {
             const options = createWeaponPaintsConnectionOptions(process.env);
             this.repository = new MySqlLoadoutRepository(options);
+            await this.repository.initialize(skinGroupsEnabled());
             this.service = new WeaponPaintsService(this.catalog, this.repository, (command) => {
                 enqueuePluginCommand('EXECUTE_SERVER_COMMAND', { command, label: '换肤配置刷新' });
             });
-            await this.repository.initialize();
             this.databaseError = undefined;
         } catch (error) {
             this.databaseError = error instanceof Error ? error.message : '换肤数据库初始化失败。';
@@ -70,6 +71,12 @@ export class WeaponPaintsRuntime {
         requireWeaponPaintsWebEnabled(this.settings);
         if (!this.service) throw new Error(this.databaseError || this.catalogError || '换肤服务尚未配置。');
         return this.service;
+    }
+
+    requireGroupRepository() {
+        this.requireService();
+        if (!skinGroupsEnabled() || !this.repository) throw new Error('本站尚未启用皮肤组。');
+        return this.repository;
     }
 
     async health(bridge: WeaponPaintsHealthInput['bridge'] = { ok: false, lastHeartbeatAt: null }) {

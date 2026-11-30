@@ -11,7 +11,7 @@ const phases = {
 };
 const reasons = {
   match_server_unavailable: '比赛服暂未就绪，请稍后重试。', undercover_task_unread: '请先在比赛阶段查看并确认个人任务。',
-  display_name_invalid: '请输入 1–32 个字符的有效昵称。', avatar_invalid: '头像未通过验证，请重新选择图片。',
+  display_name_invalid: '昵称须为 1–32 个字符，可用文字、数字、空格和常用标点，不支持 Emoji 或装饰符号。', avatar_invalid: '头像未通过验证，请重新选择图片。',
   game_binding_required: '请先验证本场使用的 Steam 账号。', steam_identity_in_use: '这个 Steam 账号已绑定到其他草台杯账号。',
   match_steam_locked: '本场已经锁定 Steam 账号，请切回参赛账号。', blocked_for_session: '你已被移出本场，请联系主持人。',
   nickname_in_use: '房间内已有同名玩家，请调整昵称后重试。', room_changed: '房间已更新，请核对本场信息后重试。',
@@ -155,8 +155,11 @@ byId('edit-profile').onsubmit = async event => {
         data.avatarJpeg = canvas.toDataURL('image/jpeg', .74).split(',')[1];
       } finally { bitmap.close(); }
     }
-    await request(roomApi + '/profile', data);
-    byId('profile-result').textContent = '资料已保存。';
+    const saved = await request(roomApi + '/profile', data);
+    const sync = saved.gameProfileSync;
+    byId('profile-result').textContent = '资料已保存。'
+      + (sync?.nickname ? '昵称在候场更新，正式对局中等本局结束。' : '')
+      + (sync?.avatarSyncPending ? '服内头像暂未同步。' : sync?.avatar ? '头像在下次进服时生效。' : '');
     byId('avatar-mode').value = ''; byId('avatar-file').value = ''; byId('avatar-file').hidden = true;
     await refresh();
   } catch (error) { byId('profile-result').textContent = error.message; }

@@ -1,4 +1,5 @@
-import { gameAvatars, validateAvatarJpeg } from '../game-avatars';
+import { gameAvatars, syncSavedGameAvatar, validateAvatarJpeg } from '../game-avatars';
+import { profileSyncEnabled } from './game-profile-sync';
 import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, roomActionReminder, syncRoomPresence } from '../desktop-formal-room';
@@ -138,16 +139,21 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         try {
             if (req.body?.avatarJpeg != null) validateAvatarJpeg(req.body.avatarJpeg);
             const previousRoom = dep.getSession();
-            const identity = await dep.service.updateDesktopProfile(account.identityId, req.body?.name, req.body?.avatarJpeg, req.body?.avatarMode, previousRoom.phase === GamePhase.Lobby ? previousRoom.sessionId : undefined);
-            await gameAvatars.sync(identity);
+            const canRenameSeats = (phase: GamePhase) => phase === GamePhase.Lobby ||
+                (profileSyncEnabled() && phase === GamePhase.PreGameSetup);
+            const identity = await dep.service.updateDesktopProfile(account.identityId, req.body?.name,
+                req.body?.avatarJpeg, req.body?.avatarMode, () =>
+                    dep.getSession() === previousRoom && canRenameSeats(previousRoom.phase) ? previousRoom.sessionId : undefined);
             const room = dep.getSession();
-            if (room === previousRoom && room.phase === GamePhase.Lobby) {
+            if (room === previousRoom && canRenameSeats(room.phase)) {
                 for (const seat of Object.values(room.players)) {
                     if (seat.identityId === account.identityId) seat.name = identity.displayName;
                 }
                 dep.publish();
             }
-            return res.json({ success: true, name: identity.displayName });
+            const avatarSyncPending = !await syncSavedGameAvatar(identity);
+            return res.json({ success: true, name: identity.displayName,
+                gameProfileSync: { nickname: profileSyncEnabled(), avatar: gameAvatars.configured, avatarSyncPending } });
         } catch (error) {
             const reason = error instanceof Error ? error.message : '';
             return fail(res, 400, ['display_name_invalid', 'avatar_invalid', 'nickname_in_use'].includes(reason) ? reason : 'profile_unavailable');
