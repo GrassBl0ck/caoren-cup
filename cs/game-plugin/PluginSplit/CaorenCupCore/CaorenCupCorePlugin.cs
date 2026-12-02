@@ -4,6 +4,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Timers;
 using CaorenCup.Features;
+using Microsoft.Extensions.Logging;
 
 namespace CaorenCup.Core;
 
@@ -55,7 +56,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             command => CounterStrikeSharp.API.Server.ExecuteCommand(command),
             () => CounterStrikeSharp.API.Server.MapName,
             message => CaorenCupChat.PrintToChatAll(message),
-            PerformReset);
+            PerformReset) { LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note) };
+        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelChaosWarmupOnMapEnd());
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);

@@ -33,6 +33,7 @@ test('public downloads and existing desktop pages share URLs without sharing pre
         const html = await browser.text();
         assert.match(html, /下载 Windows 客户端/);
         assert.match(html, /1\.0 MiB/);
+        assert.match(html, /客户端 v2\.10\.0/);
         assert.doesNotMatch(html, /login-form|board-picker/);
         const client = await get(url, desktop);
         assert.match(await client.text(), /id="login-form"/);

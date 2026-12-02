@@ -26,6 +26,11 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     private string? _cvarOwner;
     private string? _roundBackupPrefix;
     private string? _roundBackupMap;
+    private bool _preparingChaos;
+    private ChaosWarmupBaseline? _baseline;
+    internal Func<ChaosWarmupBaseline?> LoadChaosBaseline { get; set; } = ChaosWarmupBaseline.Load;
+    internal Action<string> LogWarmup { get; set; } = _ => { };
+
     private sealed record PendingRoundRestore(int Round);
     private PendingRoundRestore? _pendingRoundRestore;
 
@@ -203,12 +208,17 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Fail("Warmup 秒数必须在 1 到 300 之间。");
 
         var provider = _activeProvider;
+        bool paced = provider.Descriptor.Id == "chaos";
+        GameModeStartRequest request;
         try
         {
-            var request = new GameModeStartRequest(provider.Descriptor.Id, mapName ?? _getCurrentMap(), seconds,
+            request = new GameModeStartRequest(provider.Descriptor.Id, mapName ?? _getCurrentMap(), seconds,
                 new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase));
-            var validation = provider.ValidateStart(request, CreateContext());
-            if (!validation.Success) return validation;
+            if (!paced)
+            {
+                var validation = provider.ValidateStart(request, CreateContext());
+                if (!validation.Success) return validation;
+            }
         }
         catch (Exception ex) { return GameModeResult.Fail($"启动模式校验失败：{ex.Message}"); }
 
@@ -216,17 +226,80 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Fail(AuthorityConflict);
 
         _state = _state with { MatchId = Guid.NewGuid().ToString("N"), RoundTimeline = 0 };
+        if (paced)
+        {
+            _preparingChaos = true;
+            _state = _state with { Lifecycle = GameModeLifecycleState.Warmup, WarmupSeconds = seconds,
+                Error = null, Revision = _state.Revision + 1 };
+            try { ScheduleChaosStart(provider, request); }
+            catch (Exception ex) { return FailAndRestore($"准备热身失败：{ex.Message}"); }
+            return GameModeResult.Ok("正在准备规则轮盘热身。");
+        }
         try { return BeginWarmup(provider, seconds); }
         catch (Exception ex) { return FailAndRestore($"启动模式失败：{ex.Message}"); }
     }
 
-    private GameModeResult BeginWarmup(ICaorenCupGameModeProvider provider, int seconds)
+    // Timer callbacks run outside player chat / menu dispatch. Don't queue the next set until
+    // the previous tick has finished; a hitch must not cause all remaining writes in one tick.
+    private void ScheduleChaosStart(ICaorenCupGameModeProvider provider, GameModeStartRequest request)
+    {
+        long revision = _state.Revision;
+        string? map = _getCurrentMap();
+        void Later(Action step) => _scheduleTimer(.1f, () =>
+        {
+            if (!_preparingChaos || _state.Revision != revision || !OwnsMatch) return;
+            try
+            {
+                if (map != _getCurrentMap() || !ReferenceEquals(CaorenCupGameModeRegistry.Find(request.ModeId), provider))
+                    throw new InvalidOperationException("地图或已加载的模式已变更。");
+                step();
+            }
+            catch (Exception ex)
+            {
+                var failure = FailAndRestore($"准备热身失败：{ex.Message}");
+                _notify(failure.Message);
+            }
+        });
+
+        void Begin(bool baselineApplied)
+        {
+            var result = BeginWarmup(provider, request.WarmupSeconds, baselineApplied);
+            if (!result.Success) _notify(result.Message);
+            else { _preparingChaos = false; _baseline = null; }
+        }
+        void ApplyBatch()
+        {
+            if (!_baseline!.Advance()) { Later(ApplyBatch); return; }
+            LogWarmup($"Chaos common baseline applied; changed={_baseline.Changed}");
+            Later(() => Begin(true));
+        }
+        Later(() =>
+        {
+            var result = provider.ValidateStart(request, CreateContext());
+            if (!result.Success) throw new InvalidOperationException(result.Message);
+            _baseline = LoadChaosBaseline();
+            if (_baseline is not null) { ApplyBatch(); return; }
+
+            // A custom config may contain aliases, nested execs, quoted strings, etc.
+            // Preserve it as a single engine exec rather than parsing or rewriting it.
+            LogWarmup("Chaos common baseline: native exec for custom/missing config");
+            Begin(false);
+        });
+    }
+
+    internal void CancelChaosWarmupOnMapEnd()
+    {
+        if (OwnsMatch && _state is { ModeId: "chaos", Lifecycle: GameModeLifecycleState.Warmup })
+            Stop();
+    }
+
+    private GameModeResult BeginWarmup(ICaorenCupGameModeProvider provider, int seconds, bool baselineApplied = false)
     {
         var context = CreateContext(seconds);
 
         if (provider is not ICaorenCupLocalGameModeProvider)
         {
-            _executeServerCommand("exec grass/default_common.cfg");
+            if (!baselineApplied) _executeServerCommand("exec grass/default_common.cfg");
             if (!string.IsNullOrWhiteSpace(provider.Descriptor.ConfigFileName))
                 _executeServerCommand($"exec grass/{provider.Descriptor.ConfigFileName}");
         }
@@ -276,7 +349,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Fail(AuthorityConflict);
 
         _pendingRoundRestore = null;
-        var result = RestoreModeSettings(_activeProvider);
+        var result = RestoreModeSettings(_preparingChaos && !_providerNeedsStop ? null : _activeProvider);
         if (result.Pending)
         {
             if (_state.Lifecycle != GameModeLifecycleState.Stopping)
@@ -295,7 +368,8 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     {
         var mode = _activeProvider?.Descriptor.DisplayName ?? "未选择";
         var error = string.IsNullOrWhiteSpace(_state.Error) ? string.Empty : $"，错误：{_state.Error}";
-        return $"模式：{mode} | 状态：{_state.Lifecycle} | Warmup：{_state.WarmupSeconds} 秒{error}";
+        string phase = _preparingChaos ? "准备热身" : _state.Lifecycle.ToString();
+        return $"模式：{mode} | 状态：{phase} | Warmup：{_state.WarmupSeconds} 秒{error}";
     }
 
     internal GameModeResult? FinishLiveMatch() =>
@@ -373,6 +447,9 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     {
         try
         {
+            _preparingChaos = false;
+            _baseline?.Rollback();
+            _baseline = null;
             var result = provider?.OnStopped(CreateContext()) ?? GameModeResult.Ok("模式设置已恢复。");
             if (result.Success && !result.Pending) _providerNeedsStop = false;
             _managedCvars.ResetOwner(_cvarOwner ?? string.Empty);

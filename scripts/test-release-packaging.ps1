@@ -25,6 +25,11 @@ function Put([string]$Relative, [string]$Text) {
 
 $manifest = Read-ServerPackageManifest $repo
 Check (@($manifest.plugins).Count -eq 15) '15 buildable plugin projects and destinations'
+$cfgs = @($manifest.plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig } | Sort-Object -Unique)
+Check (($cfgs -join ',') -eq 'default_ability.cfg,default_common.cfg,default_competitive.cfg,default_duel.cfg,default_rush.cfg,default_unbalanced.cfg') 'full server package includes every registered mode configuration'
+foreach ($cfg in $cfgs) {
+    Check (Test-Path -LiteralPath (Join-Path $repo "cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/$cfg") -PathType Leaf) "mode CFG exists: $cfg"
+}
 Check (@($manifest.externalComponents.name) -contains 'CS2Snake') 'Snake is an explicit external component'
 $duelName = 'CaorenCupGamemode_Duel'
 $selected = @(Select-ReleaseModules $manifest @($duelName, 'CS2MiniGames'))

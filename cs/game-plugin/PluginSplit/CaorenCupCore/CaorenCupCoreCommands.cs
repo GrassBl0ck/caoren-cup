@@ -104,9 +104,8 @@ public sealed partial class CaorenCupCorePlugin
 
     private void OnCommandModifications(CCSPlayerController? player, CommandInfo info)
     {
-        if (player is null) return;
         foreach (var line in PluginHelpCatalog.Render(CaorenCupModuleRegistry.Snapshot()))
-            CaorenCupChat.PrintHelpToChat(player, line);
+            CaorenCupCommandHelp.ReplyLine(player, line);
     }
 
     private void OnCommandStatus(CCSPlayerController? player, CommandInfo info)

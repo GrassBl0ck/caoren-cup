@@ -45,12 +45,12 @@ export function registerBoardPages(app: express.Express, options: {
                     stat(installer).catch(() => null),
                 ]);
                 if (!file?.isFile()) {
-                    const fallback = html.replace(' · {{installerSize}}', '')
+                    const fallback = html.replace('{{installerVersion}}', '').replace(' · {{installerSize}}', '')
                         .replace('href="/downloads/caotai-cup-setup.msi" download', 'aria-disabled="true"')
                         .replace('下载 Windows 客户端（推荐）', '客户端安装包暂不可用');
                     return res.type('html').send(fallback);
                 }
-                return res.type('html').send(html.replace('{{installerSize}}', (file.size / 1048576).toFixed(1) + ' MiB'));
+                return res.type('html').send(html.replace('{{installerVersion}}', installerVersion ? ' v' + installerVersion : '').replace('{{installerSize}}', (file.size / 1048576).toFixed(1) + ' MiB'));
             } catch {
                 return res.status(503).type('text').send('草台杯安装包暂时无法下载，请稍后重试。');
             }

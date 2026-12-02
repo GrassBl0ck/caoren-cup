@@ -22,7 +22,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Duel build failed' }
 
 $cfgTarget = Join-Path $outputRoot 'cfg/grass'
 $null = New-Item -ItemType Directory -Path $cfgTarget -Force
-foreach ($name in 'default_common.cfg', 'default_unbalanced.cfg') {
+$manifest = Get-Content -LiteralPath (Join-Path $splitDir '../../../scripts/server-package-manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
+$modeConfigs = $manifest.plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig }
+foreach ($name in ($modeConfigs | Sort-Object -Unique)) {
     Copy-Item -LiteralPath (Join-Path $splitDir "CaorenCupCore/ModeConfigs/$name") -Destination $cfgTarget
 }
 

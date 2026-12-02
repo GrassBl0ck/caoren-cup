@@ -8,6 +8,7 @@
   <ItemGroup>
     <PackageReference Include="CounterStrikeSharp.API" Version="1.0.374" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
+    <EmbeddedResource Include="ModeConfigs/default_common.cfg" LogicalName="CaorenCup.Core.DefaultCommon" />
     <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
     <InternalsVisibleTo Include="CaorenCupPlugin.Tests" />
   </ItemGroup>

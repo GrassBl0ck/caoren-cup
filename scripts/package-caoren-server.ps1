@@ -86,11 +86,13 @@ foreach ($plugin in $plugins) {
         $required += "$relative/LICENSE", "$relative/Microsoft.Data.Sqlite.dll", "$relative/runtimes/linux-x64/native/libe_sqlite3.so"
     }
 }
-if ('CaorenCupGamemode_Unbalanced' -in @($plugins.name)) {
+$modeConfigs = @($plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig })
+if (@($plugins | Where-Object { $_.name -like 'CaorenCupGamemode_*' }).Count) { $modeConfigs += 'default_common.cfg' }
+if ($modeConfigs.Count) {
     $cfgRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs'
     $target = Resolve-ReleasePath $stage 'cfg/grass'
     $null = New-Item -ItemType Directory -Path $target -Force
-    foreach ($name in 'default_common.cfg', 'default_unbalanced.cfg') {
+    foreach ($name in ($modeConfigs | Sort-Object -Unique)) {
         Copy-Item -LiteralPath (Join-Path $cfgRoot $name) -Destination $target
         $required += "cfg/grass/$name"
     }
