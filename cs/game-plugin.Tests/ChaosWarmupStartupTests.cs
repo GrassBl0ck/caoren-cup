@@ -6,6 +6,7 @@ using Xunit;
 
 namespace CaorenCup.GamePlugin.Tests;
 
+[Collection("Game mode state")]
 public sealed class ChaosWarmupStartupTests
 {
     private sealed class Mode : ICaorenCupGameModeProvider
@@ -104,8 +105,42 @@ public sealed class ChaosWarmupStartupTests
             .Where(line => line.Length > 0 && !line.StartsWith("//")).ToArray();
         Assert.True(ChaosWarmupBaseline.IsShippedFile(commands));
         Assert.True(ChaosWarmupBaseline.IsShippedFile(commands.SkipLast(3)));
+        Assert.Equal(new[] { ("mp_team_intro_type", "none"), ("mp_team_intro_time", "0") },
+            CommonTeamIntro.FromConfig(commands));
+        var legacy = commands.Where(line => !CommonTeamIntro.IsSetting(line.Split(' ')[0])).ToArray();
+        Assert.True(ChaosWarmupBaseline.IsShippedFile(legacy));
+        Assert.True(ChaosWarmupBaseline.IsShippedFile(legacy.SkipLast(3)));
+        Assert.False(ChaosWarmupBaseline.IsShippedFile(commands.Select(line =>
+            line == "mp_team_intro_type none" ? "mp_team_intro_type normal" : line)));
         Assert.False(ChaosWarmupBaseline.IsShippedFile(commands.Append("exec local.cfg")));
         Assert.False(ChaosWarmupBaseline.IsShippedFile(commands.Select(line => line == "sv_gravity 800" ? "sv_gravity 400" : line)));
+    }
+
+    private sealed class LocalIntroMode(List<string> steps) : ICaorenCupLocalGameModeProvider
+    {
+        public GameModeDescriptor Descriptor { get; } = new("local-intro-test", "local", "test", [], null, 15, []);
+        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) { steps.Add("local-warmup"); return GameModeResult.Ok("ok"); }
+        public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) { }
+    }
+
+    [Fact] public void Locally_managed_warmup_inherits_only_the_shared_presentation()
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var steps = new List<string>();
+        var mode = new LocalIntroMode(steps);
+        CaorenCupGameModeRegistry.Register(mode);
+        try
+        {
+            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => {}, steps.Add, () => "de_ancient", _ => {})
+                { ApplySharedIntro = () => steps.Add("intro") };
+            Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
+            Assert.True(runtime.Start().Success);
+            Assert.Equal(new[] { "intro", "local-warmup" }, steps);
+        }
+        finally { CaorenCupGameModeRegistry.Unregister(mode); }
     }
 
     [Fact] public void Unregistering_the_provider_cancels_the_setup()

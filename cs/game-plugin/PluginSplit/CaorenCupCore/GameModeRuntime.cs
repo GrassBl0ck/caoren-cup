@@ -29,6 +29,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     private bool _preparingChaos;
     private ChaosWarmupBaseline? _baseline;
     internal Func<ChaosWarmupBaseline?> LoadChaosBaseline { get; set; } = ChaosWarmupBaseline.Load;
+    internal Action ApplySharedIntro { get; init; } = () => { };
     internal Action<string> LogWarmup { get; set; } = _ => { };
 
     private sealed record PendingRoundRestore(int Round);
@@ -297,7 +298,8 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     {
         var context = CreateContext(seconds);
 
-        if (provider is not ICaorenCupLocalGameModeProvider)
+        if (provider is ICaorenCupLocalGameModeProvider) ApplySharedIntro();
+        else
         {
             if (!baselineApplied) _executeServerCommand("exec grass/default_common.cfg");
             if (!string.IsNullOrWhiteSpace(provider.Descriptor.ConfigFileName))

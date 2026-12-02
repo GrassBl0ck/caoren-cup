@@ -22,7 +22,7 @@ internal sealed record RevealCard(string Title, string Summary, string Category)
 
 internal sealed class RevealDraw
 {
-    public const int CardCount = 16, FirstStop = 8, SecondStop = 11;
+    public const int CardCount = 25, FirstStop = 12, SecondStop = 22;
     public RevealCard[] Strip { get; }
     public RevealCard[] Results { get; }
     public RevealDraw(IReadOnlyList<ChaosRule> selected, IReadOnlyList<ChaosRule> pool, Random random)
@@ -60,14 +60,17 @@ internal interface IRevealSurface
 // A freeze can end earlier than the configured duration. All paths share one detail-announcement latch.
 internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<ChaosRule>> announce, Action<string> log)
 {
-    internal const float FirstAt = 2.45f, SecondStart = 2.9f, SecondAt = 3.95f;
-    private static readonly float[] Ticks = [.27f, .55f, .92f, 1.44f, 2.04f, 3.16f, 3.58f];
+    internal const float LeadIn = .40f, FirstSpin = 4.85f, BetweenSpins = .50f, SecondSpin = 3.80f;
+    private const float ChatDelay = .20f, MinimumHold = .45f;
+    private static readonly float[] CueFractions = [.05f, .12f, .20f, .29f, .39f, .50f, .62f, .76f, .91f];
     private IReadOnlyList<ChaosRule>? _group;
-    private float _start, _finish, _hide, _freezeEnd;
+    private float _nextPhase, _spinStart, _freezeEnd, _detailsAt, _hideAt;
     private bool _preparing, _compact;
     private int _phase, _cue;
     private bool _detailed;
     public bool Waiting => _group != null && !_detailed;
+
+    private float FullDuration => LeadIn + FirstSpin + (_group!.Count == 2 ? BetweenSpins + SecondSpin : 0f);
 
     public void Start(IReadOnlyList<ChaosRule> group, IReadOnlyList<ChaosRule> pool, float now, float freeze, Random random)
     {
@@ -75,13 +78,11 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
         if (group.Count == 0) return;
         _group = group;
         _detailed = false;
-        _start = now;
         _phase = _cue = 0;
         try
         {
-            _finish = group.Count == 1 ? FirstAt : SecondAt;
             _freezeEnd = now + freeze;
-            _compact = group.Count > 2 || freeze < _finish + .45f;
+            _compact = group.Count > 2 || freeze < FullDuration + MinimumHold;
             if (freeze <= .18f || !surface.Prepare(new(group, pool, random), _compact)) { EndFreeze(); return; }
             _preparing = true;
             AdvancePreparation(now);
@@ -94,41 +95,66 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
         if (now >= _freezeEnd) { EndFreeze(); return; }
         if (!surface.AdvancePreparation(now)) return;
         _preparing = false;
-        _start = now;
-        _compact |= _freezeEnd - now < _finish + .45f;
+        _compact |= _freezeEnd - now < FullDuration + MinimumHold;
         surface.Show(_compact);
-        if (_compact)
-        {
-            _phase = 4;
-            _finish = 0;
-            surface.ShowResults();
-        }
-        _hide = Math.Min(_freezeEnd - now, _finish + (_group!.Count > 2 ? 2.6f : 1.65f));
+        if (_compact) Settle(now, cue: false);
+        else _nextPhase = now + LeadIn;
+    }
+
+    private void Settle(float now, bool cue)
+    {
+        _phase = 4;
+        surface.ShowResults();
+        if (cue) surface.Cue();
+        _detailsAt = now + ChatDelay;
+        _hideAt = Math.Min(_freezeEnd, now + (_group!.Count > 2 ? 2.6f : 1.65f));
     }
 
     public void Tick(float now)
     {
         if (_group == null) return;
-        var elapsed = now - _start;
         try
         {
+            if (now >= _freezeEnd) { EndFreeze(); return; }
             if (_preparing) { AdvancePreparation(now); return; }
-            if (elapsed >= _hide) { EndFreeze(); return; }
-            if (_phase == 4) { if (elapsed >= _finish + .20f) Details(); return; }
-            if (elapsed >= _finish)
+            if (_phase == 4)
             {
-                _phase = 4;
-                surface.ShowResults();
-                surface.Cue();
+                if (now >= _hideAt) EndFreeze();
+                else if (now >= _detailsAt) Details();
                 return;
             }
-            if (_phase == 0 && elapsed >= .12f) { surface.StartFirst(); _phase = 1; }
-            if (_phase == 1 && elapsed >= FirstAt) { surface.PinFirst(); surface.Cue(); _phase = 2; }
-            if (_phase == 2 && elapsed >= SecondStart) { surface.StartSecond(); _phase = 3; }
-            if (_cue < Ticks.Length && elapsed >= Ticks[_cue])
+            if (now < _nextPhase)
             {
-                while (_cue < Ticks.Length && elapsed >= Ticks[_cue]) _cue++;
-                surface.Cue();
+                if (_phase is 1 or 3)
+                {
+                    float progress = (now - _spinStart) / (_phase == 1 ? FirstSpin : SecondSpin);
+                    if (_cue < CueFractions.Length && progress >= CueFractions[_cue])
+                    {
+                        while (_cue < CueFractions.Length && progress >= CueFractions[_cue]) _cue++;
+                        surface.Cue();
+                    }
+                }
+                return;
+            }
+            // Start each duration when its command is sent, not at a deadline inherited
+            // from preparation. A late server tick must never fast-forward a client spin.
+            switch (_phase)
+            {
+                case 0:
+                    surface.StartFirst();
+                    _spinStart = now; _nextPhase = now + FirstSpin; _cue = 0; _phase = 1;
+                    break;
+                case 1 when _group.Count == 2:
+                    surface.PinFirst(); surface.Cue();
+                    _nextPhase = now + BetweenSpins; _phase = 2;
+                    break;
+                case 2:
+                    surface.StartSecond();
+                    _spinStart = now; _nextPhase = now + SecondSpin; _cue = 0; _phase = 3;
+                    break;
+                default:
+                    Settle(now, cue: true);
+                    break;
             }
         }
         catch (Exception ex) { Fallback(ex); }

@@ -34,11 +34,35 @@ public class ChaosRevealTests
         reveal.Start(rules,rules,20,15,new(4));
         Assert.Equal(RevealCard.From(rules[0]),surface.Draw!.Strip[RevealDraw.FirstStop]);
         Assert.Equal(RevealCard.From(rules[1]),surface.Draw.Strip[RevealDraw.SecondStop]);
-        foreach (float t in new[]{.2f,2.5f,3f,4f}) reveal.Tick(20+t);
+        reveal.Tick(20.3f);
+        Assert.Equal(new[]{"strip"}, events);
+        reveal.Tick(20.5f);
+        reveal.Tick(25.3f);
+        Assert.Equal(new[]{"strip","spin"}, events);
+        reveal.Tick(25.4f);
+        reveal.Tick(26f);
+        reveal.Tick(29.7f);
+        Assert.Equal(new[]{"strip","spin","pin","again"},events);
+        reveal.Tick(29.9f);
         Assert.Equal(new[]{"strip","spin","pin","again","results"},events);
-        reveal.Tick(24.25f); reveal.Tick(24.5f); reveal.EndFreeze(); reveal.Tick(40);
+        reveal.Tick(30.2f); reveal.Tick(30.5f); reveal.EndFreeze(); reveal.Tick(40);
         Assert.Equal(new[]{"strip","spin","pin","again","results","造成 85 点伤害。","hide"}, events);
     }
+    [Fact] public void A_late_tick_starts_the_first_spin_instead_of_skipping_it()
+    {
+        var events = new List<string>();
+        var group = new[] { Rule("A"), Rule("B") };
+        var reveal = new ChaosReveal(new Surface(events), _ => events.Add("details"), _ => { });
+        reveal.Start(group, group, 0, 18, new(6));
+        reveal.Tick(5.5f);
+        reveal.Tick(6f);
+        Assert.Equal(new[] { "strip", "spin" }, events);
+        reveal.Tick(10.4f);
+        Assert.Equal("pin", events[^1]);
+        reveal.EndFreeze();
+        Assert.Equal(new[] { "strip", "spin", "pin", "details", "hide" }, events);
+    }
+
     [Theory]
     [InlineData(1,1.1f)] [InlineData(8,15f)]
     public void Compact_view_shows_every_selection_without_spinning(int count,float seconds)
@@ -99,6 +123,35 @@ public class ChaosRevealTests
         var layouts = Path.Combine(dir.FullName, "cs/game-plugin/Features/InGameMenu/resources/panorama/layout/custom_game");
         var menu = System.Xml.Linq.XDocument.Load(Path.Combine(layouts, "caoren_admin_menu.vxml"));
         var reveal = System.Xml.Linq.XDocument.Load(Path.Combine(layouts, "caoren_chaos_reveal.vxml"));
+        var slots = reveal.Descendants().Select(el => (string?)el.Attribute("id"))
+            .Where(id => id?.StartsWith("slot") == true).ToArray();
+        Assert.Equal(Enumerable.Range(0, RevealDraw.CardCount).Select(i => "slot" + i), slots);
+        var css = File.ReadAllText(Path.GetFullPath(Path.Combine(layouts, "../../styles/custom_game/caoren_chaos_reveal.vcss")));
+        double LengthOf(string expression, string? source = null)
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(source ?? css, expression);
+            Assert.True(match.Success, expression);
+            return double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        double tile = LengthOf(@"\.Tile \{ width: (\d+)px");
+        double pitch = tile + LengthOf(@"\.Tile \{[^}]*margin-right: (\d+)px");
+        double marker = LengthOf(@"\.MarkerUpper, \.MarkerLower \{ x: (\d+)px");
+        Assert.Equal(RevealDraw.CardCount * pitch, LengthOf(@"\.Track \{ width: (\d+)px"));
+        double start = 0;
+        foreach (var (phase, stop, seconds) in new[] {
+            ("First", RevealDraw.FirstStop, ChaosReveal.FirstSpin), ("Second", RevealDraw.SecondStop, ChaosReveal.SecondSpin) })
+        {
+            var rule = System.Text.RegularExpressions.Regex.Match(css, @"\.Track\." + phase + @" \{([^}]+)\}").Groups[1].Value;
+            var end = LengthOf(@"translateX\((-?\d+)px\)", rule);
+            Assert.InRange(marker - end - stop * pitch, 1, tile - 1);
+            Assert.InRange((start - end) / pitch, 9, 12);
+            Assert.Equal((double)seconds, LengthOf(@"animation-duration: ([\d.]+)s", rule), 3);
+            Assert.Contains($"animation-name: Chaos{phase}Pass", rule);
+            var motion = css[css.IndexOf($"@keyframes 'Chaos{phase}Pass'", StringComparison.Ordinal)..];
+            Assert.Equal(start, LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion));
+            Assert.Equal(end, LengthOf(@"100% \{ transform: translateX\((-?\d+)px\)", motion));
+            start = end;
+        }
         var known = menu.Descendants().SelectMany(e => e.Attributes().Select(a => (e.Name, a.Name))).ToHashSet();
         foreach (var e in reveal.Descendants())
             foreach (var a in e.Attributes())

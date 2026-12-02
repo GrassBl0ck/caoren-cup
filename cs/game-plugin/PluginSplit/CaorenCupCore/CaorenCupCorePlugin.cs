@@ -56,14 +56,14 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             command => CounterStrikeSharp.API.Server.ExecuteCommand(command),
             () => CounterStrikeSharp.API.Server.MapName,
             message => CaorenCupChat.PrintToChatAll(message),
-            PerformReset) { LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note) };
+            PerformReset) { LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note), ApplySharedIntro = ApplySharedIntro };
         RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelChaosWarmupOnMapEnd());
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);
-        RegisterListener<Listeners.OnMapStart>(_ => ScheduleMatchZyPracticeOnlyGuard());
+        RegisterListener<Listeners.OnMapStart>(_ => ScheduleMapSetup());
         RegisterMatchZyPracticeStateListeners();
-        ScheduleMatchZyPracticeOnlyGuard();
+        ScheduleMapSetup();
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
         RegisterEventHandler<EventRoundStart>(ConfirmEngineRoundRestore, HookMode.Pre);
@@ -71,10 +71,17 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
     }
 
 
-    private void ScheduleMatchZyPracticeOnlyGuard()
+    private void ApplySharedIntro()
+    {
+        try { CommonTeamIntro.Apply(); }
+        catch (Exception ex) { Logger.LogWarning(ex, "Could not apply the shared team intro settings."); }
+    }
+
+    private void ScheduleMapSetup()
     {
         AddTimer(0.25f, () =>
         {
+            ApplySharedIntro();
             // MatchZy remains installed for /prac, but must not auto-enter match mode.
             // The guard runs after plugin loading and before MatchZy's delayed AutoStart.
             Server.ExecuteCommand("matchzy_autostart_mode 0");

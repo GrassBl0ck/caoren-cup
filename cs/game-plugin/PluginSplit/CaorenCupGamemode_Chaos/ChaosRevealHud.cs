@@ -53,6 +53,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
     }
     public void Show(bool compact)
     {
+        _withStrip &= !compact;
         if (_selected > 2) Class("chaos", "Many");
         if (compact) Class("chaos", "Compact");
         Class("chaos", "Visible");

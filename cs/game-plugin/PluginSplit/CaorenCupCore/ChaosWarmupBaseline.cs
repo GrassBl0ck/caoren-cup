@@ -19,7 +19,7 @@ internal sealed class ChaosWarmupBaseline
 
     internal static ChaosWarmupBaseline? Load()
     {
-        var path = Path.Combine(Server.GameDirectory, "csgo", "cfg", "grass", "default_common.cfg");
+        var path = CommonTeamIntro.ConfigPath;
         if (!File.Exists(path)) return null;
         var lines = File.ReadAllLines(path);
         if (!IsShippedFile(lines)) return null;
@@ -38,11 +38,11 @@ internal sealed class ChaosWarmupBaseline
             .Where(x => x.Length != 0 && !x.StartsWith("//", StringComparison.Ordinal)).ToArray();
         var expected = Commands(reader.ReadToEnd().Split('\n'));
         var actual = Commands(lines);
-        if (expected.SequenceEqual(actual)) return true;
-        // Older installations have the same common defaults without the round-backup footer.
         var footer = new[] { "mp_backup_round_auto 1", "mp_backup_round_file caoren_backup", "mp_backup_restore_load_autopause 1" };
-        return expected.TakeLast(footer.Length).SequenceEqual(footer)
-            && expected.SkipLast(footer.Length).SequenceEqual(actual);
+        bool Matches(string[] version) => version.SequenceEqual(actual)
+            || (version.TakeLast(footer.Length).SequenceEqual(footer) && version.SkipLast(footer.Length).SequenceEqual(actual));
+        // Both shipped generations also exist without the round-backup footer.
+        return Matches(expected) || Matches(expected.Where(line => !CommonTeamIntro.IsSetting(line.Split(' ')[0])).ToArray());
     }
 
     private static readonly Regex Assignment = new(@"^([a-zA-Z_][a-zA-Z_0-9]*)[ \t]+([-+.a-zA-Z_0-9]+)$", RegexOptions.CultureInvariant);

@@ -91,6 +91,51 @@
               <Label class="Type" text="{s:slot15_type}"/>
               <Label class="Title" text="{s:slot15_title}"/>
             </Panel>
+            <Panel id="slot16" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot16_type}"/>
+              <Label class="Title" text="{s:slot16_title}"/>
+            </Panel>
+            <Panel id="slot17" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot17_type}"/>
+              <Label class="Title" text="{s:slot17_title}"/>
+            </Panel>
+            <Panel id="slot18" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot18_type}"/>
+              <Label class="Title" text="{s:slot18_title}"/>
+            </Panel>
+            <Panel id="slot19" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot19_type}"/>
+              <Label class="Title" text="{s:slot19_title}"/>
+            </Panel>
+            <Panel id="slot20" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot20_type}"/>
+              <Label class="Title" text="{s:slot20_title}"/>
+            </Panel>
+            <Panel id="slot21" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot21_type}"/>
+              <Label class="Title" text="{s:slot21_title}"/>
+            </Panel>
+            <Panel id="slot22" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot22_type}"/>
+              <Label class="Title" text="{s:slot22_title}"/>
+            </Panel>
+            <Panel id="slot23" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot23_type}"/>
+              <Label class="Title" text="{s:slot23_title}"/>
+            </Panel>
+            <Panel id="slot24" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot24_type}"/>
+              <Label class="Title" text="{s:slot24_title}"/>
+            </Panel>
             </Panel>
           </Panel>
           <Panel class="MarkerUpper"/><Panel class="MarkerLower"/>
