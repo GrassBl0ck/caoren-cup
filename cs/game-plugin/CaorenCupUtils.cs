@@ -16,8 +16,18 @@ public static class CaorenCupUtils
 
     public static bool TryParseOptionalFloat(string raw, float current, out float value)
     {
-        if (raw.Trim() == "-") { value = current; return true; }
-        return float.TryParse(raw, out value);
+        if (raw.Trim() == "-") { value = current; return float.IsFinite(value); }
+        return TryParseFiniteFloat(raw, out value);
+    }
+
+    internal static bool TryParseFiniteFloat(string raw, out float value) =>
+        float.TryParse(raw, out value) && float.IsFinite(value);
+
+    internal static bool TryParseOptionalSwitch(string raw, bool current, out bool value)
+    {
+        string token = raw.Trim();
+        value = token == "-" ? current : token == "1";
+        return token is "-" or "0" or "1";
     }
 
     public static bool TryParseOptionalInt(string raw, int current, out int value)

@@ -64,6 +64,12 @@ public class ModifierFeature : ICaorenFeature
         string action = info.GetArg(1).Trim().ToLowerInvariant();
         if (IsResetArg(action))
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             Announce("Modifier 已恢复默认。");
             return;
@@ -79,16 +85,16 @@ public class ModifierFeature : ICaorenFeature
                 Reply(player, "/combat damage 已停用，避免和 /dmg 重叠。命中部位倍率请用 /combat hit-scale，普通受伤倍率请用 /dmg。");
                 return;
             case "headshot":
-                HandleSingle(player, info, "mp_damage_headshot_only", "false", "0/1");
+                HandleSingle(player, info, "mp_damage_headshot_only", "false", isToggle: true);
                 return;
             case "vampire":
-                HandleSingle(player, info, "mp_damage_vampiric_amount", "0", "amount");
+                HandleSingle(player, info, "mp_damage_vampiric_amount", "0");
                 return;
             case "drain":
                 Reply(player, "/combat drain 已停用，避免和 /bleed 重叠。请使用 /bleed <t/ct/all/0> <秒> <负数扣血>。");
                 return;
             case "selfdamage":
-                HandleSingle(player, info, "mp_weapon_self_inflict_amount", "0", "amount");
+                HandleSingle(player, info, "mp_weapon_self_inflict_amount", "0");
                 return;
             case "he-damage":
             case "hedamage":
@@ -105,9 +111,9 @@ public class ModifierFeature : ICaorenFeature
 
     private void HandleHitScale(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 5 || !TryParseFloat(info.GetArg(3), out float head) || !TryParseFloat(info.GetArg(4), out float body))
+        if (info.ArgCount != 5 || !TryParseFloat(info.GetArg(3), out float head) || !TryParseFloat(info.GetArg(4), out float body))
         {
-            Reply(player, "用法: /combat hit-scale <t/ct/all/0> <headScale> <bodyScale>");
+            PrintUsage(player);
             return;
         }
 
@@ -121,7 +127,7 @@ public class ModifierFeature : ICaorenFeature
 
         if (!TryGetTeams(target, out bool t, out bool ct))
         {
-            Reply(player, "目标无效，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
@@ -141,15 +147,24 @@ public class ModifierFeature : ICaorenFeature
         Announce($"hit-scale {target} head={head:0.###} body={body:0.###}");
     }
 
-    private void HandleSingle(CCSPlayerController? player, CommandInfo info, string cvar, string fallback, string usage)
+    private void HandleSingle(CCSPlayerController? player, CommandInfo info, string cvar, string fallback, bool isToggle = false)
     {
-        if (info.ArgCount < 3)
+        if (info.ArgCount != 3)
         {
-            Reply(player, $"用法: /combat {info.GetArg(1)} <{usage}>");
+            PrintUsage(player);
             return;
         }
 
         string value = info.GetArg(2).Trim();
+        bool valid = isToggle
+            ? value is "0" or "1" || bool.TryParse(value, out _)
+            : TryParseFloat(value, out _);
+        if (!valid)
+        {
+            PrintUsage(player);
+            return;
+        }
+
         Set(cvar, value, fallback);
         _enabled = true;
         Announce($"{cvar} = {value}");
@@ -157,9 +172,9 @@ public class ModifierFeature : ICaorenFeature
 
     private void HandleHeDamage(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 3 || !TryParseFloat(info.GetArg(2), out float he))
+        if (info.ArgCount != 3 || !TryParseFloat(info.GetArg(2), out float he))
         {
-            Reply(player, "用法: /combat he-damage <scale>");
+            PrintUsage(player);
             return;
         }
 
@@ -170,9 +185,10 @@ public class ModifierFeature : ICaorenFeature
 
     private void HandleLegacyGrenadeDamage(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 3 || !TryParseFloat(info.GetArg(2), out float he))
+        if (info.ArgCount is < 3 or > 4 || !TryParseFloat(info.GetArg(2), out float he) ||
+            (info.ArgCount == 4 && !TryParseFloat(info.GetArg(3), out _)))
         {
-            Reply(player, "用法: /combat he-damage <scale>。火焰伤害请使用 /fh。");
+            PrintUsage(player);
             return;
         }
 
@@ -193,22 +209,15 @@ public class ModifierFeature : ICaorenFeature
     }
 
     private static bool TryParseFloat(string value, out float result) =>
-        float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out result);
+        float.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out result)
+        && float.IsFinite(result);
 
     private static string Format(float value) => value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
     private static bool IsResetArg(string arg) => arg is "0" or "off" or "disable" or "reset";
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "/combat hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)");
-        Reply(player, "/combat headshot <0/1>  (全局)");
-        Reply(player, "/combat vampire <amount>  (全局)");
-        Reply(player, "/combat selfdamage <amount>  (全局)");
-        Reply(player, "/combat he-damage <scale>  (全局)");
-        Reply(player, "/combat reset");
-        Reply(player, "普通受伤倍率/锁血用 /dmg；持续扣血用 /bleed；火焰伤害用 /fh。");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/combat");
 
     private bool HasRoot(CCSPlayerController? player)
     {

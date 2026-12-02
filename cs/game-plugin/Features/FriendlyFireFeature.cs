@@ -61,6 +61,12 @@ public class FriendlyFireFeature : ICaorenFeature
         // 1. 一键禁用
         if (arg1 == "0" || arg1 == "off")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用 (恢复官方默认友伤规则)"));
@@ -68,28 +74,28 @@ public class FriendlyFireFeature : ICaorenFeature
         }
 
         // 2. 参数解析
-        if (info.ArgCount < 4)
+        if (info.ArgCount != 4)
         {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
+            PrintUsage(player);
             return;
         }
 
         string target = arg1;
         if (target != "t" && target != "ct" && target != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
+            PrintUsage(player);
             return;
         }
 
-        if (!float.TryParse(info.GetArg(2), out float multiplier))
+        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float multiplier))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的倍数数值。");
+            PrintUsage(player);
             return;
         }
 
         if (!int.TryParse(info.GetArg(3), out int allowKillInt) || (allowKillInt != 0 && allowKillInt != 1))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的保护参数，只能输入 1(允许击杀) 或 0(禁止击杀留1血)。");
+            PrintUsage(player);
             return;
         }
 
@@ -111,17 +117,8 @@ public class FriendlyFireFeature : ICaorenFeature
         CaorenCupUtils.PrintToChatAll($" 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 效果:{effectStr}{ChatColors.Default} | 保护:{killStr}{ChatColors.Default}");
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== Friendly Fire 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/ffire 0{ChatColors.Default} : 一键禁用并恢复官方规则");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/ffire <t/ct/all> <倍数> <1/0是否可击杀>{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /ffire all 1 0 (全员打队友1倍全额伤害，但打不死会留1血)");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /ffire t -1 1 (T阵营打队友变成回血，击杀参数无所谓)");
-        CaorenCupUtils.PrintToChat(player, $" 注意: 官方默认倍率为 0.33。输入 0 为免疫友伤。");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/ffire");
 
     // --- 游戏核心拦截逻辑 ---
 

@@ -7,6 +7,7 @@ public enum GameModeLifecycleState
     Live,
     Stopped,
     Error,
+    Stopping,
 }
 
 public enum GameModeCvarType
@@ -53,6 +54,7 @@ public sealed record GameModeStartRequest(
 
 public sealed record GameModeResult(bool Success, string Message)
 {
+    public bool Pending { get; init; }
     public static GameModeResult Ok(string message) => new(true, message);
     public static GameModeResult Fail(string message) => new(false, message);
 }
@@ -62,6 +64,8 @@ public sealed class GameModeRuntimeContext
     public required Action<string> ExecuteServerCommand { get; init; }
     public required Func<string?> GetCurrentMap { get; init; }
     public required Action<string> Notify { get; init; }
+    public int WarmupSeconds { get; init; }
+    public Func<GameModeResult>? RequestStop { get; init; }
 }
 
 public interface ICaorenCupGameModeProvider
@@ -74,9 +78,16 @@ public interface ICaorenCupGameModeProvider
 }
 
 
+// Local modes own their engine rules and do not participate in formal round backups or web matches.
+public interface ICaorenCupLocalGameModeProvider : ICaorenCupGameModeProvider
+{
+    void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply);
+}
+
 public interface ICaorenCupGameModeRuntime
 {
     ActiveGameModeState State { get; }
+    bool IsLocalMatchActive => false;
     IReadOnlyList<GameModeDescriptor> AvailableModes { get; }
     GameModeResult SelectMode(string modeId);
     GameModeResult SetOverride(string name, string value, bool webSource);

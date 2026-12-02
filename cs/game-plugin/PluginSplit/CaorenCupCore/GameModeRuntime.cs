@@ -50,6 +50,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     internal long RoundTimeline => _state.RoundTimeline;
     internal bool RoundRestorePending => _pendingRoundRestore is not null;
 
+    public bool IsLocalMatchActive => OwnsMatch && _activeProvider is ICaorenCupLocalGameModeProvider;
     private bool OwnsMatch => CaorenCupMatchAuthority.IsOwnedBy(this);
     internal bool CleanupPending => _state.Lifecycle == GameModeLifecycleState.Error && OwnsMatch;
 
@@ -120,7 +121,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Fail("模式 ID 不能为空。");
         if (CaorenCupPracticeState.IsPracticeActive)
             return GameModeResult.Fail("当前处于 MatchZy Practice，请先使用 /sleep 退出练习模式。");
-        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live)
+        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("Warmup 或正式比赛开始后不能切换模式。");
 
         var provider = CaorenCupGameModeRegistry.Find(normalized);
@@ -164,7 +165,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         if (CleanupPending) return GameModeResult.Fail(CleanupRequired);
         if (_activeProvider is null || string.IsNullOrWhiteSpace(_state.ModeId))
             return GameModeResult.Fail("请先选择模式。");
-        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live)
+        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("Warmup 或正式比赛开始后不能修改模式 CVar。");
 
         var definition = _activeProvider.Descriptor.Cvars.FirstOrDefault(item =>
@@ -191,40 +192,44 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Fail("请先选择模式。");
         if (CaorenCupPracticeState.IsPracticeActive)
             return GameModeResult.Fail("当前处于 MatchZy Practice，请先使用 /sleep 退出练习模式。");
-        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live)
+        if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("当前已有模式正在运行。");
+
+        if (!ReferenceEquals(CaorenCupGameModeRegistry.Find(_activeProvider.Descriptor.Id), _activeProvider))
+            return GameModeResult.Fail("已选模式已卸载，请重新选择。");
 
         var seconds = warmupSeconds ?? _activeProvider.Descriptor.DefaultWarmupSeconds;
         if (seconds is < 1 or > 300)
             return GameModeResult.Fail("Warmup 秒数必须在 1 到 300 之间。");
 
+        var provider = _activeProvider;
+        try
+        {
+            var request = new GameModeStartRequest(provider.Descriptor.Id, mapName ?? _getCurrentMap(), seconds,
+                new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase));
+            var validation = provider.ValidateStart(request, CreateContext());
+            if (!validation.Success) return validation;
+        }
+        catch (Exception ex) { return GameModeResult.Fail($"启动模式校验失败：{ex.Message}"); }
+
         if (!CaorenCupMatchAuthority.TryAcquireCore(this))
             return GameModeResult.Fail(AuthorityConflict);
 
         _state = _state with { MatchId = Guid.NewGuid().ToString("N"), RoundTimeline = 0 };
-        try { return BeginWarmup(_activeProvider, mapName, seconds); }
+        try { return BeginWarmup(provider, seconds); }
         catch (Exception ex) { return FailAndRestore($"启动模式失败：{ex.Message}"); }
     }
 
-    private GameModeResult BeginWarmup(ICaorenCupGameModeProvider provider, string? mapName, int seconds)
+    private GameModeResult BeginWarmup(ICaorenCupGameModeProvider provider, int seconds)
     {
-        var request = new GameModeStartRequest(
-            provider.Descriptor.Id,
-            mapName ?? _getCurrentMap(),
-            seconds,
-            new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase));
-        var context = CreateContext();
-        var validation = provider.ValidateStart(request, context);
-        if (!validation.Success)
-            return FailAndRestore(validation.Message);
+        var context = CreateContext(seconds);
 
-        var cvarValidation = GameModeCvarValidator.Validate(provider.Descriptor, request.Overrides, webSource: true);
-        if (!cvarValidation.Success)
-            return FailAndRestore(cvarValidation.Message);
-
-        _executeServerCommand("exec grass/default_common.cfg");
-        if (!string.IsNullOrWhiteSpace(provider.Descriptor.ConfigFileName))
-            _executeServerCommand($"exec grass/{provider.Descriptor.ConfigFileName}");
+        if (provider is not ICaorenCupLocalGameModeProvider)
+        {
+            _executeServerCommand("exec grass/default_common.cfg");
+            if (!string.IsNullOrWhiteSpace(provider.Descriptor.ConfigFileName))
+                _executeServerCommand($"exec grass/{provider.Descriptor.ConfigFileName}");
+        }
 
         _providerNeedsStop = true;
         var warmup = provider.OnWarmupStarted(context);
@@ -232,15 +237,17 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return FailAndRestore(warmup.Message);
 
         _managedCvars.ResetOwner(_cvarOwner ?? string.Empty);
-        foreach (var definition in provider.Descriptor.Cvars)
+        if (provider is not ICaorenCupLocalGameModeProvider)
         {
-            var value = request.Overrides.TryGetValue(definition.Name, out var overrideValue)
-                ? overrideValue
-                : definition.DefaultValue;
-            _managedCvars.Set(_cvarOwner!, definition.Name, value, definition.DefaultValue);
+            foreach (var definition in provider.Descriptor.Cvars)
+            {
+                var value = _overrides.TryGetValue(definition.Name, out var overrideValue)
+                    ? overrideValue
+                    : definition.DefaultValue;
+                _managedCvars.Set(_cvarOwner!, definition.Name, value, definition.DefaultValue);
+            }
+            _executeServerCommand("mp_warmup_start");
         }
-
-        _executeServerCommand("mp_warmup_start");
         _state = _state with
         {
             Lifecycle = GameModeLifecycleState.Warmup,
@@ -263,11 +270,19 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             return GameModeResult.Ok("当前没有正在运行的模式。");
         }
 
+        if (_activeProvider is ICaorenCupLocalGameModeProvider && !OwnsMatch)
+            return GameModeResult.Ok("当前没有正在运行的模式。");
         if (!CaorenCupMatchAuthority.TryAcquireCore(this))
             return GameModeResult.Fail(AuthorityConflict);
 
         _pendingRoundRestore = null;
         var result = RestoreModeSettings(_activeProvider);
+        if (result.Pending)
+        {
+            if (_state.Lifecycle != GameModeLifecycleState.Stopping)
+                _state = _state with { Lifecycle = GameModeLifecycleState.Stopping, Revision = _state.Revision + 1 };
+            return result;
+        }
         if (!result.Success) return SetError(result.Message);
 
         _state = _state with { Lifecycle = GameModeLifecycleState.Stopped, Error = null, Revision = _state.Revision + 1 };
@@ -314,20 +329,23 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
 
     private GameModeResult EnterLive(ICaorenCupGameModeProvider provider)
     {
-        // exec 的配置可能晚于 Start 中的设值执行。正式开局前再次应用已校验参数，
-        // 不重建托管快照，停止时仍恢复启动前的值。
-        foreach (var definition in provider.Descriptor.Cvars)
+        if (provider is not ICaorenCupLocalGameModeProvider)
         {
-            var value = _overrides.TryGetValue(definition.Name, out var overrideValue)
-                ? overrideValue
-                : definition.DefaultValue;
-            _executeServerCommand($"{definition.Name} {value}");
+            // exec 的配置可能晚于 Start 中的设值执行。正式开局前再次应用已校验参数，
+            // 不重建托管快照，停止时仍恢复启动前的值。
+            foreach (var definition in provider.Descriptor.Cvars)
+            {
+                var value = _overrides.TryGetValue(definition.Name, out var overrideValue)
+                    ? overrideValue
+                    : definition.DefaultValue;
+                _executeServerCommand($"{definition.Name} {value}");
+            }
+            _roundBackupPrefix = $"caoren_backup_{MatchId}";
+            _roundBackupMap = _getCurrentMap();
+            _executeServerCommand("mp_backup_round_auto 1");
+            _executeServerCommand($"mp_backup_round_file {_roundBackupPrefix}");
+            _executeServerCommand("mp_backup_round_file_pattern %prefix%_round%round%.txt");
         }
-        _roundBackupPrefix = $"caoren_backup_{MatchId}";
-        _roundBackupMap = _getCurrentMap();
-        _executeServerCommand("mp_backup_round_auto 1");
-        _executeServerCommand($"mp_backup_round_file {_roundBackupPrefix}");
-        _executeServerCommand("mp_backup_round_file_pattern %prefix%_round%round%.txt");
         var result = provider.OnLiveStarted(CreateContext());
         if (!result.Success) return result;
 
@@ -344,7 +362,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     private GameModeResult FailAndRestore(string message)
     {
         var cleanup = RestoreModeSettings(_providerNeedsStop ? _activeProvider : null);
-        if (!cleanup.Success) return SetError($"{message}。{cleanup.Message}");
+        if (!cleanup.Success || cleanup.Pending) return SetError($"{message}。{cleanup.Message}");
 
         var result = SetError(message);
         CaorenCupMatchAuthority.Release(this);
@@ -356,7 +374,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         try
         {
             var result = provider?.OnStopped(CreateContext()) ?? GameModeResult.Ok("模式设置已恢复。");
-            if (result.Success) _providerNeedsStop = false;
+            if (result.Success && !result.Pending) _providerNeedsStop = false;
             _managedCvars.ResetOwner(_cvarOwner ?? string.Empty);
             return result;
         }
@@ -377,8 +395,16 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         return GameModeResult.Fail(message);
     }
 
-    private GameModeRuntimeContext CreateContext() => new()
+    private GameModeRuntimeContext CreateContext(int warmupSeconds = 0)
     {
+        var provider = _activeProvider;
+        var matchId = _state.MatchId;
+        return new()
+        {
+            WarmupSeconds = warmupSeconds,
+            RequestStop = () => OwnsMatch && matchId is not null && _state.MatchId == matchId
+                && ReferenceEquals(provider, _activeProvider)
+                ? Stop() : GameModeResult.Fail("模式生命周期已经变化。"),
         ExecuteServerCommand = command =>
         {
             // 开赛重置必须先清理旧托管项，再建立本模式快照。
@@ -390,5 +416,6 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         },
         GetCurrentMap = _getCurrentMap,
         Notify = _notify,
-    };
+        };
+    }
 }

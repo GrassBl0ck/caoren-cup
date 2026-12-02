@@ -10,7 +10,6 @@ public sealed partial class CaorenCupPlugin
 {
     internal delegate Action? TempApply(IReadOnlyDictionary<string, decimal> values, bool probe);
     private readonly Dictionary<string, Action> _temporary = [];
-    private readonly ClassicScopedPresets _classic = new();
     private bool _changingTemporaryEffect;
     private static readonly Action Available = () => { };
     public object? GetService(Type type) => type == typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)
@@ -108,8 +107,8 @@ public sealed partial class CaorenCupPlugin
                 case "speed": undo=_features.OfType<WeaponSpeedFeature>().Single().Temporary(v,probe); break;
                 case "accuracy": undo=_features.OfType<AccuracyFeature>().Single().Temporary(v,probe); break;
                 case "lastlife": undo=_features.OfType<LhImmFeature>().Single().Temporary(v,probe); break;
-                case "classic": undo=_classic.TemporaryRule(I("id"),probe); break;
-                case "shot": undo=_classic.TemporaryShots(I("kind"),probe); break;
+                case "classic": undo=ClassicPresets.TemporaryRule(I("id"),probe); break;
+                case "shot": undo=ClassicPresets.TemporaryShots(I("kind"),probe); break;
                 default: return null;
             }
         } finally { _changingTemporaryEffect = false; }

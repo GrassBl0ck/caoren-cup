@@ -100,6 +100,9 @@ internal sealed partial class ClassicScopedPresets
     public void Clear()
     {
         ResetRules();
+        _roundShot = null;
+        _receivedThisRound.Clear();
+        _shots.Reclaim();
         ClearShots();
     }
 
@@ -135,14 +138,14 @@ internal sealed partial class ClassicScopedPresets
     {
         if (raw == "0")
         {
-            if (!_rules.Remove(rule)) { CaorenCupChat.Reply(caller, $"{rule.Title}未开启。"); return; }
+            if (!_rules.Remove(rule)) { CaorenCupCommandHelp.ReplyLine(caller, $"{rule.Title}未开启。"); return; }
             Tick();
             CaorenCupChat.PrintToChatAll($"已关闭「{rule.Title}」的目标规则。");
             return;
         }
         if (!TryTarget(raw, out var target, out string name))
         {
-            CaorenCupChat.Reply(caller, "目标应为 t、ct、all 或唯一匹配的在线玩家；0 关闭该项。");
+            CaorenCupCommandHelp.ReplyLine(caller, "目标应为 t、ct、all 或唯一匹配的在线玩家；0 关闭该项。");
             return;
         }
         _rules.Set(rule, target, Server.TickCount);
@@ -156,7 +159,7 @@ internal sealed partial class ClassicScopedPresets
         if (info.ArgCount != 3 || !ClassicHealthShots.TryKind(info.GetArg(2), out var kind)
             || !TryTarget(info.GetArg(1), out var target, out var name))
         {
-            CaorenCupChat.Reply(caller, usage);
+            CaorenCupCommandHelp.ReplyLine(caller, usage);
             return;
         }
         GiveShots(caller, kind, target, name);
@@ -166,7 +169,7 @@ internal sealed partial class ClassicScopedPresets
     {
         var recipients = Utilities.GetPlayers().Where(p => p.IsValid && p.PawnIsAlive && target.Matches(p.TeamNum, p.EntityHandle.Raw)).ToList();
         int count = recipients.Count(p => _shots.Give(p, kind));
-        if (count == 0) CaorenCupChat.Reply(caller, "未发放：没有可接收的存活玩家，或玩家已携带医疗针。");
+        if (count == 0) CaorenCupCommandHelp.ReplyLine(caller, "未发放：没有可接收的存活玩家，或玩家已携带医疗针。");
         else CaorenCupChat.PrintToChatAll($"{name}：已发放{ClassicHealthShots.Label(kind)}（{count}/{recipients.Count} 人）。");
     }
 

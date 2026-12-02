@@ -8,7 +8,7 @@ namespace CaorenCup.Features.InGameMenu;
 /// <summary>宿主动作抽象:菜单内容只依赖此接口,便于单元测试。</summary>
 public interface IMenuHostActions
 {
-    /// <summary>以指定玩家身份执行服务器命令(如 css_duel status),权限与输出按该玩家处理。</summary>
+    /// <summary>以指定玩家身份执行服务器命令(如 css_gm duel status),权限与输出按该玩家处理。</summary>
     void ExecAsPlayer(string steamId, string command);
 
     /// <summary>以服务器控制台身份执行命令(无 caller 依赖的命令用)。</summary>
@@ -133,28 +133,22 @@ public sealed class AdminMenuCatalog
             Id = "duel",
             Title = "单挑控制",
             ParentId = "root",
-            StaticStatus = "独立单挑插件(CaorenDuel)命令",
+            StaticStatus = "单挑配置与查询；开始和停止请前往模式控制",
             Items =
             {
-                PlayerCmdItem("查看单挑状态", "css_duel status"),
-                PlayerCmdItem("开始单挑", "css_duel start"),
-                PlayerCmdItem("暂停单挑", "css_duel pause"),
-                PlayerCmdItem("恢复单挑", "css_duel resume"),
-                new InGameMenuItem
-                {
-                    Title = "停止单挑",
-                    ConfirmText = "确认停止当前单挑并进入清理重启?",
-                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "css_duel stop"); return true; },
-                },
+                PlayerCmdItem("查看单挑状态", "css_gm duel status"),
+                NavItem("前往模式控制（开始/停止）", "gamemode"),
+                PlayerCmdItem("暂停单挑", "css_gm duel pause"),
+                PlayerCmdItem("恢复单挑", "css_gm duel resume"),
                 new InGameMenuItem
                 {
                     Title = "重置单挑配置",
                     ConfirmText = "确认把单挑回合/时间/道具恢复默认配置?",
-                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "css_duel reset"); return true; },
+                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "css_gm duel reset"); return true; },
                 },
                 NavItem("道具模式", "duel_nades"),
                 NavItem("回合时长", "duel_time"),
-                PlayerCmdItem("查看单挑地图列表", "css_duel maps"),
+                PlayerCmdItem("查看单挑地图列表", "css_gm duel maps"),
             },
         });
 
@@ -163,14 +157,14 @@ public sealed class AdminMenuCatalog
             Id = "duel_nades",
             Title = "单挑 · 道具模式",
             ParentId = "duel",
-            StaticStatus = "css_duel nades <模式>",
+            StaticStatus = "css_gm duel nades <模式>",
             Items =
             {
-                PlayerCmdItem("无道具", "css_duel nades none"),
-                PlayerCmdItem("随机道具 x1", "css_duel nades random1"),
-                PlayerCmdItem("随机道具 x2", "css_duel nades random2"),
-                PlayerCmdItem("随机道具 x3", "css_duel nades random3"),
-                PlayerCmdItem("全道具", "css_duel nades full"),
+                PlayerCmdItem("无道具", "css_gm duel nades none"),
+                PlayerCmdItem("随机道具 x1", "css_gm duel nades random1"),
+                PlayerCmdItem("随机道具 x2", "css_gm duel nades random2"),
+                PlayerCmdItem("随机道具 x3", "css_gm duel nades random3"),
+                PlayerCmdItem("全道具", "css_gm duel nades full"),
             },
         });
 
@@ -179,14 +173,14 @@ public sealed class AdminMenuCatalog
             Id = "duel_time",
             Title = "单挑 · 回合时长",
             ParentId = "duel",
-            StaticStatus = "css_duel time <分钟>",
+            StaticStatus = "css_gm duel time <分钟>",
             Items =
             {
-                PlayerCmdItem("30 秒", "css_duel time 0.25"),
-                PlayerCmdItem("1 分钟", "css_duel time 1"),
-                PlayerCmdItem("2 分钟", "css_duel time 2"),
-                PlayerCmdItem("3 分钟", "css_duel time 3"),
-                PlayerCmdItem("5 分钟", "css_duel time 5"),
+                PlayerCmdItem("15 秒", "css_gm duel time 0.25"),
+                PlayerCmdItem("1 分钟", "css_gm duel time 1"),
+                PlayerCmdItem("2 分钟", "css_gm duel time 2"),
+                PlayerCmdItem("3 分钟", "css_gm duel time 3"),
+                PlayerCmdItem("5 分钟", "css_gm duel time 5"),
             },
         });
     }
@@ -217,8 +211,8 @@ public sealed class AdminMenuCatalog
                 new InGameMenuItem
                 {
                     Title = "Duel（单挑）",
-                    ConfirmText = "确认切换到 Duel 并启动现有单挑运行时?",
-                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "gamemode duel"); _host.ExecAsPlayer(sid, "gamemode start"); return true; },
+                    ConfirmText = "选择单挑模式？选好后在模式控制中开始热身。",
+                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "gamemode duel"); return true; },
                 },
                 new InGameMenuItem
                 {

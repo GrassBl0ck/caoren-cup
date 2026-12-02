@@ -86,3 +86,9 @@ test('round monitoring follows Gamemode max rounds and halftime rules', () => {
     halftimeRound: 0,
   });
 });
+
+test('unbalanced requires the provider and retains unequal roster rules', () => {
+  assert.equal(isLoadedGameMode('unbalanced'), false);
+  assert.equal(isLoadedGameMode('unbalanced', ['competitive']), false);
+  assert.equal(isLoadedGameMode('unbalanced', ['unbalanced']), true);
+});

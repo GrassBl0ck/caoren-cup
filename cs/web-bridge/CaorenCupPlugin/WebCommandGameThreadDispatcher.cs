@@ -2,16 +2,6 @@ using CaorenCup.Contracts.MatchRuntime;
 
 namespace CaorenCupPlugin;
 
-/// <summary>
-/// 单挑拆分为独立插件后，桥接不再持有单挑会话；此枚举仅供命令调度器使用，
-/// 桥接用遥测隔离状态映射出的“GameManaged 活跃窗口”传入，维持原有拦截语义。
-/// </summary>
-public enum DuelControlMode
-{
-    None,
-    GameManaged
-}
-
 internal enum PluginCommandTransactionDisposition
 {
     Applied,
@@ -58,53 +48,19 @@ internal static class WebCommandGameThreadDispatcher
         "RESET_LIVE_MATCH_STATS",
         "APPLY_TEAM_ASSIGNMENTS",
         "CLEAR_TEAM_ASSIGNMENTS",
-        // Retained as a blocked legacy command so stale web-duel requests cannot mutate the server.
         "MATCH_RUNTIME_COMMAND",
-        "CONFIGURE_DUEL_MODE"
+        RetiredDuelCommandType,
     };
 
-    public static Task<bool> ScheduleAsync(
-        Action<Action> schedule,
-        PluginCommand command,
-        Func<DuelControlMode> readControlMode,
-        Action<PluginCommand> application)
-    {
-        var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        try
-        {
-            schedule(() =>
-            {
-                try
-                {
-                    if (IsBlocked(command, readControlMode()))
-                    {
-                        completion.TrySetResult(false);
-                        return;
-                    }
+    private const string RetiredDuelCommandType = "CONFIGURE_DUEL_MODE";
 
-                    application(command);
-                    completion.TrySetResult(true);
-                }
-                catch (Exception ex)
-                {
-                    completion.TrySetException(ex);
-                }
-            });
-        }
-        catch (Exception ex)
-        {
-            completion.TrySetException(ex);
-        }
-
-        return completion.Task;
-    }
+    public static bool IsRetiredCommand(PluginCommand command) =>
+        string.Equals(command.Type, RetiredDuelCommandType, StringComparison.OrdinalIgnoreCase);
 
     public static Task<PluginCommandTransactionDisposition> ScheduleTransactionAsync(
         Action<Action> schedule,
         PluginCommand command,
-        Func<DuelControlMode> readControlMode,
-        Func<bool> readCleanupRestartPending,
-        Func<bool> readCvarRestoreReady,
+        Func<bool> readLocalMatchActive,
         Func<PluginCommand, Task<bool>> application)
     {
         var completion = new TaskCompletionSource<PluginCommandTransactionDisposition>(
@@ -115,19 +71,13 @@ internal static class WebCommandGameThreadDispatcher
             {
                 try
                 {
-                    if (IsMatchControlPluginCommand(command))
+                    if (IsRetiredCommand(command) ||
+                        ((IsMatchControlPluginCommand(command) ||
+                          command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true) &&
+                         readLocalMatchActive()))
                     {
-                        if (readControlMode() == DuelControlMode.GameManaged)
-                        {
-                            completion.TrySetResult(PluginCommandTransactionDisposition.Rejected);
-                            return;
-                        }
-
-                        if (readCleanupRestartPending() || !readCvarRestoreReady())
-                        {
-                            completion.TrySetResult(PluginCommandTransactionDisposition.Deferred);
-                            return;
-                        }
+                        completion.TrySetResult(PluginCommandTransactionDisposition.Rejected);
+                        return;
                     }
 
                     var applicationTask = application(command);
@@ -177,23 +127,6 @@ internal static class WebCommandGameThreadDispatcher
         return completion.Task;
     }
 
-    public static bool IsGameManagedMatchControlCommand(
-        string serverCommand,
-        DuelControlMode controlMode)
-    {
-        if (controlMode != DuelControlMode.GameManaged) return false;
-
-        return IsMatchControlServerCommand(serverCommand);
-    }
-
-    public static bool IsBlockedByPendingCvarRestore(
-        PluginCommand command,
-        bool hasPendingCvarRestore)
-    {
-        if (!hasPendingCvarRestore) return false;
-        return IsMatchControlPluginCommand(command);
-    }
-
     public static bool IsBlockedByCaorenRuntime(PluginCommand command, bool runtimeActive)
     {
         if (!runtimeActive) return false;
@@ -212,7 +145,8 @@ internal static class WebCommandGameThreadDispatcher
         if (BlockedStateMutationTypes.Contains(command.Type ?? string.Empty)) return true;
         if (!string.Equals(command.Type, "EXECUTE_SERVER_COMMAND", StringComparison.OrdinalIgnoreCase) ||
             command.Payload.ValueKind != System.Text.Json.JsonValueKind.Object ||
-            !command.Payload.TryGetProperty("command", out var serverCommandElement))
+            !command.Payload.TryGetProperty("command", out var serverCommandElement) ||
+            serverCommandElement.ValueKind != System.Text.Json.JsonValueKind.String)
         {
             return false;
         }
@@ -233,26 +167,16 @@ internal static class WebCommandGameThreadDispatcher
 
     public static bool TryExecuteServerCommand(
         string serverCommand,
-        Func<DuelControlMode> readControlMode,
-        Func<bool> readHasPendingCvarRestore,
-        Func<bool> readCleanupRestartPending,
+        Func<bool> readLocalMatchActive,
         Action execution)
     {
-        if (IsGameManagedMatchControlCommand(serverCommand, readControlMode()) ||
-            ((readHasPendingCvarRestore() || readCleanupRestartPending()) &&
-                IsMatchControlServerCommand(serverCommand)))
+        if (IsMatchControlServerCommand(serverCommand) && readLocalMatchActive())
         {
             return false;
         }
 
         execution();
         return true;
-    }
-
-    private static bool IsBlocked(PluginCommand command, DuelControlMode controlMode)
-    {
-        if (controlMode != DuelControlMode.GameManaged) return false;
-        return IsMatchControlPluginCommand(command);
     }
 
     private static async Task CompleteApplicationAsync(

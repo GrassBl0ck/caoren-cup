@@ -49,9 +49,15 @@ Lobby → CaptainSelection → Roll → PlayerDraft → MapBan → SidePick
 
 单挑由独立 CaorenDuel 插件提供，开玩前按[单挑测试流程](duel-mode-test-flow.md)验收。CS2MiniGames 按独立插件保留配置、数据库和排行榜。
 
+### 聊天帮助入口（v2.6.4）
+
+- `/helpall`：索引；`/crhp`（或 `.hp`）仍查询本回合伤害，`/cm`（或 `/crcmenu`）仍打开玩家菜单。
+- `/gm`（`/gamemode`）：所有玩家都可查看已注册且可用的比赛模式和小游戏提示，只有管理员可操作比赛模式。黑客攻防仍用 `/bq`，不切换比赛模式。
+- `/mod`、`/mods`、`/modifications`：同一个规则与效果目录，包含 Core 的 `/hpcap`。全局战斗规则改用 `/combat`（例如 `/combat headshot 1`）；`/status`、`/info` 仍可单独查询。
+
 ## 娱乐修改与网页面板
 
-FunCommands 提供血量、伤害、友伤、经济、弹药、二段跳、FOV、击退、发光等娱乐规则。网页面板将部分常用配置转换为已有游戏命令，游戏内命令入口继续保留。
+FunCommands 提供血量、伤害、友伤、经济、弹药、二段跳、击退、发光等娱乐规则。网页面板将部分常用配置转换为已有游戏命令，游戏内命令入口继续保留。
 
 管理员需先在本场模式设置中开启 CaorenCup 修改，才能通过面板下发。网页后端校验参数和命令白名单，桥接再次校验白名单后执行。
 
@@ -63,13 +69,12 @@ FunCommands 提供血量、伤害、友伤、经济、弹药、二段跳、FOV�
 | 防弹衣耐久 | `css_armor` | 配置护甲 |
 | 剑气 | `css_aura` | 配置剑气效果 |
 | 经济倍率 | `css_cash` | 配置经济奖励倍率 |
-| FOV | `css_fov` | 调整视野 |
-| 二段跳 / 多段跳 | `css_dj` | 配置额外跳跃 |
+| 二段跳 / 多段跳 | `css_dj` | `<t/ct/all> <跳跃次数> [向上推力] [true/false]`；`css_dj 0` 关闭，无效阵营不改动设置 |
 | 全局血量上下限 | `css_hpcap` | 配置血量边界 |
 | 伤害倍率 / 锁血上限 | `css_dmg` | `<t/ct/all/0> <倍率/-> <伤害上限> <窗口秒>` |
 | 动态时间伤害 | `css_incdmg` | `<t/ct/all/0> [每5秒倍率变化]` |
 | 持续流血 / 回血 | `css_bleed` | `<t/ct/all/0> <秒> <正回负扣>`，受 hpcap 上下限控制 |
-| 击杀回血 / 扣血 | `css_kh` | `<t/ct/all/vip/0> [变动数值]`，受 hpcap 上下限控制 |
+| 击杀回血 / 扣血 | `css_kh` | `<t/ct/all/0> [变动数值]`，受 hpcap 上下限控制 |
 | 动能击退 | `css_kb` | `<t/ct/all/0> [水平力] [垂直力] [友军1/0] [伤害倍数]` |
 | 名刀无敌 | `css_lhimm` | `<t/ct/all/0> <无敌秒数> <额外速度%>` |
 | 烟雾弹控制 | `css_smoke` | `<t/ct/all/0> <持续时间/-> <每秒血量变化>` |
@@ -77,8 +82,6 @@ FunCommands 提供血量、伤害、友伤、经济、弹药、二段跳、FOV�
 | 友伤倍率 | `css_ffire` | `<t/ct/all/0> <倍率> <1/0是否允许击杀>` |
 | 火疗 / 火焰伤害 | `css_fh` | `<t/ct/all/0> <倍率>`，0 免疫、负数回血 |
 | 武器速度 | `css_wspd` | `<t/ct/all/0> <切枪速度%> <射击速度%>` |
-| 受击速度 | `css_tag` | `<t/ct/all/0> <0.0~1.0/df>` |
-| 魔法弹道吸附 | `css_magic` | `<t/ct/all/0> [吸附半径] [单次伤害]` |
 | 黑客攻防 | `css_bq` | `<题型组合/0> [强制秒数/0] [CT延迟秒数]` |
 | 重置娱乐修改 | `reset_plu` | 重置 CaorenCup 修改 |
 

@@ -54,14 +54,13 @@ public partial class KbFeature : ICaorenFeature
 
         if (argCount == 1)
         {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \u0004{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \u0004/kb <t/ct/all/0> [水平力] [垂直力] [友军生效1/0] [伤害倍数]");
-                CaorenCupUtils.PrintToChat(player, "说明: \u0001接 \u00040\u0001 为禁用模块。");
-                CaorenCupUtils.PrintToChat(player, "参数解构: \u000D友军生效\u0001设为1时，打队友和自己扔雷都会被炸飞。");
-                CaorenCupUtils.PrintToChat(player, "范例: \u0004/kb all 400 250 1 2.0\u0001 (全员生效，水平400，垂直250，友伤开，倍数2)");
-            }
+            PrintUsage(player);
+            return;
+        }
+
+        if (argCount > 6)
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -69,6 +68,12 @@ public partial class KbFeature : ICaorenFeature
 
         if (targetArg == "0")
         {
+            if (argCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 动能打击模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -77,7 +82,7 @@ public partial class KbFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 \u0004t\u0001, \u0004ct\u0001, \u0004all\u0001，或使用 \u00040\u0001 禁用。");
+            PrintUsage(player);
             return;
         }
 
@@ -87,10 +92,14 @@ public partial class KbFeature : ICaorenFeature
         bool friendly = _config.Kb.Friendly;
         float mult = _config.Kb.Multiplier;
 
-        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), horiz, out horiz)) { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的水平力参数。"); return; }
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), vert, out vert)) { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的垂直力参数。"); return; }
-        if (argCount >= 5 && info.GetArg(4) != "-") friendly = info.GetArg(4) == "1";
-        if (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), mult, out mult)) { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的伤害倍数参数。"); return; }
+        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), horiz, out horiz)) { PrintUsage(player); return; }
+        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), vert, out vert)) { PrintUsage(player); return; }
+        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalSwitch(info.GetArg(4), friendly, out friendly))
+        {
+            PrintUsage(player);
+            return;
+        }
+        if (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), mult, out mult)) { PrintUsage(player); return; }
 
         _config.Kb.Enabled = true;
         _config.Kb.Target = targetArg;
@@ -103,6 +112,9 @@ public partial class KbFeature : ICaorenFeature
         string frStr = friendly ? "开启" : "关闭";
         CaorenCupUtils.PrintToChatAll($"动能打击已更新 -> 发起方: \u0004{targetArg.ToUpper()}\u0001 | 水平:\u0004{horiz}\u0001 垂直:\u0004{vert}\u0001 | 友伤:\u0004{frStr}\u0001 | 伤害系数:\u0004{mult}\u0001");
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/kb");
 
     // --- 核心：三维击退矢量计算 ---
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)

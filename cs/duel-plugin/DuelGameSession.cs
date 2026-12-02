@@ -60,15 +60,19 @@ public sealed class DuelGameSession
         ControlMode = DuelControlMode.WebManaged;
     }
 
-    public bool TryStart(IReadOnlyCollection<DuelParticipant> players, out string error)
+    public bool CanStart(IReadOnlyCollection<DuelParticipant> players, out string error) =>
+        TryValidateRoster(players, out _, out error);
+
+    private bool TryValidateRoster(IReadOnlyCollection<DuelParticipant> players, out DuelParticipant[] unique, out string error)
     {
+        unique = [];
         if (ControlMode == DuelControlMode.GameManaged && Lifecycle is DuelLifecycle.Running or DuelLifecycle.Paused)
         {
             error = "游戏内单挑已经在进行。";
             return false;
         }
 
-        var unique = players.Where(p => !string.IsNullOrWhiteSpace(p.SteamId))
+        unique = players.Where(p => !string.IsNullOrWhiteSpace(p.SteamId))
             .GroupBy(p => p.SteamId, StringComparer.Ordinal)
             .Select(g => g.First())
             .ToArray();
@@ -78,6 +82,13 @@ public sealed class DuelGameSession
             return false;
         }
 
+        error = string.Empty;
+        return true;
+    }
+
+    public bool TryStart(IReadOnlyCollection<DuelParticipant> players, out string error)
+    {
+        if (!TryValidateRoster(players, out var unique, out error)) return false;
         Clear();
         foreach (var participant in unique)
         {

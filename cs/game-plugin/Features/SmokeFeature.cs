@@ -70,6 +70,12 @@ public class SmokeFeature : ICaorenFeature
         // 1. 一键禁用
         if (arg1 == "0" || arg1 == "off")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -77,16 +83,16 @@ public class SmokeFeature : ICaorenFeature
         }
 
         // 2. 参数解析
-        if (info.ArgCount < 4)
+        if (info.ArgCount != 4)
         {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
+            PrintUsage(player);
             return;
         }
 
         string target = arg1;
         if (target != "t" && target != "ct" && target != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
+            PrintUsage(player);
             return;
         }
 
@@ -94,12 +100,12 @@ public class SmokeFeature : ICaorenFeature
         float duration = _settings.Duration;
         string arg2 = info.GetArg(2);
         if (!CaorenCupUtils.TryParseOptionalFloat(arg2, _settings.Duration, out duration) || duration <= 0)
-        { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的持续时间。"); return; }
+        { PrintUsage(player); return; }
 
         // 解析血量变动 (正数回血，负数扣血)
         if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.HealthChangePerSecond, out int hpChange))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的血量变化数值。");
+            PrintUsage(player);
             return;
         }
 
@@ -114,22 +120,14 @@ public class SmokeFeature : ICaorenFeature
         StartEffectTimer();
 
         string durationStr = duration > 0 ? $"{duration}秒" : "默认时长";
-        string effectStr = hpChange > 0 ? $"{ChatColors.Green}恢复生命 {hpChange}/秒" : (hpChange < 0 ? $"{ChatColors.Red}受��伤害 {Math.Abs(hpChange)}/秒" : "无影响");
+        string effectStr = hpChange > 0 ? $"{ChatColors.Green}恢复生命 {hpChange}/秒" : (hpChange < 0 ? $"{ChatColors.Red}受到伤害 {Math.Abs((long)hpChange)}/秒" : "无影响");
 
         CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用!");
         CaorenCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 时长:{durationStr} | 效果:{effectStr}{ChatColors.Default}");
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== Smoke 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/smoke 0{ChatColors.Default} : 一键禁用");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/smoke <t/ct/all> <持续时间/-> <每秒血量变动>{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /smoke t - -5 (T的烟默认时长，T进烟每秒扣5血)");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /smoke ct 10 5 (CT的烟10秒散去，CT进烟每秒回5血)");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/smoke");
 
     // --- 游戏核心逻辑 ---
 
@@ -320,7 +318,7 @@ public class SmokeFeature : ICaorenFeature
     {
         if (!_settings.Enabled) return $"Smoke: {ChatColors.Red}已禁用{ChatColors.Default}";
         string dur = _settings.Duration > 0 ? $"{_settings.Duration}s" : "默认";
-        string dmg = _settings.HealthChangePerSecond > 0 ? $"回血{_settings.HealthChangePerSecond}/s" : (_settings.HealthChangePerSecond < 0 ? $"扣血{Math.Abs(_settings.HealthChangePerSecond)}/s" : "无");
+        string dmg = _settings.HealthChangePerSecond > 0 ? $"回血{_settings.HealthChangePerSecond}/s" : (_settings.HealthChangePerSecond < 0 ? $"扣血{Math.Abs((long)_settings.HealthChangePerSecond)}/s" : "无");
         return $"Smoke: {ChatColors.Green}启用{ChatColors.Default} | 目标:{_settings.Target.ToUpper()} | 时长:{dur} | 效果:{dmg}";
     }
 
@@ -331,7 +329,7 @@ public class SmokeFeature : ICaorenFeature
         string durText = _settings.Duration > 0 ? $"时长变为 {_settings.Duration}秒" : "";
         string dmgText = "";
 
-        if (_settings.HealthChangePerSecond < 0) dmgText = $"在烟中每秒扣除 {Math.Abs(_settings.HealthChangePerSecond)} HP";
+        if (_settings.HealthChangePerSecond < 0) dmgText = $"在烟中每秒扣除 {Math.Abs((long)_settings.HealthChangePerSecond)} HP";
         else if (_settings.HealthChangePerSecond > 0) dmgText = $"在烟中每秒恢复 {_settings.HealthChangePerSecond} HP";
 
         string combined = string.Join("，且", new[] { durText, dmgText }.Where(s => !string.IsNullOrEmpty(s)));

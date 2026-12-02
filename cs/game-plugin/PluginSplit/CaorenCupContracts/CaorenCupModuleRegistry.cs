@@ -58,10 +58,13 @@ public static class CaorenCupModuleRegistry
         return rules;
     }
 
-    public static CaorenCupModuleDescriptor? Find(string key)
+    public static CaorenCupModuleDescriptor? Find(string key) =>
+        string.IsNullOrWhiteSpace(key) ? null : FindInSnapshot(Snapshot(), key);
+
+    public static CaorenCupModuleDescriptor? FindInSnapshot(IEnumerable<CaorenCupModuleDescriptor> snapshot, string key)
     {
         if (string.IsNullOrWhiteSpace(key)) return null;
-        return Snapshot().FirstOrDefault(module =>
+        return snapshot.FirstOrDefault(module =>
             module.FeatureName.Contains(key, StringComparison.OrdinalIgnoreCase) ||
             module.TypeName.Contains(key, StringComparison.OrdinalIgnoreCase));
     }

@@ -61,12 +61,13 @@ public class IncDmgFeature : ICaorenFeature
 
         if (argCount == 1)
         {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \x04{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \x04/incdmg <t/ct/all/0> [倍率]");
-                CaorenCupUtils.PrintToChat(player, "说明: \x01接 \x040\x01 为禁用模块。倍率为正表增伤(如0.01)，为负表减伤(如-0.01)。");
-            }
+            PrintUsage(player);
+            return;
+        }
+
+        if (argCount > 3)
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -74,6 +75,12 @@ public class IncDmgFeature : ICaorenFeature
 
         if (targetArg == "0")
         {
+            if (argCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             string msg = "已 \x02禁用\x01 动态时间伤害。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -82,7 +89,7 @@ public class IncDmgFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 \x04t\x01, \x04ct\x01, \x04all\x01，或使用 \x040\x01 禁用。");
+            PrintUsage(player);
             return;
         }
 
@@ -104,6 +111,9 @@ public class IncDmgFeature : ICaorenFeature
         string msgAll = $"时间伤害 已开启 -> 影响阵营: \x04{targetArg.ToUpper()}\x01 | 5秒递增倍率: \x04{rate}";
         CaorenCupUtils.PrintToChatAll(msgAll);
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/incdmg");
 
     // --- 核心时间伤害计算逻辑 ---
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)

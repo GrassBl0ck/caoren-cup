@@ -65,6 +65,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
         RegisterEventHandler<EventRoundStart>(ConfirmEngineRoundRestore, HookMode.Pre);
+        RegisterRadarTeammateColors();
     }
 
 

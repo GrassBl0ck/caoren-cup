@@ -58,6 +58,7 @@ public sealed partial class CaorenCupCorePlugin
         AddCommand("css_noclip", "控制玩家 noclip", OnCommandNoclip);
         AddCommand("gamemode", "统一切换和控制游戏模式", OnGameModeCommand);
         AddCommand("gm", "统一切换和控制游戏模式（简写）", OnGameModeCommand);
+        AddCommand("css_gm", "统一切换和控制游戏模式（菜单与聊天）", OnGameModeCommand);
         AddCommand("gamemode_cvar", "设置当前游戏模式 CVar", OnGameModeCvarCommand);
         AddCommand("ccrestore", "恢复指定回合的自动备份。用法：/ccrestore <回合数>", OnRestoreRoundCommand);
         AddCommand("css_ccrestore", "恢复指定回合的自动备份。用法：/ccrestore <回合数>", OnRestoreRoundCommand);
@@ -76,36 +77,36 @@ public sealed partial class CaorenCupCorePlugin
     private void OnCommandHelp(CCSPlayerController? player, CommandInfo info)
     {
         if (player is null) return;
-        Reply(player, "=== 草人杯 总指令菜单 ===");
-        Reply(player, "/mod（/mods、/modifications）：查看规则与效果目录");
-        Reply(player, "/status : 查看状态");
-        Reply(player, "/save_plu : 保存配置");
-        Reply(player, "/reset_plu : 一键重置");
-        Reply(player, "/hpcap <min> <max> : 设置模块血量全局上下限");
-        Reply(player, "提示：配置类命令的数值参数可用 - 表示保持当前值。");
-        Reply(player, "/rules : 查看草人杯当前服务器规则");
-        Reply(player, "/info <模块名> : 查看指定玩法说明");
-        Reply(player, "/info_cast <模块名> : 向全服广播玩法说明（管理员）");
-        Reply(player, "=== Gamemode 模式 ===");
-        Reply(player, "/gamemode (/gm) : 管理游戏模式（管理员）");
-        Reply(player, "/ccrestore <回合数> : 恢复当前模式指定回合的自动备份（管理员）");
-        Reply(player, "/pause (/p)、/unpause (/up) : 管理员暂停/恢复；/tac、/tech : 玩家战术/技术暂停（草人杯正式比赛）");
-        Reply(player, "=== 杂项 ===");
-        Reply(player, "/ccbind : 获取草人杯 CS 游戏身份绑定码");
-        Reply(player, "/ccstate : 查看网页指挥台连接状态");
-        Reply(player, "/ccsnapshot : 手动推送一次网页比赛快照");
-        Reply(player, "/duel help : 查看游戏内单挑全部命令");
+        CaorenCupChat.PrintHelpToChat(player, "=== 草台杯 总指令菜单 ===");
+        CaorenCupChat.PrintHelpToChat(player, "/mod（/mods、/modifications）：规则与效果指令目录");
+        CaorenCupChat.PrintHelpToChat(player, "/gm（/gamemode）：比赛模式和小游戏帮助；模式操作仅限管理员");
+        CaorenCupChat.PrintHelpToChat(player, "/crhp（或 .hp）：查询本回合造成的伤害");
+        CaorenCupChat.PrintHelpToChat(player, "/cm（/crcmenu）：打开玩家菜单");
+        CaorenCupChat.PrintHelpToChat(player, "/status [模块名]：查看模块状态；不填列出已加载的模块");
+        CaorenCupChat.PrintHelpToChat(player, "/save_plu：保存配置");
+        CaorenCupChat.PrintHelpToChat(player, "/reset_plu：一键重置");
+        CaorenCupChat.PrintHelpToChat(player, "提示：部分配置指令支持用 - 保持数值不变，具体见该指令的用法。");
+        CaorenCupChat.PrintHelpToChat(player, "/rules：查看草台杯当前服务器规则");
+        CaorenCupChat.PrintHelpToChat(player, "/info <模块名>：查看功能用法；模块名见 /status");
+        CaorenCupChat.PrintHelpToChat(player, "/info_cast <模块名>：向全服广播玩法说明（管理员）");
+        CaorenCupChat.PrintHelpToChat(player, "=== 杂项 ===");
+        CaorenCupChat.PrintHelpToChat(player, "/ccbind : 获取草台杯 CS 游戏身份绑定码");
+        CaorenCupChat.PrintHelpToChat(player, "/ccstate : 查看网页指挥台连接状态");
+        CaorenCupChat.PrintHelpToChat(player, "/ccsnapshot : 手动推送一次网页比赛快照");
         if (HasRoot(player))
         {
-            Reply(player, "/notice <范围> <内容> : 向玩家发送醒目提示（管理员）");
-            Reply(player, "/lobbyreminder 0|1|2 : 关闭提醒、软提醒或绑定候场（管理员）");
+            CaorenCupChat.PrintHelpToChat(player, "/ca（/crcmenu_admin）：打开管理员菜单");
+            CaorenCupChat.PrintHelpToChat(player, "/ps <音效>：向全服播放音效；/caudio status 查询音频状态");
+            CaorenCupChat.PrintHelpToChat(player, "/notice <范围> <内容> : 向玩家发送醒目提示（管理员）");
+            CaorenCupChat.PrintHelpToChat(player, "/lobbyreminder 0|1|2 : 关闭提醒、软提醒或绑定候场（管理员）");
         }
     }
 
     private void OnCommandModifications(CCSPlayerController? player, CommandInfo info)
     {
-        foreach (var line in ModificationDirectory.Render(CaorenCupModuleRegistry.Snapshot()))
-            Reply(player, line);
+        if (player is null) return;
+        foreach (var line in PluginHelpCatalog.Render(CaorenCupModuleRegistry.Snapshot()))
+            CaorenCupChat.PrintHelpToChat(player, line);
     }
 
     private void OnCommandStatus(CCSPlayerController? player, CommandInfo info)
@@ -114,21 +115,21 @@ public sealed partial class CaorenCupCorePlugin
         if (info.ArgCount > 1)
         {
             var module = CaorenCupModuleRegistry.Find(info.GetArg(1));
-            if (module is null) Reply(player, "未找到该模块。");
+            if (module is null) CaorenCupChat.PrintHelpToChat(player, "未找到该模块；用 /status 查看已加载模块。");
             else
             {
-                Reply(player, $"=== {module.FeatureName} 详细状态 ===");
-                Reply(player, module.Status());
+                CaorenCupChat.PrintHelpToChat(player, $"=== {module.FeatureName} 详细状态 ===");
+                CaorenCupChat.PrintHelpToChat(player, module.Status());
             }
             return;
         }
 
-        Reply(player, "=== 全局状态 (/status <模块> 详情) ===");
-        Reply(player, Config.HpCap.Enabled
+        CaorenCupChat.PrintHelpToChat(player, "=== 功能开关与现状｜/status <模块名> 看详情 ===");
+        CaorenCupChat.PrintHelpToChat(player, Config.HpCap.Enabled
             ? $"HpCap: {ChatColors.Green}启用{ChatColors.Default} | 范围:{Config.HpCap.Min}-{Config.HpCap.Max}"
             : $"HpCap: {ChatColors.Red}已禁用{ChatColors.Default}");
         foreach (var module in CaorenCupModuleRegistry.Snapshot())
-            Reply(player, module.Status().Split('|')[0]);
+            CaorenCupChat.PrintHelpToChat(player, module.Status().Split('|')[0]);
     }
 
     private void OnCommandInfo(CCSPlayerController? player, CommandInfo info)
@@ -136,19 +137,15 @@ public sealed partial class CaorenCupCorePlugin
         if (player is null) return;
         if (info.ArgCount < 2)
         {
-            Reply(player, "用法: /info <模块名>");
-            Reply(player, "例如: /info bomb (查看BombQuiz玩法)");
-            Reply(player, "可用模块: " + string.Join(", ",
-                CaorenCupModuleRegistry.Snapshot().Select(m => m.TypeName.Replace("Feature", ""))));
+            CaorenCupChat.PrintHelpToChat(player, "用法：/info <模块名> 看用法；/status 查模块名与状态。");
             return;
         }
 
         var module = CaorenCupModuleRegistry.Find(info.GetArg(1));
-        if (module is null) { Reply(player, "未找到该模块。"); return; }
-        Reply(player, $"\x10========== {module.FeatureName} 玩法说明 ==========\x01");
-        foreach (string line in module.Description().Split('\n'))
-            Reply(player, line);
-        Reply(player, "\x10============================================\x01");
+        if (module is null) { CaorenCupChat.PrintHelpToChat(player, "未找到该模块；用 /status 查看已加载模块。"); return; }
+        CaorenCupChat.PrintHelpToChat(player, $"=== {module.FeatureName} 用法 ===");
+        CaorenCupChat.PrintHelpToChat(player, CaorenCupChat.StripChatColors(module.Help()));
+        CaorenCupChat.PrintHelpToChat(player, module.Description());
     }
 
     private void OnCommandInfoCast(CCSPlayerController? player, CommandInfo info)
@@ -214,45 +211,36 @@ public sealed partial class CaorenCupCorePlugin
 
     private void OnCommandHpCap(CCSPlayerController? player, CommandInfo info)
     {
-        if (!HasRoot(player)) { Reply(player, "无权操作。"); return; }
-        if (info.ArgCount == 1)
+        var args = Enumerable.Range(1, info.ArgCount - 1).Select(info.GetArg).ToArray();
+        if (!TryParseHpCap(args, out var enabled, out var min, out var max))
         {
-            string state = Config.HpCap.Enabled
-                ? $"已启用：模块回血最高 {Config.HpCap.Max} HP，模块扣血最低 {Config.HpCap.Min} HP"
-                : "已禁用";
-            Reply(player, $"当前 /hpcap 状态：{state}");
-            if (player is not null) Reply(player, "用法: /hpcap <min> <max>，例如 /hpcap 1 150；/hpcap 0 可禁用。");
+            CaorenCupCommandHelp.Reply(player, "/hpcap");
             return;
         }
+        if (!HasRoot(player)) { Reply(player, "无权操作。"); return; }
 
-        string arg = info.GetArg(1).ToLowerInvariant();
-        if ((arg == "0" && info.ArgCount == 2) || arg is "off" or "disable")
+        Config.HpCap.Enabled = enabled;
+        if (!enabled)
         {
-            Config.HpCap.Enabled = false;
             SaveConfig();
             CaorenCupChat.PrintToChatAll($" {ChatColors.Red}全局血量保护已禁用。{ChatColors.Default}");
             return;
         }
-        if (info.ArgCount < 3)
-        {
-            if (player is not null) Reply(player, "用法: /hpcap <min> <max>，例如 /hpcap 1 150。输入 /hpcap 0 禁用。");
-            return;
-        }
-        if (!int.TryParse(info.GetArg(1), out int min) || !int.TryParse(info.GetArg(2), out int max))
-        {
-            if (player is not null) Reply(player, "min/max 必须是整数。");
-            return;
-        }
-        if (min < 0 || max < 1 || max < min)
-        {
-            if (player is not null) Reply(player, "参数非法：要求 min >= 0，max >= 1，且 max >= min。");
-            return;
-        }
-        Config.HpCap.Enabled = true;
         Config.HpCap.Min = min;
         Config.HpCap.Max = max;
         SaveConfig();
         CaorenCupChat.PrintToChatAll($" {ChatColors.Green}全局血量保护已启用：{ChatColors.Default}模块回血最高到 {ChatColors.Green}{max}{ChatColors.Default} HP，模块扣血最低到 {ChatColors.Green}{min}{ChatColors.Default} HP。");
+    }
+
+    internal static bool TryParseHpCap(IReadOnlyList<string> args, out bool enabled, out int min, out int max)
+    {
+        enabled = false;
+        min = max = 0;
+        if (args.Count == 1) return args[0].ToLowerInvariant() is "0" or "off" or "disable";
+        if (args.Count != 2 || !int.TryParse(args[0], out min) || !int.TryParse(args[1], out max) ||
+            min < 0 || max < 1 || max < min) return false;
+        enabled = true;
+        return true;
     }
 
     private void OnCommandSave(CCSPlayerController? player, CommandInfo info)
@@ -371,20 +359,36 @@ public sealed partial class CaorenCupCorePlugin
 
     private void OnGameModeCommand(CCSPlayerController? player, CommandInfo info)
     {
-        if (!HasRoot(player))
+        if (info.ArgCount < 2)
+        {
+            foreach (var line in PluginHelpCatalog.RenderGameModes(GameModes.AvailableModes, CaorenCupModuleRegistry.Snapshot()))
+                CaorenCupCommandHelp.ReplyLine(player, line);
+            return;
+        }
+
+        string action = info.GetArg(1).Trim().ToLowerInvariant();
+        var args = Enumerable.Range(2, info.ArgCount - 2).Select(info.GetArg).ToArray();
+        var provider = args.Length > 0
+            ? CaorenCupGameModeRegistry.Find(action) as ICaorenCupLocalGameModeProvider : null;
+
+        // Only the exact help form is public; all other mode actions still require root.
+        var publicHelp = provider?.Descriptor.Available == true && args.Length == 1 &&
+            string.Equals(args[0].Trim(), "help", StringComparison.OrdinalIgnoreCase);
+        if (!publicHelp && !HasRoot(player))
         {
             Reply(player, "你没有权限控制游戏模式。");
             return;
         }
 
-        if (info.ArgCount < 2)
+        if (args.Length > 0)
         {
-            Reply(player, "/gamemode (/gm) <competitive|comp|rush|duel|ability|random|undercover|under|unbalanced|unb|status|start|stop>");
-            Reply(player, "正式比赛暂停：管理员 /pause (/p)、/unpause (/up)；玩家在回合冻结时间使用 /tac（战术）、/tech（技术）。");
+            if (provider?.Descriptor.Available == true)
+                provider.HandleCommand(args, GameModes.State, message => Reply(player, message));
+            else Reply(player, "参数格式错误或模式不可用，请使用 /gm 查看帮助。");
             return;
         }
 
-        string action = info.GetArg(1).Trim().ToLowerInvariant();
+        var before = GameModes.State.Revision;
         GameModeResult result = action switch
         {
             "status" => GameModeResult.Ok(ReadMatchAdminState().Status),
@@ -392,7 +396,7 @@ public sealed partial class CaorenCupCorePlugin
             "stop" => ApplyMatchAdminAction(new(MatchAdminAction.Stop)),
             _ => ApplyMatchAdminAction(new(MatchAdminAction.SelectMode, ModeId: action)),
         };
-        if (!result.Success || action == "status" || (action == "stop" && GameModes.State.ModeId is null))
+        if (!result.Success || action == "status" || (action == "stop" && (result.Pending || before == GameModes.State.Revision || GameModes.State.ModeId is null)))
             Reply(player, result.Message);
     }
 

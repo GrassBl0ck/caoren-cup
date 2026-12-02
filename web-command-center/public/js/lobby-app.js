@@ -53,11 +53,6 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             return DUEL_MAPS.find(map => map.name === name) || DUEL_MAPS[0];
         }
 
-        function duelWorkshopIdForSelect(select) {
-            const option = select?.selectedOptions?.[0];
-            return option?.dataset?.workshopId || duelMapByName(select?.value || DUEL_DEFAULT_MAP).workshopId;
-        }
-
         function duelWorkshopUrl(workshopId) {
             return 'https://steamcommunity.com/sharedfiles/filedetails/?id=' + encodeURIComponent(workshopId || '');
         }
@@ -68,17 +63,6 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const href = duelWorkshopUrl(map?.workshopId || '');
             return '\u5355\u6311\u5730\u56fe\u662f Steam \u521b\u610f\u5de5\u574a\u5730\u56fe\u3002\u672a\u8ba2\u9605\u7684\u73a9\u5bb6\u53ef\u80fd\u4f1a\u5361\u5728\u8fde\u63a5\u754c\u9762\uff0c\u8bf7\u53c2\u8d5b\u73a9\u5bb6\u5148\u8ba2\u9605\uff1a' +
                 '<a href="' + href + '" target="_blank" rel="noopener noreferrer">' + safeName + ' (' + safeId + ')</a>';
-        }
-
-        function selectedDuelMapFromSelect(select) {
-            return duelMapByName(select?.value || DUEL_DEFAULT_MAP);
-        }
-
-        function confirmDuelWorkshopReady(map) {
-            return caorenConfirm('\u672c\u5c40\u4f7f\u7528\u521b\u610f\u5de5\u574a\u5730\u56fe\uff1a' + (map?.name || DUEL_DEFAULT_MAP) + '\\n\\n\u672a\u8ba2\u9605\u7684\u73a9\u5bb6\u53ef\u80fd\u4f1a\u5361\u5728\u8fde\u63a5\u754c\u9762\u3002\\n\u8bf7\u786e\u8ba4\u6240\u6709\u53c2\u8d5b\u73a9\u5bb6\u90fd\u5df2\u8ba2\u9605\u8be5\u5730\u56fe\u540e\u518d\u7ee7\u7eed\u3002', {
-                title: '\u786e\u8ba4\u5355\u6311\u5730\u56fe',
-                confirmText: '\u5df2\u5168\u5458\u8ba2\u9605'
-            });
         }
 
         function canSeeDuelControlMapNotice(state, currentPlayer) {
@@ -850,14 +834,10 @@ document.addEventListener('caoren:terminate-confirmed', () => {
 
             const gameModeId = optionValue('gameModeId', serverOptions.gameModeId || 'competitive');
             const gameModeWarmupSeconds = optionValue('gameModeWarmupSeconds', serverOptions.gameModeWarmupSeconds || 15);
-            const duelEnabled = optionValue('matchMode', serverOptions.matchMode || 'competitive') === 'duel';
+            const isSavedDuel = serverOptions.matchMode === 'duel' || serverOptions.gameModeId === 'duel';
             const undercoverEnabled = gameModeId === 'undercover';
             const caorenEnabled = optionValue('caorenModifiersEnabled', serverOptions.caorenModifiersEnabled === true) === true;
-            const matchController = duelEnabled ? 'caoren' : optionValue('matchController', serverOptions.matchController || 'matchzy');
-            const duelMap = optionValue('duelMap', serverOptions.duelMap || DUEL_DEFAULT_MAP);
-            const duelRoundTime = optionValue('duelRoundTimeMinutes', serverOptions.duelRoundTimeMinutes || 1);
-            const duelRounds = optionValue('duelRounds', serverOptions.duelRounds || { pistol: 8, rifle: 16, sniper: 12 });
-            const duelUtilityMode = optionValue('duelUtilityMode', serverOptions.duelUtilityMode || 'none');
+            const matchController = isSavedDuel ? 'caoren' : optionValue('matchController', serverOptions.matchController || 'matchzy');
             const unbalancedEnabled = gameModeId === 'unbalanced';
             const teamASize = optionValue('unbalancedTeamASize', serverOptions.unbalancedTeamASize || 3);
             const teamBSize = optionValue('unbalancedTeamBSize', serverOptions.unbalancedTeamBSize || 5);
@@ -867,16 +847,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const gameModeWarmupInput = document.getElementById('game-mode-warmup-seconds');
             const startModeBtn = document.getElementById('start-game-mode-btn');
             const stopModeBtn = document.getElementById('stop-game-mode-btn');
-            const duelInput = document.getElementById('match-option-duel');
-            const duelRow = document.getElementById('duel-options-row');
             const testBotsRow = document.getElementById('match-option-test-bots-row');
-            const duelMapInput = document.getElementById('match-option-duel-map');
-            const duelMapNotice = document.getElementById('duel-map-workshop-notice');
-            const duelRoundInput = document.getElementById('match-option-duel-round-time');
-            const duelPistolInput = document.getElementById('match-option-duel-pistol-rounds');
-            const duelRifleInput = document.getElementById('match-option-duel-rifle-rounds');
-            const duelSniperInput = document.getElementById('match-option-duel-sniper-rounds');
-            const duelUtilityInput = document.getElementById('match-option-duel-utility-mode');
             const unbalancedRow = document.getElementById('unbalanced-options-row');
             const unbalancedInput = document.getElementById('match-option-unbalanced');
             const teamASizeInput = document.getElementById('match-option-team-a-size');
@@ -890,17 +861,15 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const refreshBtn = document.getElementById('refresh-match-options-btn');
             const optionsWarning = document.querySelector('#match-options-panel .match-options-warning');
 
-            // 网页单挑已归档，仅保留游戏内 /duel；旧缓存状态也不得重新打开网页入口。
             if (gameModeInput) {
-                const randomOption = gameModeInput.querySelector('option[value="random"]');
-                if (randomOption) {
-                    const loaded = state?.availableGameModes?.includes('random') === true;
-                    randomOption.hidden = !loaded;
-                    randomOption.disabled = !loaded;
+                for (const id of ['random', 'unbalanced', 'chaos']) {
+                    const option = gameModeInput.querySelector(`option[value="${id}"]`);
+                    if (!option) continue;
+                    const loaded = state?.availableGameModes?.includes(id) === true;
+                    option.hidden = !loaded;
+                    option.disabled = !loaded;
                 }
-                const chaosOption = gameModeInput.querySelector('option[value="chaos"]');
                 const chaosLoaded = state?.availableGameModes?.includes('chaos') === true;
-                if (chaosOption) { chaosOption.hidden = !chaosLoaded; chaosOption.disabled = !chaosLoaded; }
                 const chaosPanel = document.getElementById('chaos-options');
                 if (chaosPanel) chaosPanel.hidden = gameModeId !== 'chaos' || !chaosLoaded;
                 for (const [elementId, key, fallback] of [['chaos-interval', 'css_chaos_interval', '1'], ['chaos-count', 'css_chaos_count', '2']]) {
@@ -914,7 +883,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                         scheduleMatchOptionsAutosave(100);
                     };
                 }
-                gameModeInput.value = gameModeId;
+                gameModeInput.value = gameModeId === 'duel' ? 'competitive' : gameModeId;
                 gameModeInput.disabled = !editable;
                 gameModeInput.onchange = () => {
                     setPendingMatchOption('gameModeId', gameModeInput.value);
@@ -931,41 +900,17 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     scheduleMatchOptionsAutosave(100);
                 };
             }
-            if (startModeBtn) startModeBtn.disabled = !editable;
+            if (startModeBtn) startModeBtn.disabled = !editable || isSavedDuel;
             if (stopModeBtn) stopModeBtn.disabled = false;
-            if (duelInput) {
-                duelInput.checked = false;
-                duelInput.disabled = true;
-                duelInput.closest('label')?.setAttribute('hidden', 'hidden');
-            }
-            if (duelRow) duelRow.style.display = 'none';
-
             if (status) {
                 status.innerHTML = `\u5f53\u524d\u9636\u6bb5\uff1a<b>` + phaseDisplayName(phase) + `</b>\uff0c` + (editable ? `\u53ef\u4ee5\u4fee\u6539\u672c\u5c40\u6a21\u5f0f\u3002` : `\u672c\u5c40\u6a21\u5f0f\u5df2\u9501\u5b9a\u3002`);
             }
             if (saveBtn) saveBtn.textContent = '\u624b\u52a8\u4fdd\u5b58/\u91cd\u8bd5';
             if (refreshBtn) refreshBtn.textContent = '\u91cd\u65b0\u8bfb\u53d6\u72b6\u6001';
             if (optionsWarning) optionsWarning.textContent = '\u52fe\u9009\u6216\u4fee\u6539\u6570\u503c\u4f1a\u81ea\u52a8\u4fdd\u5b58\uff1b\u5982\u679c\u7f51\u7edc\u5361\u4f4f\uff0c\u53ef\u4ee5\u624b\u52a8\u91cd\u8bd5\u6216\u91cd\u65b0\u8bfb\u53d6\u72b6\u6001\u3002\u53ea\u80fd\u5728\u5927\u5385\u9636\u6bb5\u4fee\u6539\uff1b\u8fdb\u5165\u961f\u957f\u9009\u62e9\u540e\uff0c\u672c\u5c40\u6a21\u5f0f\u4f1a\u9501\u5b9a\u3002';
-            if (duelInput) {
-                duelInput.checked = duelEnabled;
-                duelInput.disabled = !editable;
-                duelInput.onchange = () => {
-                    const enabled = duelInput.checked === true;
-                    setPendingMatchOption('matchMode', enabled ? 'duel' : 'competitive');
-                    if (enabled) setPendingMatchOption('undercoverModeEnabled', false);
-                    syncMatchOptionsPanel({
-                        ...(state || {}),
-                        matchOptions: {
-                            ...serverOptions,
-                            ...(getPendingMatchOptions() || {}),
-                        }
-                    }, isAdmin);
-                    scheduleMatchOptionsAutosave(100);
-                };
-            }
             if (controllerInput) {
                 controllerInput.value = matchController === 'caoren' ? 'caoren' : 'matchzy';
-                controllerInput.disabled = !editable || duelEnabled;
+                controllerInput.disabled = !editable || isSavedDuel;
                 controllerInput.onchange = () => {
                     setPendingMatchOption('matchController', controllerInput.value === 'caoren' ? 'caoren' : 'matchzy');
                     scheduleMatchOptionsAutosave(100);
@@ -974,7 +919,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const syncTeamName = (input, key, fallback) => {
                 if (!input) return;
                 input.value = optionValue(key, serverOptions[key] || fallback);
-                input.disabled = !editable || duelEnabled;
+                input.disabled = !editable || isSavedDuel;
                 input.oninput = () => {
                     setPendingMatchOption(key, String(input.value || '').slice(0, 32));
                     scheduleMatchOptionsAutosave(600);
@@ -982,63 +927,24 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             };
             syncTeamName(teamANameInput, 'teamAName', 'A队');
             syncTeamName(teamBNameInput, 'teamBName', 'B队');
-            if (duelRow) duelRow.style.display = duelEnabled ? '' : 'none';
-            if (unbalancedRow) unbalancedRow.style.display = duelEnabled ? 'none' : '';
+            if (unbalancedRow) unbalancedRow.style.display = isSavedDuel ? 'none' : '';
             if (unbalancedInput) {
                 unbalancedInput.value = unbalancedEnabled ? 'true' : 'false';
-                unbalancedInput.disabled = !editable || duelEnabled;
+                unbalancedInput.disabled = !editable || isSavedDuel;
                 unbalancedInput.onchange = () => { setPendingMatchOption('unbalancedModeEnabled', unbalancedInput.value === 'true'); scheduleMatchOptionsAutosave(100); };
             }
             for (const [input, key] of [[teamASizeInput, 'unbalancedTeamASize'], [teamBSizeInput, 'unbalancedTeamBSize']]) {
                 if (!input) continue;
                 input.value = key === 'unbalancedTeamASize' ? teamASize : teamBSize;
-                input.disabled = !editable || duelEnabled || !unbalancedEnabled;
+                input.disabled = !editable || isSavedDuel || !unbalancedEnabled;
                 input.oninput = () => { setPendingMatchOption(key, Math.max(1, Math.floor(Number(input.value || 1)))); scheduleMatchOptionsAutosave(500); };
             }
             // 测试 BOT 既用于单挑也用于普通/卧底网页流程；仅在管理员的大厅或赛前配置阶段显示。
             const canManageTestBots = isAdmin && ['Lobby', 'PreGameSetup'].includes(phase);
             if (testBotsRow) testBotsRow.style.display = canManageTestBots ? '' : 'none';
-            if (duelMapInput) {
-                duelMapInput.value = duelMapByName(duelMap).name;
-                duelMapInput.disabled = !editable || !duelEnabled;
-                if (duelMapNotice) duelMapNotice.innerHTML = duelWorkshopNoticeHtml(selectedDuelMapFromSelect(duelMapInput));
-                duelMapInput.onchange = () => {
-                    setPendingMatchOption('duelMap', duelMapInput.value);
-                    setPendingMatchOption('duelMapWorkshopId', duelWorkshopIdForSelect(duelMapInput));
-                    if (duelMapNotice) duelMapNotice.innerHTML = duelWorkshopNoticeHtml(selectedDuelMapFromSelect(duelMapInput));
-                    scheduleMatchOptionsAutosave(100);
-                };
-            }
-            if (duelRoundInput) {
-                duelRoundInput.value = duelRoundTime;
-                duelRoundInput.disabled = !editable || !duelEnabled;
-                duelRoundInput.oninput = () => {
-                    setPendingMatchOption('duelRoundTimeMinutes', Number(duelRoundInput.value || 1));
-                    scheduleMatchOptionsAutosave(600);
-                };
-            }
-            const updateDuelRounds = () => {
-                setPendingMatchOption('duelRounds', {
-                    pistol: Number(duelPistolInput?.value || 8),
-                    rifle: Number(duelRifleInput?.value || 16),
-                    sniper: Number(duelSniperInput?.value || 12)
-                });
-                scheduleMatchOptionsAutosave(600);
-            };
-            if (duelPistolInput) { duelPistolInput.value = duelRounds.pistol ?? 8; duelPistolInput.disabled = !editable || !duelEnabled; duelPistolInput.oninput = updateDuelRounds; }
-            if (duelRifleInput) { duelRifleInput.value = duelRounds.rifle ?? 16; duelRifleInput.disabled = !editable || !duelEnabled; duelRifleInput.oninput = updateDuelRounds; }
-            if (duelSniperInput) { duelSniperInput.value = duelRounds.sniper ?? 12; duelSniperInput.disabled = !editable || !duelEnabled; duelSniperInput.oninput = updateDuelRounds; }
-            if (duelUtilityInput) {
-                duelUtilityInput.value = duelUtilityMode || 'none';
-                duelUtilityInput.disabled = !editable || !duelEnabled;
-                duelUtilityInput.onchange = () => {
-                    setPendingMatchOption('duelUtilityMode', duelUtilityInput.value || 'none');
-                    scheduleMatchOptionsAutosave(100);
-                };
-            }
             if (undercoverInput) {
                 undercoverInput.checked = undercoverEnabled;
-                undercoverInput.disabled = !editable || duelEnabled;
+                undercoverInput.disabled = !editable || isSavedDuel;
                 undercoverInput.onchange = () => {
                     setPendingMatchOption('gameModeId', undercoverInput.checked ? 'undercover' : 'competitive');
                     scheduleMatchOptionsAutosave(100);
@@ -1064,12 +970,12 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (saveBtn) saveBtn.disabled = !editable;
             const runtimeInput = document.getElementById('match-option-runtime-enabled');
             if (runtimeInput) {
-                const supported = ['competitive', 'ability'].includes(state?.matchOptions?.gameModeId || 'competitive') && !duelEnabled;
+                const supported = ['competitive', 'ability'].includes(state?.matchOptions?.gameModeId || 'competitive') && !isSavedDuel;
                 runtimeInput.checked = supported && optionValue('matchRuntimeEnabled', serverOptions.matchRuntimeEnabled === true) === true;
                 runtimeInput.disabled = !editable || !supported;
                 runtimeInput.onchange = () => { setPendingMatchOption('matchRuntimeEnabled', runtimeInput.checked === true); scheduleMatchOptionsAutosave(100); };
             }
-            syncAbilityModeConfigPanel(state, editable, duelEnabled);
+            syncAbilityModeConfigPanel(state, editable, isSavedDuel);
             syncCaorenModPanel(state, isAdmin, caorenEnabled);
         }
 
@@ -1106,7 +1012,6 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             }
 
 
-            const duelEnabled = false;
             const selectedGameMode = document.getElementById('game-mode-id')?.value || 'competitive';
             const matchOptions = {
                 gameModeId: selectedGameMode,
@@ -1115,29 +1020,15 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     css_chaos_interval: document.getElementById('chaos-interval')?.value || '1',
                     css_chaos_count: document.getElementById('chaos-count')?.value || '2',
                 } : {},
-                matchMode: duelEnabled ? 'duel' : 'competitive',
                 undercoverModeEnabled: selectedGameMode === 'undercover',
 
-                matchController: duelEnabled ? 'caoren' : (document.getElementById('match-runtime-controller')?.value === 'caoren' ? 'caoren' : 'matchzy'),
-                matchRuntimeEnabled: !duelEnabled && !!document.getElementById('match-option-runtime-enabled')?.checked,
+                matchController: document.getElementById('match-runtime-controller')?.value === 'caoren' ? 'caoren' : 'matchzy',
+                matchRuntimeEnabled: !!document.getElementById('match-option-runtime-enabled')?.checked,
                 teamAName: String(document.getElementById('match-option-team-a-name')?.value || 'A队').trim().slice(0, 32),
                 teamBName: String(document.getElementById('match-option-team-b-name')?.value || 'B队').trim().slice(0, 32),
                 caorenModifiersEnabled: !!document.getElementById('match-option-caoren')?.checked,
-                unbalancedModeEnabled: selectedGameMode === 'unbalanced',
-                duelMap: document.getElementById('match-option-duel-map')?.value || DUEL_DEFAULT_MAP,
-                duelMapWorkshopId: duelWorkshopIdForSelect(document.getElementById('match-option-duel-map')),
-                duelRoundTimeMinutes: Number(document.getElementById('match-option-duel-round-time')?.value || 1),
-                duelUtilityMode: document.getElementById('match-option-duel-utility-mode')?.value || 'none',
-                duelRounds: {
-                    pistol: Number(document.getElementById('match-option-duel-pistol-rounds')?.value || 8),
-                    rifle: Number(document.getElementById('match-option-duel-rifle-rounds')?.value || 16),
-                    sniper: Number(document.getElementById('match-option-duel-sniper-rounds')?.value || 12)
-                }
+                unbalancedModeEnabled: selectedGameMode === 'unbalanced'
             };
-            if (duelEnabled && matchOptions.duelRounds.pistol + matchOptions.duelRounds.rifle + matchOptions.duelRounds.sniper < 30) {
-                if (!silent) showLobbyNotice('单挑模式的手枪+步枪+狙击回合总数必须大于等于 30。', 'error');
-                return;
-            }
             const status = document.getElementById('match-options-status');
             if (silent && status) status.innerHTML = '\u672c\u5c40\u6a21\u5f0f\u6b63\u5728\u81ea\u52a8\u4fdd\u5b58\u2026\u2026';
 
@@ -1296,11 +1187,6 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                         target: getCaorenValue('caoren-cash-target'),
                         multiplier: getCaorenNumber('caoren-cash-multiplier'),
                         roundReward: getCaorenChecked('caoren-cash-round')
-                    };
-                case 'fov':
-                    return {
-                        target: getCaorenValue('caoren-fov-target'),
-                        value: getCaorenNumber('caoren-fov-value')
                     };
                 case 'doublejump':
                     return {
@@ -1609,7 +1495,6 @@ if (window._caorenModifiersEnabled !== true) {
 
             if (state.phase === 'Lobby') {
                 let html = '';
-                html += renderDuelControlPanel(state, currentPlayer);
                 if (isAdmin) {
                     if (undercoverEnabled) {
                         html += '<div style="background:#e3f2fd; padding:15px; border-radius:5px; border:1px solid #90caf9;"><b>游戏人员配置：</b><br><br>' +
@@ -1864,7 +1749,7 @@ if (window._caorenModifiersEnabled !== true) {
 
             if (state.phase === 'PreGameSetup') {
                 const role = currentPlayer?.gameRole;
-                let html = renderDuelControlPanel(state, currentPlayer);
+                let html = '';
                 if (state.matchOptions?.matchRuntimeEnabled === true && currentPlayer
                     && currentPlayer.role !== 'Admin' && !currentPlayer.steamIdBound) {
                     html += '<section class="match-options-panel"><p>进服后在旁观席输入 <code>/ccbind</code>，把一次性码填到这里。</p>'
@@ -1956,9 +1841,6 @@ if (window._caorenModifiersEnabled !== true) {
             if (state.phase === 'LiveGame') {
                 let liveHtml = renderLiveGame(state);
                 liveHtml = renderCaorenMatchRuntimePanel(state, isAdmin) + liveHtml;
-                if (isDuel && isAdmin) {
-                    liveHtml = renderDuelControlPanel(state, currentPlayer) + liveHtml;
-                }
                 extraDiv.innerHTML = liveHtml;
             }
 
@@ -2076,9 +1958,6 @@ if (window._caorenModifiersEnabled !== true) {
                         html += `<p style="margin:5px 0;"><b>${htmlEscape(p.name)}</b> 咬定了 <span style="color:#2e7d32;">${htmlEscape(ownName)}(己)</span> 和 <span style="color:#c62828;">${htmlEscape(enemyName)}(敌)</span></p>`;
                     }
                     html += '</div>';
-                }
-                if (isDuel && isAdmin) {
-                    html = renderDuelControlPanel(state, currentPlayer) + html;
                 }
                 extraDiv.innerHTML = html;
                 renderPostmatchPanels(state);
@@ -2748,38 +2627,6 @@ if (window._caorenModifiersEnabled !== true) {
             return Math.max(1, Number(live.currentRound || live.lastScoredRound || 1));
         }
 
-        function renderDuelControlPanel(state, currentPlayer) {
-            return '';
-            const opts = state.matchOptions || {};
-            const isDuelMode = opts.matchMode === 'duel';
-            const rounds = opts.duelRounds || { pistol: 8, rifle: 16, sniper: 12 };
-            const canManage = currentPlayer.role === 'Admin';
-            if (state.phase === 'Lobby' && !isDuelMode) {
-                return '';
-            }
-            let html = '<div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px;margin:12px 0;">';
-            html += '<h3 style="margin-top:0;">单挑模式控制</h3>';
-            if (canManage && isDuelMode && ['Lobby', 'PreGameSetup', 'LiveGame', 'Scoreboard'].includes(state.phase)) {
-                const currentMap = duelMapByName(opts.duelMap || DUEL_DEFAULT_MAP);
-                const mapOptions = DUEL_MAPS.map(map => `<option value="${htmlEscape(map.name)}" data-workshop-id="${htmlEscape(map.workshopId)}"${map.name === currentMap.name ? ' selected' : ''}>${htmlEscape(map.name)}</option>`).join('');
-                const utilityMode = opts.duelUtilityMode || 'none';
-                html += '<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;"><button onclick="adminAddTestBots(2)" style="background:#0f766e;color:#fff;">添加2个测试BOT</button><button onclick="adminAddTestBots(6)" style="background:#0f766e;color:#fff;">添加6个测试BOT</button><button onclick="adminClearTestBots()" style="background:#64748b;color:#fff;">清理测试BOT</button></div>';
-                html += '<p style="font-size:12px;color:#64748b;margin:6px 0 0;">测试BOT只用于网页流程，不会进入 CS2 服务器，也不会产生真实击杀数据。</p>';
-                if (['Lobby', 'PreGameSetup'].includes(state.phase)) {
-                    html += '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:12px;">';
-                    html += `<label>地图<select id="duel-live-map" onchange="syncDuelLiveMapNotice()">${mapOptions}</select></label>`;
-                    html += `<label>手枪回合<input id="duel-live-pistol" type="number" value="${Number(rounds.pistol || 8)}"></label>`;
-                    html += `<label>步枪回合<input id="duel-live-rifle" type="number" value="${Number(rounds.rifle || 16)}"></label>`;
-                    html += `<label>狙击回合<input id="duel-live-sniper" type="number" value="${Number(rounds.sniper || 12)}"></label>`;
-                    html += `<label>道具<select id="duel-live-utility-mode"><option value="none"${utilityMode === 'none' ? ' selected' : ''}>不启用道具</option><option value="random1"${utilityMode === 'random1' ? ' selected' : ''}>随机 1 道具</option><option value="random2"${utilityMode === 'random2' ? ' selected' : ''}>随机 2 道具</option><option value="random3"${utilityMode === 'random3' ? ' selected' : ''}>随机 3 道具</option><option value="full"${utilityMode === 'full' ? ' selected' : ''}>4 道具</option></select></label>`;
-                    html += '</div><div style="margin-top:10px;"><button onclick="duelSetMap()">保存地图</button> <button onclick="duelSetRounds()">保存回合分配</button> <button onclick="duelSetUtilityMode()">保存道具</button></div>';
-                    html += `<p id="duel-live-map-workshop-notice" style="margin-top:8px;color:#b45309;line-height:1.6;">${duelWorkshopNoticeHtml(currentMap)}</p>`;
-                }
-            }
-            html += '</div>';
-            return html;
-        }
-
         function calculateApproxKast(stats, rounds) {
             const kills = Number(stats.kills || 0);
             const deaths = Number(stats.deaths || 0);
@@ -3289,11 +3136,6 @@ if (window._caorenModifiersEnabled !== true) {
                 void caorenAlert(phaseOnePolicy.formalMatchStartMessage || '异能插件尚未同步，当前不能正式开赛。');
                 return;
             }
-            const isDuelMode = window._currentGameState?.matchOptions?.matchMode === 'duel';
-            if ((window._currentGamePhase === 'Lobby' || window._currentGamePhase === 'PreGameSetup') && isDuelMode) {
-                const select = document.getElementById('duel-live-map') || document.getElementById('match-option-duel-map');
-                if (!await confirmDuelWorkshopReady(selectedDuelMapFromSelect(select))) return;
-            }
             if (window._currentGamePhase === 'PreGameSetup') {
                 const ok = await caorenConfirm('进入正式比赛后将无法撤销赛前流程，所有撤销记录会立即清空。', {
                     title: '确认进入正式比赛',
@@ -3409,32 +3251,6 @@ if (window._caorenModifiersEnabled !== true) {
             if (!ok) return;
             ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ABILITY_MODE_DISABLE_FOR_MATCH' });
         }
-        function duelSetMap() {
-            const select = document.getElementById('duel-live-map');
-            const map = select?.value || DUEL_DEFAULT_MAP;
-            const workshopId = duelWorkshopIdForSelect(select);
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'DUEL_SET_MAP', payload: { map, workshopId } });
-        }
-        function syncDuelLiveMapNotice() {
-            const select = document.getElementById('duel-live-map');
-            const notice = document.getElementById('duel-live-map-workshop-notice');
-            if (!select || !notice) return;
-            notice.innerHTML = duelWorkshopNoticeHtml(selectedDuelMapFromSelect(select));
-        }
-        function duelSetRounds() {
-            const rounds = {
-                pistol: Number(document.getElementById('duel-live-pistol')?.value || 8),
-                rifle: Number(document.getElementById('duel-live-rifle')?.value || 16),
-                sniper: Number(document.getElementById('duel-live-sniper')?.value || 12)
-            };
-            if (rounds.pistol + rounds.rifle + rounds.sniper < 30) return showLobbyNotice('总回合数必须大于等于 30。', 'error');
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'DUEL_SET_ROUNDS', payload: { rounds } });
-            duelSetUtilityMode();
-        }
-        function duelSetUtilityMode() {
-            const utilityMode = document.getElementById('duel-live-utility-mode')?.value || 'none';
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'DUEL_SET_UTILITY_MODE', payload: { utilityMode } });
-        }
         Object.assign(window, {
             advancePhase,
             undoFlowAction,
@@ -3444,10 +3260,6 @@ if (window._caorenModifiersEnabled !== true) {
             adminMatchSubstitute,
             adminMatchRestore,
             saveAbilityModeConfig,
-            duelSetMap,
-            syncDuelLiveMapNotice,
-            duelSetRounds,
-            duelSetUtilityMode,
         });
         function emitTurnAction(event, payload) {
             const turn = window._currentGameState?.playerTurn;

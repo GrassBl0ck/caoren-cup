@@ -8,221 +8,6 @@ namespace CaorenCupPlugin.Tests;
 public sealed class FinalReviewFixTests
 {
     [Fact]
-    public void Cleanup_restart_round_start_remains_suppressed_until_a_no_match_heartbeat()
-    {
-        var isolation = CreateTelemetryIsolationState();
-
-        Invoke(isolation, "Begin", (object?)null);
-        Invoke(isolation, "BeginCleanupRestart");
-
-        Assert.True(ReadBool(isolation, "IsActive"));
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        Assert.True(ReadBool(isolation, "IsActive"));
-
-        Invoke(isolation, "ObserveHeartbeat", (object?)null);
-
-        Assert.False(ReadBool(isolation, "IsActive"));
-    }
-
-    [Fact]
-    public void Confirmed_takeover_does_not_release_the_stale_web_match_id()
-    {
-        var isolation = CreateTelemetryIsolationState();
-
-        Invoke(isolation, "Begin", "web-match-before-duel");
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "ObserveHeartbeat", "web-match-before-duel");
-        Invoke(isolation, "CompleteCleanupRoundStart");
-
-        Assert.True(ReadBool(isolation, "IsActive"));
-
-        Invoke(isolation, "ObserveHeartbeat", "web-match-after-duel");
-
-        Assert.False(ReadBool(isolation, "IsActive"));
-    }
-
-    [Fact]
-    public void Duel_start_round_and_heartbeat_cannot_release_isolation_before_cleanup_begins()
-    {
-        var isolation = CreateTelemetryIsolationState();
-
-        Invoke(isolation, "Begin", "web-match-before-duel");
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        Invoke(isolation, "ObserveHeartbeat", (object?)null);
-
-        Assert.True(ReadBool(isolation, "IsActive"));
-
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        Assert.True(ReadBool(isolation, "IsActive"));
-        Invoke(isolation, "ObserveHeartbeat", (object?)null);
-        Assert.False(ReadBool(isolation, "IsActive"));
-    }
-
-    [Fact]
-    public void Cleanup_restart_pending_is_exposed_until_its_round_start_is_consumed()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        Invoke(isolation, "Begin", "taken-over-match-a");
-
-        Invoke(isolation, "BeginCleanupRestart");
-
-        Assert.True(ReadBool(isolation, "CleanupRestartPending"));
-
-        Invoke(isolation, "CompleteCleanupRoundStart");
-
-        Assert.False(ReadBool(isolation, "CleanupRestartPending"));
-    }
-
-    [Fact]
-    public void New_begin_preserves_previously_taken_over_match_id_history()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        Invoke(isolation, "Begin", "taken-over-match-a");
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "ObserveHeartbeatState", new PluginHeartbeatResponse
-        {
-            MatchId = "safe-match-b"
-        });
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        Assert.False(ReadBool(isolation, "IsActive"));
-
-        Invoke(isolation, "Begin", (object?)null);
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        var disposition = InvokeResult(
-            isolation,
-            "ObserveHeartbeatState",
-            new PluginHeartbeatResponse { MatchId = "taken-over-match-a" });
-
-        Assert.Equal("Stale", disposition?.ToString());
-        Assert.True(ReadBool(isolation, "IsActive"));
-    }
-
-    [Fact]
-    public void Taken_over_match_id_remains_stale_after_isolation_has_released()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        Invoke(isolation, "Begin", "taken-over-match-a");
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "ObserveHeartbeatState", new PluginHeartbeatResponse
-        {
-            MatchId = "safe-match-b"
-        });
-        Invoke(isolation, "CompleteCleanupRoundStart");
-        Assert.False(ReadBool(isolation, "IsActive"));
-
-        var disposition = InvokeResult(
-            isolation,
-            "ObserveHeartbeatState",
-            new PluginHeartbeatResponse { MatchId = "taken-over-match-a" });
-
-        Assert.Equal("Stale", disposition?.ToString());
-        Assert.False(ReadBool(isolation, "IsActive"));
-    }
-
-    [Fact]
-    public void Pending_cvar_restore_prevents_safe_heartbeat_release_until_recovery()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        var safeHeartbeat = new PluginHeartbeatResponse
-        {
-            MatchId = "safe-match-b",
-            CurrentRound = 8,
-            ScoreCT = 5,
-            ScoreT = 3
-        };
-        Invoke(isolation, "Begin", "taken-over-match-a");
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "UpdateCvarRestoreReady", false);
-        Invoke(isolation, "ObserveHeartbeatState", safeHeartbeat);
-        Invoke(isolation, "CompleteCleanupRoundStart");
-
-        Assert.False(ReadBool(isolation, "CleanupRestartPending"));
-        Assert.True(ReadBool(isolation, "IsActive"));
-        Assert.False(ReadBool(isolation, "HasReleasedHeartbeatState"));
-
-        Invoke(isolation, "UpdateCvarRestoreReady", true);
-
-        Assert.False(ReadBool(isolation, "IsActive"));
-        Assert.True(ReadBool(isolation, "HasReleasedHeartbeatState"));
-        var released = Assert.IsType<PluginHeartbeatResponse>(ReadProperty(
-            isolation,
-            "ReleasedHeartbeatState"));
-        Assert.Equal("safe-match-b", released.MatchId);
-        Assert.Equal(8, released.CurrentRound);
-        Assert.Equal(5, released.ScoreCT);
-        Assert.Equal(3, released.ScoreT);
-    }
-
-    [Fact]
-    public void Later_stale_response_does_not_discard_an_already_buffered_safe_match()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        Invoke(isolation, "Begin", "taken-over-match-a");
-        Invoke(isolation, "BeginCleanupRestart");
-        Invoke(isolation, "ObserveHeartbeatState", new PluginHeartbeatResponse
-        {
-            MatchId = "safe-match-b",
-            CurrentRound = 9
-        });
-
-        var staleDisposition = InvokeResult(
-            isolation,
-            "ObserveHeartbeatState",
-            new PluginHeartbeatResponse { MatchId = "taken-over-match-a" });
-        Invoke(isolation, "CompleteCleanupRoundStart");
-
-        Assert.Equal("Stale", staleDisposition?.ToString());
-        Assert.False(ReadBool(isolation, "IsActive"));
-        var released = Assert.IsType<PluginHeartbeatResponse>(ReadProperty(
-            isolation,
-            "ReleasedHeartbeatState"));
-        Assert.Equal("safe-match-b", released.MatchId);
-        Assert.Equal(9, released.CurrentRound);
-    }
-
-    [Fact]
-    public async Task Web_command_parsed_before_duel_start_cannot_apply_after_the_duel_starts()
-    {
-        var dispatcherType = typeof(PluginCommand).Assembly
-            .GetType("CaorenCupPlugin.WebCommandGameThreadDispatcher");
-        Assert.NotNull(dispatcherType);
-        var scheduleMethod = dispatcherType!.GetMethod(
-            "ScheduleAsync",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-        Assert.NotNull(scheduleMethod);
-
-        // 单挑拆分后桥接不再持有单挑会话；这里用可变 controlMode 模拟
-        // “命令解析于单挑开始前、应用时单挑隔离已激活”的时序。
-        var controlMode = DuelControlMode.None;
-        using var payloadDocument = JsonDocument.Parse("{}");
-        var command = new PluginCommand
-        {
-            Id = "configure-before-duel",
-            Type = "CONFIGURE_DUEL_MODE",
-            Payload = payloadDocument.RootElement.Clone()
-        };
-        Action? scheduledApplication = null;
-        Action<Action> schedule = callback => scheduledApplication = callback;
-        var applicationCalled = false;
-        Action<PluginCommand> apply = _ => applicationCalled = true;
-
-        var scheduledTask = Assert.IsType<Task<bool>>(scheduleMethod!.Invoke(
-            null,
-            [schedule, command, (Func<DuelControlMode>)(() => controlMode), apply]));
-
-        Assert.False(scheduledTask.IsCompleted);
-        controlMode = DuelControlMode.GameManaged;
-
-        Assert.NotNull(scheduledApplication);
-        scheduledApplication!();
-
-        Assert.False(await scheduledTask);
-        Assert.False(applicationCalled);
-    }
-
-    [Fact]
     public void Production_game_thread_scheduler_runs_during_server_hibernation()
     {
         var schedulerType = typeof(PluginCommand).Assembly
@@ -300,16 +85,6 @@ public sealed class FinalReviewFixTests
     }
 
     [Fact]
-    public void Taken_over_match_id_can_be_rechecked_when_a_queued_command_is_applied()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        Invoke(isolation, "Begin", "  taken-over-match-a  ");
-
-        Assert.True(InvokeBool(isolation, "IsStaleMatchId", "taken-over-match-a"));
-        Assert.False(InvokeBool(isolation, "IsStaleMatchId", "safe-match-b"));
-    }
-
-    [Fact]
     public async Task Rejected_heartbeat_state_still_awaits_its_command_processor()
     {
         var processorType = typeof(PluginCommand).Assembly
@@ -326,7 +101,7 @@ public sealed class FinalReviewFixTests
                 new PluginCommand
                 {
                     Id = "queued-before-barrier",
-                    Type = "CONFIGURE_DUEL_MODE",
+                    Type = "RESET_LIVE_MATCH_STATS",
                     Payload = JsonSerializer.SerializeToElement(new { })
                 }
             ]
@@ -416,7 +191,7 @@ public sealed class FinalReviewFixTests
                 new PluginCommand
                 {
                     Id = "old-a-configure",
-                    Type = "CONFIGURE_DUEL_MODE",
+                    Type = "RESET_LIVE_MATCH_STATS",
                     Payload = JsonSerializer.SerializeToElement(new { })
                 }
             ]
@@ -462,7 +237,7 @@ public sealed class FinalReviewFixTests
                 new PluginCommand
                 {
                     Id = "safe-b-configure",
-                    Type = "CONFIGURE_DUEL_MODE",
+                    Type = "RESET_LIVE_MATCH_STATS",
                     Payload = JsonSerializer.SerializeToElement(new { })
                 },
                 CreateServerCommand("mp_restartgame 1", "safe-b-restart")
@@ -875,241 +650,6 @@ public sealed class FinalReviewFixTests
             [System.Net.HttpStatusCode.InternalServerError])));
     }
 
-    [Fact]
-    public void Safe_heartbeat_state_is_committed_only_after_cleanup_round_start_is_consumed()
-    {
-        var isolation = CreateTelemetryIsolationState();
-        var safeHeartbeat = new PluginHeartbeatResponse
-        {
-            MatchId = "web-match-after-duel",
-            CurrentRound = 7,
-            ScoreCT = 3,
-            ScoreT = 4
-        };
-        Invoke(isolation, "Begin", "web-match-before-duel");
-        Invoke(isolation, "BeginCleanupRestart");
-
-        Invoke(isolation, "ObserveHeartbeatState", safeHeartbeat);
-
-        Assert.True(ReadBool(isolation, "IsActive"));
-        Assert.False(ReadBool(isolation, "HasReleasedHeartbeatState"));
-
-        Invoke(isolation, "CompleteCleanupRoundStart");
-
-        Assert.False(ReadBool(isolation, "IsActive"));
-        Assert.True(ReadBool(isolation, "HasReleasedHeartbeatState"));
-        var released = Assert.IsType<PluginHeartbeatResponse>(ReadProperty(
-            isolation,
-            "ReleasedHeartbeatState"));
-        Assert.Equal("web-match-after-duel", released.MatchId);
-        Assert.Equal(7, released.CurrentRound);
-        Assert.Equal(3, released.ScoreCT);
-        Assert.Equal(4, released.ScoreT);
-    }
-
-    [Theory]
-    [InlineData("changelevel de_dust2")]
-    [InlineData("host_workshop_map 3250543760")]
-    [InlineData("mp_restartgame 1")]
-    [InlineData("mp_warmup_end")]
-    [InlineData("mp_roundtime 1")]
-    [InlineData("sv_showimpacts 1")]
-    [InlineData("sv_showimpacts_time 4")]
-    public void Game_managed_blocks_every_web_match_control_command(string serverCommand)
-    {
-        var method = GetDispatcherMethod("IsGameManagedMatchControlCommand");
-
-        Assert.True(Assert.IsType<bool>(method.Invoke(
-            null,
-            [serverCommand, DuelControlMode.GameManaged])));
-    }
-
-    [Fact]
-    public async Task Immediate_mp_restart_parsed_before_duel_start_is_blocked_at_application_time()
-    {
-        var scheduleMethod = GetDispatcherMethod("ScheduleAsync");
-        var controlMode = DuelControlMode.None;
-        var command = CreateServerCommand("mp_restartgame 1");
-        Action? scheduledApplication = null;
-        var applicationCalled = false;
-
-        var scheduledTask = Assert.IsType<Task<bool>>(scheduleMethod.Invoke(
-            null,
-            [
-                (Action<Action>)(callback => scheduledApplication = callback),
-                command,
-                (Func<DuelControlMode>)(() => controlMode),
-                (Action<PluginCommand>)(_ => applicationCalled = true)
-            ]));
-
-        controlMode = DuelControlMode.GameManaged;
-        Assert.NotNull(scheduledApplication);
-        scheduledApplication!();
-
-        Assert.False(await scheduledTask);
-        Assert.False(applicationCalled);
-    }
-
-    [Fact]
-    public async Task Cleanup_pending_defers_web_match_control_without_applying_it()
-    {
-        var scheduleMethod = GetDispatcherMethod("ScheduleTransactionAsync");
-        var command = CreateServerCommand("mp_restartgame 1", "cleanup-pending-restart");
-        Action? scheduledApplication = null;
-        var applicationCalled = false;
-
-        var scheduledTask = Assert.IsAssignableFrom<Task>(scheduleMethod.Invoke(
-            null,
-            [
-                (Action<Action>)(callback => scheduledApplication = callback),
-                command,
-                (Func<DuelControlMode>)(() => DuelControlMode.None),
-                (Func<bool>)(() => true),
-                (Func<bool>)(() => true),
-                (Func<PluginCommand, Task<bool>>)(_ =>
-                {
-                    applicationCalled = true;
-                    return Task.FromResult(true);
-                })
-            ]));
-
-        Assert.NotNull(scheduledApplication);
-        scheduledApplication!();
-        await scheduledTask;
-
-        Assert.Equal("Deferred", ReadTaskResult(scheduledTask)?.ToString());
-        Assert.False(applicationCalled);
-    }
-
-    [Fact]
-    public async Task Pending_cvar_restore_defers_web_match_control_without_applying_it()
-    {
-        var scheduleMethod = GetDispatcherMethod("ScheduleTransactionAsync");
-        var command = CreateServerCommand("mp_restartgame 1", "cvar-pending-restart");
-        Action? scheduledApplication = null;
-        var applicationCalled = false;
-
-        var scheduledTask = Assert.IsAssignableFrom<Task>(scheduleMethod.Invoke(
-            null,
-            [
-                (Action<Action>)(callback => scheduledApplication = callback),
-                command,
-                (Func<DuelControlMode>)(() => DuelControlMode.None),
-                (Func<bool>)(() => false),
-                (Func<bool>)(() => false),
-                (Func<PluginCommand, Task<bool>>)(_ =>
-                {
-                    applicationCalled = true;
-                    return Task.FromResult(true);
-                })
-            ]));
-
-        Assert.NotNull(scheduledApplication);
-        scheduledApplication!();
-        await scheduledTask;
-
-        Assert.Equal("Deferred", ReadTaskResult(scheduledTask)?.ToString());
-        Assert.False(applicationCalled);
-    }
-
-    [Fact]
-    public void Delayed_match_control_callback_rechecks_game_managed_mode_before_execution()
-    {
-        var tryExecuteMethod = GetDispatcherMethod("TryExecuteServerCommand");
-        var controlMode = DuelControlMode.None;
-        var executed = false;
-        bool? executionResult = null;
-        Action delayedCallback = () => executionResult = Assert.IsType<bool>(tryExecuteMethod.Invoke(
-            null,
-            [
-                "sv_showimpacts_time 4",
-                (Func<DuelControlMode>)(() => controlMode),
-                (Func<bool>)(() => false),
-                (Func<bool>)(() => false),
-                (Action)(() => executed = true)
-            ]));
-
-        controlMode = DuelControlMode.GameManaged;
-        delayedCallback();
-
-        Assert.False(executionResult);
-        Assert.False(executed);
-    }
-
-    [Fact]
-    public void Delayed_match_control_callback_rechecks_pending_cvar_restore_before_execution()
-    {
-        var tryExecuteMethod = GetDispatcherMethod("TryExecuteServerCommand");
-        var executed = false;
-        var pendingCvarRestore = true;
-
-        var executionResult = Assert.IsType<bool>(tryExecuteMethod.Invoke(
-            null,
-            [
-                "mp_restartgame 1",
-                (Func<DuelControlMode>)(() => DuelControlMode.None),
-                (Func<bool>)(() => pendingCvarRestore),
-                (Func<bool>)(() => false),
-                (Action)(() => executed = true)
-            ]));
-
-        Assert.False(executionResult);
-        Assert.False(executed);
-
-        pendingCvarRestore = false;
-        executionResult = Assert.IsType<bool>(tryExecuteMethod.Invoke(
-            null,
-            [
-                "mp_restartgame 1",
-                (Func<DuelControlMode>)(() => DuelControlMode.None),
-                (Func<bool>)(() => pendingCvarRestore),
-                (Func<bool>)(() => false),
-                (Action)(() => executed = true)
-            ]));
-
-        Assert.True(executionResult);
-        Assert.True(executed);
-    }
-
-    [Fact]
-    public void Delayed_match_control_callback_rechecks_cleanup_restart_before_execution()
-    {
-        var tryExecuteMethod = GetDispatcherMethod("TryExecuteServerCommand");
-        var executed = false;
-
-        var executionResult = Assert.IsType<bool>(tryExecuteMethod.Invoke(
-            null,
-            [
-                "mp_restartgame 1",
-                (Func<DuelControlMode>)(() => DuelControlMode.None),
-                (Func<bool>)(() => false),
-                (Func<bool>)(() => true),
-                (Action)(() => executed = true)
-            ]));
-
-        Assert.False(executionResult);
-        Assert.False(executed);
-    }
-
-    [Fact]
-    public void Pending_cvar_restore_blocks_new_web_match_configuration_and_restart()
-    {
-        var method = GetDispatcherMethod("IsBlockedByPendingCvarRestore");
-        using var payloadDocument = JsonDocument.Parse("{}");
-        var configure = new PluginCommand
-        {
-            Id = "configure-next-match",
-            Type = "CONFIGURE_DUEL_MODE",
-            Payload = payloadDocument.RootElement.Clone()
-        };
-        var restart = CreateServerCommand("mp_restartgame 1");
-
-        Assert.True(Assert.IsType<bool>(method.Invoke(null, [configure, true])));
-        Assert.True(Assert.IsType<bool>(method.Invoke(null, [restart, true])));
-        Assert.False(Assert.IsType<bool>(method.Invoke(null, [configure, false])));
-        Assert.False(Assert.IsType<bool>(method.Invoke(null, [restart, false])));
-    }
-
     private static PluginCommand CreateServerCommand(
         string serverCommand,
         string commandId = "server-command") => new()
@@ -1118,24 +658,6 @@ public sealed class FinalReviewFixTests
         Type = "EXECUTE_SERVER_COMMAND",
         Payload = JsonSerializer.SerializeToElement(new { command = serverCommand })
     };
-
-    private static MethodInfo GetDispatcherMethod(string methodName)
-    {
-        var type = typeof(PluginCommand).Assembly.GetType("CaorenCupPlugin.WebCommandGameThreadDispatcher");
-        Assert.NotNull(type);
-        var method = type!.GetMethod(methodName, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-        return method!;
-    }
-
-    private static object CreateTelemetryIsolationState()
-    {
-        var type = typeof(PluginCommand).Assembly.GetType("CaorenCupPlugin.DuelTelemetryIsolationState");
-        Assert.NotNull(type);
-        var instance = Activator.CreateInstance(type!);
-        Assert.NotNull(instance);
-        return instance!;
-    }
 
     private static object CreateHeartbeatResponseOrder()
     {
@@ -1171,13 +693,6 @@ public sealed class FinalReviewFixTests
         await task;
     }
 
-    private static object? ReadTaskResult(Task task)
-    {
-        var property = task.GetType().GetProperty("Result");
-        Assert.NotNull(property);
-        return property!.GetValue(task);
-    }
-
     private static void Invoke(object target, string methodName, params object?[] arguments)
     {
         var method = target.GetType().GetMethod(methodName);
@@ -1190,13 +705,6 @@ public sealed class FinalReviewFixTests
         var method = target.GetType().GetMethod(methodName);
         Assert.NotNull(method);
         return method!.Invoke(target, arguments);
-    }
-
-    private static bool ReadBool(object target, string propertyName)
-    {
-        var property = target.GetType().GetProperty(propertyName);
-        Assert.NotNull(property);
-        return Assert.IsType<bool>(property.GetValue(target));
     }
 
     private static long InvokeLong(object target, string methodName, params object?[] arguments)

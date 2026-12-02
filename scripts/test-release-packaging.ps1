@@ -24,13 +24,16 @@ function Put([string]$Relative, [string]$Text) {
 }
 
 $manifest = Read-ServerPackageManifest $repo
-Check (@($manifest.plugins).Count -eq 16) '16 buildable plugin projects and destinations'
+Check (@($manifest.plugins).Count -eq 15) '15 buildable plugin projects and destinations'
 Check (@($manifest.externalComponents.name) -contains 'CS2Snake') 'Snake is an explicit external component'
-$selected = @(Select-ReleaseModules $manifest @('CaorenDuel', 'CS2MiniGames'))
-Check ($selected.Count -eq 2 -and $selected[0].directory -eq 'CaorenCupGamemodes/CaorenCupSolos/CaorenDuel') 'partial selection preserves nested directories'
+$duelName = 'CaorenCupGamemode_Duel'
+$selected = @(Select-ReleaseModules $manifest @($duelName, 'CS2MiniGames'))
+Check ($selected.Count -eq 2 -and $selected[0].name -ceq $duelName -and
+    $selected[0].project -ceq 'cs/duel-plugin/CaorenDuel.csproj' -and
+    $selected[0].directory -ceq 'CaorenCupGamemodes/CaorenCupGamemode_Duel') 'partial selection places Duel alongside other gamemodes'
 Reject { Select-ReleaseModules $manifest @('ParticleMenu') } 'paused module cannot be selected'
 Reject { Select-ReleaseModules $manifest @('CS2Snake') } 'unsupported external binary cannot be selected'
-Reject { Select-ReleaseModules $manifest @('CaorenDuel', 'CaorenDuel') } 'duplicate module selection'
+Reject { Select-ReleaseModules $manifest @($duelName, $duelName) } 'duplicate module selection'
 Reject { Resolve-ReleasePath $fixture '../escape' } 'path traversal rejected'
 Reject { Resolve-ReleasePath $fixture $repo } 'absolute relative-path input rejected'
 foreach ($path in @('.env', '.env.production', 'data/player-preferences.json', 'runtime/identity-store.json',

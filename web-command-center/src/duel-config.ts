@@ -1,5 +1,10 @@
 import { DuelMapConfig, DuelUtilityMode } from './types';
 
+export const WEB_DUEL_DISABLED_MESSAGE = '[草台杯] 网页不再支持设置或启动单挑，请在游戏内使用 /gm。';
+
+export const isDuelSelection = (options?: { gameModeId?: unknown; matchMode?: unknown }): boolean =>
+    options?.gameModeId === 'duel' || options?.matchMode === 'duel';
+
 export const DUEL_DEFAULT_MAP = String(process.env.DUEL_DEFAULT_MAP || '5e_akm4_aim_duel').trim() || '5e_akm4_aim_duel';
 export const DUEL_DEFAULT_WORKSHOP_ID = String(process.env.DUEL_DEFAULT_WORKSHOP_ID || '3250543760').trim() || '3250543760';
 export const DUEL_DEFAULT_ROUND_TIME_MINUTES = Math.max(0.25, Number(process.env.DUEL_DEFAULT_ROUND_TIME_MINUTES || 1));

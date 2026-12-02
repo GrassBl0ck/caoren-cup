@@ -1,4 +1,5 @@
 import type { Express, Request } from 'express';
+import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from '../duel-config';
 import { GamePhase, MatchOptions, GameModeId } from '../types';
 import {
   GAME_MODE_MANIFESTS,
@@ -12,6 +13,7 @@ interface RegisterGameModeRoutesDeps {
   isAbilitySyncConfirmed?: () => boolean;
   getPhase: () => GamePhase;
   getAvailableGameModes?: () => readonly GameModeId[] | undefined;
+  getMatchOptions: () => MatchOptions;
   ensureMatchOptions: () => MatchOptions;
   applyMatchOptions: (rawOptions: unknown) => MatchOptions;
   enqueuePluginCommand: (type: string, payload: Record<string, any>) => unknown;
@@ -20,6 +22,8 @@ interface RegisterGameModeRoutesDeps {
 }
 
 const canChangeMode = (phase: GamePhase) => phase === GamePhase.Lobby || phase === GamePhase.PreGameSetup;
+const requestsDuel = (body: Request['body']): boolean =>
+  isDuelSelection(body) || isDuelSelection(body?.matchOptions) || isDuelSelection(body?.gameMode);
 
 export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoutesDeps) {
   app.get('/api/game-modes', (_req, res) => {
@@ -28,7 +32,7 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       success: true,
       phase: deps.getPhase(),
       current: options.gameModeId,
-      modes: Object.values(GAME_MODE_MANIFESTS).map(mode => ({
+      modes: Object.values(GAME_MODE_MANIFESTS).filter(mode => mode.id !== 'duel').map(mode => ({
         ...mode,
         available: isLoadedGameMode(mode.id, deps.getAvailableGameModes?.()),
       })),
@@ -40,6 +44,9 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       return res.status(403).json({ success: false, error: '请先以本房间管理员身份登录' });
     }
     const phase = deps.getPhase();
+    if (requestsDuel(req.body)) {
+      return res.status(400).json({ success: false, error: WEB_DUEL_DISABLED_MESSAGE, phase });
+    }
     if (!canChangeMode(phase)) {
       return res.status(400).json({ success: false, error: 'Warmup 或正式比赛开始后不能切换模式', phase });
     }
@@ -55,6 +62,7 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       ...deps.ensureMatchOptions(),
       ...rawOptions,
       gameModeId: modeId,
+      matchMode: 'competitive',
       gameModeWarmupSeconds: raw.warmupSeconds ?? raw.gameModeWarmupSeconds,
       gameModeCvarOverrides: normalizeGameModeOverrides(modeId, raw.cvarOverrides ?? raw.gameModeCvarOverrides),
     });
@@ -74,6 +82,9 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       return res.status(403).json({ success: false, error: '请先以本房间管理员身份登录' });
     }
     const phase = deps.getPhase();
+    if (requestsDuel(req.body) || isDuelSelection(deps.getMatchOptions())) {
+      return res.status(400).json({ success: false, error: WEB_DUEL_DISABLED_MESSAGE, phase });
+    }
     if (!canChangeMode(phase)) {
       return res.status(400).json({ success: false, error: '只能在大厅或赛前配置阶段开始模式', phase });
     }

@@ -2,7 +2,6 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes;
 using CounterStrikeSharp.API.Core.Attributes.Registration;
-using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -15,18 +14,16 @@ namespace CaorenDuel;
 [MinimumApiVersion(374)]
 public sealed class CaorenDuelPlugin : BasePlugin
 {
-    public override string ModuleName => "CaorenDuel";
+    public override string ModuleName => "CaorenCupGamemode_Duel";
     public override string ModuleVersion => "2.2.3";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Standalone game-managed duel mode for the CaorenCup community servers.";
 
-    private const string BridgeBeginCommand = "css_duelbridge_begin";
-    private const string BridgeCleanupRestartCommand = "css_duelbridge_cleanup_restart";
-    private const string BridgeRoundStartCommand = "css_duelbridge_round_start";
-    private const string BridgeCvarReadyCommand = "css_duelbridge_cvar_ready";
-
     private readonly DuelGameSession _duelSession = new();
-    private readonly DuelGameModeProvider _gameModeProvider = new();
+    private DuelGameModeProvider _gameModeProvider = null!;
+    private GameModeRuntimeContext? _modeContext;
+    private string? _activationMap;
+    private bool _warmupRequested;
     private readonly DuelServerCvarScope _duelServerCvars = new();
     private readonly DuelCleanupState _duelCleanupState = new();
     private readonly List<CounterStrikeSharp.API.Modules.Timers.Timer> _timers = new();
@@ -110,12 +107,8 @@ public sealed class CaorenDuelPlugin : BasePlugin
         _isUnloading = false;
         AddCommand("css_guns", "查看单挑模式可切换枪械。用法：/guns", OnDuelGunsCommand);
         AddCommand("css_agree_awp", "同意对方在步枪阶段使用 AWP。用法：/agree_awp", OnDuelAgreeAwpCommand);
-        AddCommand("css_duel", "游戏内独立单挑管理。用法：/duel help", OnDuelAdminCommand);
-        AddCommand("css_dp", "暂停单挑。用法：/dp", OnDuelPauseAliasCommand);
-        AddCommand("css_dr", "恢复单挑。用法：/dr", OnDuelResumeAliasCommand);
-        AddCommand("css_duel_map", "切换单挑创意工坊地图。用法：/duel_map <序号|地图名|创意工坊ID>", OnDuelMapCommand);
-        AddCommand("css_duel_maps", "查看可切换的单挑地图。用法：/duel_maps", OnDuelMapsCommand);
         RegisterDuelWeaponCommands();
+        _gameModeProvider = new(ValidateDuelRoster, StartDuelWarmup, StartGameManagedDuel, StopGameManagedDuel, OnDuelAdminCommand);
         CaorenCupGameModeRegistry.Register(_gameModeProvider);
         RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnPlayerTakeDamagePre);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
@@ -130,6 +123,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         _isUnloading = true;
         CaorenCupGameModeRegistry.Unregister(_gameModeProvider);
         CleanupDuelImmediately();
+        _modeContext?.RequestStop?.Invoke();
         StopTimers();
         RemoveCommandListener("jointeam", OnJoinTeamCommand, HookMode.Pre);
         RemoveCommandListener("drop", OnDuelDropCommand, HookMode.Pre);
@@ -177,17 +171,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
         }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         _timers.Add(_duelSafetyTimer);
     }
-
-    // ---- 跨插件通知（发给桥接插件，仅服务器控制台来源会被桥接接受） ----
-
-    private static void NotifyDuelBridgeBegin() => Server.ExecuteCommand(BridgeBeginCommand);
-
-    private static void NotifyDuelBridgeCleanupRestart() => Server.ExecuteCommand(BridgeCleanupRestartCommand);
-
-    private static void NotifyDuelBridgeRoundStart() => Server.ExecuteCommand(BridgeRoundStartCommand);
-
-    private static void NotifyDuelBridgeCvarRestoreReady(bool ready) =>
-        Server.ExecuteCommand($"{BridgeCvarReadyCommand} {(ready ? "1" : "0")}");
 
     private void RegisterDuelWeaponCommands()
     {
@@ -256,61 +239,32 @@ public sealed class CaorenDuelPlugin : BasePlugin
         PrintToAllPlayers("AWP 申请已通过，下回合生效。");
     }
 
-    private void OnDuelMapsCommand(CCSPlayerController? player, CommandInfo command)
+    private void OnDuelAdminCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply)
     {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
-            return;
-        }
-
-        ShowDuelMapHelp(player, command);
-    }
-
-    private void OnDuelMapCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
-            return;
-        }
-
-        var inputParts = new List<string>();
-        for (var i = 1; i < command.ArgCount; i++)
-        {
-            var part = command.ArgByIndex(i);
-            if (!string.IsNullOrWhiteSpace(part)) inputParts.Add(part.Trim());
-        }
-        SwitchDuelMap(player, command, string.Join(' ', inputParts));
-    }
-
-    private void OnDuelAdminCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
-            return;
-        }
-
-        var args = new List<string>();
-        for (var i = 1; i < command.ArgCount; i++)
-        {
-            var arg = command.ArgByIndex(i);
-            if (!string.IsNullOrWhiteSpace(arg)) args.Add(arg.Trim());
-        }
-
+        var isSelected = state.ModeId == _gameModeProvider.Descriptor.Id;
         var parsed = DuelAdminCommandParser.Parse(args);
+        if (parsed.Kind is not (DuelAdminCommandKind.Invalid or DuelAdminCommandKind.Help
+            or DuelAdminCommandKind.Maps or DuelAdminCommandKind.Status))
+        {
+            if (!isSelected) { reply("请先用 /gm duel 选择单挑模式。"); return; }
+            if (state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Stopping ||
+                CaorenCupMatchAuthority.IsOwnedOutsideCore || CaorenCupPracticeState.IsPracticeActive)
+            {
+                reply("模式正在热身、清理或由其他玩法控制，暂不能执行此操作。");
+                return;
+            }
+        }
         switch (parsed.Kind)
         {
             case DuelAdminCommandKind.Help:
-                ShowDuelAdminHelp(player, command);
+                ShowDuelAdminHelp(reply);
                 break;
             case DuelAdminCommandKind.Status:
-                ShowDuelStatus(player, command);
+                ShowDuelStatus(reply, isSelected ? state.Lifecycle : null);
                 break;
             case DuelAdminCommandKind.Rounds:
                 var rounds = parsed.Rounds!.Value;
-                ApplyDuelAdminConfig(player, command, _duelSession.Config with
+                ApplyDuelAdminConfig(reply, _duelSession.Config with
                 {
                     PistolRounds = rounds.Pistol,
                     RifleRounds = rounds.Rifle,
@@ -318,128 +272,89 @@ public sealed class CaorenDuelPlugin : BasePlugin
                 });
                 break;
             case DuelAdminCommandKind.Time:
-                ApplyDuelAdminConfig(player, command, _duelSession.Config with
+                ApplyDuelAdminConfig(reply, _duelSession.Config with
                 {
                     RoundTimeMinutes = parsed.RoundTimeMinutes!.Value
                 });
                 break;
             case DuelAdminCommandKind.Nades:
-                ApplyDuelAdminConfig(player, command, _duelSession.Config with
+                ApplyDuelAdminConfig(reply, _duelSession.Config with
                 {
                     UtilityMode = parsed.Value ?? string.Empty
                 });
                 break;
             case DuelAdminCommandKind.Reset:
-                ApplyDuelAdminConfig(player, command, new DuelGameConfig());
-                break;
-            case DuelAdminCommandKind.Start:
-                StartGameManagedDuel(player, command);
+                ApplyDuelAdminConfig(reply, new DuelGameConfig());
                 break;
             case DuelAdminCommandKind.Pause:
-                PauseGameManagedDuel(player, command);
+                PauseGameManagedDuel(reply);
                 break;
             case DuelAdminCommandKind.Resume:
-                ResumeGameManagedDuel(player, command);
-                break;
-            case DuelAdminCommandKind.Stop:
-                StopGameManagedDuel(player, command);
+                ResumeGameManagedDuel(reply);
                 break;
             case DuelAdminCommandKind.Maps:
-                ShowDuelMapHelp(player, command);
+                ShowDuelMapHelp(reply);
                 break;
             case DuelAdminCommandKind.Map:
-                SwitchDuelMap(player, command, parsed.Value ?? string.Empty);
+                SwitchDuelMap(reply, parsed.Value ?? string.Empty);
                 break;
             default:
-                ReplyToDuelCaller(player, command, $"[草人杯] {parsed.Error ?? "未知子命令，请使用 /duel help。"}");
+                reply(parsed.Error ?? "未知子命令，请使用 /gm duel help。");
                 break;
         }
     }
 
-    private void OnDuelPauseAliasCommand(CCSPlayerController? player, CommandInfo command)
+    private static void ShowDuelAdminHelp(Action<string> reply)
     {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
-            return;
-        }
-
-        PauseGameManagedDuel(player, command);
+        foreach (var line in BuildDuelAdminHelpLines()) reply(line);
     }
-
-    private void OnDuelResumeAliasCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
-            return;
-        }
-
-        ResumeGameManagedDuel(player, command);
-    }
-
-    private void ShowDuelAdminHelp(CCSPlayerController? player, CommandInfo command)
-    {
-        foreach (var line in BuildDuelAdminHelpLines())
-        {
-            ReplyToDuelCaller(player, command, line);
-        }
-    }
-
     private static IReadOnlyCollection<string> BuildDuelAdminHelpLines() =>
     [
-        "[草人杯] 推荐顺序：先切换地图，等待玩家重连并选择 T/CT，再配置回合数、时间和道具，最后 /duel start 开赛。",
-        "[草人杯] 单挑仅由游戏内指令管理。",
-        "[草人杯] /duel status：查看单挑状态和完整配置",
-        "[草人杯] /duel rounds <手枪> <步枪> <狙击>：设置阶段回合数，总和至少 1",
-        "[草人杯] /duel time <分钟>：设置每回合 0.25～5 分钟",
-        "[草人杯] /duel nades <none|random1|random2|random3|full>：设置道具",
-        "[草人杯] /duel reset：恢复默认配置；/duel start：按当前 T/CT 真人开赛",
-        "[草人杯] /duel pause（/dp）、/duel resume（/dr）、/duel stop：控制比赛",
-        "[草人杯] /duel maps；/duel map <序号|地图名|创意工坊ID>：查看或切换地图"
+        "先用 /gm duel 选择模式，按需用 /gm duel map 换图；等待玩家重连并选好 T/CT。",
+        "再按需配置（见下方命令），最后用 /gm start 开始热身。",
+        "单挑仅由游戏内管理；/gm stop 终止本局。",
+        "/gm duel status：查看单挑比分、阶段和配置",
+        "/gm duel rounds <手枪> <步枪> <狙击>：设置阶段回合数，总和至少 1",
+        "/gm duel time <分钟>：设置每回合 0.25～5 分钟",
+        "/gm duel nades <none|random1|random2|random3|full>：设置道具",
+        "/gm duel reset：恢复默认配置",
+        "/gm duel pause；/gm duel resume：暂停或恢复比赛",
+        "/gm duel maps；/gm duel map <序号|地图名|创意工坊ID>：查看或切换地图"
     ];
+    private static DuelParticipant[] ReadDuelParticipants() => Utilities.GetPlayers()
+        .Where(IsRealPlayer)
+        .Where(candidate => candidate.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist)
+        .Select(candidate => new DuelParticipant(candidate.SteamID.ToString(), SafePlayerName(candidate),
+            candidate.Team == CsTeam.Terrorist ? DuelTeam.Terrorist : DuelTeam.CounterTerrorist))
+        .ToArray();
 
-    private void StartGameManagedDuel(CCSPlayerController? player, CommandInfo command)
+    private GameModeResult ValidateDuelRoster()
     {
-        if (CaorenCupPracticeState.IsPracticeActive)
-        {
-            ReplyToDuelCaller(player, command, "[草人杯] 当前处于 MatchZy Practice，请先使用 /sleep 退出练习模式。");
-            return;
-        }
+        if (_isUnloading || IsDuelStartBlocked(_duelCleanupState.RestartPending, !_duelCvarRestorePending))
+            return GameModeResult.Fail("单挑插件正在卸载或上一局仍在清理，请稍后重试。");
+        return _duelSession.CanStart(ReadDuelParticipants(), out var error)
+            ? GameModeResult.Ok("单挑参赛者校验通过。") : GameModeResult.Fail($"无法开始单挑：{error}");
+    }
 
-        if (!_duelCleanupState.RestartPending &&
-            _duelCvarRestorePending)
-        {
-            RetryPendingGameManagedDuelCvarsAtSafePoint();
-        }
+    private GameModeResult StartDuelWarmup(GameModeRuntimeContext context)
+    {
+        _modeContext = context;
+        _activationMap = context.GetCurrentMap();
+        _duelServerCvars.Apply(DuelRuntimePolicy.BuildWarmupCvarPlan(context.WarmupSeconds));
+        _warmupRequested = true;
+        Server.ExecuteCommand("mp_warmup_start");
+        return GameModeResult.Ok("单挑进入热身。");
+    }
 
-        if (IsDuelStartBlocked(
-            _duelCleanupState.RestartPending,
-            !_duelCvarRestorePending))
-        {
-            var reason = _duelCleanupState.RestartPending
-                ? "上一局清理重启尚未完成"
-                : "上一次比赛的服务器参数仍在恢复中";
-            ReplyToDuelCaller(player, command, $"[草人杯] 无法开始单挑：{reason}，请稍后重试。");
-            return;
-        }
+    private GameModeResult StartGameManagedDuel(GameModeRuntimeContext context)
+    {
+        if (_isUnloading || CaorenCupPracticeState.IsPracticeActive ||
+            !string.Equals(_activationMap, context.GetCurrentMap(), StringComparison.OrdinalIgnoreCase))
+            return GameModeResult.Fail("单挑启动条件已变化，请在当前地图重新开始。");
 
-        var participants = Utilities.GetPlayers()
-            .Where(IsRealPlayer)
-            .Where(candidate => candidate.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist)
-            .Select(candidate => new DuelParticipant(
-                candidate.SteamID.ToString(),
-                SafePlayerName(candidate),
-                candidate.Team == CsTeam.Terrorist ? DuelTeam.Terrorist : DuelTeam.CounterTerrorist))
-            .ToArray();
-
+        var participants = ReadDuelParticipants();
         if (!_duelSession.TryStart(participants, out var error))
-        {
-            ReplyToDuelCaller(player, command, $"[草人杯] 无法开始单挑：{error}");
-            return;
-        }
-
-        NotifyDuelBridgeBegin();
+            return GameModeResult.Fail($"无法开始单挑：{error}");
         _gameManagedDuelRuntimeActive = true;
         _duelCvarRestorePending = false;
         try
@@ -457,6 +372,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
             _teamLockEnabled = true;
 
             ActivateDuelRuntime(config);
+            _warmupRequested = false;
 
             var tNames = string.Join("、", participants
                 .Where(item => item.Team == DuelTeam.Terrorist)
@@ -467,46 +383,40 @@ public sealed class CaorenDuelPlugin : BasePlugin
             PrintToAllPlayers(FormatDuelConfig(config));
             PrintToAllPlayers($"T 参赛者：{tNames}");
             PrintToAllPlayers($"CT 参赛者：{ctNames}");
-            PrintToAllPlayers("独立单挑已正式开始，参赛队伍已锁定。");
-            if (player == null)
-            {
-                ReplyToDuelCaller(player, command, $"[草人杯] 独立单挑已正式开始：T {tNames}；CT {ctNames}。");
-                ReplyToDuelCaller(player, command, $"[草人杯] {FormatDuelConfig(config)}");
-            }
             Logger.LogInformation(
                 "Started game-managed duel session with {TCount} T and {CtCount} CT participants.",
                 participants.Count(item => item.Team == DuelTeam.Terrorist),
                 participants.Count(item => item.Team == DuelTeam.CounterTerrorist));
+            return GameModeResult.Ok("单挑参赛队伍已锁定。");
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to start game-managed duel; restoring server state.");
-            AbortGameManagedDuel($"开赛失败：{ex.Message}");
-            ReplyToDuelCaller(player, command, $"[草人杯] 独立单挑开赛失败，已清理比赛状态：{ex.Message}");
+            CleanupDuelImmediately();
+            return GameModeResult.Fail($"单挑开赛失败：{ex.Message}");
         }
     }
-
-    private void ShowDuelStatus(CCSPlayerController? player, CommandInfo command)
+    private void ShowDuelStatus(Action<string> reply, GameModeLifecycleState? modeState)
     {
         var status = _duelSession.ControlMode == DuelControlMode.GameManaged
             ? $"游戏内管理 / {DuelLifecycleLabel(_duelSession.Lifecycle)}"
-            : "未启用 / 未开始";
+            : modeState?.ToString() ?? "未选择";
         var completedRounds = _duelSession.CompletedRounds;
         var scoreT = _duelSession.ScoreT;
         var scoreCt = _duelSession.ScoreCt;
 
-        ReplyToDuelCaller(player, command, $"[草人杯] 单挑状态：{status}；已完成 {completedRounds} 回合；比分 T {scoreT} : {scoreCt} CT。");
-        ReplyToDuelCaller(player, command, $"[草人杯] {FormatDuelConfig(_duelSession.Config)}");
+        reply($"单挑状态：{status}；已完成 {completedRounds} 回合；比分 T {scoreT} : {scoreCt} CT。");
+        reply($"{FormatDuelConfig(_duelSession.Config)}");
         if (_duelSession.ControlMode == DuelControlMode.GameManaged)
         {
             foreach (var line in BuildGameManagedDuelStatusLines(_duelSession))
             {
-                ReplyToDuelCaller(player, command, line);
+                reply(line);
             }
         }
         if (_duelSession.ControlMode == DuelControlMode.GameManaged && !string.IsNullOrWhiteSpace(_duelSession.PauseReason))
         {
-            ReplyToDuelCaller(player, command, $"[草人杯] 暂停原因：{_duelSession.PauseReason}");
+            reply($"暂停原因：{_duelSession.PauseReason}");
         }
     }
 
@@ -547,22 +457,22 @@ public sealed class CaorenDuelPlugin : BasePlugin
         };
     }
 
-    private void ApplyDuelAdminConfig(CCSPlayerController? player, CommandInfo command, DuelGameConfig config)
+    private void ApplyDuelAdminConfig(Action<string> reply, DuelGameConfig config)
     {
         if (!_duelSession.TryUpdateConfig(config, out var error))
         {
-            ReplyToDuelCaller(player, command, $"[草人杯] 配置未修改：{error}");
+            reply($"配置未修改：{error}");
             return;
         }
 
         PrintToAllPlayers($"单挑配置已更新：{FormatDuelConfig(_duelSession.Config)}");
     }
 
-    private void PauseGameManagedDuel(CCSPlayerController? player, CommandInfo command)
+    private void PauseGameManagedDuel(Action<string> reply)
     {
         if (_duelSession.ControlMode != DuelControlMode.GameManaged || _duelSession.Lifecycle != DuelLifecycle.Running)
         {
-            ReplyToDuelCaller(player, command, "[草人杯] 当前没有正在进行的游戏内单挑可暂停。");
+            reply("当前没有正在进行的游戏内单挑可暂停。");
             return;
         }
 
@@ -577,12 +487,12 @@ public sealed class CaorenDuelPlugin : BasePlugin
         PrintToAllPlayers($"游戏内单挑已暂停：{reason}。");
     }
 
-    private void ResumeGameManagedDuel(CCSPlayerController? player, CommandInfo command)
+    private void ResumeGameManagedDuel(Action<string> reply)
     {
         EvaluateGameManagedConnectivity();
         if (!_duelSession.TryResume(out var error))
         {
-            ReplyToDuelCaller(player, command, $"[草人杯] 无法恢复单挑：{error}");
+            reply($"无法恢复单挑：{error}");
             return;
         }
 
@@ -602,30 +512,23 @@ public sealed class CaorenDuelPlugin : BasePlugin
         .Select(candidate => candidate.SteamID.ToString())
         .ToHashSet(StringComparer.Ordinal);
 
-    private void StopGameManagedDuel(CCSPlayerController? player, CommandInfo command)
+    private GameModeResult StopGameManagedDuel()
     {
-        if (_duelSession.ControlMode != DuelControlMode.GameManaged)
-        {
-            ReplyToDuelCaller(player, command, "[草人杯] 当前没有游戏内单挑可终止。");
-            return;
-        }
+        if (_gameManagedDuelRuntimeActive)
+            AbortGameManagedDuel("本次不计算胜负");
+        if (_duelCleanupState.RestartPending)
+            return GameModeResult.Ok("单挑正在收尾，等待清理回合。") with { Pending = true };
 
-        Logger.LogInformation("Game-managed duel state was stopped by an administrator.");
-        if (player == null)
-        {
-            ReplyToDuelCaller(player, command, "[草人杯] 游戏内单挑已强制终止，本次不计算胜负。");
-        }
-        AbortGameManagedDuel("本次不计算胜负");
+        CleanupDuelImmediately();
+        if (_duelCvarRestorePending)
+            return GameModeResult.Fail("单挑服务器参数仍在恢复中。");
+
+        _modeContext = null;
+        _activationMap = null;
+        return GameModeResult.Ok("单挑设置已恢复。");
     }
-
-    private void SwitchDuelMap(CCSPlayerController? player, CommandInfo command, string input)
+    private void SwitchDuelMap(Action<string> reply, string input)
     {
-        if (!_duelCleanupState.RestartPending &&
-            _duelCvarRestorePending)
-        {
-            RetryPendingGameManagedDuelCvarsAtSafePoint();
-        }
-
         var hasPendingCvarRestore = _duelCvarRestorePending;
         if (IsDuelMapChangeBlocked(
             _duelSession.ControlMode,
@@ -638,21 +541,21 @@ public sealed class CaorenDuelPlugin : BasePlugin
                 : hasPendingCvarRestore
                     ? "[草人杯] 上一次比赛的服务器参数仍在恢复中，暂时不能切换地图，请稍后重试。"
                     : "[草人杯] 游戏内单挑期间不能切换地图，请先终止本局。";
-            ReplyToDuelCaller(player, command, message);
+            reply(message);
             return;
         }
 
         if (string.IsNullOrWhiteSpace(input))
         {
-            ShowDuelMapHelp(player, command);
+            ShowDuelMapHelp(reply);
             return;
         }
 
         var map = ResolveDuelWorkshopMap(input);
         if (map == null)
         {
-            ReplyToDuelCaller(player, command, $"[草人杯] 没找到单挑地图：{input}");
-            ShowDuelMapHelp(player, command);
+            reply($"没找到单挑地图：{input}");
+            ShowDuelMapHelp(reply);
             return;
         }
 
@@ -680,17 +583,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
         hasPendingCvarRestore ||
         (controlMode == DuelControlMode.GameManaged &&
             lifecycle is DuelLifecycle.Running or DuelLifecycle.Paused);
-
-    private void ReplyToDuelCaller(CCSPlayerController? player, CommandInfo command, string message)
-    {
-        if (player == null)
-        {
-            CaorenCup.Contracts.CaorenCupChat.PrintToConsole(StripChatTag(message));
-            return;
-        }
-
-        ReplyToPlayer(player, message);
-    }
 
     private static string FormatDuelConfig(DuelGameConfig config)
     {
@@ -726,7 +618,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
         EnforceTeamAssignments();
         ApplyDuelLoadoutsForRound();
         AnnounceDuelRound();
-        NotifyDuelBridgeRoundStart();
         return HookResult.Continue;
     }
 
@@ -786,6 +677,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         finally
         {
             BeginDuelCleanup(DuelControlMode.GameManaged, waitForEngineRestart: true);
+            _modeContext?.RequestStop?.Invoke();
         }
     }
 
@@ -819,7 +711,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
         if (mode == DuelControlMode.GameManaged)
         {
-            NotifyDuelBridgeCleanupRestart();
             TryUnpauseDuelDuringCleanup();
         }
 
@@ -842,12 +733,8 @@ public sealed class CaorenDuelPlugin : BasePlugin
         _duelSession.Clear();
         RestoreGameManagedDuelCvarsWithRetry();
 
-        if (mode == DuelControlMode.GameManaged)
-        {
-            NotifyDuelBridgeRoundStart();
-        }
-
         _duelCleanupState.Reset();
+        _modeContext?.RequestStop?.Invoke();
     }
 
     private void CleanupDuelImmediately(DuelControlMode requestedMode = DuelControlMode.None)
@@ -861,6 +748,11 @@ public sealed class CaorenDuelPlugin : BasePlugin
             _gameManagedDuelRuntimeActive ||
             mode != DuelControlMode.None ||
             _duelServerCvars.PendingRestoreCount > 0;
+        if (_warmupRequested)
+        {
+            Server.ExecuteCommand("mp_warmup_end");
+            _warmupRequested = false;
+        }
         if (!hasRuntime) return;
 
         _gameManagedDuelRuntimeActive = false;
@@ -872,16 +764,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         ClearDuelEquipmentState();
         _duelSession.Clear();
 
-        if (mode == DuelControlMode.GameManaged)
-        {
-            NotifyDuelBridgeCleanupRestart();
-        }
-
         RestoreGameManagedDuelCvarsWithRetry();
-        if (mode == DuelControlMode.GameManaged)
-        {
-            NotifyDuelBridgeRoundStart();
-        }
         _duelCleanupState.Reset();
     }
 
@@ -901,7 +784,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
     private void RestoreGameManagedDuelCvarsWithRetry()
     {
         _duelCvarRestorePending = _duelServerCvars.PendingRestoreCount > 0;
-        NotifyDuelBridgeCvarRestoreReady(!_duelCvarRestorePending);
         if (!_duelCvarRestorePending)
         {
             return;
@@ -920,12 +802,11 @@ public sealed class CaorenDuelPlugin : BasePlugin
         {
             Logger.LogError(
                 "Game-managed duel cvars remain unresolved after bounded retries; " +
-                "the periodic safety check and heartbeat safe point will keep retrying: {PendingCvars}",
+                "the periodic safety check will keep retrying: {PendingCvars}",
                 string.Join(",", _duelServerCvars.PendingRestoreNames));
         }
 
         _duelCvarRestorePending = !restored;
-        NotifyDuelBridgeCvarRestoreReady(restored);
     }
 
     private void RetryPendingGameManagedDuelCvarsAtSafePoint()
@@ -946,7 +827,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         }
 
         _duelCvarRestorePending = !restored;
-        NotifyDuelBridgeCvarRestoreReady(restored);
+        if (restored) _modeContext?.RequestStop?.Invoke();
     }
 
     private void ClearDuelEquipmentState()
@@ -965,7 +846,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
     private void ActivateDuelRuntime(DuelGameConfig config)
     {
         if (!DuelRuntimePolicy.CanActivateRuntime(
-                _duelServerCvars.IsReadyForNewDuel,
+                !_duelCvarRestorePending,
                 _duelModeEnabled))
         {
             throw new InvalidOperationException("Previous duel CVar restore is incomplete.");
@@ -1449,31 +1330,32 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
     private void OnMapStart(string _mapName)
     {
-        var activeDuelMode = _duelSession.ControlMode;
+        var context = _modeContext;
         if (_isUnloading) return;
+        _activationMap = null;
         _duelLoadoutGeneration++;
         _duelRoundSequence++;
         MapStartLifecycleSchedule(() =>
         {
             if (_isUnloading) return;
-            if (activeDuelMode == DuelControlMode.GameManaged &&
-                _duelSession.ControlMode == DuelControlMode.GameManaged)
+            if (context != null && ReferenceEquals(_modeContext, context))
             {
-                Logger.LogWarning("Aborting game-managed duel because the map changed during the match.");
-                AbortGameManagedDuel("比赛中发生换图，本次不计算胜负", immediateRestore: true);
+                if (_gameManagedDuelRuntimeActive)
+                    AbortGameManagedDuel("比赛中发生换图，本次不计算胜负", immediateRestore: true);
+                else CleanupDuelImmediately();
+                context.RequestStop?.Invoke();
             }
             StartDuelSafetyTimer();
         });
     }
-
-    private void ShowDuelMapHelp(CCSPlayerController? player, CommandInfo command)
+    private void ShowDuelMapHelp(Action<string> reply)
     {
-        ReplyToDuelCaller(player, command, "[草人杯] 用法：/duel map <序号|地图名|创意工坊ID>（兼容 /duel_map）");
-        ReplyToDuelCaller(player, command, "[草人杯] 示例：/duel map 1 或 /duel map AIM Map 或 /duel map 3084291314");
+        reply("用法：/gm duel map <序号|地图名|创意工坊ID>");
+        reply("示例：/gm duel map 1 或 /gm duel map AIM Map 或 /gm duel map 3084291314");
         for (var i = 0; i < DuelWorkshopMaps.Length; i++)
         {
             var map = DuelWorkshopMaps[i];
-            ReplyToDuelCaller(player, command, $"[草人杯] {i + 1}. {map.Name} ({map.WorkshopId})");
+            reply($"{i + 1}. {map.Name} ({map.WorkshopId})");
         }
     }
 

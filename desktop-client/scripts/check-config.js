@@ -51,7 +51,7 @@ if (!mainJs.includes(`CaorenCupDesktopClient/${packageJson.version}`)) {
 
 const releaseFiles = packageJson.build.files;
 if (!Array.isArray(releaseFiles) || releaseFiles.some(file =>
-  typeof file !== 'string' || !/^(?:package\.json|src\/[a-z0-9-]+\.(?:js|css|html|png|jpg|txt))$/.test(file))) {
+  typeof file !== 'string' || !/^(?:package\.json|src\/[a-z0-9-]+\.(?:js|css|html|png|jpg|txt)|src\/icons\/[a-z0-9-]+\.svg)$/.test(file))) {
   throw new Error('desktop-client release files must be individual application assets.');
 }
 console.log('desktop-client config check passed.');

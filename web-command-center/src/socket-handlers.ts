@@ -24,7 +24,6 @@ import {
     resetFormalMatchCounters,
     syncCurrentRoundFromScores,
     updateMatchFinishState,
-    clearUndercoverModeState,
     prepareReleasedRoleState,
     startMapVote,
     startCaptainDraft,
@@ -45,7 +44,7 @@ import { canConfirmUndercoverReady, enqueueMatchRuntimeCommand } from './match-r
 import { formalServerLifecycle } from './formal-server-lifecycle';
 import { assignTaskGridToPlayer } from './task-system';
 import { loadTaskPresets, createTaskPreset, renameTaskPreset, deleteTaskPreset } from './task-preset-store';
-import { normalizeDuelMap, normalizeDuelRounds, normalizeDuelUtilityMode, getDuelTotalRounds, resolveDuelMapConfig } from './duel-config';
+import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from './duel-config';
 import {
     lobbyIdentityService,
     playerCenterMatchSocketTickets,
@@ -108,13 +107,6 @@ const isDuelWaitingForPlayers = () => {
     return session.matchOptions?.matchMode === 'duel' &&
         session.phase === GamePhase.LiveGame &&
         session.liveGameData?.duelWaitingForPlayers === true;
-};
-
-const enableDuelMode = () => {
-    const session = getSession();
-    session.matchOptions.matchMode = 'duel';
-    session.matchOptions.undercoverModeEnabled = false;
-    clearUndercoverModeState();
 };
 
 const getReadinessBlockers = () => {
@@ -447,6 +439,11 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 return;
             }
 
+            if (['DUEL_SET_MAP', 'DUEL_SET_ROUNDS', 'DUEL_SET_UTILITY_MODE'].includes(data.action)) {
+                socket.emit(WsEvents.NOTIFICATION, { message: WEB_DUEL_DISABLED_MESSAGE });
+                return;
+            }
+
             if (data.action === 'ADD_PREGAME_PLAYER') {
                 const targetId = String(data.payload?.playerId || '');
                 const team = data.payload?.team;
@@ -564,8 +561,13 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 const current = session.phase;
                 let nextPhase: GamePhase | null = null;
                 const duelMode = isDuelMode();
+                if (isDuelSelection(session.matchOptions) && [GamePhase.Lobby, GamePhase.CaptainSelection, GamePhase.Roll,
+                    GamePhase.PlayerDraft, GamePhase.MapBan, GamePhase.SidePick, GamePhase.PreGameSetup].includes(current)) {
+                    socket.emit(WsEvents.NOTIFICATION, { message: WEB_DUEL_DISABLED_MESSAGE });
+                    return;
+                }
                 switch (current) {
-                    case GamePhase.Lobby: nextPhase = duelMode ? GamePhase.PreGameSetup : GamePhase.CaptainSelection; break;
+                    case GamePhase.Lobby: nextPhase = GamePhase.CaptainSelection; break;
                     case GamePhase.CaptainSelection: nextPhase = GamePhase.Roll; break;
                     case GamePhase.Roll: nextPhase = GamePhase.PlayerDraft; break;
                     case GamePhase.PlayerDraft: nextPhase = GamePhase.MapBan; break;
@@ -578,9 +580,6 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     case GamePhase.Scoreboard:
                         await resetCurrentGame('管理员开启新一轮');
                         return;
-                }
-                if (duelMode && [GamePhase.CaptainSelection, GamePhase.Roll, GamePhase.PlayerDraft, GamePhase.MapBan, GamePhase.SidePick].includes(current)) {
-                    nextPhase = GamePhase.PreGameSetup;
                 }
 
                 if (!nextPhase) {
@@ -1031,36 +1030,6 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     setRosterLiveSides(data.payload.teamASide);
                     broadcastState();
                 }
-            } else if (data.action === 'DUEL_SET_MAP') {
-                enableDuelMode();
-                if (![GamePhase.Lobby, GamePhase.PreGameSetup].includes(session.phase)) return;
-                const map = resolveDuelMapConfig(data.payload?.map, data.payload?.workshopId);
-                session.matchOptions.duelMap = map.name;
-                session.matchOptions.duelMapWorkshopId = map.workshopId;
-                session.selectedMap = map.name;
-                session.mapPool = [map.name];
-                notifyMessage(`单挑地图已设置为 ${map.name}`);
-                broadcastState();
-            } else if (data.action === 'DUEL_SET_ROUNDS') {
-                enableDuelMode();
-                if (![GamePhase.Lobby, GamePhase.PreGameSetup].includes(session.phase)) return;
-                const rounds = normalizeDuelRounds(data.payload?.rounds);
-                session.matchOptions.duelRounds = rounds;
-                if (session.liveGameData) session.liveGameData.winTarget = getDuelTotalRounds(rounds);
-                notifyMessage(`单挑回合分配已更新：手枪 ${rounds.pistol} / 步枪 ${rounds.rifle} / 狙击 ${rounds.sniper}`);
-                broadcastState();
-            } else if (data.action === 'DUEL_SET_UTILITY_MODE') {
-                enableDuelMode();
-                if (![GamePhase.Lobby, GamePhase.PreGameSetup].includes(session.phase)) return;
-                const utilityMode = normalizeDuelUtilityMode(data.payload?.utilityMode);
-                session.matchOptions.duelUtilityMode = utilityMode;
-                const label = utilityMode === 'none'
-                    ? '不启用道具'
-                    : utilityMode === 'full'
-                        ? '每回合 4 道具'
-                        : `每回合随机 ${utilityMode.replace('random', '')} 道具`;
-                notifyMessage(`单挑道具模式已更新：${label}`);
-                broadcastState();
             }
         });
 

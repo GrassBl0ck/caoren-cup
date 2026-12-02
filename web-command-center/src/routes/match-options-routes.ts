@@ -1,6 +1,7 @@
 import type { Express, Request } from 'express';
 import { GamePhase, GameModeId, MatchOptions } from '../types';
 import { isLoadedGameMode } from '../game-mode';
+import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from '../duel-config';
 
 type RegisterMatchOptionsRoutesDeps = {
   isMatchAdmin: (req: Request) => boolean;
@@ -31,6 +32,15 @@ export function registerMatchOptionsRoutes(app: Express, deps: RegisterMatchOpti
 
     const phase = deps.getPhase();
 
+    const rawOptions = req.body?.matchOptions || {};
+    if (isDuelSelection(rawOptions) || isDuelSelection(req.body)) {
+      return res.status(400).json({
+        success: false,
+        error: WEB_DUEL_DISABLED_MESSAGE,
+        phase,
+      });
+    }
+
     if (phase !== GamePhase.Lobby) {
       return res.status(400).json({
         success: false,
@@ -39,23 +49,13 @@ export function registerMatchOptionsRoutes(app: Express, deps: RegisterMatchOpti
       });
     }
 
-    const rawOptions = req.body?.matchOptions || {};
     if (rawOptions.gameModeId === 'chaos' && !isLoadedGameMode('chaos', deps.getAvailableGameModes?.())) {
       return res.status(400).json({ success: false, error: '规则轮盘插件尚未加载', phase });
-    }
-    if (rawOptions.matchMode === 'duel') {
-      return res.status(400).json({
-        success: false,
-        error: '网页单挑已归档，请在游戏内使用 /duel 指令。',
-        phase,
-      });
     }
     const matchOptions = deps.applyMatchOptions(rawOptions);
 
     deps.notify(
-      matchOptions.matchMode === 'duel'
-        ? `本局模式已更新：单挑模式，地图 ${matchOptions.duelMap}`
-        : `本局模式已更新：竞技模式，控制器 ${matchOptions.matchController === 'caoren' ? '草人杯' : 'MatchZy'}，卧底模式${matchOptions.undercoverModeEnabled ? '开启' : '关闭'}，CaorenCup 修改${matchOptions.caorenModifiersEnabled ? '开启' : '关闭'}`
+      `本局模式已更新：竞技模式，控制器 ${matchOptions.matchController === 'caoren' ? '草人杯' : 'MatchZy'}，卧底模式${matchOptions.undercoverModeEnabled ? '开启' : '关闭'}，CaorenCup 修改${matchOptions.caorenModifiersEnabled ? '开启' : '关闭'}`
     );
 
     deps.broadcastState();

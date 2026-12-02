@@ -443,6 +443,7 @@ registerGameModeRoutes(app, {
     isMatchAdmin,
     getPhase: () => getSession().phase,
     getAvailableGameModes: () => getSession().availableGameModes,
+    getMatchOptions: () => getSession().matchOptions,
     ensureMatchOptions,
     applyMatchOptions,
     enqueuePluginCommand,

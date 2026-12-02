@@ -2,38 +2,31 @@ using CaorenCup.Contracts;
 
 namespace CaorenDuel;
 
-/// <summary>
-/// 把现有游戏内 Duel 运行时接入统一 Gamemode 选择器。
-/// Duel 的具体回合、枪械、暂停和地图逻辑仍由 CaorenDuelPlugin 负责。
-/// </summary>
-public sealed class DuelGameModeProvider : ICaorenCupGameModeProvider
+public sealed class DuelGameModeProvider(
+    Func<GameModeResult> validateRoster,
+    Func<GameModeRuntimeContext, GameModeResult> startWarmup,
+    Func<GameModeRuntimeContext, GameModeResult> startLive,
+    Func<GameModeResult> stop,
+    Action<IReadOnlyList<string>, ActiveGameModeState, Action<string>> handleCommand) : ICaorenCupLocalGameModeProvider
 {
     public GameModeDescriptor Descriptor { get; } = new(
-        "duel",
-        "Duel（单挑）",
-        "CaorenDuel",
-        Array.Empty<string>(),
-        null,
-        15,
-        Array.Empty<GameModeCvarDefinition>(),
-        ConfigFileName: "default_duel.cfg");
+        "duel", "Duel（单挑）", "CaorenCupGamemode_Duel", [], null, 15,
+        DuelRuntimePolicy.DescribeCvars(), ConfigFileName: "default_duel.cfg");
 
-    public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) =>
-        GameModeResult.Ok("Duel 使用现有 CaorenDuel 运行时，地图和玩家由 /duel 流程校验。");
-
-    public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) =>
-        GameModeResult.Ok("Duel Warmup 已启动，等待统一倒计时结束。");
-
-    public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
+    public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
     {
-        // 15 秒倒计时结束后，复用 CaorenDuel 原有的玩家、队伍、回合和 CVar 逻辑。
-        context.ExecuteServerCommand("css_duel start");
-        return GameModeResult.Ok("Duel 已交给 CaorenDuel 运行时启动。");
+        if (string.IsNullOrWhiteSpace(request.MapName) ||
+            !string.Equals(request.MapName, context.GetCurrentMap(), StringComparison.OrdinalIgnoreCase))
+            return GameModeResult.Fail("单挑只能在当前地图启动；请先使用 /gm duel maps 或 /gm duel map 换图。");
+        if (request.Overrides.Count != 0)
+            return GameModeResult.Fail("单挑参数请使用 /gm duel help 中列出的命令设置。");
+        return validateRoster();
     }
 
-    public GameModeResult OnStopped(GameModeRuntimeContext context)
-    {
-        context.ExecuteServerCommand("css_duel stop");
-        return GameModeResult.Ok("Duel 已停止。");
-    }
+    public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) => startWarmup(context);
+    public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => startLive(context);
+    public GameModeResult OnStopped(GameModeRuntimeContext context) => stop();
+
+    public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) =>
+        handleCommand(args, state, reply);
 }

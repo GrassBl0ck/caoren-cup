@@ -1,4 +1,5 @@
 using System.Runtime;
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using CounterStrikeSharp.API.Core;
 
@@ -13,10 +14,6 @@ public class CaorenCupConfig : BasePluginConfig
     // --- 模块 2: Fire Heal ---
     [JsonPropertyName("FireHeal")]
     public FireHealSettings FireHeal { get; set; } = new();//fireheal
-
-    // --- 模块 3: FOV ---
-    [JsonPropertyName("FOV")]
-    public FOVSettings FOV { get; set; } = new();
 
     // --- 模块 4: Skill Points ---
     [JsonPropertyName("SkillPoints")]
@@ -50,20 +47,15 @@ public class CaorenCupConfig : BasePluginConfig
     public GrenadeDropSettings GrenadeDrop { get; set; } = new GrenadeDropSettings();
     [JsonPropertyName("FriendlyFire")]
     public FriendlyFireSettings FriendlyFire { get; set; } = new();//ffire
-    [JsonPropertyName("Alias")]
-    public AliasSettings Alias { get; set; } = new AliasSettings();
     [JsonPropertyName("FRE")]
     public ForceRoundEndSettings ForceRoundEnd { get; set; } = new ForceRoundEndSettings();
-    public TaggingControlSettings TaggingControl { get; set; } = new TaggingControlSettings();
     public DoubleJumpSettings DoubleJump { get; set; } = new DoubleJumpSettings();
     public EspSettings Esp { get; set; } = new EspSettings();
     public IncDmgSettings IncDmg { get; set; } = new IncDmgSettings();
     public OneHpSettings OneHp { get; set; } = new OneHpSettings();
     public AmmoSettings Ammo { get; set; } = new AmmoSettings();
-    public MagicSettings Magic { get; set; } = new MagicSettings();
     public KbSettings Kb { get; set; } = new KbSettings();
     public AuraSettings Aura { get; set; } = new AuraSettings();
-    public EcoGuessSettings EcoGuess { get; set; } = new EcoGuessSettings();
     public PlaySoundSettings PlaySound { get; set; } = new PlaySoundSettings();
     public PresetSettings Preset { get; set; } = new PresetSettings();
 
@@ -108,10 +100,6 @@ public class PlaySoundSettings
         { "bell", "training/bell_normal" } // 甚至可以映射游戏自带音效
     };
 }
-public class EcoGuessSettings
-{
-    public bool Enabled { get; set; } = false;
-}
 public class BombQuizSettings
 {
     public bool Enabled { get; set; } = false;
@@ -128,13 +116,6 @@ public class FireHealSettings
     public float Scale { get; set; } = -1.0f; // 0=免疫, 1=正常, <0=回血, >0=额外伤害
 }
 
-public class FOVSettings
-{
-    public bool Enabled { get; set; } = false;
-    public string Target { get; set; } = "all"; // t, ct, all
-    public int FovValue { get; set; } = 90; // 30 - 150
-}
-
 public class SkillPointsSettings
 {
     public bool Enabled { get; set; } = false;
@@ -143,13 +124,27 @@ public class SkillPointsSettings
 public class KillHealSettings
 {
     public bool Enabled { get; set; } = false;
-    public int TargetMode { get; set; } = 0; // 0=All, 1=T, 2=CT, 3=VIP
+    [JsonConverter(typeof(KillHealTargetModeJsonConverter))]
+    public int TargetMode { get; set; } = 0; // 0=All, 1=T, 2=CT；其他值不生效。
     public int HealAmount { get; set; } = 25; // 允许为负数
     public int MaxHealth { get; set; } = 100; // 兼容旧配置，当前 /kh 已改用 HpCap 控制上限
     public int MinHealth { get; set; } = 1; // 兼容旧配置，当前 /kh 已改用 HpCap 控制下限
-    public string VipFlag { get; set; } = "@css/vip";
     public bool ShowMessage { get; set; } = true;
 }
+
+// 不支持的旧值不能让模块文件解析失败后回退到可能对全员启用的种子配置。
+internal sealed class KillHealTargetModeJsonConverter : JsonConverter<int>
+{
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int mode)) return mode;
+        reader.Skip();
+        return -1;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
 
 
 public class SimpleHpSettings
@@ -261,39 +256,10 @@ public class FriendlyFireSettings
     public bool AllowKill { get; set; } = true;    // true=可打死, false=留1血保护
 }
 
-public class AliasSettings
-{
-    [JsonPropertyName("Enabled")]
-    public bool Enabled { get; set; } = true;
-
-    // 默认只有具备换图权限的管理员可用。
-    // 如果希望普通玩家也能用，改成 ""，但只建议暴露绝对安全的控制台命令。
-    [JsonPropertyName("Permission")]
-    public string Permission { get; set; } = "@css/changemap";
-
-    // 映射表：
-    // key 是聊天栏输入的别名，不要写聊天前缀或 css_。
-    // value 是服务器控制台可执行命令，不要写 /、. 这种聊天触发符。
-    // 示例：聊天输入 /p1 -> 服务器控制台执行 mp_pause_match
-    [JsonPropertyName("CommandMap")]
-    public Dictionary<string, string> CommandMap { get; set; } = new(StringComparer.OrdinalIgnoreCase)
-    {
-        { "p1", "mp_pause_match" },
-        { "un", "mp_unpause_match" }
-    };
-}
 public class ForceRoundEndSettings
 {
     public bool Enabled { get; set; } = true;
     public float RestartDelay { get; set; } = 7.0f; // 结束回合后几秒开始下一回合
-}
-public class TaggingControlSettings
-{
-    public bool Enabled { get; set; } = false;
-    public bool CustomT { get; set; } = false;
-    public float ValueT { get; set; } = 1.0f;
-    public bool CustomCT { get; set; } = false;
-    public float ValueCT { get; set; } = 1.0f;
 }
 public class DoubleJumpSettings
 {
@@ -339,13 +305,6 @@ public class AmmoSettings
     public float GrenadeChance { get; set; } = 30f; // 不消耗道具概率 (0-100)
 }
 
-public class MagicSettings
-{
-    public bool Enabled { get; set; } = false;
-    public string Target { get; set; } = "all"; // t, ct, all
-    public float Radius { get; set; } = 40f;    // 吸附半径 (建议 20~80)
-    public int Damage { get; set; } = 25;       // 每次磁性吸附造成的伤害
-}
 public class KbSettings
 {
     public bool Enabled { get; set; } = false;

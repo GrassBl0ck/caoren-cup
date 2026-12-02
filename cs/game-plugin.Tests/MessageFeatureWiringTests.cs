@@ -11,7 +11,7 @@ public sealed class MessageFeatureWiringTests
 
     [Theory]
     [InlineData("Features/FriendsVineFeature.cs", "CaorenCupUtils.PrintToChatAll(FormattableString.Invariant(")]
-    [InlineData("Features/DoubleJumpFeature.cs", "CaorenCupUtils.PrintToChatAll(reply)")]
+    [InlineData("Features/DoubleJumpFeature.cs", "_plugin.SaveConfig, CaorenCupUtils.PrintToChatAll")]
     [InlineData("Features/HeadSizeFeature.cs", "if (result.Success) CaorenCupUtils.PrintToChatAll(message)")]
     [InlineData("Features/MovementRulesFeature.cs", "Announce(\"Move 已恢复默认。\")")]
     [InlineData("Features/LoadoutFeature.cs", "Announce(\"Loadout 已恢复默认。\")")]

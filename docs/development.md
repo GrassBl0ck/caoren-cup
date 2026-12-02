@@ -93,7 +93,7 @@ dotnet publish cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release -
 
 GitHub Actions 的检查入口在 [ci.yml](../.github/workflows/ci.yml)，包括网页检查、插件构建和相关测试；基础检查通过不能替代 CS2 内实际加载与游玩验收。
 
-## 分模块配置与别名
+## 分模块配置
 
 CaorenCupCore 兼容读取分类根目录的旧 `CaorenCup.json`，作为迁移种子；运行后优先使用：
 
@@ -101,7 +101,7 @@ CaorenCupCore 兼容读取分类根目录的旧 `CaorenCup.json`，作为迁移�
 <CS2>/game/csgo/addons/counterstrikesharp/plugins/CaorenCup/module-configs/
 ```
 
-每个顶层模块一个 JSON，例如 `BombQuiz.json`、`FireHeal.json`、`FOV.json`、`KillHeal.json` 和 `HpCap.json`。优先级为：
+每个顶层模块一个 JSON，例如 `BombQuiz.json`、`FireHeal.json`、`KillHeal.json` 和 `HpCap.json`。优先级为：
 
 ```text
 module-configs/*.json > 旧版 CaorenCup.json > 插件默认值
@@ -109,21 +109,19 @@ module-configs/*.json > 旧版 CaorenCup.json > 插件默认值
 
 已有服务器先备份旧配置；新 Core 首次运行后，优先修改 `module-configs/` 中的模块文件。包内 `examples/` 是示例，不能覆盖既有生产配置。
 
-别名配置位于 `module-configs/Alias.json`：
+## v2.6.4 升级检查：旧独立 DLL
 
-```json
-{
-  "Enabled": true,
-  "Permission": "@css/changemap",
-  "CommandMap": {
-    "p1": "mp_pause_match",
-    "un": "mp_unpause_match",
-    "rr": "mp_restartgame 1"
-  }
-}
-```
+更新 Core 与 FunCommands 前，先备份现有插件和配置。以下路径相对于服务器的 `<CS2>/game/csgo/addons/counterstrikesharp/plugins/`：
 
-聊天输入 `/p1` 会以服务器控制台身份执行 `mp_pause_match`。key 不带聊天前缀或 `css_`；value 是服务器控制台命令。
+- `CaorenCup/CaorenCupQOLs/CaorenCupQOL_RadarColor/CaorenCupQOL_RadarColor.dll`
+- `CaorenCup/CaorenCupQOLs/CaorenCupQOL_Alias/CaorenCupQOL_Alias.dll`
+- `CaorenCup/CaorenCupGamemodes/CaorenCupSolos/CaorenDuel/CaorenDuel.dll`
+
+部署时将这三个旧 DLL 移出插件扫描目录。新包不再包含它们，但覆盖安装不会清走旧文件。雷达队友颜色由 Core 自动分配，没有独立命令或菜单；旧雷达 DLL 不与新 Core 同时加载。单挑由 `CaorenCupGamemode_Duel` 取代，网页不再开单挑，历史数据保留。非对称竞技由 `CaorenCupGamemode_Unbalanced` 提供，技能点仅在此模式内开启。Core 内建的暂停和继续短名不依赖可配置别名。
+
+更新非对称模式时，`cfg/grass/default_common.cfg` 和 `default_unbalanced.cfg` 仅在服务器缺失时直接采用包内默认文件；已有自定义配置先对比，保留主办方设置。
+
+旧 `EcoGuess.json`、`TaggingControl.json`、`Magic.json`、`FOV.json`、`Alias.json` 和 `CaorenCup.json` 内对应的旧节不再生效；升级不会自动删除这些文件或旧节。保留原配置备份，不覆盖玩家的个人偏好文件。
 
 ## 网页静态资源排错
 

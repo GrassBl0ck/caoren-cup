@@ -69,55 +69,19 @@ public class BombQuizFeature : ICaorenFeature
             return;
         }
 
-        bool isChatCommand = info.CallingContext == CommandCallingContext.Chat;
-
-        if (info.ArgCount == 1)
-        {
-            if (player != null)
-            {
-                if (isChatCommand)
-                {
-                    CaorenCupUtils.PrintToChat(player, $"\u0004当前状态: \u0001{GetStatusInfo()}");
-                    CaorenCupUtils.PrintToChat(player, $"\u0004用法: \u0001/bq <题型组合/0> [强制秒数/0] [CT延迟秒数]");
-                    CaorenCupUtils.PrintToChat(player, $"\u0004题型: \u00011(两位+-), 2(两位*一位), 3(三位+-), 4(除法), 5(大除法), 6(两位*十几), 7(一位+一位)");
-                    CaorenCupUtils.PrintToChat(player, $"\u0004组合: \u0001输入 147 即在 1,4,7 中随机抽取");
-                }
-                else
-                {
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "========== [草人杯] 黑客攻防 (BombQuiz) ==========");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, $"当前状态: {GetStatusInfo()}");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "用法: css_bq <题型组合/0> [强制秒数/0] [CT延迟秒数]");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  输入 0 直接禁用此模块。省略后续参数将自动恢复动态平衡。");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  题型: 1(两位+-), 2(两位*一位), 3(三位+-), 4(除法), 5(大除法), 6(两位*十几), 7(一位+一位)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  组合: 输入 147 即在 1, 4, 7 中随机抽取题目");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例: css_bq 147 (秒数和延迟全部随题型动态变化)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例: css_bq 147 10 2 (强制所有题型10秒，CT强制定死延迟2秒)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "==================================================");
-                }
-            }
-            return;
-        }
-
-        string arg1 = info.GetArg(1).ToLower();
-
-        if (arg1 == "0" || arg1 == "off" || arg1 == "false")
+        var args = Enumerable.Range(1, info.ArgCount - 1).Select(info.GetArg).ToArray();
+        if (args.Length == 1 && args[0].ToLowerInvariant() is "0" or "off" or "false")
         {
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll($"\u0002已禁用\u0001 黑客攻防模块。");
+            CaorenCupUtils.PrintToChatAll("黑客攻防已关闭。");
             return;
         }
 
-        string validTypes = new string(arg1.Where(c => c >= '1' && c <= '7').ToArray());
-        if (string.IsNullOrEmpty(validTypes)) validTypes = "1";
-
-        int type = int.Parse(validTypes);
-
-        // 核心修复点：不继承旧设置。如果不填写，默认为自动模式。
-        float overTime = 0f;
-        float ctDelay = AUTO_CT_DELAY;
-
-        if (info.ArgCount >= 3 && float.TryParse(info.GetArg(2), out float parsedOverTime)) overTime = parsedOverTime;
-        if (info.ArgCount >= 4 && float.TryParse(info.GetArg(3), out float parsedCtDelay)) ctDelay = parsedCtDelay;
+        if (!TryParseQuiz(args, out int type, out float overTime, out float ctDelay))
+        {
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/bq");
+            return;
+        }
 
         _settings.Enabled = true;
         _settings.QuizType = type;
@@ -129,6 +93,17 @@ public class BombQuizFeature : ICaorenFeature
         string overTimeStr = overTime > 0 ? overTime + "s" : "跟随题型自动";
 
         CaorenCupUtils.PrintToChatAll($"黑客攻防已更新 -> 题库: \u0004{type}\u0001 | 时间: \u0004{overTimeStr}\u0001 | CT延迟: \u0004{ctDelayStr}\u0001");
+    }
+
+    internal static bool TryParseQuiz(IReadOnlyList<string> args, out int type, out float overTime, out float ctDelay)
+    {
+        type = 0;
+        overTime = 0f;
+        ctDelay = AUTO_CT_DELAY;
+        return args.Count is >= 1 and <= 3 &&
+            args[0].All(c => c is >= '1' and <= '7') && int.TryParse(args[0], out type) &&
+            (args.Count < 2 || CaorenCupUtils.TryParseFiniteFloat(args[1], out overTime)) &&
+            (args.Count < 3 || CaorenCupUtils.TryParseFiniteFloat(args[2], out ctDelay));
     }
 
     // --- 动态题库与默认时间生成器 ---

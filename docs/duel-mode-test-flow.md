@@ -1,5 +1,13 @@
 # 单挑模式测试流程
 
+## v2.6.4 当前入口与实机验收
+
+- 所有玩家：`/gm duel help` 查看完整单挑说明。管理员用 `/gm duel` 选择模式，`/gm start` 开始，`/gm stop` 停止。
+- 配置和查状态用 `/gm duel rounds|time|nades|maps|map|status`，暂停和恢复用 `/gm duel pause|resume`。玩家仍用 `/agree_awp` 同意对方在步枪阶段使用 AWP。
+- 验收应覆盖正常结束和主动停止后恢复 CVar；游戏内单挑不写入普通网页比赛。网页只能读取历史单挑，不能开局。旧 `/duel`、`/dp`、`/dr` 等管理命令不再注册。
+- 下方为旧版测试记录。涉及网页发起、旧指令或旧 DLL 名称的步骤不作为 v2.6.4 的操作说明。
+
+
 ## 2026-10-18：开局持枪与换肤刷新回归（尚待真实 CS2 验证）
 
 本次修复涉及 CaorenDuel 和 CaorenWeaponPaints 两个 DLL；本地通过不代表服务器已更新。部署另行确认后，至少两名玩家验证：

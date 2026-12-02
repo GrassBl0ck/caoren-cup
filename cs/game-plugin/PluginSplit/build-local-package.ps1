@@ -16,6 +16,16 @@ if (Test-Path -LiteralPath $outputRoot) { throw 'Package target already exists' 
 & dotnet build $solution -c $Configuration
 if ($LASTEXITCODE -ne 0) { throw 'Solution build failed' }
 
+$duelSource = '..\duel-plugin'
+& dotnet build (Join-Path $gameDir "$duelSource\CaorenDuel.csproj") -c $Configuration
+if ($LASTEXITCODE -ne 0) { throw 'Duel build failed' }
+
+$cfgTarget = Join-Path $outputRoot 'cfg/grass'
+$null = New-Item -ItemType Directory -Path $cfgTarget -Force
+foreach ($name in 'default_common.cfg', 'default_unbalanced.cfg') {
+    Copy-Item -LiteralPath (Join-Path $splitDir "CaorenCupCore/ModeConfigs/$name") -Destination $cfgTarget
+}
+
 $base = Join-Path $outputRoot 'addons\counterstrikesharp'
 $group = Join-Path $base 'plugins\CaorenCup'
 $projects = @(
@@ -23,13 +33,13 @@ $projects = @(
     @{ Name = 'CaorenCupFunCommands'; Source = '.'; Subdir = 'CaorenCupFunCommands' },
     @{ Name = 'CaorenCupInGameMenu'; Source = 'PluginSplit\CaorenCupInGameMenu'; Subdir = 'CaorenCupInGameMenu' },
     @{ Name = 'CaorenCupGamemode_Competitive'; Source = 'PluginSplit\CaorenCupGamemode_Competitive'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Competitive' },
+    @{ Name = 'CaorenCupGamemode_Unbalanced'; Source = 'PluginSplit\CaorenCupGamemode_Unbalanced'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Unbalanced' },
     @{ Name = 'CaorenCupGamemode_Random'; Source = 'PluginSplit\CaorenCupGamemode_Random'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Random' },
     @{ Name = 'CaorenCupGamemode_Chaos'; Source = 'PluginSplit\CaorenCupGamemode_Chaos'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Chaos' },
     @{ Name = 'CaorenCupGamemode_RUSH'; Source = 'PluginSplit\CaorenCupGamemode_RUSH'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_RUSH' },
     @{ Name = 'CaorenCupGamemode_Ability'; Source = 'PluginSplit\CaorenCupGamemode_Ability'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Ability' },
-    @{ Name = 'CaorenCupQOL_Alias'; Source = 'PluginSplit\CaorenCupQOL_Alias'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_Alias' },
+    @{ Name = 'CaorenCupGamemode_Duel'; Source = $duelSource; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Duel' },
     @{ Name = 'CaorenCupQOL_PlaySound'; Source = 'PluginSplit\CaorenCupQOL_PlaySound'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_PlaySound' },
-    @{ Name = 'CaorenCupQOL_RadarColor'; Source = 'PluginSplit\CaorenCupQOL_RadarColor'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_RadarColor' },
     @{ Name = 'CaorenCupQOL_SimpleHP'; Source = 'PluginSplit\CaorenCupQOL_SimpleHP'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_SimpleHP' }
 )
 
@@ -64,6 +74,9 @@ New-Item -ItemType Directory -Path $globalGamedataDest | Out-Null
 Copy-Item -LiteralPath (Join-Path $weaponPaintsSource 'gamedata\weaponpaints.json') -Destination (Join-Path $globalGamedataDest 'weaponpaints.json')
 
 $contractSource = Join-Path $splitDir "CaorenCupContracts\bin\$Configuration\net10.0\CaorenCupContracts.dll"
+$randomNative = Join-Path $group 'CaorenCupGamemodes\CaorenCupGamemode_Random\native'
+$null = New-Item -ItemType Directory -Path $randomNative -Force
+Copy-Item -LiteralPath (Join-Path $gameDir "Native\CaorenCupEngine\bin\linux-x64\libcaorencup_engine.so") -Destination $randomNative
 Copy-Item -LiteralPath (Join-Path $splitDir 'CaorenCupGamemode_Random\catalog-source.json') -Destination (Join-Path $group 'CaorenCupGamemodes\CaorenCupGamemode_Random\catalog-source.json')
 Copy-Item -LiteralPath (Join-Path $splitDir 'CaorenCupGamemode_Chaos\chaos-pool.json') -Destination (Join-Path $group 'CaorenCupGamemodes\CaorenCupGamemode_Chaos\chaos-pool.json')
 $contractDest = Join-Path $base 'shared\CaorenCupContracts'

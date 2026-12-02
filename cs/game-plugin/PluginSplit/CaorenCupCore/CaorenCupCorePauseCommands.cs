@@ -19,7 +19,7 @@ public sealed partial class CaorenCupCorePlugin
     private bool _awaitingTacticalConfirmation;
 
     private bool OwnsPauseCommands => GameModes.State.Lifecycle == GameModeLifecycleState.Live
-        && !CaorenCupMatchAuthority.IsOwnedOutsideCore && !CaorenCupPracticeState.IsPracticeActive;
+        && !GameModes.IsLocalMatchActive && !CaorenCupMatchAuthority.IsOwnedOutsideCore && !CaorenCupPracticeState.IsPracticeActive;
 
     private void RegisterGameModePauseCommands()
     {

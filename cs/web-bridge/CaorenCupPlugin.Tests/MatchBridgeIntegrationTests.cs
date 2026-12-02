@@ -407,7 +407,6 @@ public sealed class MatchBridgeIntegrationTests
         };
 
         Assert.True(WebCommandGameThreadDispatcher.IsMatchControlPluginCommand(command));
-        Assert.True(WebCommandGameThreadDispatcher.IsBlockedByPendingCvarRestore(command, hasPendingCvarRestore: true));
     }
 
     [Fact]

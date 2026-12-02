@@ -8,16 +8,18 @@ internal enum ClassicShotKind { Heal, Regen, Immune, Resist }
 
 internal sealed class ClassicHealthShots
 {
-    private sealed class Item(ClassicShotKind kind, CBasePlayerWeapon gun)
+    private sealed class Item(ClassicShotKind kind, CBasePlayerWeapon gun, bool temporary)
     {
         public readonly ClassicShotKind Kind = kind;
+        public readonly bool Temporary = temporary;
         public readonly int OriginalAttackTick = gun.NextPrimaryAttackTick;
         public uint Holder;
         public bool Released;
     }
-    private sealed class Dose(ClassicShotKind kind, float at)
+    private sealed class Dose(ClassicShotKind kind, float at, bool temporary)
     {
         public readonly ClassicShotKind Kind = kind;
+        public readonly bool Temporary = temporary;
         public readonly float Start = at;
         public int Delivered;
         public float End => Start + Duration(Kind);
@@ -46,7 +48,7 @@ internal sealed class ClassicHealthShots
     };
     internal static int RegenTotal(float elapsed) => Math.Clamp((int)MathF.Floor(elapsed * 3), 0, 135);
 
-    public bool Give(CCSPlayerController p, ClassicShotKind kind)
+    public bool Give(CCSPlayerController p, ClassicShotKind kind, bool temporary = false)
     {
         if (p.PlayerPawn.Value?.WeaponServices is not { } inventory ||
             inventory.MyWeapons.Any(w => w.Value?.DesignerName == "weapon_healthshot")) return false;
@@ -54,7 +56,7 @@ internal sealed class ClassicHealthShots
         if (ptr == 0) return false;
         var gun = new CBasePlayerWeapon(ptr);
         if (!gun.IsValid || gun.DesignerName != "weapon_healthshot" || !inventory.MyWeapons.Any(w => w.Raw == gun.EntityHandle.Raw)) return false;
-        var item = new Item(kind, gun);
+        var item = new Item(kind, gun, temporary);
         _items.Add(gun.EntityHandle.Raw, item);
         BlockNativeUse(gun);
         return true;
@@ -108,7 +110,7 @@ internal sealed class ClassicHealthShots
         if (Duration(item.Kind) > 0)
         {
             if (!_doses.TryGetValue(life, out var effects)) _doses[life] = effects = [];
-            effects.Add(new(item.Kind, now));
+            effects.Add(new(item.Kind, now, item.Temporary));
         }
     }
 
@@ -144,28 +146,39 @@ internal sealed class ClassicHealthShots
     // Only marked items issued by this runtime are removed, including ones now on the ground.
     public void Reclaim()
     {
-        foreach (uint id in _items.Keys.ToArray())
+        foreach (var (id, item) in _items.ToArray())
         {
-            if (new CHandle<CBasePlayerWeapon>(id).Value is not { IsValid:true } gun) continue;
-            if (gun.OwnerEntity.Value is { IsValid:true, DesignerName:"player" } entity)
-                entity.As<CCSPlayerPawn>().RemovePlayerItem(gun);
+            if (!item.Temporary) continue;
+            _items.Remove(id);
+            if (new CHandle<CBasePlayerWeapon>(id).Value is not { IsValid: true } gun) continue;
+            if (gun.OwnerEntity.Value is { IsValid: true, DesignerName: "player" } owner)
+                owner.As<CCSPlayerPawn>().RemovePlayerItem(gun);
             if (gun.IsValid) gun.Remove();
         }
-        _items.Clear();
-        _doses.Clear();
+        ClearDoses(temporary: true);
     }
 
     public void Clear()
     {
-        foreach (var (id, item) in _items)
+        foreach (var (id, item) in _items.ToArray())
         {
+            if (item.Temporary) continue;
+            _items.Remove(id);
             if (new CHandle<CBasePlayerWeapon>(id).Value is { IsValid: true } gun && gun.NextPrimaryAttackTick == int.MaxValue)
             {
                 gun.NextPrimaryAttackTick = item.OriginalAttackTick;
                 Utilities.SetStateChanged(gun, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
             }
         }
-        _items.Clear();
-        _doses.Clear();
+        ClearDoses(temporary: false);
+    }
+
+    private void ClearDoses(bool temporary)
+    {
+        foreach (var (life, doses) in _doses.ToArray())
+        {
+            doses.RemoveAll(dose => dose.Temporary == temporary);
+            if (doses.Count == 0) _doses.Remove(life);
+        }
     }
 }

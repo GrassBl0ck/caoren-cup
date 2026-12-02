@@ -52,10 +52,10 @@ public static class BridgeServerCommandPolicy
             "css_hpcap" => args is [var min, var max] && Number(min) && Number(max),
             "css_bq" => args is ["0"] || (args is [var types, var duration] && QuizTypes.IsMatch(types) && Number(duration))
                 || (args is [var delayedTypes, var delayedDuration, var delay] && QuizTypes.IsMatch(delayedTypes) && Number(delayedDuration) && Number(delay)),
-            "css_kh" => args is ["0"] || (args is [var target, var amount] && (Team(target) || target == "vip") && Number(amount)),
-            "css_armor" or "css_fov" or "css_incdmg" or "css_fh" =>
+            "css_kh" => args is ["0"] || (args is [var target, var amount] && Team(target) && Number(amount)),
+            "css_armor" or "css_incdmg" or "css_fh" =>
                 args is ["0"] || (args is [var team, var value] && Team(team) && Number(value)),
-            "css_ammo" or "css_bleed" or "css_lhimm" or "css_wspd" or "css_magic" =>
+            "css_ammo" or "css_bleed" or "css_lhimm" or "css_wspd" =>
                 args is ["0"] || (args is [var team, var first, var second] && Team(team) && Number(first) && Number(second)),
             "css_cash" or "css_ffire" or "css_esp" =>
                 args is ["0"] || (args is [var team, var value, var mode] && Team(team) && Number(value) && Flag(mode)),
@@ -68,7 +68,6 @@ public static class BridgeServerCommandPolicy
             "css_kb" =>
                 args is ["0"] || (args is [var team, var horizontal, var vertical, var friendly, var multiplier] &&
                     Team(team) && Number(horizontal) && Number(vertical) && Flag(friendly) && Number(multiplier)),
-            "css_tag" => args is ["0"] || (args is [var team, var scale] && Team(team) && (scale is "df" or "default" || Number(scale))),
             "mp_maxrounds" or "mp_winlimit" or "mp_roundtime" or "mp_freezetime" or "mp_round_restart_delay"
                 or "mp_match_can_clinch" or "mp_free_armor" or "mp_halftime" or "mp_autoteambalance"
                 or "mp_limitteams" or "sv_showimpacts" or "sv_showimpacts_time" or "mp_warmuptime"
@@ -80,9 +79,9 @@ public static class BridgeServerCommandPolicy
     // 这些草人杯命令在实际结果路径中自行公示，桥接不能再报一次“已下发”。
     private static readonly HashSet<string> SelfAnnouncingCommands = new(StringComparer.OrdinalIgnoreCase)
     {
-        "css_ammo", "css_armor", "css_aura", "css_cash", "css_dj", "css_fov", "css_hpcap", "reset_plu",
+        "css_ammo", "css_armor", "css_aura", "css_cash", "css_dj", "css_hpcap", "reset_plu",
         "css_dmg", "css_incdmg", "css_bleed", "css_kh", "css_kb", "css_lhimm", "css_smoke", "css_esp",
-        "css_ffire", "css_fh", "css_wspd", "css_tag", "css_magic", "css_bq",
+        "css_ffire", "css_fh", "css_wspd", "css_bq",
     };
 
     public static bool ShouldBroadcast(string? command) =>

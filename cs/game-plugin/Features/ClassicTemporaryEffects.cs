@@ -33,7 +33,7 @@ internal sealed partial class ClassicScopedPresets
     private void SupplyShot(CCSPlayerController p)
     {
         if (_roundShot is {} k && p.IsValid && p.PawnIsAlive && p.TeamNum is 2 or 3
-            && !_receivedThisRound.Contains(p.EntityHandle.Raw) && _shots.Give(p,k))
+            && !_receivedThisRound.Contains(p.EntityHandle.Raw) && _shots.Give(p, k, temporary: true))
             _receivedThisRound.Add(p.EntityHandle.Raw);
     }
 }

@@ -39,9 +39,14 @@ for (const file of files) {
 }
 
 const lobby = fs.readFileSync(path.join(root, 'public/js/lobby-app.js'), 'utf8');
-if (!lobby.includes("const canManage = currentPlayer.role === 'Admin';")) {
-  throw new Error('duel controls must be restricted to the official administrator');
+const lobbyPage = fs.readFileSync(path.join(root, 'pages/cs.html'), 'utf8');
+if (/value=["']duel["']|match-option-duel|duel-options-row/.test(lobbyPage)) {
+  throw new Error('the lobby must not offer web duel selection or settings');
 }
+if (/DUEL_SET_(MAP|ROUNDS|UTILITY_MODE)|renderDuelControlPanel|confirmDuelWorkshopReady/.test(lobby)) {
+  throw new Error('old lobby duel setup controls must not be reachable');
+}
+
 if (!lobby.includes('const click = canVote ? `onclick="voteMap(\'${escapeAttr(map)}\')"` : \'\';')) {
   throw new Error('map cards must remain ordinary team-vote controls');
 }

@@ -1,4 +1,4 @@
-using System.Reflection;
+using CaorenCup.Contracts;
 using System.Text;
 using System.Text.Json;
 
@@ -51,15 +51,15 @@ public sealed class CommandHelpCatalog
     }
 
     public static CommandHelpCatalog Load()
-        => LoadResource("CaorenCup.InGameMenu.CommandHelpCatalog.json");
+        => LoadResource(CaorenCupCommandHelp.OpenCatalog());
 
     public static CommandHelpCatalog LoadPlayer()
-        => LoadResource("CaorenCup.InGameMenu.PlayerCommandHelpCatalog.json");
+        => LoadResource(typeof(CommandHelpCatalog).Assembly.GetManifestResourceStream("CaorenCup.InGameMenu.PlayerCommandHelpCatalog.json")
+            ?? throw new InvalidOperationException("Missing player command help catalog resource."));
 
-    private static CommandHelpCatalog LoadResource(string resource)
+    private static CommandHelpCatalog LoadResource(Stream resource)
     {
-        using var stream = typeof(CommandHelpCatalog).Assembly.GetManifestResourceStream(resource)
-            ?? throw new InvalidDataException("Embedded command help catalog is missing.");
+        using var stream = resource;
         var entries = JsonSerializer.Deserialize<CommandHelpEntry[]>(stream, new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new InvalidDataException("Command help catalog is empty.");
         return new CommandHelpCatalog(entries);

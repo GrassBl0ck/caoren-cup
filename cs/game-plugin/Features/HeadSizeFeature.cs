@@ -85,15 +85,16 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
 
     private void OnCommand(CCSPlayerController? player, CommandInfo info)
     {
+        var args = Enumerable.Range(1, Math.Max(0, info.ArgCount - 1)).Select(info.GetArg).ToArray();
+        if (!HeadSizeRules.TryParse(args, out var command, out var error))
+        {
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/hd");
+            if (args.Length != 0) CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, error);
+            return;
+        }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
             Reply(player, info, "你没有权限使用此指令。");
-            return;
-        }
-        var args = Enumerable.Range(1, info.ArgCount - 1).Select(info.GetArg).ToArray();
-        if (!HeadSizeRules.TryParse(args, out var command, out var error))
-        {
-            Reply(player, info, error);
             return;
         }
         if (command.Mode == HeadSizeMode.Off)
@@ -119,6 +120,12 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
             return;
         }
         var result = _runtime.Execute(command, players);
+        if (!result.Success && result.Update.Error is null)
+        {
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/hd");
+            foreach (var message in result.Messages) CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, message);
+            return;
+        }
         if (result.Success)
         {
             try { EnableNativeGate(); }

@@ -64,7 +64,7 @@ namespace CaorenCup.Features
             _plugin.RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
 
             // 注册多端集成指令
-            _plugin.AddCommand("css_dj", "设置二段跳 [0关闭] 或 [t/ct/all] [跳跃次数] [向上推力]", Command_DJ);
+            _plugin.AddCommand("css_dj", "设置二段跳：0 关闭，或 <t/ct/all> <跳跃次数> [向上推力] [true/false]", Command_DJ);
         }
 
         private HookResult OnPlayerDisconnect(EventPlayerDisconnect @event, GameEventInfo info)
@@ -101,89 +101,86 @@ namespace CaorenCup.Features
         public string GetStatusInfo()
         {
             if (!_settings.Enabled) return "DoubleJump: \x02已禁用\x01";
+            if (!IsTeamTarget(_settings.Target)) return "DoubleJump: 未生效（目标无效）";
             return $"DoubleJump: \x04已开启\x01 (目标:{_settings.Target.ToUpper()}, 次数:{_settings.MaxJumps}, 力度:{_settings.Velocity})";
         }
         public string? GetPublicConfigInfo()
         {
-            if (!_settings.Enabled) return null;
+            if (!_settings.Enabled || !IsTeamTarget(_settings.Target)) return null;
             string targetStr = _settings.Target == "all" ? "所有人" : (_settings.Target == "t" ? "T阵营" : "CT阵营");
             return $"二段跳已开启 ({targetStr})，最大支持 {_settings.MaxJumps} 段跳。";
         }
 
         public string GetFeatureDescription()
         {
-            return "允许玩家在空中进行额外的跳跃。输入 css_dj 可以调整对应队伍的跳跃次数和跳跃高度。";
+            return "允许玩家在空中额外跳跃。以下设定仅管理员可用：\n" +
+                   "/dj <t/ct/all> <跳跃次数> [向上推力] [上升期起跳：true/false]\n" +
+                   "例如 /dj t 2 300 true；/dj 0 关闭。无效阵营不会改动设置。控制台指令为 css_dj。";
         }
 
         // ==================== 指令系统 ====================
         private void Command_DJ(CCSPlayerController? player, CommandInfo info)
         {
+            string[] args = Enumerable.Range(1, Math.Max(0, info.ArgCount - 1)).Select(info.GetArg).ToArray();
+            if (!TryParseCommand(args, out _, out _, out _, out _))
+            {
+                ShowCommandHelp(player);
+                return;
+            }
             if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
             {
                 CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
                 return;
             }
+            ExecuteCommand(args, () => ShowCommandHelp(player), _plugin.SaveConfig, CaorenCupUtils.PrintToChatAll);
+        }
 
-            // 1. 检查是否是关闭指令 (css_dj 0)
-            if (info.ArgCount >= 2 && info.GetArg(1) == "0")
+        private void ShowCommandHelp(CCSPlayerController? player)
+        {
+            CaorenCupCommandHelp.Reply(player, "/dj");
+            CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+        }
+
+        private static bool TryParseCommand(IReadOnlyList<string> args, out string target, out int jumps,
+            out float velocity, out bool allowInstant)
+        {
+            target = args.Count == 0 ? "" : args[0].ToLowerInvariant();
+            jumps = 0;
+            velocity = 300.0f;
+            allowInstant = false;
+            if (target == "0") return args.Count == 1;
+            return IsTeamTarget(target) && args.Count is >= 2 and <= 4 && int.TryParse(args[1], out jumps)
+                && (args.Count < 3 || (float.TryParse(args[2], out velocity) && float.IsFinite(velocity)))
+                && (args.Count < 4 || bool.TryParse(args[3], out allowInstant));
+        }
+
+        internal void ExecuteCommand(IReadOnlyList<string> args, Action showHelp,
+            Action saveConfig, Action<string> broadcast)
+        {
+            if (!TryParseCommand(args, out string target, out int jumps, out float velocity, out bool allowInstant))
             {
-                SetEnabled(false);
-                string msg = "DoubleJump: \x02已禁用\x01";
-                CaorenCupUtils.PrintToChatAll(msg);
+                showHelp();
+                return;
+            }
+            if (target == "0")
+            {
+                _settings.Enabled = false;
+                saveConfig();
+                broadcast("DoubleJump: \x02已禁用\x01");
                 return;
             }
 
-            // 2. 帮助菜单展示 (完全匹配截图排版)
-            if (info.ArgCount < 3)
-            {
-                if (player != null)
-                {
-                    CaorenCupUtils.PrintToChat(player, "=== DoubleJump 指令说明 ===");
-                    CaorenCupUtils.PrintToChat(player, " \x04/dj 0\x01 : 一键禁用");
-                    CaorenCupUtils.PrintToChat(player, " \x04/dj <t/ct/all> <跳跃次数> <高度力度> <上升期起跳(true/false)>\x01");
-                    CaorenCupUtils.PrintToChat(player, "示例: /dj t 2 300 true (T阵营2段跳，力度300，允许上升期连跳)");
-                    CaorenCupUtils.PrintToChat(player, "示例: /dj all 3 250 false (全员3段跳，力度250，必须下落才能连跳)");
-                    CaorenCupUtils.PrintToChat(player, $"当前状态: {GetStatusInfo()}");
-                }
-                else
-                {
-                    // 控制台输出备用格式
-                    CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"{CaorenCupUtils.Tag} === DoubleJump 指令说明 ===");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"{CaorenCupUtils.Tag} css_dj 0 : 一键禁用");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"{CaorenCupUtils.Tag} css_dj <t/ct/all> <跳跃次数> <高度力度> <上升期起跳(true/false)>");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"{CaorenCupUtils.Tag} 示例: css_dj t 2 300 true (T阵营2段跳，力度300，允许上升期连跳)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"{CaorenCupUtils.Tag} 当前状态: {GetStatusInfo().Replace("\x04", "").Replace("\x02", "").Replace("\x01", "")}"); // 控制台去除颜色代码
-                }
-                return;
-            }
-
-            // 3. 解析集成指令 (代码保持不变)
-            string target = info.GetArg(1).ToLower();
-            if (target != "all" && target != "t" && target != "ct")
-            {
-                target = "all";
-            }
-
-            if (!int.TryParse(info.GetArg(2), out int jumps)) jumps = 2;
-
-            float velocity = 300.0f;
-            if (info.ArgCount >= 4) float.TryParse(info.GetArg(3), out velocity);
-
-            bool allowInstant = false;
-            if (info.ArgCount >= 5) bool.TryParse(info.GetArg(4), out allowInstant);
-
-            // 4. 修改配置并保存 (代码保持不变)
             _settings.Enabled = true;
             _settings.Target = target;
             _settings.MaxJumps = jumps;
             _settings.Velocity = velocity;
             _settings.AllowInstantJump = allowInstant;
 
-            _plugin.SaveConfig();
-
-            string reply = $"DoubleJump: \x04已更新\x01! 目标:\x04{target.ToUpper()}\x01 次数:\x04{jumps}\x01 力度:\x04{velocity}\x01";
-            CaorenCupUtils.PrintToChatAll(reply);
+            saveConfig();
+            broadcast($"DoubleJump: \x04已更新\x01! 目标:\x04{target.ToUpper()}\x01 次数:\x04{jumps}\x01 力度:\x04{velocity}\x01");
         }
+
+        private static bool IsTeamTarget(string? target) => target is "all" or "t" or "ct";
 
         // ==================== 核心逻辑 ====================
         private void OnTick()
@@ -207,7 +204,7 @@ namespace CaorenCup.Features
                         impulse.GetPrimitiveValue<float>(), true, personal);
                     continue;
                 }
-                if (!_settings.Enabled || _settings.MaxJumps <= 1 || player.IsBot) continue;
+                if (!_settings.Enabled || !IsTeamTarget(_settings.Target) || _settings.MaxJumps <= 1 || player.IsBot) continue;
 
                 // 校验目标队伍
                 var team = player.TeamNum; // 1=Spec, 2=T, 3=CT

@@ -47,19 +47,51 @@ public class GameModeBridgePolicyTests
         Assert.True(GameModeBridgePolicy.MatchesRandomHeartbeat(new(), new("competitive", GameModeLifecycleState.Live, 15, 4)));
     }
 
+    [Theory]
+    [InlineData("GAME_MODE_SELECT")]
+    [InlineData("GAME_MODE_START")]
+    [InlineData("GAME_MODE_STOP")]
+    public void Legacy_duel_mode_requests_never_mutate_even_a_loaded_runtime(string type)
+    {
+        var runtime = new FakeRuntime { Loaded = true };
+        var before = runtime.State;
+        var result = GameModeBridgePolicy.Apply(runtime, type, "duel",
+            new Dictionary<string, string> { ["mp_freezetime"] = "4" });
+
+        Assert.False(result.Success);
+        Assert.Equal(before, runtime.State);
+        Assert.Equal((0, 0, 0, 0), (runtime.Selections, runtime.Starts, runtime.Overrides, runtime.Stops));
+    }
+
+    [Fact]
+    public void Idle_local_selection_is_not_sent_to_web_and_cannot_be_stopped_by_an_untargeted_request()
+    {
+        var runtime = new FakeRuntime { SelectedMode = "duel" };
+        Assert.Null(GameModeBridgePolicy.ToHeartbeatState(runtime.State));
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_STOP", "", new Dictionary<string, string>()).Success);
+        Assert.Equal(0, runtime.Stops);
+
+        runtime.SelectedMode = "random";
+        Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_STOP", "", new Dictionary<string, string>()).Success);
+        Assert.Equal(1, runtime.Stops);
+    }
+
     private sealed class FakeRuntime : ICaorenCupGameModeRuntime
     {
         public bool Loaded, RejectSelection;
-        public int Starts, Selections;
+        public int Starts, Selections, Overrides, Stops;
+        public string SelectedMode = "competitive";
         public int? Warmup;
         public string? Map;
-        public ActiveGameModeState State => new("competitive", GameModeLifecycleState.Lobby, 15, 1);
-        public IReadOnlyList<GameModeDescriptor> AvailableModes => Loaded ? [new("random", "随机乱斗", "Random", [], null, 15,
+        public ActiveGameModeState State => new(SelectedMode, GameModeLifecycleState.Lobby, 15, 1);
+        public IReadOnlyList<GameModeDescriptor> AvailableModes => Loaded ? [
+            new("duel", "Duel", "Duel", [], null, 15, [new("mp_freezetime", GameModeCvarType.Integer, "3")]),
+            new("random", "随机乱斗", "Random", [], null, 15,
             [new("mp_maxrounds", GameModeCvarType.Integer, "24", "24", "24", WebEditable: false, GameEditable: false)])] : [];
         public GameModeResult SelectMode(string modeId) { Selections++; return RejectSelection ? GameModeResult.Fail("blocked") : GameModeResult.Ok("selected"); }
-        public GameModeResult SetOverride(string name, string value, bool webSource) => GameModeResult.Ok("set");
+        public GameModeResult SetOverride(string name, string value, bool webSource) { Overrides++; return GameModeResult.Ok("set"); }
         public GameModeResult Start(string? mapName = null, int? warmupSeconds = null) { Starts++; Map = mapName; Warmup = warmupSeconds; return GameModeResult.Ok("started"); }
-        public GameModeResult Stop() => GameModeResult.Ok("stopped");
+        public GameModeResult Stop() { Stops++; return GameModeResult.Ok("stopped"); }
         public string GetStatusText() => "test";
     }
 }

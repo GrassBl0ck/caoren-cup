@@ -69,6 +69,12 @@ public partial class ArmorFeature : ICaorenFeature
 
         if (targetArg == "0" || targetArg == "off" || targetArg == "disable")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             _settings.Enabled = false;
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}Armor 防弹衣耐久控制{ChatColors.Default} 已禁用，后续购买防弹衣恢复游戏默认耐久。");
             return;
@@ -76,11 +82,11 @@ public partial class ArmorFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            Reply(player, "无效目标，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
-        if (info.ArgCount < 3)
+        if (info.ArgCount != 3)
         {
             PrintUsage(player);
             return;
@@ -88,7 +94,7 @@ public partial class ArmorFeature : ICaorenFeature
 
         if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), _settings.Value, out int armorValue))
         {
-            Reply(player, "无效的护甲耐久数值。");
+            PrintUsage(player);
             return;
         }
 
@@ -114,18 +120,8 @@ public partial class ArmorFeature : ICaorenFeature
         }
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        string status = GetStatusInfo();
-
-        Reply(player, "=== Armor 防弹衣耐久控制 ===");
-        Reply(player, $"{ChatColors.Green}/armor 0{ChatColors.Default} : 关闭模块，恢复游戏默认购买护甲逻辑");
-        Reply(player, $"{ChatColors.Green}/armor <t/ct/all> <Value>{ChatColors.Default}");
-        Reply(player, $"示例: {ChatColors.Green}/armor t 50{ChatColors.Default}  T 方购买防弹衣后护甲耐久变为 50");
-        Reply(player, $"示例: {ChatColors.Green}/armor ct 150{ChatColors.Default} CT 方购买防弹衣后护甲耐久变为 150");
-        Reply(player, $"示例: {ChatColors.Green}/armor all 0{ChatColors.Default} 所有人买甲后护甲耐久变为 0");
-        Reply(player, $"当前状态: {status}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/armor");
 
     private HookResult OnItemPurchase(EventItemPurchase @event, GameEventInfo info)
     {
