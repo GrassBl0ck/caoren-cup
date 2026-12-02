@@ -401,7 +401,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         function renderReadyTag(player) {
-            const base = player?.isReady ? '<span class="tag tag-green">\u5df2\u51c6\u5907</span>' : '<span class="tag tag-gray">-</span>';
+            const base = player?.isReady ? '<span class="tag tag-green" data-room-icon="ready">已准备</span>' : '<span class="tag tag-gray" data-room-icon="waiting">未准备</span>';
             const ack = renderUndercoverAckTag(player);
             return ack ? base + '<br>' + ack : base;
         }
@@ -481,7 +481,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     if (ownSeat.confirmed) {
                         html += ownSeat.onExpectedSide ? '<p>你已准备。</p>' : '<p>已确认，等待你进服并加入指定队伍。</p>';
                     } else {
-                        html += '<button class="primary-btn" onclick="readyForMatch()">准备</button>';
+                        html += '<button class="primary-btn" data-room-icon="ready" onclick="readyForMatch()">准备</button>';
                         html += '<p>也可以在游戏里输入 <code>.r</code>。</p>';
                     }
                 }
@@ -2040,7 +2040,7 @@ if (window._caorenModifiersEnabled !== true) {
                     const archive = '/api/player-center/match/archive/' + encodeURIComponent(state.matchId);
                     html += '<p><a href="' + archive + '">查看归档战绩</a></p>';
                     for (const [index, demo] of (live.demoSegments || []).entries()) {
-                        html += '<p><a href="' + archive + '/demo/' + encodeURIComponent(demo) + '">下载 Demo ' + (index + 1) + '</a></p>';
+                        html += '<p><a data-room-icon="download" href="' + archive + '/demo/' + encodeURIComponent(demo) + '">下载 Demo ' + (index + 1) + '</a></p>';
                     }
                 } else if (state.formalServer) {
                     html += '<p>' + htmlEscape(state.formalServer.message || '等待保存本场战绩和 Demo。') + '</p>';

@@ -4,13 +4,14 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>参赛房间 · 草台杯</title>
   <link rel="icon" href="/assets/brand-icon.png"><link rel="stylesheet" href="/css/web-room.css">
-  <script defer src="/js/web-room.js"></script>
+  <script defer src="/js/web-room.js?v=2.7-icons1"></script>
   <link rel="stylesheet" href="/css/client-theme.css">
+  <link rel="stylesheet" href="/css/room-icons.css?v=2.7-icons1">
   <script src="/js/client-theme.js"></script>
 </head>
 <body>
   <header><a href="/"><img src="/assets/brand.png" width="106" height="34" alt="草台杯首页"></a>
-    <nav><a href="/rules">赛前指引</a><a href="/skins">换肤中心</a><a href="/profile">账户资料</a><button id="theme-toggle" type="button" hidden>浅色模式</button></nav>
+    <nav><a href="/rules" data-room-icon="guide">赛前指引</a><a href="/skins">换肤中心</a><a href="/profile"><span id="room-account-mark" data-room-icon="account" aria-hidden="true"></span><img id="room-account-avatar" class="room-account-avatar" alt="" width="18" height="18" hidden>账户资料</a><button id="theme-toggle" type="button" hidden>浅色模式</button></nav>
   </header>
   <main>
     <section class="hero"><img class="room-art" src="/assets/room-banner.jpg" alt=""><div><p id="mode">本场比赛</p><h1 id="stage">候场房间</h1></div><a class="action" href="/phase" id="phase-link" hidden>进入比赛阶段 →</a></section>
@@ -24,14 +25,14 @@
         <div id="connection" hidden>
           <h2>进入 CS2</h2><p>请先使用本场账号启动国际服 CS2。</p>
           <a class="action" id="connect" hidden>通过 Steam 进服</a>
-          <button id="copy" hidden>复制连接指令</button><code id="command" hidden></code>
-          <p id="connected" role="status"></p><button id="game-ready" hidden>进服确认</button>
+          <button id="copy" data-room-icon="copy" hidden>复制连接指令</button><code id="command" hidden></code>
+          <p id="connected" role="status"></p><button id="game-ready" data-room-icon="ready" hidden>进服确认</button>
         </div>
         <p id="feedback" role="status"></p><p id="sync" role="status"></p>
       </section>
     </div>
     <details id="workshop-maps">
-      <summary>工坊地图预下载</summary>
+      <summary data-room-icon="resources">工坊地图预下载</summary>
       <p>用参赛的 Steam 账号打开工坊页并点「订阅」。文件大小仅供参考，下载进度请在 Steam 里查看。</p>
       <ul class="workshop-map-list">
         <li>
@@ -96,7 +97,7 @@
         </li>
       </ul>
     </details>
-    <details id="profile-editor"><summary>昵称与头像</summary>
+    <details id="profile-editor"><summary data-room-icon="account">昵称与头像</summary>
       <form id="edit-profile">
         <label for="nickname">参赛昵称</label><input id="nickname" required maxlength="64" autocomplete="nickname">
         <label for="avatar-mode">头像</label><select id="avatar-mode">

@@ -46,6 +46,7 @@
     <script defer src="/js/caoren-motion.js?v=map-image-de-prefix-2"></script>
 <style>body[data-page="cs"] .admin-entry-block{display:none}body[data-page="admin"] #player-center-home,body[data-page="admin"] #player-center-entry-error{display:none!important}body[data-page="admin"] .lobby-desk{display:block}body[data-page="admin"] .desk-rail{max-width:620px;margin:24px auto}body[data-page="admin"] .desk-rail .rail-block:not(.admin-entry-block){display:none}</style>
     <link rel="stylesheet" href="/css/client-theme.css">
+  <link rel="stylesheet" href="/css/room-icons.css?v=2.7-icons1">
     <script src="/js/client-theme.js"></script>
 </head>
 <body class="caoren-modifiers-disabled" data-page="cs">
@@ -55,7 +56,7 @@
             <img src="/assets/brand.png" alt="草台杯" width="106" height="34">
         </a>
         <div class="site-header-actions">
-            <a id="rules-guide-link" class="header-text-link" href="/rules.html">赛前指引</a>
+            <a id="rules-guide-link" data-room-icon="guide" class="header-text-link" href="/rules.html">赛前指引</a>
             <button id="update-announcement-trigger" class="header-text-link update-announcement-trigger" type="button" aria-haspopup="dialog" aria-controls="update-announcement-drawer">
                 更新公告
                 <span id="update-announcement-unread-dot" class="update-announcement-unread-dot" hidden aria-label="有未读更新"></span>
@@ -80,7 +81,7 @@
                 <button id="player-center-join-btn" class="player-center-match-action primary-btn" type="button">加入本场比赛</button>
                 <button id="player-center-forget-device-btn" type="button" hidden>退出账号并忘记此设备</button>
             </div>
-            <p class="muted-line">前往 <a href="/profile">个人资料</a> 管理邮箱、密码和 CS 游戏身份。</p>
+            <p class="muted-line">前往 <a href="/profile" data-room-icon="account">个人资料</a> 管理邮箱、密码和 CS 游戏身份。</p>
             <div id="player-center-home-message" class="player-center-message" aria-live="polite"></div>
             <p class="muted-line">等待中 / 已开始 / 已结束仅为公开简单状态；未加入比赛时不会显示名单、比分或比赛私密数据。</p>
         </section>
@@ -103,7 +104,7 @@
                         </div>
                         <button id="v1333-connect-server-btn" class="primary-btn" type="button" disabled>连接至草台杯服务器</button>
                     </div>
-                    <p class="rail-note">通过 Steam 启动 CS2。若没有响应，可在游戏控制台手动连接。</p><code id="server-connect-command">正在读取服务器地址……</code><button disabled id="copy-server-command" type="button">复制连接命令</button><p id="server-connect-message" role="status"></p>
+                    <p class="rail-note">通过 Steam 启动 CS2。若没有响应，可在游戏控制台手动连接。</p><code id="server-connect-command">正在读取服务器地址……</code><button disabled data-room-icon="copy" id="copy-server-command" type="button">复制连接命令</button><p id="server-connect-message" role="status"></p>
                 </div>
                 <div class="rail-block admin-entry-block">
                     <h3>管理员管理台</h3>
@@ -600,7 +601,7 @@
     <!-- 任务模板编辑弹窗 -->
     <div id="template-modal" class="modal">
         <div class="modal-content template-modal-content">
-            <span class="close" onclick="closeTemplateModal()">&times;</span>
+            <button class="close room-icon-only" data-room-icon="close" type="button" aria-label="关闭任务模板" onclick="closeTemplateModal()"></button>
             <h2 class="template-modal-title">任务模板编辑器</h2>
             <div class="template-tab-row">
                 <button id="btn-tab-visual" class="template-tab-btn active" type="button" onclick="switchTemplateTab('visual')">可视化编辑</button>
@@ -715,7 +716,7 @@
                 <div class="json-toolbar">
                     <button onclick="saveTemplateFromJson()" style="background:var(--cc-ink); color:var(--cc-sheet); font-size:15px;">解析并应用 JSON</button>
                     <button onclick="downloadTemplateJson()" style="background:transparent; color:var(--cc-ink); font-size:15px;">导出为 JSON 文件</button>
-                    <button onclick="copyTemplateJson()" style="background:var(--cc-signal); color:var(--cc-signal-ink); font-size:15px;">复制 JSON</button>
+                    <button data-room-icon="copy" onclick="copyTemplateJson()" style="background:var(--cc-signal); color:var(--cc-signal-ink); font-size:15px;">复制 JSON</button>
                     <button onclick="saveTemplateToLocal()" style="background:transparent; color:var(--cc-ink); font-size:15px;">保存到浏览器本地</button>
                     <button onclick="loadTemplateFromLocal()" style="background:transparent; color:var(--cc-ink); font-size:15px;">读取本地备份</button>
                 </div>
@@ -748,10 +749,10 @@
     <!-- 须知模态框 -->
     <div id="rules-modal" class="modal">
         <div class="modal-content" style="max-width:600px;">
-            <span class="close" onclick="closeRules()">&times;</span>
+            <button class="close room-icon-only" data-room-icon="close" type="button" aria-label="关闭规则" onclick="closeRules()"></button>
             <div id="rules-content"></div>
             <div id="rules-navigation" style="margin-top: 15px;"></div>
-            <button id="rules-ready" style="display:none; margin-top: 15px; background:#2196f3; color:#fff;" onclick="readyPlayer()">我准备好了</button>
+            <button data-room-icon="ready" id="rules-ready" style="display:none; margin-top: 15px; background:#2196f3; color:#fff;" onclick="readyPlayer()">我准备好了</button>
         </div>
     </div>
 
@@ -767,7 +768,7 @@
     <section id="weaponpaints-panel" class="weaponpaints-panel panel" hidden aria-labelledby="weaponpaints-title">
         <header class="weaponpaints-header">
             <div><span class="section-eyebrow">Caotai Cup v1.9</span><h2 id="weaponpaints-title">换肤工坊</h2><p>保存的搭配会在回合允许时生效。</p></div>
-            <button id="weaponpaints-close-btn" type="button" aria-label="关闭换肤工坊">关闭</button>
+            <button data-room-icon="close" id="weaponpaints-close-btn" type="button" aria-label="关闭换肤工坊">关闭</button>
         </header>
         <p id="weaponpaints-account" class="muted-line" hidden></p>
         <div id="weaponpaints-health" class="weaponpaints-health" aria-live="polite">正在检查换肤服务...</div>
@@ -806,7 +807,7 @@
             <main class="weaponpaints-browser">
                 <div class="weaponpaints-search-row"><input id="weaponpaints-search" type="search" placeholder="搜索当前阵营的武器、涂装名称或 ID"><button id="weaponpaints-search-btn" type="button">搜索</button></div>
                 <div id="weaponpaints-grid" class="weaponpaints-grid" aria-live="polite"></div>
-                <button id="weaponpaints-more-btn" type="button" hidden>加载更多</button>
+                <button data-room-icon="more" id="weaponpaints-more-btn" type="button" hidden>加载更多</button>
             </main>
             <aside id="weaponpaints-editor" class="weaponpaints-editor"><p class="muted-line">选择枪皮或刀皮后，可在这里调整高级参数。</p></aside>
         </div>
@@ -841,7 +842,7 @@
     <aside id="update-announcement-drawer" class="update-announcement-drawer" role="dialog" aria-modal="true" aria-labelledby="update-announcement-drawer-title" hidden>
         <div class="update-announcement-drawer-header">
             <div><span class="section-eyebrow">版本历史</span><h2 id="update-announcement-drawer-title">更新公告</h2></div>
-            <button id="update-announcement-close" type="button" aria-label="关闭更新公告">关闭</button>
+            <button data-room-icon="close" id="update-announcement-close" type="button" aria-label="关闭更新公告">关闭</button>
         </div>
         <div id="update-announcement-status" class="muted-line" aria-live="polite">正在读取更新公告……</div>
         <div id="update-announcement-list" class="update-announcement-list"></div>
@@ -861,7 +862,7 @@
     <script src="/js/caoren-dialog.js?v=1.9.2-modern-dialog11"></script>
     <script src="/js/task-template-history.js?v=undercover-ui1"></script>
     <script src="/js/ability-bp-ui.js?v=ability-bp-task7-20260720"></script>
-    <script src="/js/lobby-app.js?v=2.4.1-security1"></script>
+    <script src="/js/lobby-app.js?v=2.4.1-security1-2.7-icons1"></script>
     <script src="/js/update-announcement-public.js"></script>
     <script src="/js/update-announcement-admin-mutation-state.js"></script>
     <script src="/js/update-announcement-admin.js?v=1.9.2-modern-dialog8"></script>
