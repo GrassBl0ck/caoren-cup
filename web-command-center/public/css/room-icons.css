@@ -1,0 +1,49 @@
+/* The web buttons use the same monochrome masks as the desktop room, in the control's own text color. */
+[data-room-icon]::before, a[download]::before {
+  content: "";
+  display: inline-block;
+  width: 1.08em;
+  height: 1.08em;
+  margin-inline-end: .38em;
+  vertical-align: -.17em;
+  flex: 0 0 auto;
+  background-color: currentColor;
+  -webkit-mask: var(--room-icon) center / contain no-repeat;
+  mask: var(--room-icon) center / contain no-repeat;
+}
+[data-room-icon="account"] { --room-icon: url("/assets/room-icons/account.svg"); }
+[data-room-icon="close"] { --room-icon: url("/assets/room-icons/close.svg"); }
+[data-room-icon="copy"] { --room-icon: url("/assets/room-icons/copy.svg"); }
+[data-room-icon="download"], a[download] { --room-icon: url("/assets/room-icons/download.svg"); }
+[data-room-icon="guide"] { --room-icon: url("/assets/room-icons/guide.svg"); }
+[data-room-icon="keybinds"] { --room-icon: url("/assets/room-icons/keybinds.svg"); }
+[data-room-icon="more"] { --room-icon: url("/assets/room-icons/more.svg"); }
+[data-room-icon="ready"] { --room-icon: url("/assets/room-icons/ready.svg"); }
+[data-room-icon="resources"] { --room-icon: url("/assets/room-icons/resources.svg"); }
+[data-room-icon="waiting"] { --room-icon: url("/assets/room-icons/waiting.svg"); }
+
+.room-account-avatar {
+  display: inline-block;
+  width: 1.12em;
+  height: 1.12em;
+  margin-inline-end: .38em;
+  border-radius: 50%;
+  vertical-align: -.17em;
+  object-fit: cover;
+}
+#roster [data-room-icon] { white-space: nowrap; }
+button.room-icon-only {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 36px;
+  margin: 0;
+  padding: 6px;
+  font-size: 18px;
+  border: 0;
+  background: transparent;
+}
+.room-icon-only::before { margin: 0; }
+@media (forced-colors: active) {
+  [data-room-icon]::before, a[download]::before { forced-color-adjust: none; }
+}

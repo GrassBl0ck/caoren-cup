@@ -39,11 +39,28 @@ async function request(url, body) {
 }
 function report(error) { byId('feedback').textContent = error.message || '连接失败，请重试。'; }
 
+function renderAccountMark(profile, self) {
+  const avatar = byId('room-account-avatar');
+  const mark = byId('room-account-mark');
+  const jpeg = profile.avatarJpeg || (profile.steamAvatarEnabled && self?.avatarJpeg);
+  const src = profile.avatarLogo ? '/assets/brand-icon.png' : jpeg ? 'data:image/jpeg;base64,' + jpeg : '';
+  if (src === (avatar.getAttribute('src') || '')) return;
+  avatar.hidden = true;
+  mark.hidden = false;
+  if (!src) { avatar.removeAttribute('src'); return; }
+  avatar.onload = () => {
+    if (avatar.getAttribute('src') === src) { avatar.hidden = false; mark.hidden = true; }
+  };
+  avatar.onerror = () => { avatar.hidden = true; mark.hidden = false; };
+  avatar.src = src;
+}
+
 function render() {
   if (!room) return;
   if (!byId('profile-editor').open) byId('nickname').value = room.profile.name;
   const state = room.state;
   const self = state.players[room.playerId];
+  renderAccountMark(room.profile, self);
   const lobby = state.phase === 'Lobby';
   const ids = bindings.steamIds;
   const select = byId('steam');
@@ -60,6 +77,7 @@ function render() {
   byId('ready').disabled = busy;
   byId('ready').setAttribute('aria-pressed', String(!!self?.lobbyReady));
   byId('ready').textContent = self?.lobbyReady ? '取消准备' : '准备';
+  byId('ready').dataset.roomIcon = self?.lobbyReady ? 'waiting' : 'ready';
   byId('phase-link').hidden = !self || lobby;
   byId('stage').textContent = phases[state.phase] || '本场比赛';
   const mode = room.modes.find(item => item.id === (state.matchOptions.gameModeId || 'competitive'));
@@ -68,8 +86,12 @@ function render() {
   byId('count').textContent = '· ' + players.length + ' 人';
   byId('roster').replaceChildren(...players.map(p => {
     const item = element('li', p.name + (p.playerId === room.playerId ? '（我）' : ''));
-    if (lobby && p.lobbyReady) item.classList.add('is-ready');
-    item.append(element('span', lobby ? (p.lobbyReady ? '已准备' : '未准备') : (p.rosterTeam ? p.rosterTeam + ' 队' : '待分队')));
+    const seatState = p.isOnline === false ? 'offline' : p.lobbyReady === 'forced' ? 'forced' : p.lobbyReady ? 'ready' : 'waiting';
+    const label = { ready: '已准备', waiting: '未准备', offline: '已掉线', forced: '管理员已确认' };
+    if (lobby && seatState === 'ready') item.classList.add('is-ready');
+    const status = element('span', lobby ? label[seatState] : (p.rosterTeam ? p.rosterTeam + ' 队' : '待分队'));
+    if (lobby && (seatState === 'ready' || seatState === 'waiting')) status.dataset.roomIcon = seatState;
+    item.append(status);
     return item;
   }));
   if (!players.length) byId('roster').append(element('li', '等待玩家加入'));
