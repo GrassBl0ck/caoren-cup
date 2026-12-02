@@ -29,7 +29,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
 
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false });
-    private readonly DuelTelemetryIsolationState _duelTelemetryIsolation = new();
+    private bool _observedLocalMatchActive;
     private readonly HeartbeatResponseOrder _heartbeatResponseOrder = new();
     private readonly string _heartbeatInstanceId = Guid.NewGuid().ToString("N");
     private readonly string _heartbeatStartedAtTicks = DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -70,8 +70,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private bool _teamLockEnabled;
     private int _teamAssignmentsValidFromRound;
     private int _teamAssignmentsValidUntilRound;
-    // 单挑拆分到 CaorenDuel 插件后，此标志由 css_duelbridge_cvar_ready 通知驱动。
-    private bool _duelCvarRestorePending;
+    private bool _roundStartedDuringLocalMatch;
     private volatile bool _isUnloading;
     private bool _hasSuccessfulLobbyStateSync;
     private LobbyReminderMode _lobbyReminderMode;
@@ -101,7 +100,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         "css_aura",
         "css_cash",
         "css_dj",
-        "css_fov",
         "css_hpcap",
         "reset_plu",
         "css_dmg",
@@ -115,8 +113,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         "css_ffire",
         "css_fh",
         "css_wspd",
-        "css_tag",
-        "css_magic",
         "css_bq",
         "mp_maxrounds",
         "mp_winlimit",
@@ -162,10 +158,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         AddCommand("css_ccsnapshot", "手动向草人杯指挥台推送一次战绩快照", OnSnapshotCommand);
         AddCommand("css_notice", "向草人杯玩家发送醒目提示。用法：/notice all|undercover|und|detective|det|task|nor [内容]", OnNoticeCommand);
         AddCommand("css_lobbyreminder", "控制大厅验证提醒。用法：/lobbyreminder 0|1|2", OnLobbyReminderCommand);
-        AddCommand("css_duelbridge_begin", "内部命令：由单挑插件在单挑开始时触发。", OnDuelBridgeBeginCommand);
-        AddCommand("css_duelbridge_cleanup_restart", "内部命令：由单挑插件在决定清理重启时触发。", OnDuelBridgeCleanupRestartCommand);
-        AddCommand("css_duelbridge_round_start", "内部命令：由单挑插件在回合开始时触发。", OnDuelBridgeRoundStartCommand);
-        AddCommand("css_duelbridge_cvar_ready", "内部命令：由单挑插件在 CVar 恢复状态变化时触发。", OnDuelBridgeCvarReadyCommand);
+        RegisterEventHandler<EventRoundStart>(CaptureLocalMatchAtRoundStart, HookMode.Pre);
         RegisterListener<Listeners.OnTick>(OnTick);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterListener<Listeners.OnMapEnd>(StopDemoRecordingIfNeeded);
@@ -501,7 +494,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     {
         if (!ShouldPublishMatchTelemetry())
         {
-            const string disabledMessage = "[草人杯] 游戏内独立单挑期间，网页比赛快照已禁用。";
+            const string disabledMessage = "[草人杯] 游戏内独立比赛期间，网页比赛快照已禁用。";
             if (player == null) CaorenCupChat.PrintToConsole(StripChatTag(disabledMessage));
             else ReplyToPlayer(player, disabledMessage);
             return;
@@ -612,9 +605,19 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         };
     }
 
+    private HookResult CaptureLocalMatchAtRoundStart(EventRoundStart @event, GameEventInfo info)
+    {
+        // Core may release local ownership in its post hook for the cleanup restart.
+        _roundStartedDuringLocalMatch = ObserveLocalMatchOnGameThread();
+        return HookResult.Continue;
+    }
+
     [GameEventHandler]
     public HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        var startedDuringLocalMatch = _roundStartedDuringLocalMatch;
+        _roundStartedDuringLocalMatch = false;
+        if (!ShouldPublishMatchTelemetry() || startedDuringLocalMatch) return HookResult.Continue;
         if (ObserveAuthoritativeRoundStart()) return HookResult.Continue;
         var mode = CaorenCupCoreAccess.TryGet()?.GameModes.State;
         if (!TrackCoreMatchRound(mode)) _currentRound++;
@@ -626,8 +629,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             mapName = SafeMapName(),
             players = BuildLivePlayers()
         });
-        // 单挑的清理重启回合消费由 CaorenDuel 插件通过 css_duelbridge_round_start 通知驱动。
-        CommitReleasedDuelHeartbeatStateOnGameThread();
         _ = DrainDeferredHeartbeatCommandsAsync();
         return HookResult.Continue;
     }
@@ -635,6 +636,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         var assister = @event.Assister;
@@ -691,6 +693,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
     {
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var player = @event.Userid;
         if (!IsRealPlayer(player)) return HookResult.Continue;
 
@@ -714,6 +717,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private void OnTick()
     {
+        if (!ShouldPublishMatchTelemetry()) return;
         foreach (var player in Utilities.GetPlayers())
         {
             if (!IsRealPlayer(player)) continue;
@@ -738,6 +742,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private void QueueCrouchSamples()
     {
+        if (!ShouldPublishMatchTelemetry()) return;
         foreach (var player in Utilities.GetPlayers())
         {
             if (!IsRealPlayer(player)) continue;
@@ -757,6 +762,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
     {
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         if (!IsRealPlayer(victim) || !IsRealPlayer(attacker)) return HookResult.Continue;
@@ -795,6 +801,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerBlind(EventPlayerBlind @event, GameEventInfo info)
     {
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         if (!IsRealPlayer(victim)) return HookResult.Continue;
 
@@ -826,6 +833,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var winner = TeamName(@event.Winner);
         if (ObserveAuthoritativeRoundEnd(winner)) return HookResult.Continue;
         if (winner == "CT") _scoreCt++;
@@ -925,8 +933,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private async Task SendHeartbeatAsync(CCSPlayerController? replyTo = null)
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
+        var localMatchActive = ObserveLocalMatchOnGameThread();
         var heartbeatRequest = _heartbeatResponseOrder.NextRequest();
-        var formalMatch = RuntimeOwnsMatch ? _matchRuntimeBridge : null;
+        var gameModes = CaorenCupCoreAccess.TryGet()?.GameModes;
+        var matchRuntimeEnabled = !localMatchActive && RuntimeOwnsMatch;
+        var formalMatch = matchRuntimeEnabled ? _matchRuntimeBridge : null;
         var combatBatch = formalMatch?.ReadCombatBatch();
         try
         {
@@ -942,14 +953,16 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 matchRuntimeProtocolVersion = _matchRuntimeBridge is null ? 0 : 1,
                 abilitySyncProtocolVersion = CaorenCupAbilityAccess.TryGet() is null ? 0 : 1,
                 matchController = _currentMatchController,
-                matchRuntimeEnabled = RuntimeOwnsMatch,
+                matchRuntimeEnabled,
                 matchRuntime = formalMatch?.HeartbeatSnapshot,
                 matchRuntimeEvents = formalMatch?.Events.ToArray(),
                 matchCombatBatch = combatBatch,
                 demoSegments = formalMatch?.DemoSegments.ToArray(),
                 matchRestorePoints = formalMatch?.RestorePoints.ToArray(),
-                gameMode = GameModeBridgePolicy.ToHeartbeatState(CaorenCupCoreAccess.TryGet()?.GameModes.State),
-                availableGameModes = CaorenCupCoreAccess.TryGet()?.GameModes.AvailableModes.Where(mode => mode.Available).Select(mode => mode.Id).ToArray(),
+                gameMode = localMatchActive ? null : GameModeBridgePolicy.ToHeartbeatState(gameModes?.State),
+                availableGameModes = gameModes?.AvailableModes
+                    .Where(mode => mode.Available && GameModeCommandPolicy.IsAllowedMode(mode.Id))
+                    .Select(mode => mode.Id).ToArray(),
             }, _jsonOptions);
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
             var text = await response.Content.ReadAsStringAsync();
@@ -991,7 +1004,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 else if (disposition == HeartbeatResponseDisposition.Stale)
                 {
                     LogDebug(
-                        "Rejected heartbeat response for a taken-over match seq={Sequence} MatchId={MatchId}.",
+                        "Skipped match state from a stale or isolated heartbeat response seq={Sequence} MatchId={MatchId}.",
                         heartbeatRequest.Sequence,
                         state?.MatchId);
                 }
@@ -1019,51 +1032,26 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return HeartbeatResponseDisposition.Expired;
         }
 
+        var localMatchActive = ObserveLocalMatchOnGameThread();
         if (!_heartbeatResponseOrder.TryAccept(heartbeatRequestSequence))
         {
             return HeartbeatResponseDisposition.Expired;
         }
 
+        if (localMatchActive)
+        {
+            ApplyBindingStatus(state?.BindingStatus);
+            return HeartbeatResponseDisposition.Stale;
+        }
+
         if (!GameModeBridgePolicy.MatchesRandomHeartbeat(state, CaorenCupCoreAccess.TryGet()?.GameModes.State))
             return HeartbeatResponseDisposition.Stale;
 
-        var disposition = _duelTelemetryIsolation.ObserveHeartbeatState(state);
-        if (disposition == HeartbeatResponseDisposition.Stale)
-        {
-            if (_duelTelemetryIsolation.IsActive) _currentMatchId = null;
-            return disposition;
-        }
-
-        if (_duelTelemetryIsolation.IsActive)
-        {
-            _currentMatchId = null;
-            return disposition;
-        }
-
-        if (_duelTelemetryIsolation.HasReleasedHeartbeatState)
-        {
-            CommitReleasedDuelHeartbeatStateOnGameThread();
-        }
-        else
-        {
-            ApplyAcceptedHeartbeatStateOnGameThread(state, false);
-        }
-
+        ApplyAcceptedHeartbeatStateOnGameThread(state);
         return HeartbeatResponseDisposition.Ready;
     }
 
-    private void CommitReleasedDuelHeartbeatStateOnGameThread()
-    {
-        if (!_duelTelemetryIsolation.HasReleasedHeartbeatState) return;
-
-        var releasedState = _duelTelemetryIsolation.ReleasedHeartbeatState;
-        _duelTelemetryIsolation.ClearReleasedHeartbeatState();
-        ApplyAcceptedHeartbeatStateOnGameThread(releasedState, true);
-    }
-
-    private void ApplyAcceptedHeartbeatStateOnGameThread(
-        PluginHeartbeatResponse? state,
-        bool replaceIsolatedState)
+    private void ApplyAcceptedHeartbeatStateOnGameThread(PluginHeartbeatResponse? state)
     {
         ApplyBindingStatus(state?.BindingStatus);
         var ownsHostedMatch = _matchRuntimeBridge?.RequiresAuthority == true;
@@ -1082,19 +1070,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         RecoverRuntime(state);
         var heartbeatMatchId = string.IsNullOrWhiteSpace(state?.MatchId) ? null : state.MatchId.Trim();
         if (_currentMatchId != heartbeatMatchId) { _pendingAbilitySyncDigests.Clear();_confirmedAbilityRuntimeIdentity=null;_lastAbilityRuntimeStartKey=null; }
-        if (replaceIsolatedState)
-        {
-            _currentMatchId = heartbeatMatchId;
-            _stats.Clear();
-        }
-        else if (heartbeatMatchId != null && heartbeatMatchId != _currentMatchId)
+        if (heartbeatMatchId != null && heartbeatMatchId != _currentMatchId)
         {
             _currentMatchId = heartbeatMatchId;
             if (!localMatchLive) _stats.Clear();
         }
 
-        if (state != null && !localMatchLive &&
-            !RuntimeOwnsMatch && ShouldApplyWebMatchCounters(_duelTelemetryIsolation.IsActive))
+        if (state != null && !localMatchLive && !RuntimeOwnsMatch)
         {
             _currentRound = Math.Max(0, state.CurrentRound);
             _scoreCt = Math.Max(0, state.ScoreCT);
@@ -1283,47 +1265,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
     }
 
-    // ---- CaorenDuel 单挑插件的隔离通知（仅服务器/控制台来源，防止玩家伪造） ----
-
-    private void OnDuelBridgeBeginCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null) return;
-        _heartbeatResponseOrder.BeginBarrier();
-        Logger.LogInformation(
-            "CaorenDuel plugin reported duel begin; isolating telemetry from previous match {MatchId}.",
-            _currentMatchId ?? "(none)");
-        _duelTelemetryIsolation.Begin(_currentMatchId);
-        _currentMatchId = null;
-        ResetLiveMatchStats(0);
-    }
-
-    private void OnDuelBridgeCleanupRestartCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null) return;
-        _heartbeatResponseOrder.BeginBarrier();
-        _duelTelemetryIsolation.BeginCleanupRestart();
-        _duelTelemetryIsolation.UpdateCvarRestoreReady(false);
-        _duelCvarRestorePending = true;
-    }
-
-    private void OnDuelBridgeRoundStartCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null) return;
-        _duelTelemetryIsolation.CompleteCleanupRoundStart();
-        CommitReleasedDuelHeartbeatStateOnGameThread();
-        _ = DrainDeferredHeartbeatCommandsAsync();
-    }
-
-    private void OnDuelBridgeCvarReadyCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player != null) return;
-        var ready = string.Equals(command.ArgByIndex(1)?.Trim(), "1", StringComparison.Ordinal);
-        _duelCvarRestorePending = !ready;
-        _duelTelemetryIsolation.UpdateCvarRestoreReady(ready);
-        CommitReleasedDuelHeartbeatStateOnGameThread();
-        if (ready) _ = DrainDeferredHeartbeatCommandsAsync();
-    }
-
     private void StopDemoRecordingIfNeeded()
     {
         if (_demoRecording) StopDemoRecording();
@@ -1503,16 +1444,28 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         (attackerTeam == "CT" || attackerTeam == "T") &&
         attackerTeam == victimTeam;
 
-    private bool ShouldPublishMatchTelemetry() => !_duelTelemetryIsolation.IsActive;
+    private bool ShouldPublishMatchTelemetry() => !ObserveLocalMatchOnGameThread();
 
-    private static bool ShouldApplyWebTeamAssignments(bool duelIsolationActive) => !duelIsolationActive;
+    private bool ObserveLocalMatchOnGameThread()
+    {
+        var active = CaorenCupCoreAccess.TryGet()?.GameModes.IsLocalMatchActive == true;
+        if (active == _observedLocalMatchActive) return active;
 
-    private static bool ShouldApplyWebMatchCounters(bool duelIsolationActive) => !duelIsolationActive;
-
-    // 单挑拆分后，桥接不再持有单挑会话；用隔离状态近似“GameManaged 活跃窗口”，
-    // 供命令调度器保留原有的比赛控制命令拦截语义。
-    private DuelControlMode CurrentDuelControlModeForWebCommands() =>
-        _duelTelemetryIsolation.IsActive ? DuelControlMode.GameManaged : DuelControlMode.None;
+        // Only the transitions are cached. Core owns the window, including restoration.
+        _observedLocalMatchActive = active;
+        _heartbeatResponseOrder.BeginBarrier();
+        if (active)
+        {
+            // Preserve buffered events already attributable to a web match. Do not carry
+            // an unattributed batch (or a batch that could not be sent) over the boundary.
+            if (_currentMatchId is not null) FlushTelemetryBatch();
+            _telemetryBatch.Drain();
+            _currentMatchId = null;
+            ResetLiveMatchStats(0);
+            _previousButtonsBySteamId.Clear();
+        }
+        return active;
+    }
 
     private static bool ShouldProcessPluginContinuation(bool isUnloading) => !isUnloading;
 
@@ -1762,9 +1715,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             var disposition = await WebCommandGameThreadDispatcher.ScheduleTransactionAsync(
                 GameThreadApplicationScheduler.HibernationSafeServerSchedule,
                 command,
-                CurrentDuelControlModeForWebCommands,
-                () => _duelTelemetryIsolation.CleanupRestartPending,
-                () => !_duelCvarRestorePending,
+                ObserveLocalMatchOnGameThread,
                 _ => ApplyPluginCommandOnGameThreadAsync(heartbeatCommand));
 
             if (disposition == PluginCommandTransactionDisposition.Deferred)
@@ -1775,8 +1726,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (disposition == PluginCommandTransactionDisposition.Rejected)
             {
                 Logger.LogWarning(
-                    "Rejected queued web command because a game-managed duel is active: {Type}",
-                    command.Type);
+                    "Rejected queued web command: {Type} ({Reason})",
+                    command.Type,
+                    WebCommandGameThreadDispatcher.IsRetiredCommand(command) ? "retired duel command" : "local match active");
             }
 
             if (!ShouldProcessPluginContinuation(_isUnloading))
@@ -1807,7 +1759,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         if (string.IsNullOrWhiteSpace(command.Id) || string.IsNullOrWhiteSpace(command.Type)) return true;
 
         Logger.LogWarning(
-            "Rejected match-control command from an expired or taken-over heartbeat response: {Type}",
+            "Rejected match-control command from an expired or stale heartbeat response: {Type}",
             command.Type);
         return await AckCommandAsync(command.Id);
     }
@@ -1819,10 +1771,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private Task DrainDeferredHeartbeatCommandsAsync() =>
         _heartbeatCommandTransactions.DrainAsync(
-            () => ShouldProcessPluginContinuation(_isUnloading) &&
-                !_duelTelemetryIsolation.IsActive &&
-                !_duelTelemetryIsolation.CleanupRestartPending &&
-                !_duelCvarRestorePending,
+            () => ShouldProcessPluginContinuation(_isUnloading),
             TryApplyAndAckPluginCommandAsync,
             AckPluginCommandOnlyAsync);
 
@@ -1866,7 +1815,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         else if (string.Equals(command.Type, "EXECUTE_SERVER_COMMAND", StringComparison.OrdinalIgnoreCase))
         {
             if (command.Payload.ValueKind != JsonValueKind.Object ||
-                !command.Payload.TryGetProperty("command", out var serverCommandElement))
+                !command.Payload.TryGetProperty("command", out var serverCommandElement) ||
+                serverCommandElement.ValueKind != JsonValueKind.String)
             {
                 Logger.LogWarning("EXECUTE_SERVER_COMMAND missing payload.command");
                 return Task.FromResult(true);
@@ -1959,9 +1909,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private void ApplyTeamAssignments(JsonElement payload)
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-        if (!ShouldApplyWebTeamAssignments(_duelTelemetryIsolation.IsActive))
+        if (ObserveLocalMatchOnGameThread())
         {
-            Logger.LogWarning("Rejected APPLY_TEAM_ASSIGNMENTS because a game-managed duel is active.");
+            Logger.LogWarning("Rejected APPLY_TEAM_ASSIGNMENTS because a local match is active.");
             return;
         }
 
@@ -2017,9 +1967,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private void ClearTeamAssignments()
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-        if (!ShouldApplyWebTeamAssignments(_duelTelemetryIsolation.IsActive))
+        if (ObserveLocalMatchOnGameThread())
         {
-            Logger.LogWarning("Rejected CLEAR_TEAM_ASSIGNMENTS because a game-managed duel is active.");
+            Logger.LogWarning("Rejected CLEAR_TEAM_ASSIGNMENTS because a local match is active.");
             return;
         }
 
@@ -2104,6 +2054,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private bool IsTeamAssignmentActiveForCurrentRound()
     {
+        if (ObserveLocalMatchOnGameThread()) return false;
         var effectiveRound = GetEffectiveTeamAssignmentRound();
         if (_teamAssignmentsValidFromRound > 0 && effectiveRound < _teamAssignmentsValidFromRound) return false;
         if (_teamAssignmentsValidUntilRound > 0 && effectiveRound > _teamAssignmentsValidUntilRound) return false;
@@ -2177,15 +2128,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 return true;
             }
 
-            var rejectedByGameManaged =
-                WebCommandGameThreadDispatcher.IsGameManagedMatchControlCommand(
-                    serverCommand,
-                    CurrentDuelControlModeForWebCommands());
             var executed = WebCommandGameThreadDispatcher.TryExecuteServerCommand(
                 serverCommand,
-                CurrentDuelControlModeForWebCommands,
-                () => _duelCvarRestorePending,
-                () => _duelTelemetryIsolation.CleanupRestartPending,
+                ObserveLocalMatchOnGameThread,
                 () =>
                 {
                     Logger.LogInformation("Executing CaorenCup web command: {Command}", serverCommand);
@@ -2203,12 +2148,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (!executed)
             {
                 Logger.LogWarning(
-                    "Rejected web match-control command at execution time because a game-managed duel " +
-                    "is active, cleanup is pending, or previous duel cvars remain pending: {Command}",
+                    "Rejected web match-control command at execution time because a local match is active: {Command}",
                     serverCommand);
             }
 
-            return executed || rejectedByGameManaged;
+            return true; // A rejected request is final, not deferred for replay.
         }
 
         if (delaySeconds > 0)
@@ -2221,9 +2165,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         return Task.FromResult(ExecuteNow());
     }
 
-    private bool IsHeartbeatCommandSourceCurrent(HeartbeatPluginCommand heartbeatCommand) =>
-        _heartbeatResponseOrder.IsCurrentGeneration(heartbeatCommand.BarrierGeneration) &&
-        !_duelTelemetryIsolation.IsStaleMatchId(heartbeatCommand.HeartbeatMatchId);
+    private bool IsHeartbeatCommandSourceCurrent(HeartbeatPluginCommand heartbeatCommand)
+    {
+        ObserveLocalMatchOnGameThread();
+        return _heartbeatResponseOrder.IsCurrentGeneration(heartbeatCommand.BarrierGeneration);
+    }
 
     private void ResetLiveMatchStats(int currentRound)
     {

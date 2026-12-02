@@ -209,8 +209,7 @@ public class AccuracyFeature : ICaorenFeature
 
         if (command.ArgCount < 2)
         {
-            Reply(player,
-                $"{ChatColors.Yellow}用法:{ChatColors.Default} /acc <t/ct/all/0> <移动惩罚倍数> <后坐力倍数>");
+            PrintUsage(player);
             return;
         }
 
@@ -218,6 +217,12 @@ public class AccuracyFeature : ICaorenFeature
 
         if (IsOffArg(target))
         {
+            if (command.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll("武器精准模块已关闭，已恢复模块托管的武器参数。");
             return;
@@ -225,29 +230,25 @@ public class AccuracyFeature : ICaorenFeature
 
         if (!IsValidTargetArg(target))
         {
-            Reply(player,
-                $"{ChatColors.LightRed}目标无效。{ChatColors.Default} 可用: t / ct / all / 0");
+            PrintUsage(player);
             return;
         }
 
-        if (command.ArgCount < 4)
+        if (command.ArgCount != 4)
         {
-            Reply(player,
-                $"{ChatColors.Yellow}用法:{ChatColors.Default} /acc <t/ct/all/0> <移动惩罚倍数> <后坐力倍数>");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalFloat(command.GetArg(2), _settings.MovePenaltyMultiplier, out float movePenaltyMultiplier) || movePenaltyMultiplier < 0)
         {
-            Reply(player,
-                $"{ChatColors.LightRed}移动惩罚倍数无效。{ChatColors.Default} 请输入 >= 0 的数字，例如 0 / 0.5 / 1 / 2");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalFloat(command.GetArg(3), _settings.RecoilMultiplier, out float recoilMultiplier) || recoilMultiplier < 0)
         {
-            Reply(player,
-                $"{ChatColors.LightRed}后坐力倍数无效。{ChatColors.Default} 请输入 >= 0 的数字，例如 0 / 0.5 / 1 / 2");
+            PrintUsage(player);
             return;
         }
 
@@ -275,6 +276,9 @@ public class AccuracyFeature : ICaorenFeature
             $"后坐力:{ChatColors.Green}x{recoilMultiplier:0.###}{ChatColors.Default}"
         );
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/acc");
 
     private void OnTick()
         => _plugin.MeasurePerformance("Accuracy.OnTick", OnTickCore);

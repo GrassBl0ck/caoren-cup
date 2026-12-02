@@ -3,12 +3,13 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AssemblyName>CaorenDuel</AssemblyName>
+    <AssemblyName>CaorenCupGamemode_Duel</AssemblyName>
     <RootNamespace>CaorenDuel</RootNamespace>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="..\game-plugin\PluginSplit\CaorenCupCore\ModeConfigs\default_duel.cfg" LogicalName="default_duel.cfg" />
     <PackageReference Include="CounterStrikeSharp.API" Version="1.0.374" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupContracts\CaorenCupContracts.csproj" />
   </ItemGroup>

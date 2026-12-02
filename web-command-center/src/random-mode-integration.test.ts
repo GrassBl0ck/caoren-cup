@@ -63,7 +63,8 @@ test('web refuses Random selection and start when provider is not loaded', () =>
   const commands: unknown[] = [];
   registerGameModeRoutes(app as any, {
     isMatchAdmin: () => true, getPhase: () => GamePhase.Lobby,
-    getAvailableGameModes: () => ['competitive'], ensureMatchOptions: () => session.matchOptions,
+    getAvailableGameModes: () => ['competitive'], getMatchOptions: () => session.matchOptions,
+    ensureMatchOptions: () => session.matchOptions,
     applyMatchOptions: options => Object.assign(session.matchOptions, options),
     enqueuePluginCommand: (...args) => commands.push(args), notify() {}, broadcastState() {},
   });
@@ -75,6 +76,32 @@ test('web refuses Random selection and start when provider is not loaded', () =>
   handlers.get('/api/admin/game-mode/start')!({ body: {} }, response);
   assert.equal(status, 400);
   assert.equal(commands.length, 0);
+});
+
+test('retired plugin duel-map rejects valid requests without mutating or broadcasting lobby state', () => {
+  const session = createInitialSession();
+  session.matchOptions.undercoverModeEnabled = true;
+  setSession(session);
+  type Handler = (req: any, res: any, next?: () => void) => void;
+  const routes = new Map<string, Handler[]>();
+  const app = { get() {}, post(path: string, ...chain: Handler[]) { routes.set(path, chain); } };
+  let effects = 0;
+  registerPluginRoutes(app as any, {
+    broadcastState() { effects++; }, requestStateBroadcast() { effects++; },
+    flushStateBroadcast() { effects++; }, notifyMessage() { effects++; },
+  });
+  const [auth, handle] = routes.get('/api/plugin/duel-map')!;
+  const response = { code: 200, body: undefined as any, status(code: number) { this.code = code; return this; }, json(body: any) { this.body = body; } };
+  const request = { body: { map: 'AIM Map', workshopId: '3084291314' }, header: () => undefined };
+  const before = structuredClone(session);
+  auth(request, response, () => assert.fail('plugin authentication must still be required'));
+  assert.equal(response.code, 401);
+  handle(request, response); // Invoke the route after the authentication boundary.
+  assert.equal(response.code, 410);
+  assert.equal(response.body.success, false);
+  assert.match(response.body.error, /\/gm/);
+  assert.deepEqual(session, before);
+  assert.equal(effects, 0);
 });
 
 for (const tied of [false, true]) test(`real round-event handler plays through 24 and deduplicates (${tied ? 'tie' : 'winner'})`, () => {
@@ -106,7 +133,7 @@ for (const tied of [false, true]) test(`real round-event handler plays through 2
 });
 
 
-test('actual lobby menu hides unloaded Random and enables it after server confirmation', async () => {
+test('actual lobby menu gates Random on provider availability and disables Warmup for a saved duel', async () => {
   const fs = await import('node:fs');
   const vm = await import('node:vm');
   const source = fs.readFileSync('public/js/lobby-app.js', 'utf8');
@@ -115,10 +142,14 @@ test('actual lobby menu hides unloaded Random and enables it after server confir
   assert.ok(start >= 0 && end > start);
   const panel = { style: { display: '' } };
   const option = { hidden: false, disabled: false };
-  const select = { value: '', disabled: false, querySelector: () => option };
+  const unbalanced = { hidden: false, disabled: false };
+  const select = { value: '', disabled: false, querySelector: (selector: string) =>
+    ({ 'option[value="random"]': option, 'option[value="unbalanced"]': unbalanced })[selector] };
+  const startButton = { disabled: false };
+  const elements = { 'match-options-panel': panel, 'game-mode-id': select, 'start-game-mode-btn': startButton };
   const context = vm.createContext({
-    document: { getElementById: (id: string) => id === 'match-options-panel' ? panel : id === 'game-mode-id' ? select : null, querySelector: () => null },
-    getPendingMatchOptions: () => null, DUEL_DEFAULT_MAP: 'duel_01', syncCaorenModPanel() {}, syncAbilityModeConfigPanel() {},
+    document: { getElementById: (id: string) => elements[id] || null, querySelector: () => null },
+    getPendingMatchOptions: () => null, syncCaorenModPanel() {}, syncAbilityModeConfigPanel() {},
   });
   vm.runInContext(source.slice(start, end), context);
   context.syncMatchOptionsPanel({ phase: 'Lobby', matchOptions: {} }, true);
@@ -128,6 +159,17 @@ test('actual lobby menu hides unloaded Random and enables it after server confir
   assert.equal(option.hidden, false);
   assert.equal(option.disabled, false);
   assert.equal(select.value, 'random');
+  assert.deepEqual(unbalanced, { hidden: true, disabled: true });
+  context.syncMatchOptionsPanel({ phase: 'Lobby', availableGameModes: ['unbalanced'], matchOptions: { gameModeId: 'unbalanced' } }, true);
+  assert.deepEqual(unbalanced, { hidden: false, disabled: false });
+  assert.deepEqual(option, { hidden: true, disabled: true });
+  assert.equal(select.value, 'unbalanced');
+  assert.equal(startButton.disabled, false);
+  for (const matchOptions of [{ gameModeId: 'duel' }, { matchMode: 'duel' }]) {
+    context.syncMatchOptionsPanel({ phase: 'Lobby', matchOptions }, true);
+    assert.equal(select.value, 'competitive');
+    assert.equal(startButton.disabled, true);
+  }
   context.syncMatchOptionsPanel({ phase: 'LiveGame', availableGameModes: ['random'], matchOptions: { gameModeId: 'random' } }, true);
   assert.equal(select.disabled, true);
 });

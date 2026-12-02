@@ -61,60 +61,31 @@ public class DamageFeature : ICaorenFeature
 
     private void OnCommandDmg(CCSPlayerController? player, CommandInfo info)
     {
+        string target = info.ArgCount >= 2 ? info.GetArg(1).ToLowerInvariant() : "";
+        bool stop = info.ArgCount == 2 && target is "0" or "off";
+        float multiplier = _settings.Multiplier;
+        int cap = _settings.Cap;
+        float window = _settings.CapWindow;
+        if (!stop && (info.ArgCount != 5 || target is not ("t" or "ct" or "all")
+            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out multiplier) || multiplier < 0
+            || (info.GetArg(2).Trim() != "-" && !float.IsFinite(multiplier))
+            || !CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Cap, out cap) || cap < 0
+            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), _settings.CapWindow, out window) || window <= 0
+            || (info.GetArg(4).Trim() != "-" && !float.IsFinite(window))))
+        {
+            PrintUsage(player);
+            return;
+        }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
             CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
-
-        if (info.ArgCount == 1)
-        {
-            PrintUsage(player);
-            return;
-        }
-
-        string arg1 = info.GetArg(1).ToLower();
-
-        // 1. 一键禁用
-        if (arg1 == "0" || arg1 == "off")
+        if (stop)
         {
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
-            return;
-        }
-
-        // 2. 参数解析
-        if (info.ArgCount < 5)
-        {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
-            return;
-        }
-
-        string target = arg1;
-        if (target != "t" && target != "ct" && target != "all")
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
-            return;
-        }
-
-        // 解析易伤倍率 ("-" 代表默认 1.0)
-        float multiplier = _settings.Multiplier;
-        string arg2 = info.GetArg(2);
-        if (!CaorenCupUtils.TryParseOptionalFloat(arg2, _settings.Multiplier, out multiplier) || multiplier < 0)
-        { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的易伤数值。"); return; }
-
-        // 解析 Cap
-        if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Cap, out int cap) || cap < 0)
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的伤害上限(Cap)数值。");
-            return;
-        }
-
-        // 解析 Window
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), _settings.CapWindow, out float window) || window <= 0)
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的时间窗口数值。");
             return;
         }
 
@@ -137,13 +108,8 @@ public class DamageFeature : ICaorenFeature
 
     private void PrintUsage(CCSPlayerController? player)
     {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== Damage Control 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/dmg 0{ChatColors.Default} : 一键禁用");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/dmg <t/ct/all> <易伤倍数/-> <上限Cap> <时间窗口秒>{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /dmg t 2 50 1.5 (T阵营受到2倍伤害，但在1.5秒内最多只掉50血)");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /dmg all - 100 5 (全员伤害正常，但每5秒最多只掉100血)");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/dmg");
+        CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
     }
 
     // --- 游戏核心逻辑 ---

@@ -64,7 +64,7 @@ public sealed class PluginSplitCompatibilityTests
     {
         using var fixture = new PluginTreeFixture();
         fixture.Create("CaorenCup/CaorenCupCore/CaorenCupCore.dll");
-        fixture.Create("CaorenCup/CaorenCupQOLs/CaorenCupQOL_Alias/CaorenCupQOL_Alias.dll");
+        fixture.Create("CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/CaorenCupQOL_PlaySound.dll");
         fixture.Create("CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_RUSH/CaorenCupGamemode_RUSH.dll");
         fixture.Create("CaorenCup/Loose.dll");
         fixture.Create("Parent/Parent.dll");
@@ -79,7 +79,7 @@ public sealed class PluginSplitCompatibilityTests
 
         Assert.Equal(4, discovered.Count);
         Assert.Contains("CaorenCup/CaorenCupCore/CaorenCupCore.dll", discovered);
-        Assert.Contains("CaorenCup/CaorenCupQOLs/CaorenCupQOL_Alias/CaorenCupQOL_Alias.dll", discovered);
+        Assert.Contains("CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/CaorenCupQOL_PlaySound.dll", discovered);
         Assert.Contains("CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_RUSH/CaorenCupGamemode_RUSH.dll", discovered);
         Assert.Contains("Parent/Parent.dll", discovered);
         Assert.DoesNotContain("CaorenCup/Loose.dll", discovered);

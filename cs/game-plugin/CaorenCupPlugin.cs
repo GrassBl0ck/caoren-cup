@@ -15,6 +15,8 @@ public sealed class CaorenCupPlugin : BasePlugin
         ?? throw new InvalidOperationException("CaorenCupCore is unavailable.");
     private readonly List<ICaorenFeature> _features = new();
 
+    internal ClassicScopedPresets ClassicPresets { get; } = new();
+
     public CaorenCupConfig Config => Core.Config;
     public ManagedCvarScope ManagedCvars => Core.ManagedCvars;
     public string LegacyConfigPath => Core.LegacyConfigPath;
@@ -24,32 +26,37 @@ public sealed class CaorenCupPlugin : BasePlugin
     public void MeasurePerformance(string callbackName, Action callback) => callback();
     public T MeasurePerformance<T>(string callbackName, Func<T> callback) => callback();
 
+    public override void Load(bool hotReload) => ModifierVisualEffects.Precache(this);
+
     public override void OnAllPluginsLoaded(bool hotReload)
     {
         _ = Core;
+        ClassicPresets.Init(this);
 
-        ICaorenFeature[] features =
+        InitFeatures(new ICaorenFeature[]
         {
             new BombQuizFeature(),
             new FireHealFeature(),
-            new FOVFeature(),
-            new SkillPointsFeature(),
             new KillHealFeature(),
             new BleedFeature(),
             new SmokeFeature(),
             new MoneyFeature(),
             new DamageFeature(),
             new FriendlyFireFeature(),
-            new TaggingControlFeature(),
+        });
+
+        // Keep the personal effect in its existing order among hurt hooks, without a public module.
+        RegisterEventHandler<EventPlayerHurt>(PersonalTaggingEffects.OnPlayerHurt, HookMode.Post);
+
+        InitFeatures(new ICaorenFeature[]
+        {
             new DoubleJumpFeature(),
             new EspFeature(),
             new OneHpFeature(),
             new IncDmgFeature(),
             new AmmoFeature(),
-            new MagicFeature(),
             new KbFeature(),
             new BladeAuraFeature(),
-            new EcoGuessFeature(),
             new ArmorFeature(),
             new LhImmFeature(),
             new WeaponSpeedFeature(),
@@ -60,15 +67,20 @@ public sealed class CaorenCupPlugin : BasePlugin
             new FriendsVineFeature(),
             new HeadSizeFeature(),
             new PresetFeature(),
-        };
+        });
 
+        CaorenCupPlayerEffectsAccess.RegisterConsumer(this);
+        Console.WriteLine($"[草人杯] FunCommands loaded. Config seed: {LegacyConfigPath}");
+    }
+
+    private void InitFeatures(ICaorenFeature[] features)
+    {
         foreach (var feature in features)
         {
             feature.OnConfigParsed(Config);
             feature.Init(this);
             _features.Add(feature);
 
-            bool skipReset = feature is SkillPointsFeature;
             CaorenCupModuleRegistry.Register(new CaorenCupModuleDescriptor(
                 this,
                 feature.GetType().Name,
@@ -78,11 +90,8 @@ public sealed class CaorenCupPlugin : BasePlugin
                 feature.GetStatusInfo,
                 feature.GetFeatureDescription,
                 feature.GetPublicConfigInfo,
-                skipReset ? null : () => feature.SetEnabled(false)));
+                () => feature.SetEnabled(false)));
         }
-
-        CaorenCupPlayerEffectsAccess.RegisterConsumer(this);
-        Console.WriteLine($"[草人杯] FunCommands loaded. Config seed: {LegacyConfigPath}");
     }
 
     public override void Unload(bool hotReload)

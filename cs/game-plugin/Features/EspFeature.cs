@@ -144,12 +144,13 @@ public class EspFeature : ICaorenFeature
 
         if (argCount == 1)
         {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \x04{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \x04/esp <t/ct/all/0> [最远距离] [模式]");
-                CaorenCupUtils.PrintToChat(player, "说明: \x01接 \x040\x01 为禁用模块。模式: 0=持续透视, 1=准星指着透。");
-            }
+            PrintUsage(player);
+            return;
+        }
+
+        if (argCount > 4)
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -157,6 +158,12 @@ public class EspFeature : ICaorenFeature
 
         if (targetArg == "0")
         {
+            if (argCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             if (player != null) CaorenCupUtils.PrintToChatAll("已 \x02禁用\x01 ESP 透视模块。");
             return;
@@ -164,15 +171,23 @@ public class EspFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 t, ct, all，或使用 0 禁用。");
+            PrintUsage(player);
             return;
         }
 
         int range = _config.Esp.MaxRange;
-        if (argCount >= 3) CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), range, out range);
+        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), range, out range))
+        {
+            PrintUsage(player);
+            return;
+        }
 
         int mode = _config.Esp.Mode;
-        if (argCount >= 4) CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), mode, out mode);
+        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), mode, out mode))
+        {
+            PrintUsage(player);
+            return;
+        }
 
         _config.Esp.Enabled = true;
         _config.Esp.Target = targetArg;
@@ -186,6 +201,9 @@ public class EspFeature : ICaorenFeature
         string modeStr = mode == 0 ? "持续透视" : "准星指向";
         CaorenCupUtils.PrintToChatAll($"ESP 已开启 -> 透视阵营: {targetArg.ToUpper()} | 距离: {range} | 模式: {modeStr}");
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/esp");
 
     public string GetHelpEntry() => "/esp - 全局 ESP 透视管理 (多参集成指令)";
     public string GetStatusInfo() => (_config?.Esp.Enabled ?? false) ? $"已开启 (透视者:{_config.Esp.Target.ToUpper()} 距离:{_config.Esp.MaxRange} 模式:{_config.Esp.Mode})" : "已禁用";

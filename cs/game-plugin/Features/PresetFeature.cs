@@ -152,11 +152,13 @@ public class PresetFeature : ICaorenFeature
 
     public void OnUnload()
     {
+        _plugin.ClassicPresets.ResetRules();
         _presets.Clear();
     }
 
     public void SetEnabled(bool enabled)
     {
+        if (!enabled) _plugin.ClassicPresets.ResetRules();
         _settings.Enabled = enabled;
         _plugin.SaveConfig();
     }
@@ -174,12 +176,6 @@ public class PresetFeature : ICaorenFeature
 
     private void OnCommandPreset(CCSPlayerController? player, CommandInfo info)
     {
-        if (!_settings.Enabled)
-        {
-            Reply(player, "Preset 模块当前已禁用。");
-            return;
-        }
-
         if (info.ArgCount < 2)
         {
             PrintUsage(player);
@@ -189,18 +185,56 @@ public class PresetFeature : ICaorenFeature
         string arg = info.GetArg(1).Trim();
         string key = arg.ToLowerInvariant();
 
+        if (info.ArgCount == 3 && ClassicPresetRules.Find(key) is { } scoped)
+        {
+            if (!_settings.Enabled || !_presets.TryGetValue(scoped.Key, out var preset) || IsArchived(preset))
+            {
+                Reply(player, "该预设未启用。");
+                return;
+            }
+            if (!HasPermission(player, GetRequiredPermission(preset)) ||
+                (IsMigrated(preset) && !HasPermission(player, "@css/root")))
+            {
+                Reply(player, "你没有权限更改该预设。");
+                return;
+            }
+            _plugin.ClassicPresets.Apply(player, scoped, info.GetArg(2).Trim());
+            return;
+        }
+
+        bool validArguments = key switch
+        {
+            "list" => info.ArgCount == 2 || (info.ArgCount == 3 && (info.GetArg(2).Equals("all", StringComparison.OrdinalIgnoreCase) || info.GetArg(2).Equals("scoped", StringComparison.OrdinalIgnoreCase))),
+            "info" => info.ArgCount == 3 && _presets.ContainsKey(info.GetArg(2)),
+            "reload" or "reset" => info.ArgCount == 2,
+            _ => info.ArgCount == 2 && _presets.ContainsKey(arg)
+        };
+        if (!validArguments)
+        {
+            PrintUsage(player);
+            return;
+        }
+
+        if (!_settings.Enabled)
+        {
+            Reply(player, "Preset 模块当前已禁用。");
+            return;
+        }
+
         switch (key)
         {
             case "list":
+                if (info.ArgCount == 3 && info.GetArg(2).Equals("scoped", StringComparison.OrdinalIgnoreCase))
+                {
+                    Reply(player, "按对象应用：/preset 编号或名称 t/ct/all/玩家；对象填 0 关闭该项。");
+                    foreach (var rule in ClassicPresetRules.Catalog.Where(r => _presets.TryGetValue(r.Key, out var p) && !IsArchived(p)))
+                        Reply(player, $"{rule.Id} {rule.Title}｜/preset {rule.Key} 对象");
+                    Reply(player, "12 医疗针｜/hs 对象 heal/reg/imm/res；32 玩家大小｜/size（SimpleAdmin）");
+                    return;
+                }
                 PrintList(player, info.ArgCount >= 3 && info.GetArg(2).Equals("all", StringComparison.OrdinalIgnoreCase));
                 return;
             case "info":
-                if (info.ArgCount < 3)
-                {
-                    Reply(player, "用法: /preset info <name>");
-                    return;
-                }
-
                 PrintInfo(player, info.GetArg(2));
                 return;
             case "reset":
@@ -210,6 +244,7 @@ public class PresetFeature : ICaorenFeature
                     return;
                 }
 
+                _plugin.ClassicPresets.ClearAuthorized(rule => _presets.TryGetValue(rule.Key, out var p) && HasPermission(player, GetRequiredPermission(p)) && (!IsMigrated(p) || HasPermission(player, "@css/root")));
                 _plugin.ManagedCvars.ResetAll();
                 ExecuteResetBase();
                 CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[草人杯]{ChatColors.Default} 已下发 preset reset-base 恢复请求，实际结果以各模块提示为准。");
@@ -221,6 +256,7 @@ public class PresetFeature : ICaorenFeature
                     return;
                 }
 
+                _plugin.ClassicPresets.ResetRules();
                 ReloadPresets();
                 Reply(player, $"预设库已重载: {_presets.Count} 项。");
                 return;
@@ -230,13 +266,12 @@ public class PresetFeature : ICaorenFeature
         }
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "用法: /preset list [all] | /preset info <name> | /preset reset | /preset <name>");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/preset");
 
     private void PrintList(CCSPlayerController? player, bool includeAll)
     {
+        Reply(player, "按阵营或玩家开启：/preset list scoped 查看编号和用法。");
         var visible = _presets.Values
             .Where(p => includeAll || p.Status.Equals("active", StringComparison.OrdinalIgnoreCase))
             .ToList();
@@ -262,6 +297,8 @@ public class PresetFeature : ICaorenFeature
         }
 
         Reply(player, $"=== preset: {preset.Name} ===");
+        if (ClassicPresetRules.Find(preset.Name) is { } rule)
+            Reply(player, $"按对象玩法：{rule.Id} {rule.Title}｜/preset {rule.Key} t/ct/all/玩家；0 关闭。");
         Reply(player, $"标题: {preset.Title}");
         Reply(player, $"分类: {preset.Category} | 状态: {preset.Status} | 等级: {preset.Classification}/{preset.RiskLevel}");
         Reply(player, $"来源: {preset.Source}");
@@ -302,6 +339,11 @@ public class PresetFeature : ICaorenFeature
             return;
         }
 
+        if (preset.Name.Equals("nohead", StringComparison.OrdinalIgnoreCase))
+        {
+            Reply(player, "仅腿脚命中有效｜/preset nohead t/ct/all/指定玩家；0 关闭。");
+            return;
+        }
         if (IsMigrated(preset))
         {
             Reply(player, $"预设 {preset.Name} 已迁移到 Feature，不再通过 /preset 执行。请使用: {preset.Replacement}");
@@ -375,6 +417,12 @@ public class PresetFeature : ICaorenFeature
             Server.ExecuteCommand(trimmed);
         }
     }
+
+    // Server-owned preset files are not overwritten on upgrade. Update their display hints only.
+    internal static string NormalizeReplacementHint(string? hint) =>
+        System.Text.RegularExpressions.Regex.Replace(hint?.Trim() ?? string.Empty,
+            @"(^|;\s*)/mod(?=\s+(?:hit-scale|hitscale|headshot|vampire|selfdamage|he-damage|hedamage|grenade-damage|reset|0|off|disable)\b)",
+            "$1/combat", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private void ReloadPresets()
     {
@@ -601,7 +649,7 @@ public class PresetFeature : ICaorenFeature
                     ? "archived"
                     : "active")
                 : Status.Trim();
-            Replacement = Replacement?.Trim() ?? string.Empty;
+            Replacement = NormalizeReplacementHint(Replacement);
             Description = Description?.Trim() ?? string.Empty;
             Source = Source?.Trim() ?? string.Empty;
             Commands = Commands?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList() ?? new List<string>();

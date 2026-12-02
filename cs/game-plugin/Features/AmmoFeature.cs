@@ -44,47 +44,31 @@ public class AmmoFeature : ICaorenFeature
     // --- 集成指令处理器 ---
     private void OnAmmoCommand(CCSPlayerController? player, CommandInfo info)
     {
+        int argCount = info.ArgCount;
+        string targetArg = argCount >= 2 ? info.GetArg(1).ToLowerInvariant() : "";
+        bool stop = argCount == 2 && targetArg == "0";
+        float bulletProb = _config.Ammo.BulletChance;
+        float nadeProb = _config.Ammo.GrenadeChance;
+        if (!stop && (argCount < 2 || argCount > 4 || targetArg is not ("t" or "ct" or "all")
+            || (argCount >= 3 && (!float.TryParse(info.GetArg(2), out bulletProb) || !float.IsFinite(bulletProb)))
+            || (argCount >= 4 && (!float.TryParse(info.GetArg(3), out nadeProb) || !float.IsFinite(nadeProb)))))
+        {
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/ammo");
+            CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+            return;
+        }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
             CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
-
-        int argCount = info.ArgCount;
-
-        if (argCount == 1)
-        {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \u0004{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \u0004/ammo <t/ct/all/0> [枪械概率] [道具概率]");
-                CaorenCupUtils.PrintToChat(player, "说明: \u0001接 \u00040\u0001 为禁用模块。概率请填写 \u00040~100\u0001 的数字。");
-                CaorenCupUtils.PrintToChat(player, "范例: \u0004/ammo all 50 20 \u0001(代表所有人开枪50%不耗弹，扔雷20%不消耗)");
-            }
-            return;
-        }
-
-        string targetArg = info.GetArg(1).ToLower();
-
-        if (targetArg == "0")
+        if (stop)
         {
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 无中生有(弹药)模块。";
             CaorenCupUtils.PrintToChatAll(msg);
             return;
         }
-
-        if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 \u0004t\u0001, \u0004ct\u0001, \u0004all\u0001，或使用 \u00040\u0001 禁用。");
-            return;
-        }
-
-        float bulletProb = _config.Ammo.BulletChance;
-        float nadeProb = _config.Ammo.GrenadeChance;
-
-        if (argCount >= 3) float.TryParse(info.GetArg(2), out bulletProb);
-        if (argCount >= 4) float.TryParse(info.GetArg(3), out nadeProb);
 
         // 限制在 0-100 之间
         bulletProb = Math.Clamp(bulletProb, 0f, 100f);

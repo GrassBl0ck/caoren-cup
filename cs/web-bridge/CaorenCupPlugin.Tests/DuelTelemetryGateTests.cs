@@ -1,90 +1,277 @@
-using CaorenCupPlugin;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using System.Threading.Channels;
+using CounterStrikeSharp.API;
+using CaorenCup;
+using CaorenCup.Contracts;
+using CaorenCup.Core;
+using CaorenCup.Features;
+using CounterStrikeSharp.API.Core;
 using Xunit;
+using BridgePlugin = CaorenCupPlugin.CaorenCupPlugin;
 
 namespace CaorenCupPlugin.Tests;
 
-/// <summary>
-/// 单挑拆分为独立插件后，留在桥接侧的遥测隔离/网页命令门控测试。
-/// （原 DuelGameSessionTests 中的桥接锚定用例；单挑会话测试已随迁 CaorenDuel.Tests。）
-/// </summary>
+[Collection("Match authority")]
 public sealed class DuelTelemetryGateTests
 {
     [Fact]
-    public void Active_duel_isolation_disables_match_telemetry()
+    public async Task Real_core_local_lifecycle_isolates_statistics_until_restore_completes()
     {
-        var pluginType = typeof(global::CaorenCupPlugin.CaorenCupPlugin);
-        var publishMethod = pluginType
-            .GetMethod("ShouldPublishMatchTelemetry", BindingFlags.Instance | BindingFlags.NonPublic);
+        using var core = new CoreFixture();
+        var bridge = CreateBridgeWithoutEngine();
+        var outbound = Field<Channel<PluginOutboundMessage>>(bridge, "_outboundQueue").Reader;
+        var stats = Field<Dictionary<string, LocalPlayerStats>>(bridge, "_stats");
+        var order = Field<HeartbeatResponseOrder>(bridge, "_heartbeatResponseOrder");
+        var batch = Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch");
+        var webState = new PluginHeartbeatResponse { MatchId = "ordinary", CurrentRound = 7, ScoreCT = 4, ScoreT = 2 };
 
-        Assert.NotNull(publishMethod);
-        var plugin = System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(pluginType);
-        var isolationField = pluginType.GetField("_duelTelemetryIsolation", BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(isolationField);
+        // Selecting (but not starting) is not a local match and must not clear ordinary stats.
+        SetField(bridge, "_currentMatchId", webState.MatchId);
+        SetField(bridge, "_currentRound", webState.CurrentRound);
+        SetField(bridge, "_scoreCt", webState.ScoreCT);
+        stats.Add("player", new LocalPlayerStats { Name = "Player", Kills = 3 });
+        QueueShot(bridge);
+        Assert.Equal(1, batch.Count);
+        Assert.Equal(7, Field<int>(bridge, "_currentRound"));
+        var beforeWarmup = order.NextRequest();
 
-        var isolation = new DuelTelemetryIsolationState();
-        isolationField!.SetValue(plugin, isolation);
+        Assert.True(core.Runtime.Start().Success);
+        Assert.Equal(GameModeLifecycleState.Warmup, core.Runtime.State.Lifecycle);
+        AssertIsolated(bridge, batch);
+        Assert.Empty(stats);
+        Assert.True(outbound.TryRead(out var lastOrdinaryBatch));
+        Assert.Equal("ordinary", lastOrdinaryBatch.MatchId);
+        Assert.Equal(PluginOutboundKind.EventBatch, lastOrdinaryBatch.Kind);
+        Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PluginTelemetryEvent>>(lastOrdinaryBatch.Body));
+        Assert.Equal(HeartbeatResponseDisposition.Expired, ApplyHeartbeat(bridge, beforeWarmup, webState));
+        Assert.Equal(HeartbeatResponseDisposition.Stale, ApplyHeartbeat(bridge, order.NextRequest(), webState));
+        AssertIsolated(bridge, batch);
 
-        Assert.True(Assert.IsType<bool>(publishMethod!.Invoke(plugin, null)));
+        core.FinishWarmup();
+        Assert.Equal(GameModeLifecycleState.Live, core.Runtime.State.Lifecycle);
+        AssertIsolated(bridge, batch);
+        var live = core.Runtime.State;
+        Assert.False(GameModeBridgePolicy.Apply(core.Runtime, "GAME_MODE_STOP", "", new Dictionary<string, string>()).Success);
+        Assert.Equal(live, core.Runtime.State);
+        Assert.Equal(0, core.Provider.StopCalls);
 
-        isolation.Begin("web-match-before-duel");
+        Assert.True(core.Runtime.Stop().Pending);
+        Assert.Equal(GameModeLifecycleState.Stopping, core.Runtime.State.Lifecycle);
+        AssertIsolated(bridge, batch);
 
-        Assert.False(Assert.IsType<bool>(publishMethod.Invoke(plugin, null)));
+        core.Provider.StopResult = GameModeResult.Fail("restore failed");
+        Assert.False(core.Runtime.Stop().Success);
+        Assert.Equal(GameModeLifecycleState.Error, core.Runtime.State.Lifecycle);
+        AssertIsolated(bridge, batch);
+        var duringRestore = order.NextRequest();
+        Assert.Equal(HeartbeatResponseDisposition.Stale, ApplyHeartbeat(bridge, duringRestore, webState));
+
+        // Model the actual cleanup round: bridge Pre, Core releases ownership, bridge Post.
+        Call(bridge, "CaptureLocalMatchAtRoundStart", null, null);
+        core.Provider.StopResult = GameModeResult.Ok("restored");
+        Assert.True(core.Runtime.Stop().Success);
+        Assert.Equal(GameModeLifecycleState.Stopped, core.Runtime.State.Lifecycle);
+        Assert.Equal("duel", core.Runtime.State.ModeId);
+        Assert.False(core.Runtime.IsLocalMatchActive);
+        Assert.Equal(HookResult.Continue, bridge.OnRoundStart(null!, null!));
+        Assert.Equal(0, Field<int>(bridge, "_currentRound"));
+        Assert.False(order.IsCurrentGeneration(duringRestore.BarrierGeneration));
+        Assert.Equal(HeartbeatResponseDisposition.Expired, ApplyHeartbeat(bridge, duringRestore, webState));
+        Assert.Null(Field<string?>(bridge, "_currentMatchId"));
+        Assert.False(outbound.TryRead(out _));
+
+        QueueShot(bridge);
+        Assert.Equal(1, batch.Count);
+        var reset = await WebCommandGameThreadDispatcher.ScheduleTransactionAsync(apply => apply(),
+            new PluginCommand { Type = "RESET_LIVE_MATCH_STATS" }, () => core.Runtime.IsLocalMatchActive,
+            _ => Task.FromResult(true));
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, reset);
     }
 
     [Fact]
-    public void Active_duel_isolation_rejects_web_team_assignment_updates()
+    public void Active_nonlocal_mode_still_publishes_match_telemetry()
     {
-        var method = GetPrivateStaticMethod("ShouldApplyWebTeamAssignments");
+        using var core = new CoreFixture(local: false);
+        var bridge = CreateBridgeWithoutEngine();
+        SetField(bridge, "_currentMatchId", "web-match");
+        Assert.True(core.Runtime.Start().Success);
+        core.FinishWarmup();
+        Assert.Equal(GameModeLifecycleState.Live, core.Runtime.State.Lifecycle);
+        Assert.False(core.Runtime.IsLocalMatchActive);
 
-        Assert.False(InvokePrivateBool(method, true));
-        Assert.True(InvokePrivateBool(method, false));
+        QueueShot(bridge);
+        Assert.Equal(1, Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch").Count);
+        Assert.Equal("web-match", Field<string?>(bridge, "_currentMatchId"));
     }
 
-    [Fact]
-    public void Game_managed_running_or_paused_blocks_web_match_control_at_execution_time()
+    [Theory]
+    [InlineData("CONFIGURE_DUEL_MODE", false)]
+    [InlineData("configure_duel_mode", true)]
+    [InlineData("RESET_LIVE_MATCH_STATS", true)]
+    [InlineData("APPLY_TEAM_ASSIGNMENTS", true)]
+    [InlineData("CLEAR_TEAM_ASSIGNMENTS", true)]
+    [InlineData("MATCH_RUNTIME_COMMAND", true)]
+    [InlineData("GAME_MODE_STOP", true)]
+    [InlineData("EXECUTE_SERVER_COMMAND", true)]
+    public async Task Dispatcher_rejects_legacy_or_local_match_control_before_application(string type, bool startLocal)
     {
-        var dispatcherType = typeof(global::CaorenCupPlugin.CaorenCupPlugin).Assembly
-            .GetType("CaorenCupPlugin.WebCommandGameThreadDispatcher");
-        Assert.NotNull(dispatcherType);
-        var method = dispatcherType!.GetMethod(
-            "IsGameManagedMatchControlCommand",
-            BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
-        Assert.NotNull(method);
+        using var core = new CoreFixture();
+        Action? scheduled = null;
+        var calls = 0;
+        var task = WebCommandGameThreadDispatcher.ScheduleTransactionAsync(apply => scheduled = apply,
+            new PluginCommand { Type = type, Payload = JsonSerializer.SerializeToElement(new { command = "mp_restartgame 1" }) },
+            () => core.Runtime.IsLocalMatchActive, _ => { calls++; return Task.FromResult(true); });
+        if (startLocal) Assert.True(core.Runtime.Start().Success);
+        Assert.NotNull(scheduled);
+        scheduled();
 
-        Assert.True(InvokePrivateBool(method!, "changelevel de_dust2", DuelControlMode.GameManaged));
-        Assert.True(InvokePrivateBool(method!, " HOST_WORKSHOP_MAP 123 ", DuelControlMode.GameManaged));
-        Assert.True(InvokePrivateBool(method!, "mp_restartgame 1", DuelControlMode.GameManaged));
-        Assert.True(InvokePrivateBool(method!, "sv_showimpacts_time 4", DuelControlMode.GameManaged));
-        Assert.False(InvokePrivateBool(method!, "changelevel de_dust2", DuelControlMode.None));
+        Assert.Equal(PluginCommandTransactionDisposition.Rejected, await task);
+        Assert.Equal(0, calls);
     }
 
-    [Fact]
-    public void Active_duel_isolation_keeps_local_match_counters_from_web_responses()
+    [Theory]
+    [InlineData("changelevel de_dust2")]
+    [InlineData("HOST_WORKSHOP_MAP 123")]
+    [InlineData("mp_restartgame 1")]
+    [InlineData("sv_showimpacts_time 4")]
+    public async Task Delayed_match_control_rechecks_local_ownership_at_execution(string command)
     {
-        var method = GetPrivateStaticMethod("ShouldApplyWebMatchCounters");
+        using var core = new CoreFixture();
+        Action? scheduled = null;
+        var calls = 0;
+        var task = WebCommandGameThreadDispatcher.ScheduleDelayedExecution(execute => scheduled = execute,
+            () => WebCommandGameThreadDispatcher.TryExecuteServerCommand(command, () => core.Runtime.IsLocalMatchActive, () => calls++));
+        Assert.True(core.Runtime.Start().Success);
+        Assert.NotNull(scheduled);
+        scheduled();
 
-        Assert.False(InvokePrivateBool(method, true));
-        Assert.True(InvokePrivateBool(method, false));
+        Assert.False(await task);
+        Assert.Equal(0, calls);
+        core.Provider.StopResult = GameModeResult.Ok("restored");
+        Assert.True(core.Runtime.Stop().Success);
+        Assert.True(WebCommandGameThreadDispatcher.TryExecuteServerCommand(command, () => core.Runtime.IsLocalMatchActive, () => calls++));
+        Assert.Equal(1, calls);
     }
+
+    [Theory]
+    [InlineData("css_duelbridge_begin")]
+    [InlineData("css_duelbridge_cleanup_restart")]
+    [InlineData("css_duelbridge_round_start")]
+    [InlineData("css_duelbridge_cvar_ready 1")]
+    [InlineData("css_duel start")]
+    [InlineData("css_duelstop")]
+    [InlineData("css_gm duel start")]
+    public void Raw_web_commands_cannot_reach_old_or_local_duel_endpoints(string command) =>
+        Assert.False(BridgeServerCommandPolicy.IsAllowed(command));
 
     [Fact]
     public void Unloading_blocks_plugin_continuations()
     {
-        var method = GetPrivateStaticMethod("ShouldProcessPluginContinuation");
-
-        Assert.False(InvokePrivateBool(method, true));
-        Assert.True(InvokePrivateBool(method, false));
+        var method = typeof(BridgePlugin).GetMethod("ShouldProcessPluginContinuation", BindingFlags.Static | BindingFlags.NonPublic)!;
+        Assert.False(Assert.IsType<bool>(method.Invoke(null, [true])));
+        Assert.True(Assert.IsType<bool>(method.Invoke(null, [false])));
     }
 
-    private static MethodInfo GetPrivateStaticMethod(string name)
+    private static BridgePlugin CreateBridgeWithoutEngine()
     {
-        var method = typeof(global::CaorenCupPlugin.CaorenCupPlugin)
-            .GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic);
-        Assert.NotNull(method);
-        return method;
+        // BasePlugin registers native listeners in its constructor. Only initialize the
+        // managed fields used by telemetry and heartbeat isolation.
+        var bridge = (BridgePlugin)RuntimeHelpers.GetUninitializedObject(typeof(BridgePlugin));
+        SetField(bridge, "_heartbeatResponseOrder", new HeartbeatResponseOrder());
+        SetField(bridge, "_telemetryBatch", new PluginTelemetryBatchBuffer(16));
+        SetField(bridge, "_outboundQueue", Channel.CreateUnbounded<PluginOutboundMessage>());
+        SetField(bridge, "_stats", new Dictionary<string, LocalPlayerStats>());
+        SetField(bridge, "_roundHealthBySteamId", new Dictionary<string, int>());
+        SetField(bridge, "_previousButtonsBySteamId", new Dictionary<ulong, PlayerButtons>());
+        return bridge;
     }
 
-    private static bool InvokePrivateBool(MethodInfo method, params object[] arguments) =>
-        Assert.IsType<bool>(method.Invoke(null, arguments));
+    private static void AssertIsolated(BridgePlugin bridge, PluginTelemetryBatchBuffer batch)
+    {
+        QueueShot(bridge);
+        // Null engine events are deliberate: the guards must run before reading event data or the engine.
+        Assert.Equal(HookResult.Continue, bridge.OnRoundStart(null!, null!));
+        Assert.Equal(HookResult.Continue, bridge.OnRoundEnd(null!, null!));
+        Assert.Equal(HookResult.Continue, bridge.OnPlayerDeath(null!, null!));
+        Assert.Equal(HookResult.Continue, bridge.OnPlayerHurt(null!, null!));
+        Call(bridge, "QueueSnapshot");
+        Assert.False(Assert.IsType<bool>(Call(bridge, "IsTeamAssignmentActiveForCurrentRound")));
+        Assert.Equal(0, batch.Count);
+        Assert.Null(Field<string?>(bridge, "_currentMatchId"));
+        Assert.Equal(0, Field<int>(bridge, "_currentRound"));
+        Assert.Equal(0, Field<int>(bridge, "_scoreCt"));
+        Assert.Equal(0, Field<int>(bridge, "_scoreT"));
+    }
+
+    private static void QueueShot(BridgePlugin bridge) => Call(bridge, "QueueEvent", "weapon_fire", new { round = 1 });
+
+    private static HeartbeatResponseDisposition ApplyHeartbeat(BridgePlugin bridge, HeartbeatRequestStamp request, PluginHeartbeatResponse state) =>
+        Assert.IsType<HeartbeatResponseDisposition>(Call(bridge, "ApplyHeartbeatStateOnGameThread", state, request.Sequence));
+
+    private static object? Call(BridgePlugin bridge, string name, params object?[] args) =>
+        typeof(BridgePlugin).GetMethod(name, BindingFlags.Instance | BindingFlags.NonPublic)!.Invoke(bridge, args);
+
+    private static T Field<T>(BridgePlugin bridge, string name) =>
+        (T)typeof(BridgePlugin).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(bridge)!;
+
+    private static void SetField(BridgePlugin bridge, string name, object? value) =>
+        typeof(BridgePlugin).GetField(name, BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(bridge, value);
+
+    private sealed class CoreFixture : IDisposable
+    {
+        private Action? _warmupElapsed;
+        private readonly CoreApi _api;
+        public TestProvider Provider { get; }
+        public GameModeRuntime Runtime { get; }
+
+        public CoreFixture(bool local = true)
+        {
+            Provider = local ? new LocalProvider() : new TestProvider("competitive");
+            Runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => _warmupElapsed = callback,
+                _ => { }, () => "de_mirage", _ => { });
+            _api = new CoreApi(Runtime);
+            CaorenCupGameModeRegistry.Register(Provider);
+            CaorenCupCoreAccess.Publish(_api);
+            Assert.True(Runtime.SelectMode(Provider.Descriptor.Id).Success);
+        }
+
+        public void FinishWarmup() => _warmupElapsed!();
+
+        public void Dispose()
+        {
+            Provider.StopResult = GameModeResult.Ok("restored");
+            Runtime.Dispose();
+            CaorenCupCoreAccess.Withdraw(_api);
+            CaorenCupGameModeRegistry.Unregister(Provider);
+        }
+    }
+
+    private class TestProvider(string modeId) : ICaorenCupGameModeProvider
+    {
+        public GameModeDescriptor Descriptor { get; } = new(modeId, "Test mode", "Test", [], null, 15, []);
+        public GameModeResult StopResult { get; set; } = GameModeResult.Ok("waiting for restart") with { Pending = true };
+        public int StopCalls { get; private set; }
+        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("validated");
+        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) => GameModeResult.Ok("warmup");
+        public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("live");
+        public GameModeResult OnStopped(GameModeRuntimeContext context) { StopCalls++; return StopResult; }
+    }
+
+    private sealed class LocalProvider() : TestProvider("duel"), ICaorenCupLocalGameModeProvider
+    {
+        public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) { }
+    }
+
+    private sealed class CoreApi(ICaorenCupGameModeRuntime modes) : ICaorenCupCoreApi
+    {
+        public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
+        public ICaorenCupGameModeRuntime GameModes => modes;
+        public CaorenCupConfig Config => throw new NotSupportedException();
+        public ManagedCvarScope ManagedCvars => throw new NotSupportedException();
+        public string LegacyConfigPath => throw new NotSupportedException();
+        public string ModulesDirectory => throw new NotSupportedException();
+        public void SaveConfig() => throw new NotSupportedException();
+    }
 }

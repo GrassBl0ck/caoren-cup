@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -8,11 +9,12 @@ using System;
 using System.Collections.Generic;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
-namespace CaorenCup.Features;
+namespace CaorenCup.Gamemodes.Unbalanced;
 
-public class SkillPointsFeature : ICaorenFeature
+internal sealed class SkillPoints
 {
-    public string FeatureName => "技能点系统 (SkillPoints)";
+    private bool _modeActive;
+    private bool _enabled;
 
     private const int CashPerSkillPoint = 600;
     private const int MaxBuyPointsPerRequest = 5;
@@ -21,8 +23,7 @@ public class SkillPointsFeature : ICaorenFeature
     private const int BuyConfirmSeconds = 10;
     private const int RoundsPerHalf = 12;
 
-    private SkillPointsSettings _settings = null!;
-    private CaorenCupPlugin _plugin = null!;
+    private BasePlugin _plugin = null!;
 
     // 运行时数据（不保存到 Config，重启重置）
     private int _pointsT = 0;
@@ -52,7 +53,7 @@ public class SkillPointsFeature : ICaorenFeature
 
     private readonly Random _rng = new();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(BasePlugin plugin)
     {
         _plugin = plugin;
 
@@ -64,23 +65,36 @@ public class SkillPointsFeature : ICaorenFeature
         _plugin.AddCommand("css_sp", "技能点控制系统", OnCommandSp);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void EnterMode()
     {
-        _settings = config.SkillPoints;
+        ExitMode();
+        _modeActive = true;
+        _enabled = true;
     }
 
-    public void OnUnload()
+    public void BeginLive()
     {
-        // 清理数据
-        _pointsT = 0;
-        _pointsCT = 0;
+        // Warmup rounds and votes do not use up the first half's purchase allowance.
+        _roundInHalf = _buyCountHalfT = _buyCountHalfCT = 0;
+        _spentRoundT = _spentRoundCT = _boughtRoundT = _boughtRoundCT = 0;
+        _roundModeT = _roundModeCT = RoundSpendMode.None;
+        CancelPendingBuy((int)CsTeam.Terrorist, false);
+        CancelPendingBuy((int)CsTeam.CounterTerrorist, false);
     }
 
-    public void SetEnabled(bool enabled)
+    public void ExitMode()
     {
-        _settings.Enabled = enabled;
+        _modeActive = false;
+        SetEnabled(false);
+    }
+
+    private void SetEnabled(bool enabled)
+    {
+        _enabled = enabled;
         if (!enabled)
         {
+            _roundInHalf = 0;
+            _roundModeT = _roundModeCT = RoundSpendMode.None;
             _pointsT = 0;
             _pointsCT = 0;
             _spentRoundT = 0;
@@ -92,12 +106,17 @@ public class SkillPointsFeature : ICaorenFeature
             CancelPendingBuy((int)CsTeam.Terrorist, false);
             CancelPendingBuy((int)CsTeam.CounterTerrorist, false);
         }
-        _plugin.SaveConfig();
     }
 
     // --- 集成指令处理器 ---
     private void OnCommandSp(CCSPlayerController? player, CommandInfo info)
     {
+        if (!_modeActive)
+        {
+            CaorenCupChat.Reply(player, "技能点仅在非对称竞技中可用。");
+            return;
+        }
+
         bool isChatCommand = info.CallingContext == CommandCallingContext.Chat;
         string arg1 = info.ArgCount >= 2 ? info.GetArg(1).ToLowerInvariant() : string.Empty;
 
@@ -109,52 +128,35 @@ public class SkillPointsFeature : ICaorenFeature
 
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaorenCupChat.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
         // 相当于输入 /sp -> 原版的 show 和 menu 功能
         if (info.ArgCount == 1)
         {
-            if (player != null)
-            {
-                if (isChatCommand)
-                {
-                    CaorenCupUtils.PrintToChat(player, $"\u0004当前点数: \u0007T: {_pointsT} \u0001| \u000CCT: {_pointsCT}");
-                    CaorenCupUtils.PrintToChat(player, $"\u0004管理员: \u0001/sp <t/ct/all/swap/0> [数值或+加-减]");
-                    CaorenCupUtils.PrintToChat(player, $"\u0004玩家: \u0001聊天栏输入 .sp 1/3/5/rand 使用技能点；/sp buy <1-5> 购买技能点");
-                    CaorenCupUtils.PrintToChat(player, $"当前点数: T={_pointsT} | CT={_pointsCT}");
-                }
-                else
-                {
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "========== [草人杯] 技能点系统 (SkillPoints) ==========");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, $"系统状态: {GetStatusInfo()}");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, $"当前点数: T={_pointsT} | CT={_pointsCT}");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "指令: css_sp <目标/操作> [数值或加减]");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  输入 0 禁用系统并清空分数。");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  输入 swap 交换双方当前点数。");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  目标: t, ct, all");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例1(绝对赋值): css_sp t 50 (直接将T方点数设置为50)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例2(相对增减): css_sp ct +10 (CT方点数增加10)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例3(相对增减): css_sp all -5 (双方同时扣除5点，最低为0)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "玩家使用: 在聊天框输入 .sp 1 (或3,5,rand) 消耗点数");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "=====================================================");
-                }
-            }
+            CaorenCupCommandHelp.Reply(player, "/sp");
+            CaorenCupChat.Reply(player, $"技能点{(_enabled ? "已开启" : "已关闭")}：T {_pointsT}，CT {_pointsCT}。");
+            return;
+        }
+
+        if ((arg1 is "0" or "off" or "false" or "1" or "on" or "true" or "swap") && info.ArgCount != 2)
+        {
+            CaorenCupCommandHelp.Reply(player, "/sp");
             return;
         }
 
         if (arg1 == "0" || arg1 == "off" || arg1 == "false")
         {
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll($"\u0002已禁用\u0001 技能点系统，当前点数已清空。");
+            CaorenCupChat.PrintToChatAll($"\u0002已禁用\u0001 技能点系统，当前点数已清空。");
             return;
         }
 
         if (arg1 == "1" || arg1 == "on" || arg1 == "true")
         {
             SetEnabled(true);
-            CaorenCupUtils.PrintToChatAll($"\u0004已启用\u0001 技能点系统。");
+            CaorenCupChat.PrintToChatAll($"\u0004已启用\u0001 技能点系统。");
             return;
         }
 
@@ -169,43 +171,41 @@ public class SkillPointsFeature : ICaorenFeature
             _roundModeCT = RoundSpendMode.None;
             CancelPendingBuy((int)CsTeam.Terrorist, false);
             CancelPendingBuy((int)CsTeam.CounterTerrorist, false);
-            CaorenCupUtils.PrintToChatAll($"\u0004[技能点]\u0001 已交换双方点数。当前 \u0007T={_pointsT}\u0001，\u000CCT={_pointsCT}");
+            CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 已交换双方点数。当前 \u0007T={_pointsT}\u0001，\u000CCT={_pointsCT}");
             return;
         }
 
         if (arg1 == "t" || arg1 == "ct" || arg1 == "all")
         {
-            if (info.ArgCount < 3)
+            if (info.ArgCount != 3)
             {
-                CaorenCup.Contracts.CaorenCupChat.Reply(player, "参数不足，请提供点数或增减量。");
+                CaorenCupCommandHelp.Reply(player, "/sp");
                 return;
             }
 
             string arg2 = info.GetArg(2);
             bool isRelative = arg2.StartsWith('+') || arg2.StartsWith('-');
 
-            // 过滤掉加号，以支持 int.TryParse 解析
-            if (!int.TryParse(arg2.Replace("+", ""), out int val))
+            if (!int.TryParse(arg2, out int val))
             {
-                CaorenCup.Contracts.CaorenCupChat.Reply(player, "数值格式错误。");
+                CaorenCupCommandHelp.Reply(player, "/sp");
                 return;
             }
 
-            _settings.Enabled = true;
-            _plugin.SaveConfig();
+            _enabled = true;
 
             if (arg1 == "t" || arg1 == "all")
-                _pointsT = Math.Max(0, isRelative ? _pointsT + val : val);
+                _pointsT = (int)Math.Clamp(isRelative ? (long)_pointsT + val : val, 0, int.MaxValue);
 
             if (arg1 == "ct" || arg1 == "all")
-                _pointsCT = Math.Max(0, isRelative ? _pointsCT + val : val);
+                _pointsCT = (int)Math.Clamp(isRelative ? (long)_pointsCT + val : val, 0, int.MaxValue);
 
             string actionStr = isRelative ? $"变化为" : "设置为";
-            CaorenCupUtils.PrintToChatAll($"\u0004[技能点]\u0001 已将 \u0004{arg1.ToUpper()}\u0001 方点数{actionStr} -> \u0007T: {_pointsT} \u0001| \u000CCT: {_pointsCT}");
+            CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 已将 \u0004{arg1.ToUpper()}\u0001 方点数{actionStr} -> \u0007T: {_pointsT} \u0001| \u000CCT: {_pointsCT}");
         }
         else
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效参数，请输入 /sp 查看帮助。");
+            CaorenCupCommandHelp.Reply(player, "/sp");
         }
     }
 
@@ -213,6 +213,7 @@ public class SkillPointsFeature : ICaorenFeature
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        if (!_modeActive || !_enabled) return HookResult.Continue;
         _spentRoundT = 0;
         _spentRoundCT = 0;
         _boughtRoundT = 0;
@@ -228,7 +229,7 @@ public class SkillPointsFeature : ICaorenFeature
             _roundInHalf = 1;
             _buyCountHalfT = 0;
             _buyCountHalfCT = 0;
-            CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[技能点]{ChatColors.Default} 新半场开始，双方购买技能点次数已重置。");
+            CaorenCupChat.PrintToChatAll($"{ChatColors.Green}[技能点]{ChatColors.Default} 新半场开始，双方购买技能点次数已重置。");
         }
 
         return HookResult.Continue;
@@ -236,7 +237,7 @@ public class SkillPointsFeature : ICaorenFeature
 
     private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
     {
-        if (!_settings.Enabled) return HookResult.Continue;
+        if (!_enabled) return HookResult.Continue;
 
         string text = (@event.Text ?? string.Empty).Trim();
         if (!text.StartsWith(".sp", StringComparison.OrdinalIgnoreCase)) return HookResult.Continue;
@@ -245,12 +246,13 @@ public class SkillPointsFeature : ICaorenFeature
         if (player == null || !player.IsValid) return HookResult.Continue;
 
         var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length < 2 || parts[1] == "?" || parts[1].ToLower() == "help")
+        if (!parts[0].Equals(".sp", StringComparison.OrdinalIgnoreCase)) return HookResult.Continue;
+        if (parts.Length != 2 || parts[1] == "?" || parts[1].ToLower() == "help")
         {
             int myPoints = (player.TeamNum == (int)CsTeam.Terrorist) ? _pointsT : _pointsCT;
-            CaorenCupUtils.PrintToChat(player, $"你所在阵营剩余技能点: \u0004{myPoints}");
-            CaorenCupUtils.PrintToChat(player, "用法: \u0004.sp 1 \u0001或 \u0004.sp 3 \u0001或 \u0004.sp 5 \u0001或 \u0004.sp rand");
-            CaorenCupUtils.PrintToChat(player, "购买: \u0004/sp buy <1-5>\u0001 发起全队付费购买；/sp buy y 或 /sp buy n 确认/拒绝。");
+            CaorenCupChat.PrintToChat(player, $"你所在阵营剩余技能点: \u0004{myPoints}");
+            CaorenCupChat.PrintToChat(player, "用法: \u0004.sp 1 \u0001或 \u0004.sp 3 \u0001或 \u0004.sp 5 \u0001或 \u0004.sp rand");
+            CaorenCupChat.PrintToChat(player, "购买: \u0004/sp buy <1-5>\u0001 发起全队付费购买；/sp buy y 或 /sp buy n 确认/拒绝。");
             return HookResult.Continue;
         }
 
@@ -274,44 +276,45 @@ public class SkillPointsFeature : ICaorenFeature
         bool isRandom = (arg == "rand" || arg == "r" || arg == "random");
         int cost = 0;
 
-        if (GetPendingBuy(teamNum) != null) { CaorenCupUtils.PrintToChat(player, "\u0002本回合有技能点购买正在确认中，不能同时使用技能点。"); return; }
-        if (boughtRound > 0) { CaorenCupUtils.PrintToChat(player, "\u0002本回合已购买技能点，不能再使用技能点。"); return; }
-        if (isRandom && mode == RoundSpendMode.Fixed) { CaorenCupUtils.PrintToChat(player, "\u0002本回合已使用固定点数，不能混用随机。"); return; }
-        if (!isRandom && mode == RoundSpendMode.Random) { CaorenCupUtils.PrintToChat(player, "\u0002本回合已使用随机点数，不能混用固定。"); return; }
-        if (isRandom && mode == RoundSpendMode.Random) { CaorenCupUtils.PrintToChat(player, "\u0002本回合已随机过一次，不可重复。"); return; }
+        if (GetPendingBuy(teamNum) != null) { CaorenCupChat.PrintToChat(player, "\u0002本回合有技能点购买正在确认中，不能同时使用技能点。"); return; }
+        if (boughtRound > 0) { CaorenCupChat.PrintToChat(player, "\u0002本回合已购买技能点，不能再使用技能点。"); return; }
+        if (isRandom && mode == RoundSpendMode.Fixed) { CaorenCupChat.PrintToChat(player, "\u0002本回合已使用固定点数，不能混用随机。"); return; }
+        if (!isRandom && mode == RoundSpendMode.Random) { CaorenCupChat.PrintToChat(player, "\u0002本回合已使用随机点数，不能混用固定。"); return; }
+        if (isRandom && mode == RoundSpendMode.Random) { CaorenCupChat.PrintToChat(player, "\u0002本回合已随机过一次，不可重复。"); return; }
 
         if (isRandom)
         {
-            if (remainRound <= 0) { CaorenCupUtils.PrintToChat(player, "\u0002本回合限额已满。"); return; }
+            if (remainRound <= 0) { CaorenCupChat.PrintToChat(player, "\u0002本回合限额已满。"); return; }
             cost = _rng.Next(0, remainRound + 1);
         }
         else
         {
-            if (!int.TryParse(arg, out cost)) { CaorenCupUtils.PrintToChat(player, "\u0002无效数值。"); return; }
-            if (cost != 1 && cost != 3 && cost != 5) { CaorenCupUtils.PrintToChat(player, "\u0002只能使用 1, 3, 5 或 rand。"); return; }
-            if (cost > remainRound) { CaorenCupUtils.PrintToChat(player, $"\u0002本回合剩余限额不足 (剩{remainRound})。"); return; }
+            if (!int.TryParse(arg, out cost)) { CaorenCupChat.PrintToChat(player, "\u0002无效数值。"); return; }
+            if (cost != 1 && cost != 3 && cost != 5) { CaorenCupChat.PrintToChat(player, "\u0002只能使用 1, 3, 5 或 rand。"); return; }
+            if (cost > remainRound) { CaorenCupChat.PrintToChat(player, $"\u0002本回合剩余限额不足 (剩{remainRound})。"); return; }
         }
 
-        if (curPoints < cost) { CaorenCupUtils.PrintToChat(player, $"\u0002阵营总点数不足 (剩{curPoints})。"); return; }
+        if (curPoints < cost) { CaorenCupChat.PrintToChat(player, $"\u0002阵营总点数不足 (剩{curPoints})。"); return; }
 
         if (teamNum == (int)CsTeam.Terrorist) { _pointsT -= cost; _spentRoundT += cost; _roundModeT = isRandom ? RoundSpendMode.Random : RoundSpendMode.Fixed; }
         else { _pointsCT -= cost; _spentRoundCT += cost; _roundModeCT = isRandom ? RoundSpendMode.Random : RoundSpendMode.Fixed; }
 
         string typeStr = isRandom ? "随机" : cost.ToString();
-        CaorenCupUtils.PrintToChatAll($"\u0004[技能点]\u0001 {teamName}方 \u0004{player.PlayerName}\u0001 消耗 \u0002{typeStr}\u0001 点技能！(实扣:{cost})");
-        CaorenCupUtils.PrintToChatAll($"\u0001该阵营剩余: \u0004{(teamNum == 2 ? _pointsT : _pointsCT)}\u0001 | 本回合已用: \u0004{(teamNum == 2 ? _spentRoundT : _spentRoundCT)}\u0001/5");
+        CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 {teamName}方 \u0004{player.PlayerName}\u0001 消耗 \u0002{typeStr}\u0001 点技能！(实扣:{cost})");
+        CaorenCupChat.PrintToChatAll($"\u0001该阵营剩余: \u0004{(teamNum == 2 ? _pointsT : _pointsCT)}\u0001 | 本回合已用: \u0004{(teamNum == 2 ? _spentRoundT : _spentRoundCT)}\u0001/5");
 
-        if (!string.IsNullOrEmpty(_settings.AutoPauseCommand))
+        var pauseCommand = CaorenCupCoreAccess.TryGet()?.Config.SkillPoints.AutoPauseCommand;
+        if (!string.IsNullOrEmpty(pauseCommand))
         {
-            Server.ExecuteCommand(_settings.AutoPauseCommand);
+            Server.ExecuteCommand(pauseCommand);
         }
     }
 
     private void HandleBuyCommand(CCSPlayerController? player, CommandInfo info)
     {
-        if (!_settings.Enabled)
+        if (!_enabled)
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "技能点系统当前未启用。");
+            CaorenCupChat.Reply(player, "技能点系统当前未启用。");
             return;
         }
 
@@ -323,18 +326,18 @@ public class SkillPointsFeature : ICaorenFeature
         int teamNum = player.TeamNum;
         if (teamNum != (int)CsTeam.Terrorist && teamNum != (int)CsTeam.CounterTerrorist)
         {
-            CaorenCupUtils.PrintToChat(player, "只有 T 或 CT 阵营玩家可以购买技能点。");
+            CaorenCupChat.PrintToChat(player, "只有 T 或 CT 阵营玩家可以购买技能点。");
             return;
         }
 
-        if (info.ArgCount < 3)
+        if (info.ArgCount != 3)
         {
-            CaorenCupUtils.PrintToChat(player, "用法: /sp buy <1-5>，或 /sp buy y / /sp buy n。");
+            CaorenCupChat.PrintToChat(player, "用法: /sp buy <1-5>，或 /sp buy y / /sp buy n。");
             return;
         }
 
         string arg = info.GetArg(2).Trim().ToLowerInvariant();
-        if (arg is "y" or "yes" or "1")
+        if (arg is "y" or "yes" || (arg == "1" && GetPendingBuy(teamNum) != null))
         {
             ConfirmPendingBuy(player, true);
             return;
@@ -348,7 +351,7 @@ public class SkillPointsFeature : ICaorenFeature
 
         if (!int.TryParse(arg, out int points))
         {
-            CaorenCupUtils.PrintToChat(player, "购买数量必须是 1-5 的整数。");
+            CaorenCupChat.PrintToChat(player, "购买数量必须是 1-5 的整数。");
             return;
         }
 
@@ -361,38 +364,38 @@ public class SkillPointsFeature : ICaorenFeature
 
         if (points < 1 || points > MaxBuyPointsPerRequest)
         {
-            CaorenCupUtils.PrintToChat(requester, $"每次最多购买 {MaxBuyPointsPerRequest} 点技能点。");
+            CaorenCupChat.PrintToChat(requester, $"每次最多购买 {MaxBuyPointsPerRequest} 点技能点。");
             return;
         }
 
         if (GetPendingBuy(teamNum) != null)
         {
-            CaorenCupUtils.PrintToChat(requester, "你所在阵营已有一笔技能点购买正在确认中。");
+            CaorenCupChat.PrintToChat(requester, "你所在阵营已有一笔技能点购买正在确认中。");
             return;
         }
 
         if (GetRoundMode(teamNum) != RoundSpendMode.None)
         {
-            CaorenCupUtils.PrintToChat(requester, "本回合已使用技能点，不能再购买技能点。");
+            CaorenCupChat.PrintToChat(requester, "本回合已使用技能点，不能再购买技能点。");
             return;
         }
 
         if (GetBoughtRound(teamNum) >= MaxBuyRequestsPerRound)
         {
-            CaorenCupUtils.PrintToChat(requester, "本回合已购买过技能点，不能再次购买。");
+            CaorenCupChat.PrintToChat(requester, "本回合已购买过技能点，不能再次购买。");
             return;
         }
 
         if (GetBuyCountHalf(teamNum) >= MaxBuyRequestsPerHalf)
         {
-            CaorenCupUtils.PrintToChat(requester, $"本半场已购买 {MaxBuyRequestsPerHalf} 次技能点，不能再次购买。");
+            CaorenCupChat.PrintToChat(requester, $"本半场已购买 {MaxBuyRequestsPerHalf} 次技能点，不能再次购买。");
             return;
         }
 
         var players = GetTeamPlayers(teamNum);
         if (players.Count == 0)
         {
-            CaorenCupUtils.PrintToChat(requester, "没有找到你所在阵营的有效玩家。");
+            CaorenCupChat.PrintToChat(requester, "没有找到你所在阵营的有效玩家。");
             return;
         }
 
@@ -404,7 +407,7 @@ public class SkillPointsFeature : ICaorenFeature
 
         if (lacking.Count > 0)
         {
-            CaorenCupUtils.PrintToChat(requester, $"购买失败，以下队友金钱不足：{string.Join(", ", lacking)}。每人需要 ${costPerPlayer}。");
+            CaorenCupChat.PrintToChat(requester, $"购买失败，以下队友金钱不足：{string.Join(", ", lacking)}。每人需要 ${costPerPlayer}。");
             return;
         }
 
@@ -436,13 +439,13 @@ public class SkillPointsFeature : ICaorenFeature
         var pending = GetPendingBuy(teamNum);
         if (pending == null)
         {
-            CaorenCupUtils.PrintToChat(player, "当前没有需要你确认的技能点购买。");
+            CaorenCupChat.PrintToChat(player, "当前没有需要你确认的技能点购买。");
             return;
         }
 
         if (!pending.RequiredSteamIds.Contains(player.SteamID))
         {
-            CaorenCupUtils.PrintToChat(player, "你不在这笔购买的确认名单中。");
+            CaorenCupChat.PrintToChat(player, "你不在这笔购买的确认名单中。");
             return;
         }
 
@@ -494,20 +497,20 @@ public class SkillPointsFeature : ICaorenFeature
 
         if (teamNum == (int)CsTeam.Terrorist)
         {
-            _pointsT += pending.Points;
+            _pointsT = (int)Math.Min(int.MaxValue, (long)_pointsT + pending.Points);
             _boughtRoundT++;
             _buyCountHalfT++;
         }
         else
         {
-            _pointsCT += pending.Points;
+            _pointsCT = (int)Math.Min(int.MaxValue, (long)_pointsCT + pending.Points);
             _boughtRoundCT++;
             _buyCountHalfCT++;
         }
 
         string teamName = TeamName(teamNum);
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[技能点购买成功]{ChatColors.Default} {teamName} 方全员支付 ${pending.CostPerPlayer}，购买 {pending.Points} 点技能点。");
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[技能点]{ChatColors.Default} 当前点数：\u0007T={_pointsT}\u0001 | \u000CCT={_pointsCT}\u0001");
+        CaorenCupChat.PrintToChatAll($"{ChatColors.Green}[技能点购买成功]{ChatColors.Default} {teamName} 方全员支付 ${pending.CostPerPlayer}，购买 {pending.Points} 点技能点。");
+        CaorenCupChat.PrintToChatAll($"{ChatColors.Green}[技能点]{ChatColors.Default} 当前点数：\u0007T={_pointsT}\u0001 | \u000CCT={_pointsCT}\u0001");
         CancelPendingBuy(teamNum, false);
     }
 
@@ -580,7 +583,7 @@ public class SkillPointsFeature : ICaorenFeature
     {
         foreach (var p in GetTeamPlayers(teamNum))
         {
-            CaorenCup.Contracts.CaorenCupChat.PrintToGroup([p], message);
+            CaorenCupChat.PrintToGroup([p], message);
         }
     }
 
@@ -659,17 +662,4 @@ public class SkillPointsFeature : ICaorenFeature
         public HashSet<ulong> AcceptedSteamIds { get; } = new();
     }
 
-    // --- 接口实现 ---
-    public string GetHelpEntry() => "/sp - 管理员技能点控制系统";
-
-    public string GetStatusInfo() => _settings.Enabled ? $"已开启 (T:{_pointsT} | CT:{_pointsCT})" : "已禁用";
-
-    public string? GetPublicConfigInfo() => _settings.Enabled ? "[技能点] 技能经济系统当前可用" : null;
-
-    public string GetFeatureDescription()
-    {
-        return "【技能点系统】独立于金钱之外的第二经济系统。\n" +
-               "- 玩家可在聊天框输入 \u0004.sp 1\u0001 (或3,5,rand) 消耗阵营点数。\n" +
-               "- 兑换的技能需要由服主配合其他插件执行释放。";
-    }
 }

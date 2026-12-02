@@ -65,6 +65,79 @@ test.afterEach(() => {
     clearFlowUndoHistory();
 });
 
+test('old duel socket settings are rejected before any session change in lobby, pregame or live', async () => {
+    const session = createInitialSession();
+    const admin = player('admin', 'Admin', 'Admin');
+    session.players[admin.playerId] = admin;
+    session.playerOrder.push(admin.playerId);
+    session.matchOptions.undercoverModeEnabled = true;
+    setSession(session);
+    const io = new FakeIo();
+    let effects = 0;
+    registerSocketHandlers(io as any, {
+        broadcastState() { effects++; },
+        notifyMessage() { effects++; },
+        persistSessionNow() { effects++; },
+    });
+    const socket = new FakeSocket('admin-socket');
+    io.connect(socket);
+    socket.data.playerId = admin.playerId;
+
+    for (const phase of [GamePhase.Lobby, GamePhase.PreGameSetup, GamePhase.LiveGame]) {
+        session.phase = phase;
+        const before = structuredClone(session);
+        for (const [action, payload] of [
+            ['DUEL_SET_MAP', { map: 'AIM Map', workshopId: '3084291314' }],
+            ['DUEL_SET_ROUNDS', { rounds: { pistol: 3, rifle: 20, sniper: 10 } }],
+            ['DUEL_SET_UTILITY_MODE', { utilityMode: 'full' }],
+        ] as const) {
+            const offset = socket.emitted.length;
+            await socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action, payload });
+            assert.deepEqual(session, before);
+            assert.equal(socket.emitted.length, offset + 1);
+            assert.equal(socket.emitted[offset].event, WsEvents.NOTIFICATION);
+            assert.match(socket.emitted[offset].payload.message, /\/gm/);
+        }
+    }
+    assert.equal(effects, 0);
+});
+
+test('a saved duel cannot advance to start, but its scoreboard can still reopen a regular lobby', async () => {
+    const session = createInitialSession();
+    const admin = player('admin', 'Admin', 'Admin');
+    session.players[admin.playerId] = admin;
+    session.playerOrder.push(admin.playerId);
+    session.matchOptions.matchMode = 'duel';
+    setSession(session);
+    const io = new FakeIo();
+    let persisted = 0;
+    registerSocketHandlers(io as any, {
+        broadcastState() {}, notifyMessage() {}, persistSessionNow() { persisted++; },
+    });
+    const socket = new FakeSocket('admin-socket');
+    io.connect(socket);
+    socket.data.playerId = admin.playerId;
+    const advance = () => socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action: 'ADVANCE_PHASE' });
+
+    for (const phase of [GamePhase.Lobby, GamePhase.PreGameSetup]) {
+        session.phase = phase;
+        const before = structuredClone(session);
+        await advance();
+        assert.deepEqual(session, before);
+        assert.match(socket.emitted[socket.emitted.length - 1].payload.message, /\/gm/);
+    }
+    assert.equal(persisted, 0);
+    assert.equal(exportFlowUndoState().entries.length, 0);
+
+    session.phase = GamePhase.Scoreboard;
+    await advance();
+    assert.notEqual(getSession().sessionId, session.sessionId);
+    assert.equal(getSession().phase, GamePhase.Lobby);
+    assert.equal(getSession().matchOptions.matchMode, 'competitive');
+    assert.equal(getSession().players[admin.playerId]?.role, 'Admin');
+    assert.equal(persisted, 1);
+});
+
 test('admin can undo phase advance, forced draft assignment, and forced map ban in LIFO order', async () => {
     const session = createInitialSession();
     const admin = player('admin', 'Admin', 'Admin');

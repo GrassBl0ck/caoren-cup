@@ -64,6 +64,12 @@ public class MoneyFeature : ICaorenFeature
         // 1. 一键禁用
         if (arg1 == "0" || arg1 == "off")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -71,22 +77,22 @@ public class MoneyFeature : ICaorenFeature
         }
 
         // 2. 参数解析
-        if (info.ArgCount < 3)
+        if (info.ArgCount is < 3 or > 4)
         {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
+            PrintUsage(player);
             return;
         }
 
         string target = arg1;
         if (target != "t" && target != "ct" && target != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out float multiplier) || multiplier < 0)
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的倍数数值 (需大于等于0)。");
+            PrintUsage(player);
             return;
         }
 
@@ -96,7 +102,7 @@ public class MoneyFeature : ICaorenFeature
             var roundArg = info.GetArg(3);
             if (roundArg == "-") enableRoundBonus = _settings.EnableRoundBonus;
             else if (int.TryParse(roundArg, out int rbInt) && rbInt is 0 or 1) enableRoundBonus = rbInt == 1;
-            else { if (player != null) CaorenCupUtils.PrintToChat(player, "回合奖励参数只能是 0、1 或 -。"); return; }
+            else { PrintUsage(player); return; }
         }
 
         // 应用配置 (后覆盖机制)
@@ -111,16 +117,8 @@ public class MoneyFeature : ICaorenFeature
         CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 获得金钱变为 {multiplier}倍 ({roundStr})");
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== Cash (经济倍率) 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/cash 0{ChatColors.Default} : 一键禁用并恢复正常经济");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/cash <t/ct/all> <倍率> [1/0是否修改回合奖励]{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /cash all 2 (全员击杀获得双倍金钱)");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /cash t 0.5 1 (T阵营击杀和回合结束都只能拿到一半钱)");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/cash");
 
     // --- 游戏逻辑 1: 击杀奖励 ---
 

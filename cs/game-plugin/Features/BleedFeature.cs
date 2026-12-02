@@ -74,6 +74,12 @@ public class BleedFeature : ICaorenFeature
         // 1. 输入 0，一键禁用
         if (arg1 == "0" || arg1 == "off")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -81,9 +87,9 @@ public class BleedFeature : ICaorenFeature
         }
 
         // 2. 参数不足：极限值已经统一移到 /hpcap，不再由 /bleed 单独传入。
-        if (info.ArgCount < 4)
+        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), 0, out _)))
         {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
+            PrintUsage(player);
             return;
         }
 
@@ -91,19 +97,19 @@ public class BleedFeature : ICaorenFeature
         string target = arg1;
         if (target != "t" && target != "ct" && target != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Interval, out float interval) || interval <= 0)
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的时间间隔。");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Amount, out int amount))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的血量变化数值。");
+            PrintUsage(player);
             return;
         }
 
@@ -128,20 +134,11 @@ public class BleedFeature : ICaorenFeature
         string capText = CaorenCupUtils.IsHpCapEnabled(_plugin)
             ? $"全局范围:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}HP"
             : "未启用 /hpcap，使用默认范围:1-100HP";
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs(amount)}HP ({capText})");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs((long)amount)}HP ({capText})");
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== Bleed/Regen 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/bleed 0{ChatColors.Default} : 一键禁用");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/bleed <t/ct/all> <秒> <正回负扣>{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $" 血量上下限统一使用 {ChatColors.Green}/hpcap <min> <max>{ChatColors.Default} 设置");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /hpcap 1 100；/bleed t 1 -5 (T每秒扣5血，最低剩1血)");
-        CaorenCupUtils.PrintToChat(player, $" 示例: /hpcap 1 150；/bleed all 2 10 (全体每2秒回10血，最高150血)");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/bleed");
 
     // --- 游戏逻辑 ---
 
@@ -269,7 +266,7 @@ public class BleedFeature : ICaorenFeature
         string run = _isRunning ? $"{ChatColors.Green}运行中" : $"{ChatColors.Red}休眠中";
         string action = _settings.Amount > 0 ? "回血" : "扣血";
         string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
-        return $"Bleed: {ChatColors.Green}启用{ChatColors.Default} | 状态:{run} | 目标:{_settings.TargetTeam.ToUpper()} | 每{_settings.Interval}s {action}{Math.Abs(_settings.Amount)}HP | {cap}";
+        return $"Bleed: {ChatColors.Green}启用{ChatColors.Default} | 状态:{run} | 目标:{_settings.TargetTeam.ToUpper()} | 每{_settings.Interval}s {action}{Math.Abs((long)_settings.Amount)}HP | {cap}";
     }
 
     public string? GetPublicConfigInfo()
@@ -281,7 +278,7 @@ public class BleedFeature : ICaorenFeature
             ? $"全局范围 {_plugin.Config.HpCap.Min}~{_plugin.Config.HpCap.Max} HP"
             : "默认范围 1~100 HP";
 
-        return $"[持续生命变化] {target} 每 {_settings.Interval}秒 {action} {Math.Abs(_settings.Amount)} HP（{cap}）。";
+        return $"[持续生命变化] {target} 每 {_settings.Interval}秒 {action} {Math.Abs((long)_settings.Amount)} HP（{cap}）。";
     }
 
     public string GetFeatureDescription()

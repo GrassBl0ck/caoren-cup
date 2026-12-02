@@ -343,25 +343,64 @@ public sealed class InGameMenuTests
     }
 
     [Fact]
-    public void Catalog_duel_pages_execute_commands_and_subpages()
+    public void Catalog_duel_lifecycle_item_only_navigates_to_mode_control()
     {
         var host = new FakeMenuHost();
         var nav = BuildCatalogNavigator(host);
-        nav.Open(Sid, "duel");
+        Assert.True(nav.Open(Sid, "duel"));
+        Assert.Equal("前往模式控制（开始/停止）", nav.BuildRender(Sid, true)!.SlotTitles[1]);
+
+        Assert.Equal(MenuClickAction.Rerender, nav.HandleClick(Sid, "menu_btn_1", true));
+        Assert.Equal("Gamemode 模式", nav.BuildRender(Sid, true)!.Title);
+        Assert.Empty(host.PlayerCommands);
+        Assert.Empty(host.ServerCommands);
+    }
+
+    [Fact]
+    public void Catalog_duel_page_uses_gm_as_player_and_confirms_reset()
+    {
+        var host = new FakeMenuHost();
+        var nav = BuildCatalogNavigator(host);
+        Assert.True(nav.Open(Sid, "duel"));
 
         nav.HandleClick(Sid, "menu_btn_0", true); // 查看单挑状态
-        Assert.Contains("css_duel status", host.PlayerCommands);
+        nav.HandleClick(Sid, "menu_btn_2", true); // 暂停
+        nav.HandleClick(Sid, "menu_btn_3", true); // 恢复
+        nav.HandleClick(Sid, "menu_btn_4", true); // 重置
+        Assert.Equal("操作确认", nav.BuildRender(Sid, true)!.Title);
+        Assert.Equal(new[] { "css_gm duel status", "css_gm duel pause", "css_gm duel resume" }, host.PlayerCommands);
 
-        // 槽 6 超出本页槽位(仅 0-5),应被安全忽略
-        nav.HandleClick(Sid, "menu_btn_6", true);
-        Assert.Equal("单挑控制", nav.BuildRender(Sid, true)!.Title);
-
-        // duel 页 9 项,道具模式是第 7 项:翻到第 2 页再点第 1 槽
+        nav.HandleClick(Sid, "menu_btn_0", true); // 确认重置
         nav.HandleClick(Sid, "nav_next", true);
-        nav.HandleClick(Sid, "menu_btn_0", true);
-        Assert.Equal("单挑 · 道具模式", nav.BuildRender(Sid, true)!.Title);
-        nav.HandleClick(Sid, "menu_btn_4", true); // 全道具
-        Assert.Contains("css_duel nades full", host.PlayerCommands);
+        nav.HandleClick(Sid, "menu_btn_1", true); // 地图列表
+        Assert.Equal(new[] { "css_gm duel status", "css_gm duel pause", "css_gm duel resume", "css_gm duel reset", "css_gm duel maps" }, host.PlayerCommands);
+        Assert.Empty(host.ServerCommands);
+    }
+
+    [Theory]
+    [InlineData("duel_nades", 0, "nades none")]
+    [InlineData("duel_nades", 1, "nades random1")]
+    [InlineData("duel_nades", 2, "nades random2")]
+    [InlineData("duel_nades", 3, "nades random3")]
+    [InlineData("duel_nades", 4, "nades full")]
+    [InlineData("duel_time", 0, "time 0.25")]
+    [InlineData("duel_time", 1, "time 1")]
+    [InlineData("duel_time", 2, "time 2")]
+    [InlineData("duel_time", 3, "time 3")]
+    [InlineData("duel_time", 4, "time 5")]
+    public void Catalog_duel_subpages_use_gm_as_player(string pageId, int slot, string args)
+    {
+        var host = new FakeMenuHost();
+        var nav = BuildCatalogNavigator(host);
+        Assert.True(nav.Open(Sid, "duel"));
+        if (pageId == "duel_time") nav.HandleClick(Sid, "nav_next", true);
+        nav.HandleClick(Sid, pageId == "duel_nades" ? "menu_btn_5" : "menu_btn_0", true);
+        Assert.Equal(pageId == "duel_nades" ? "单挑 · 道具模式" : "单挑 · 回合时长", nav.BuildRender(Sid, true)!.Title);
+        Assert.Empty(host.PlayerCommands);
+
+        nav.HandleClick(Sid, $"menu_btn_{slot}", true);
+        Assert.Single(host.PlayerCommands, $"css_gm duel {args}");
+        Assert.Empty(host.ServerCommands);
     }
 
     [Fact]

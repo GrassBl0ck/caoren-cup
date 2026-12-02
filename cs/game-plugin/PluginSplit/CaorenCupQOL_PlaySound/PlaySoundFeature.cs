@@ -115,30 +115,9 @@ public sealed partial class CaorenCupPlaySoundPlugin : BasePlugin
             return;
         }
 
-        bool isChatCommand = info.CallingContext == CommandCallingContext.Chat;
-
-        if (info.ArgCount == 1)
+        if (info.ArgCount != 2 || string.IsNullOrWhiteSpace(info.GetArg(1)))
         {
-            if (player != null)
-            {
-                if (isChatCommand)
-                {
-                    CaorenCupChat.PrintToChat(player, $"\u0004当前状态: \u0001{GetStatusInfo()}");
-                    CaorenCupChat.PrintToChat(player, $"\u0004用法: \u0001/ps <文件名/别名>  \u0001(输入0禁用)");
-                    CaorenCupChat.PrintToChat(player, $"\u0001详细帮助已打印到控制台~");
-                }
-                else
-                {
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "========== [草人杯] 全服音效广播 ==========");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, $"当前状态: {GetStatusInfo()}");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "用法: css_ps <文件名/别名/完整路径>");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, $"  默认前缀: {(_settings.DefaultPrefix == "" ? "无" : _settings.DefaultPrefix)}");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "  可用别名: " + string.Join(", ", _settings.Aliases.Keys));
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例1(别名): css_ps win");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "范例2(自动补全): css_ps test (将自动补全前缀和 .vsnd_c 后缀)");
-                    CaorenCup.Contracts.CaorenCupChat.PrintToPlayerConsole(player, "==========================================");
-                }
-            }
+            CaorenCupCommandHelp.Reply(player, "/ps");
             return;
         }
 

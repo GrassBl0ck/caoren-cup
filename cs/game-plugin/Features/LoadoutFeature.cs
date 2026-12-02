@@ -17,6 +17,8 @@ public class LoadoutFeature : ICaorenFeature
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
+        plugin.AddCommand("css_health_shot", "发放医疗针：/health_shot（/hs） 对象 针型", OnHealthShot);
+        plugin.AddCommand("css_hs", "发放医疗针：/hs 对象 heal/reg/imm/res", OnHealthShot);
         plugin.AddCommand("css_loadout", "默认装备控制: /loadout weapon|grenade|armor|buy|allow|healthshot|reset", OnCommand);
         plugin.AddCommand("loadout", "默认装备控制: /loadout weapon|grenade|armor|buy|allow|healthshot|reset", OnCommand);
     }
@@ -31,6 +33,7 @@ public class LoadoutFeature : ICaorenFeature
         if (!enabled)
         {
             _plugin.ManagedCvars.ResetOwner(Owner);
+            _plugin.ClassicPresets.ClearShots();
         }
     }
 
@@ -65,6 +68,12 @@ public class LoadoutFeature : ICaorenFeature
         string action = info.GetArg(1).Trim().ToLowerInvariant();
         if (IsResetArg(action))
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             Announce("Loadout 已恢复默认。");
             return;
@@ -98,15 +107,20 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleWeapon(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 5)
+        if (info.ArgCount != 5)
         {
-            Reply(player, "用法: /loadout weapon <t/ct/all/0> <primary|secondary> <weapon|none>");
+            PrintUsage(player);
             return;
         }
 
         string target = info.GetArg(2).Trim().ToLowerInvariant();
         string slot = info.GetArg(3).Trim().ToLowerInvariant();
         string weapon = NormalizeNone(info.GetArg(4).Trim());
+        if (!(slot is "primary" or "secondary") || !IsEquipmentToken(weapon))
+        {
+            PrintUsage(player);
+            return;
+        }
 
         if (target == "0")
         {
@@ -117,25 +131,12 @@ public class LoadoutFeature : ICaorenFeature
 
         if (!TryGetTeams(target, out bool t, out bool ct))
         {
-            Reply(player, "目标无效，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
-        string suffix = slot switch
-        {
-            "primary" => "primary",
-            "secondary" => "secondary",
-            _ => string.Empty
-        };
-
-        if (suffix.Length == 0)
-        {
-            Reply(player, "武器槽无效，请使用 primary 或 secondary。");
-            return;
-        }
-
-        if (t) Set($"mp_t_default_{suffix}", weapon, suffix == "primary" ? "1" : "weapon_glock");
-        if (ct) Set($"mp_ct_default_{suffix}", weapon, suffix == "primary" ? "1" : "weapon_usp_silencer");
+        if (t) Set($"mp_t_default_{slot}", weapon, slot == "primary" ? "1" : "weapon_glock");
+        if (ct) Set($"mp_ct_default_{slot}", weapon, slot == "primary" ? "1" : "weapon_usp_silencer");
         _enabled = true;
         Announce($"Loadout weapon {target} {slot} = {weapon}");
     }
@@ -144,11 +145,19 @@ public class LoadoutFeature : ICaorenFeature
     {
         if (info.ArgCount < 4)
         {
-            Reply(player, "用法: /loadout grenade <t/ct/all/0> <grenade-list|none>");
+            PrintUsage(player);
             return;
         }
 
         string target = info.GetArg(2).Trim().ToLowerInvariant();
+        string grenades = NormalizeNone(string.Join(' ', Enumerable.Range(3, info.ArgCount - 3).Select(info.GetArg)).Trim());
+        var tokens = grenades.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (tokens.Length == 0 || !tokens.All(IsEquipmentToken))
+        {
+            PrintUsage(player);
+            return;
+        }
+
         if (target == "0")
         {
             SetEnabled(false);
@@ -158,11 +167,10 @@ public class LoadoutFeature : ICaorenFeature
 
         if (!TryGetTeams(target, out bool t, out bool ct))
         {
-            Reply(player, "目标无效，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
-        string grenades = NormalizeNone(string.Join(' ', Enumerable.Range(3, info.ArgCount - 3).Select(info.GetArg)));
         if (t) Set("mp_t_default_grenades", grenades, "1");
         if (ct) Set("mp_ct_default_grenades", grenades, "1");
         _enabled = true;
@@ -171,29 +179,23 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleArmor(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 4)
+        if (info.ArgCount != 4)
         {
-            Reply(player, "用法: /loadout armor <t/ct/all/0> <0|1|2>");
+            PrintUsage(player);
             return;
         }
 
         string target = info.GetArg(2).Trim().ToLowerInvariant();
+        if (!(target is "all" or "0") || !int.TryParse(info.GetArg(3), out int armor) || armor is < 0 or > 2)
+        {
+            PrintUsage(player);
+            return;
+        }
+
         if (target == "0")
         {
             SetEnabled(false);
             Announce("Loadout 已恢复默认。");
-            return;
-        }
-
-        if (target != "all" && target != "0")
-        {
-            Reply(player, "mp_free_armor 是全局 CVar，只能使用 all 或 0。分边护甲耐久请用 /armor。");
-            return;
-        }
-
-        if (!int.TryParse(info.GetArg(3), out int armor) || armor < 0 || armor > 2)
-        {
-            Reply(player, "护甲值无效，请使用 0 / 1 / 2。");
             return;
         }
 
@@ -204,16 +206,16 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleBuy(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 4 || !float.TryParse(info.GetArg(2), out float buyTime))
+        if (info.ArgCount != 4 || !CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float buyTime))
         {
-            Reply(player, "用法: /loadout buy <time> <anywhere 0/1>");
+            PrintUsage(player);
             return;
         }
 
         string anywhere = info.GetArg(3).Trim();
         if (anywhere != "0" && anywhere != "1")
         {
-            Reply(player, "anywhere 只能是 0 或 1。");
+            PrintUsage(player);
             return;
         }
 
@@ -225,9 +227,15 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleAllow(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 7)
+        if (info.ArgCount != 7)
         {
-            Reply(player, "用法: /loadout allow <heavy> <pistols> <rifles> <smgs> <zeus>");
+            PrintUsage(player);
+            return;
+        }
+
+        if (Enumerable.Range(2, 5).Any(index => !int.TryParse(info.GetArg(index), out _)))
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -242,14 +250,20 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleHealthshot(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount < 4)
+        if (info.ArgCount != 4)
         {
-            Reply(player, "用法: /loadout healthshot <t/ct/all/0> <heal|regen|immune|resist>");
+            PrintUsage(player);
             return;
         }
 
         string target = info.GetArg(2).Trim().ToLowerInvariant();
         string mode = info.GetArg(3).Trim().ToLowerInvariant();
+        if (mode is not ("heal" or "regen" or "immune" or "resist"))
+        {
+            PrintUsage(player);
+            return;
+        }
+
         if (target == "0")
         {
             SetEnabled(false);
@@ -257,55 +271,22 @@ public class LoadoutFeature : ICaorenFeature
             return;
         }
 
-        string selector = target switch
+        if (!ClassicTarget.TryGroup(target, out var group))
         {
-            "t" => "@t",
-            "ct" => "@ct",
-            "all" => "@all",
-            "0" => string.Empty,
-            _ => string.Empty
-        };
-
-        if (selector.Length == 0)
-        {
-            Reply(player, "目标无效，请使用 t / ct / all。");
+            PrintUsage(player);
             return;
         }
-
-        switch (mode)
+        var kind = mode switch
         {
-            case "heal":
-                Set("healthshot_healthboost_time", "1", "1");
-                Set("healthshot_health", "100", "50");
-                Set("healthshot_healthboost_damage_multiplier", "1", "1");
-                Set("healthshot_healthboost_speed_multiplier", "100", "1");
-                break;
-            case "regen":
-                Set("healthshot_healthboost_time", "45", "1");
-                Set("healthshot_health", "135", "50");
-                Set("healthshot_healthboost_damage_multiplier", "1", "1");
-                Set("healthshot_healthboost_speed_multiplier", "0.3", "1");
-                break;
-            case "immune":
-                Set("healthshot_healthboost_time", "2.59", "1");
-                Set("healthshot_health", "0", "50");
-                Set("healthshot_healthboost_damage_multiplier", "0", "1");
-                Set("healthshot_healthboost_speed_multiplier", "0", "1");
-                break;
-            case "resist":
-                Set("healthshot_healthboost_time", "20", "1");
-                Set("healthshot_health", "25", "50");
-                Set("healthshot_healthboost_damage_multiplier", "0.8", "1");
-                Set("healthshot_healthboost_speed_multiplier", "100", "1");
-                break;
-            default:
-                Reply(player, "治疗针模式无效，请使用 heal / regen / immune / resist。");
-                return;
-        }
+            "heal" => ClassicShotKind.Heal, "regen" => ClassicShotKind.Regen,
+            "immune" => ClassicShotKind.Immune, _ => ClassicShotKind.Resist
+        };
+        _plugin.ClassicPresets.GiveShots(player, kind, group, target);
+    }
 
-        Server.ExecuteCommand($"css_give {selector} healthshot");
-        _enabled = true;
-        Announce($"healthshot {target} {mode}");
+    private void OnHealthShot(CCSPlayerController? player, CommandInfo info)
+    {
+        if (HasRoot(player)) _plugin.ClassicPresets.GiveShots(player, info);
     }
 
     private void Set(string name, string value, string fallbackDefault) =>
@@ -313,6 +294,15 @@ public class LoadoutFeature : ICaorenFeature
 
     private static string NormalizeNone(string value) =>
         value.Equals("none", StringComparison.OrdinalIgnoreCase) ? "1" : value;
+
+    private static bool IsEquipmentToken(string token)
+    {
+        if (token is "0" or "1") return true;
+        if (!token.StartsWith("weapon_", StringComparison.OrdinalIgnoreCase) &&
+            !token.StartsWith("item_", StringComparison.OrdinalIgnoreCase)) return false;
+
+        return token[^1] != '_' && token.All(character => char.IsAsciiLetterOrDigit(character) || character == '_');
+    }
 
     private static bool TryGetTeams(string target, out bool t, out bool ct)
     {
@@ -327,16 +317,8 @@ public class LoadoutFeature : ICaorenFeature
         return t || ct;
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "/loadout weapon <t/ct/all/0> <primary|secondary> <weapon|none>");
-        Reply(player, "/loadout grenade <t/ct/all/0> <grenade-list|none>");
-        Reply(player, "/loadout armor <all/0> <0|1|2>  (全局)");
-        Reply(player, "/loadout buy <time> <anywhere 0/1>  (全局)");
-        Reply(player, "/loadout allow <heavy> <pistols> <rifles> <smgs> <zeus>  (全局)");
-        Reply(player, "/loadout healthshot <t/ct/all/0> <heal|regen|immune|resist>");
-        Reply(player, "/loadout reset");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/loadout");
 
     private bool HasRoot(CCSPlayerController? player)
     {
@@ -347,11 +329,6 @@ public class LoadoutFeature : ICaorenFeature
 
     private static bool IsResetArg(string arg) => arg is "0" or "off" or "disable" or "reset";
 
-    private static void Reply(CCSPlayerController? player, string message)
-    {
-        if (player == null) CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"[Loadout] {message}");
-        else CaorenCupUtils.PrintToChat(player, message);
-    }
 
     private static void Announce(string message) =>
         CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[Loadout]{ChatColors.Default} {message}");

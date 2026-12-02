@@ -183,9 +183,11 @@ function seatCard(player, self) {
   seat.append(identity);
   const status = player.isOnline === false ? 'offline'
     : player.lobbyReady === 'forced' ? 'forced' : player.lobbyReady ? 'ready' : 'waiting';
-  const statusText = { offline: '已掉线', forced: '管理员已确认', ready: '✓ 已准备', waiting: '未准备' };
+  const statusText = { offline: '已掉线', forced: '管理员已确认', ready: '已准备', waiting: '未准备' };
   seat.dataset.state = status;
-  identity.append(textElement('small', statusText[status], 'seat-status'));
+  const statusLabel = textElement('small', statusText[status], 'seat-status icon-text');
+  if (status === 'ready' || status === 'waiting') statusLabel.dataset.roomIcon = status;
+  identity.append(statusLabel);
   return seat;
 }
 
@@ -682,8 +684,9 @@ function demoRow(matchId, file, index) {
   const key = matchId + '/' + file;
   const row = textElement('div', '', 'demo-download');
   const label = '下载 Demo ' + (index + 1);
-  const button = textElement('button', label);
+  const button = textElement('button', label, 'icon-text');
   button.type = 'button';
+  button.dataset.roomIcon = 'download';
   const message = textElement('p', '', 'demo-status');
   message.setAttribute('role', 'status');
   let completedId;
@@ -695,6 +698,7 @@ function demoRow(matchId, file, index) {
       completedId = result.id;
       message.textContent = '已下载：' + result.filename;
       button.textContent = '打开文件位置';
+      delete button.dataset.roomIcon;
     } else if (result.status === 'cancelled') {
       message.textContent = '已取消下载。';
       button.textContent = label;
@@ -714,6 +718,7 @@ function demoRow(matchId, file, index) {
       demoTransfers.delete(key);
       message.textContent = '找不到已下载的文件，可重新下载。';
       button.textContent = '重试：' + label;
+      button.dataset.roomIcon = 'download';
       return;
     }
     const transfer = desktop.downloadDemo(matchId, file).catch(() => ({ status: 'failed' }));

@@ -123,6 +123,12 @@ public class WeaponSpeedFeature : ICaorenFeature
 
         if (target == "0" || target == "off" || target == "disable")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}武器速度控制已禁用。");
             return;
@@ -130,11 +136,11 @@ public class WeaponSpeedFeature : ICaorenFeature
 
         if (target != "t" && target != "ct" && target != "all")
         {
-            Reply(player, "目标错误，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
-        if (info.ArgCount < 4)
+        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), 0, out _)))
         {
             PrintUsage(player);
             return;
@@ -142,13 +148,13 @@ public class WeaponSpeedFeature : ICaorenFeature
 
         if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.SwitchSpeedPercent, out float switchSpeed))
         {
-            Reply(player, "切枪速度数值无效。");
+            PrintUsage(player);
             return;
         }
 
         if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), _settings.FireSpeedPercent, out float fireSpeed))
         {
-            Reply(player, "射击速度数值无效。");
+            PrintUsage(player);
             return;
         }
 
@@ -176,18 +182,8 @@ public class WeaponSpeedFeature : ICaorenFeature
         }
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "=== 武器速度控制 WSpeed ===");
-        Reply(player, $"{ChatColors.Green}/wspd 0{ChatColors.Default} : 关闭模块");
-        Reply(player, $"{ChatColors.Green}/wspd <t/ct/all> <switchSpeed> <fireSpeed>{ChatColors.Default}");
-        Reply(player, $"示例: {ChatColors.Green}/wspd all 100 200{ChatColors.Default}  切枪不变，射速 200%");
-        Reply(player, $"示例: {ChatColors.Green}/wspd t 200 100{ChatColors.Default}  T方切枪 200%，射速不变");
-        Reply(player, "说明: 100 = 原版速度；200 = 2倍速度；50 = 半速。");
-        Reply(player, "换弹速度已移除。切枪速度只改服务器端可开火时间，动画可能不同步。");
-        Reply(player, "射速加快时，会自动尝试缩放 AimPunch/ViewPunch 后坐力。");
-        Reply(player, $"当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/wspd");
 
     private void OnTick()
         => _plugin.MeasurePerformance("WeaponSpeed.OnTick", OnTickCore);

@@ -45,47 +45,26 @@ public class FireHealFeature : ICaorenFeature
 
     private void OnCommandFh(CCSPlayerController? player, CommandInfo info)
     {
+        string target = info.ArgCount >= 2 ? info.GetArg(1).ToLowerInvariant() : "";
+        bool stop = info.ArgCount == 2 && target is "0" or "off";
+        float scale = _settings.Scale;
+        if (!stop && (info.ArgCount != 3 || target is not ("t" or "ct" or "all")
+            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Scale, out scale)
+            || (info.GetArg(2).Trim() != "-" && !float.IsFinite(scale))))
+        {
+            PrintUsage(player);
+            return;
+        }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
             CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
-
-        if (info.ArgCount == 1)
-        {
-            PrintUsage(player);
-            return;
-        }
-
-        string arg1 = info.GetArg(1).ToLower();
-
-        // 1. 一键禁用
-        if (arg1 == "0" || arg1 == "off")
+        if (stop)
         {
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
-            return;
-        }
-
-        // 2. 参数不足检查
-        if (info.ArgCount < 3)
-        {
-            if (player == null) Console.WriteLine("[草人杯] 参数不足。"); else PrintUsage(player);
-            return;
-        }
-
-        // 3. 解析并应用后覆盖机制
-        string target = arg1;
-        if (target != "t" && target != "ct" && target != "all")
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的阵营，请使用 t, ct 或 all。");
-            return;
-        }
-
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Scale, out float scale))
-        {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效的倍率数值。");
             return;
         }
 
@@ -110,15 +89,8 @@ public class FireHealFeature : ICaorenFeature
 
     private void PrintUsage(CCSPlayerController? player)
     {
-        if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== FireHeal 指令说明 ===");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/fh 0{ChatColors.Default} : 一键禁用此模块");
-        CaorenCupUtils.PrintToChat(player, $" {ChatColors.Green}/fh <t/ct/all> <倍率>{ChatColors.Default}");
-        CaorenCupUtils.PrintToChat(player, $"   倍率 0 : 踩火免疫伤害");
-        CaorenCupUtils.PrintToChat(player, $"   倍率 1 : 正常受到伤害");
-        CaorenCupUtils.PrintToChat(player, $"   倍率 -1: 正常伤害转为回血");
-        CaorenCupUtils.PrintToChat(player, $"   倍率 2 : 受到双倍伤害 (类似可推 -2 为双倍回血)");
-        CaorenCupUtils.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fh");
+        CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
     }
 
     // 在引擎扣血前缩放火焰伤害，免疫与回血同样覆盖致命伤。

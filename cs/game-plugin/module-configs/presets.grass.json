@@ -54,7 +54,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/hpcap 1 200; /bleed all 1 -8; /mod vampire 1000"
+      "replacement": "/hpcap 1 200; /bleed all 1 -8; /combat vampire 1000"
     },
     {
       "name": "1v5bot_ct",
@@ -205,7 +205,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/hpcap 1 200; /bleed all 1 -2.5; /mod vampire 0.8"
+      "replacement": "/hpcap 1 200; /bleed all 1 -2.5; /combat vampire 0.8"
     },
     {
       "name": "allenemy",
@@ -501,7 +501,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/dmg all 0.15 0 1; /mod he-damage 0.15; /fh all 0.25"
+      "replacement": "/dmg all 0.15 0 1; /combat he-damage 0.15; /fh all 0.25"
     },
     {
       "name": "cjr3",
@@ -569,7 +569,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/mod selfdamage 0.2; /mod vampire 0.4; /dmg all 0.5 0 1"
+      "replacement": "/combat selfdamage 0.2; /combat vampire 0.4; /dmg all 0.5 0 1"
     },
     {
       "name": "ct_healshot",
@@ -1097,7 +1097,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/mod he-damage 0.25; /fh all 0.75"
+      "replacement": "/combat he-damage 0.25; /fh all 0.75"
     },
     {
       "name": "fly",
@@ -1160,7 +1160,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/mod headshot 1"
+      "replacement": "/combat headshot 1"
     },
     {
       "name": "highgravity",
@@ -1328,7 +1328,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/dmg all 0.1 0 1; /mod he-damage 1; /fh all 0.125"
+      "replacement": "/dmg all 0.1 0 1; /combat he-damage 1; /fh all 0.125"
     },
     {
       "name": "laoda2",
@@ -1355,7 +1355,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/dmg all 0.1 0 1; /mod he-damage 0.35; /fh all 0.125"
+      "replacement": "/dmg all 0.1 0 1; /combat he-damage 0.35; /fh all 0.125"
     },
     {
       "name": "lesscash",
@@ -1605,7 +1605,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/mod headshot 0; /mod hit-scale all 0 1"
+      "replacement": "/combat headshot 0; /combat hit-scale all 0 1"
     },
     {
       "name": "nosound",
@@ -2318,7 +2318,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/mod vampire 0.75"
+      "replacement": "/combat vampire 0.75"
     },
     {
       "name": "voice",

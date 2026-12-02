@@ -136,8 +136,8 @@ public sealed class DuelPluginSourceStructureTests
     public void Duel_final_round_waits_for_native_same_map_restart_then_cleans_up()
     {
         var source = ReadPluginSource();
-        var roundEnd = SliceSource(source, "public HookResult OnRoundEnd(", "private void FinishGameManagedDuel(");
-        Assert.Contains("FinishGameManagedDuel(duelResult)", roundEnd);
+        var roundEnd = SliceSource(source, "public HookResult OnRoundEnd(", "private HookResult OnPlayerTakeDamagePre(");
+        Assert.Matches(@"if \(duelResult\.Finished\)\s*\{\s*FinishGameManagedDuel\(duelResult\);\s*\}", roundEnd);
         Assert.DoesNotContain("QueueEvent", roundEnd);
         Assert.DoesNotContain("RestoreGameManagedDuelCvarsWithRetry", roundEnd);
 
@@ -145,33 +145,39 @@ public sealed class DuelPluginSourceStructureTests
             source,
             "private void FinishGameManagedDuel(",
             "private void AbortGameManagedDuel(");
-        Assert.Contains(
-            "BeginDuelCleanup(DuelControlMode.GameManaged, waitForEngineRestart: true)",
+        Assert.Matches(
+            @"BeginDuelCleanup\(DuelControlMode\.GameManaged, waitForEngineRestart: true\);\s*_modeContext\?\.RequestStop\?\.Invoke\(\);",
             finishGameManaged);
 
         var beginCleanup = SliceSource(source, "private void BeginDuelCleanup(", "private void CompleteDuelCleanupAfterRestart(");
-        Assert.Contains("if (waitForEngineRestart) return;", beginCleanup);
-        Assert.Contains("Server.ExecuteCommand(\"mp_restartgame 1\")", beginCleanup);
+        Assert.Matches(
+            """if \(waitForEngineRestart\) return;\s*try\s*\{\s*Server\.ExecuteCommand\("mp_restartgame 1"\);""",
+            beginCleanup);
         Assert.DoesNotContain("RestoreGameManagedDuelCvarsWithRetry", beginCleanup);
 
+        var stop = SliceSource(source, "private GameModeResult StopGameManagedDuel(", "private void SwitchDuelMap(");
+        Assert.Matches(
+            @"if \(_gameManagedDuelRuntimeActive\)\s*AbortGameManagedDuel\([^;]+\);\s*if \(_duelCleanupState\.RestartPending\)\s*return [^;]+ with \{ Pending = true \};\s*CleanupDuelImmediately\(\);",
+            stop);
+
         var roundStart = SliceSource(source, "public HookResult OnRoundStart(", "public HookResult OnRoundEnd(");
-        Assert.True(
-            roundStart.IndexOf("CompleteDuelCleanupAfterRestart(cleanupMode)", StringComparison.Ordinal) <
-            roundStart.IndexOf("MarkRoundStarted()", StringComparison.Ordinal));
+        Assert.Matches(
+            @"(?s)if \(_duelCleanupState\.TryConsumeRestartRound\(out var cleanupMode\)\)\s*\{\s*CompleteDuelCleanupAfterRestart\(cleanupMode\);\s*return HookResult\.Continue;\s*\}.*?MarkRoundStarted\(\);",
+            roundStart);
 
         var completeCleanup = SliceSource(
             source,
             "private void CompleteDuelCleanupAfterRestart(",
             "private void CleanupDuelImmediately(");
-        Assert.Contains("RestoreGameManagedDuelCvarsWithRetry()", completeCleanup);
-        Assert.True(
-            completeCleanup.IndexOf("RestoreGameManagedDuelCvarsWithRetry()", StringComparison.Ordinal) <
-            completeCleanup.IndexOf("NotifyDuelBridgeRoundStart()", StringComparison.Ordinal));
+        Assert.Matches(
+            @"ClearDuelEquipmentState\(\);\s*_duelSession\.Clear\(\);\s*RestoreGameManagedDuelCvarsWithRetry\(\);\s*_duelCleanupState\.Reset\(\);\s*_modeContext\?\.RequestStop\?\.Invoke\(\);",
+            completeCleanup);
 
         var unload = SliceSource(source, "public override void Unload(", "private void StopTimers(");
         Assert.Contains("CleanupDuelImmediately()", unload);
         var mapStart = SliceSource(source, "private void OnMapStart(", "private void ShowDuelMapHelp(");
         Assert.Contains("immediateRestore: true", mapStart);
+        Assert.Contains("context.RequestStop?.Invoke()", mapStart);
     }
 
     [Fact]
@@ -384,15 +390,19 @@ public sealed class DuelPluginSourceStructureTests
         var lines = Assert.IsAssignableFrom<IReadOnlyCollection<string>>(method!.Invoke(null, null));
         var output = string.Join("\n", lines);
 
-        var mapIndex = output.IndexOf("先切换地图", StringComparison.Ordinal);
-        var reconnectIndex = output.IndexOf("等待玩家重连并选择 T/CT", StringComparison.Ordinal);
-        var configureIndex = output.IndexOf("再配置", StringComparison.Ordinal);
-        var startIndex = output.IndexOf("最后 /duel start", StringComparison.Ordinal);
-        Assert.True(mapIndex >= 0);
+        var selectIndex = output.IndexOf("/gm duel 选择模式", StringComparison.Ordinal);
+        var mapIndex = output.IndexOf("/gm duel map 换图", StringComparison.Ordinal);
+        var reconnectIndex = output.IndexOf("等待玩家重连并选好 T/CT", StringComparison.Ordinal);
+        var configureIndex = output.IndexOf("再按需配置", StringComparison.Ordinal);
+        var startIndex = output.IndexOf("/gm start 开始热身", StringComparison.Ordinal);
+        Assert.True(selectIndex >= 0);
+        Assert.True(mapIndex > selectIndex);
         Assert.True(reconnectIndex > mapIndex);
         Assert.True(configureIndex > reconnectIndex);
         Assert.True(startIndex > configureIndex);
-        Assert.DoesNotContain("/duel start confirm", output);
+        Assert.Contains("/gm stop 终止本局", output);
+        Assert.Contains("单挑仅由游戏内管理", output);
+        Assert.DoesNotContain("/duel", output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("替换现有网页管理状态", output);
     }
 

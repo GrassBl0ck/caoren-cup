@@ -5,6 +5,7 @@ import type { Request, Response, Express } from 'express';
 import type { Server } from 'socket.io';
 import { configuredSecret } from '../game-constants';
 import { createInitialSession } from '../session-manager';
+import { GamePhase } from '../types';
 import { registerGameModeRoutes } from './game-mode-routes';
 import { registerMatchOptionsRoutes } from './match-options-routes';
 import { registerMatchAdminSessions } from './match-admin-session';
@@ -44,11 +45,16 @@ test('match changes use the live admin connection and reject unauthenticated or 
     const member = f.connect('member-socket', 'member');
     assert.equal(f.proof(member), null);
     const handlers = new Map<string, (req: Request, res: Response) => void>();
-    const app = { get() {}, post(path: string, handle: (req: Request, res: Response) => void) { handlers.set(path, handle); } };
+    const readers = new Map<string, (req: Request, res: Response) => void>();
+    const app = {
+        get(path: string, handle: (req: Request, res: Response) => void) { readers.set(path, handle); },
+        post(path: string, handle: (req: Request, res: Response) => void) { handlers.set(path, handle); },
+    };
     const commands: string[] = [];
     let effects = 0;
     const deps = {
-        isMatchAdmin: f.authorize, getPhase: () => f.room.phase, ensureMatchOptions: () => f.room.matchOptions,
+        isMatchAdmin: f.authorize, getPhase: () => f.room.phase, getMatchOptions: () => f.room.matchOptions,
+        ensureMatchOptions: () => { effects++; return f.room.matchOptions; },
         applyMatchOptions: (options: unknown) => { effects++; return Object.assign(f.room.matchOptions, options); },
         enqueuePluginCommand: (kind: string) => commands.push(kind),
         notify: () => { effects++; }, broadcastState: () => { effects++; },
@@ -57,7 +63,8 @@ test('match changes use the live admin connection and reject unauthenticated or 
     registerMatchOptionsRoutes(app as unknown as Express, deps);
     const initial = structuredClone(f.room.matchOptions);
     let status = 200;
-    const res = { status(code: number) { status = code; return this; }, json() {} } as Response;
+    let result: any;
+    const res = { status(code: number) { status = code; return this; }, json(value: unknown) { result = value; } } as Response;
     assert.equal(handlers.size, 4);
     for (const handle of handlers.values()) {
         status = 200;
@@ -68,6 +75,48 @@ test('match changes use the live admin connection and reject unauthenticated or 
     assert.deepEqual(f.room.matchOptions, initial);
     assert.deepEqual(commands, []);
 
+    const before = structuredClone(f.room);
+    for (const [path, body] of [
+        ['/api/admin/match-options', { matchMode: 'duel' }],
+        ['/api/admin/match-options', { matchOptions: { matchMode: 'duel' } }],
+        ['/api/admin/match-options', { matchOptions: { gameModeId: 'duel' } }],
+        ['/api/admin/game-mode', { gameModeId: 'duel' }],
+        ['/api/admin/game-mode', { matchOptions: { matchMode: 'duel' }, gameMode: { gameModeId: 'competitive' } }],
+        ['/api/admin/game-mode', { gameMode: { gameModeId: 'duel' } }],
+        ['/api/admin/game-mode/start', { gameModeId: 'duel' }],
+    ] as const) {
+        status = 200;
+        handlers.get(path)!(request(f.proof(host), body), res);
+        assert.equal(status, 400);
+        assert.equal(result.success, false);
+        assert.match(result.error, /\/gm/);
+    }
+    assert.deepEqual(f.room, before);
+    assert.equal(effects, 0);
+    assert.deepEqual(commands, []);
+
+    // Both shapes of a previously saved duel remain readable but cannot start on the web.
+    for (const options of [{ matchMode: 'duel', gameModeId: 'competitive' }, { matchMode: 'competitive', gameModeId: 'duel' }] as const) {
+        Object.assign(f.room.matchOptions, options);
+        const saved = structuredClone(f.room);
+        status = 200;
+        handlers.get('/api/admin/game-mode/start')!(request(f.proof(host)), res);
+        assert.equal(status, 400);
+        assert.match(result.error, /\/gm/);
+        assert.deepEqual(f.room, saved);
+        assert.deepEqual(commands, []);
+    }
+    assert.equal(effects, 0);
+    f.room.phase = GamePhase.Scoreboard;
+    readers.get('/api/match-options')!(request(null), res);
+    assert.equal(result.phase, GamePhase.Scoreboard);
+    assert.equal(result.matchOptions.gameModeId, 'duel');
+    readers.get('/api/game-modes')!(request(null), res);
+    assert.equal(result.current, 'duel');
+    assert.ok(!result.modes.some((mode: { id: string }) => mode.id === 'duel'));
+
+    f.room.phase = GamePhase.Lobby;
+    f.room.matchOptions.matchMode = 'duel';
     for (const handle of handlers.values()) {
         status = 200;
         handle(request(f.proof(host), { gameModeId: 'competitive' }), res);

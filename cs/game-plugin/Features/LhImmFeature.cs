@@ -113,6 +113,12 @@ public class LhImmFeature : ICaorenFeature
 
         if (targetArg == "0" || targetArg == "off" || targetArg == "disable")
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}名刀无敌已禁用。");
             return;
@@ -120,25 +126,25 @@ public class LhImmFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            Reply(player, "目标错误，请使用 t / ct / all / 0。");
+            PrintUsage(player);
             return;
         }
 
-        if (info.ArgCount < 4)
+        if (info.ArgCount != 4)
         {
             PrintUsage(player);
             return;
         }
 
-        if (!float.TryParse(info.GetArg(2), out float immuneTime))
+        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float immuneTime))
         {
-            Reply(player, "无效的无敌时间，请输入秒数。");
+            PrintUsage(player);
             return;
         }
 
-        if (!float.TryParse(info.GetArg(3), out float extraSpeed))
+        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(3), out float extraSpeed))
         {
-            Reply(player, "无效的额外速度，请输入百分比，例如 50 表示额外 50%。");
+            PrintUsage(player);
             return;
         }
 
@@ -164,16 +170,8 @@ public class LhImmFeature : ICaorenFeature
         );
     }
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "=== 名刀无敌 LhImm ===");
-        Reply(player, $"{ChatColors.Green}/lhimm 0{ChatColors.Default} : 关闭名刀无敌");
-        Reply(player, $"{ChatColors.Green}/lhimm <t/ct/all> <Time> <extraSpeed>{ChatColors.Default}");
-        Reply(player, $"示例: {ChatColors.Green}/lhimm t 3 50{ChatColors.Default}  T方触发名刀后3秒无敌，额外50%速度");
-        Reply(player, $"示例: {ChatColors.Green}/lhimm all 2.5 0{ChatColors.Default}  全体触发名刀后2.5秒无敌，不加速");
-        Reply(player, "说明: 每名玩家每条命只能触发一次名刀，重生后重置。");
-        Reply(player, $"当前状态: {GetStatusInfo()}");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/lhimm");
 
     /*
      * 核心伤害拦截。
@@ -407,6 +405,8 @@ public class LhImmFeature : ICaorenFeature
 
         ApplySpeed(pawn, speedMultiplier);
         EnsureTickTimer();
+        if (pawn.AbsOrigin is { } origin)
+            ModifierVisualEffects.Flash(ModifierVisualEffects.ArmorSpark, new Vector(origin.X, origin.Y, origin.Z + 44f));
 
         if (fromDeathFallback)
         {

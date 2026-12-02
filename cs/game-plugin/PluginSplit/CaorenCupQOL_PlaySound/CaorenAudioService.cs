@@ -59,7 +59,6 @@ public sealed class CaorenAudioService : ICaorenCupAudio, ICaorenCupAudioStatus
         yield return new("gameplay.bleed.pain", "持续失血痛叫", managed ? "caorencup.player.pain" : "sounds/player/damage1.vsnd", managed);
         yield return new("gameplay.smoke.pain", "烟雾痛叫", managed ? "caorencup.player.pain" : "sounds/player/damage1.vsnd", managed);
         yield return new("gameplay.blade.damage", "剑气追加伤害", "Player.Damage", true);
-        yield return new("gameplay.magic.damage", "魔法追加伤害", "Player.Damage", true);
     }
     public CaorenAudioResult Play(string eventId, IReadOnlyList<CCSPlayerController>? recipients = null, CBaseEntity? source = null)
     {

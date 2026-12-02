@@ -64,18 +64,34 @@ public class MovementRulesFeature : ICaorenFeature
         string action = info.GetArg(1).Trim().ToLowerInvariant();
         if (IsResetArg(action))
         {
+            if (info.ArgCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             Announce("Move 已恢复默认。");
             return;
         }
 
-        if (info.ArgCount < 3)
+        if (info.ArgCount != 3)
         {
             PrintUsage(player);
             return;
         }
 
         string value = info.GetArg(2).Trim();
+        bool validValue = action == "bhop"
+            ? value is "0" or "1"
+            : float.TryParse(value, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out float number) && float.IsFinite(number);
+        if (!validValue)
+        {
+            PrintUsage(player);
+            return;
+        }
+
         switch (action)
         {
             case "gravity":
@@ -94,11 +110,6 @@ public class MovementRulesFeature : ICaorenFeature
                 Set("sv_maxspeed", value, "320");
                 break;
             case "bhop":
-                if (value != "0" && value != "1")
-                {
-                    Reply(player, "bhop 只能是 0 或 1。");
-                    return;
-                }
                 Set("sv_enablebunnyhopping", value, "0");
                 Set("sv_autobunnyhopping", value, "0");
                 Set("sv_staminajumpcost", value == "1" ? "0" : "0.08", "0.08");
@@ -118,16 +129,8 @@ public class MovementRulesFeature : ICaorenFeature
 
     private static bool IsResetArg(string arg) => arg is "0" or "off" or "disable" or "reset";
 
-    private void PrintUsage(CCSPlayerController? player)
-    {
-        Reply(player, "/move gravity <value>  (全局)");
-        Reply(player, "/move jump <value>  (全局)");
-        Reply(player, "/move fall <value>  (全局)");
-        Reply(player, "/move friction <value>  (全局)");
-        Reply(player, "/move speed <value>  (全局)");
-        Reply(player, "/move bhop <0/1>  (全局)");
-        Reply(player, "/move reset");
-    }
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/move");
 
     private bool HasRoot(CCSPlayerController? player)
     {
@@ -136,11 +139,6 @@ public class MovementRulesFeature : ICaorenFeature
         return false;
     }
 
-    private static void Reply(CCSPlayerController? player, string message)
-    {
-        if (player == null) CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"[Move] {message}");
-        else CaorenCupUtils.PrintToChat(player, message);
-    }
 
     private static void Announce(string message) =>
         CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[Move]{ChatColors.Default} {message}");

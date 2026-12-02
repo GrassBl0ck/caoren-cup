@@ -64,6 +64,16 @@ function getDefinitions() {
 const definitions = getDefinitions();
 const byId = new Map(definitions.map(mod => [mod.id, mod]));
 
+for (const id of ['eco', 'ecoguess', 'tag', 'tagging', 'TaggingControl', 'magic', 'magicbullet',
+  'fov', 'fieldofview', 'alias', 'radarcolor', 'css_tag', 'css_magic', 'css_fov']) {
+  assert.strictEqual(caorenModules.findCaorenModule(id), undefined, '退役模块仍可解析：' + id);
+  assert.throws(() => build(id, {}), /未知 CaorenCup 修改模块/);
+}
+const legacyPanel = ['pages/cs.html', 'public/js/lobby-app.js', 'public/js/caoren-unified-mod-panel.js'];
+for (const file of legacyPanel) {
+  assert.doesNotMatch(fs.readFileSync(path.join(projectRoot, file), 'utf8'),
+    /\bcss_(?:eco|tag|magic|fov|alias_reload|radarcolor)\b|caoren-fov-/i, file);
+}
 for (const id of ['accuracy', 'simple_hp', 'onehp', 'skill_points']) {
   assert.ok(byId.has(id), '缺少第三批模块定义：' + id);
 }
@@ -87,6 +97,19 @@ expectCommand(
   { target: 'ct', jumps: 3, velocity: 300, allowInstantJump: true },
   'css_dj ct 3 300 true'
 );
+
+// 击杀回血：旧目标不能被网页解释成全体玩家，关闭仍是独立操作。
+const khTargets = byId.get('kh').params.find(param => param.key === 'target').options;
+assert.deepStrictEqual(khTargets.map(option => option.value), ['t', 'ct', 'all']);
+for (const target of ['t', 'ct', 'all']) {
+  expectCommand('kh', { target, amount: 25 }, `css_kh ${target} 25`);
+}
+expectCommand('kh', { target: '0' }, 'css_kh 0');
+const obsoleteKhTarget = { target: 'ViP', amount: 25 };
+assert.throws(() => build('kh', obsoleteKhTarget), /目标必须是 t、ct 或 all/);
+const obsoleteKhResult = caorenModules.validateCaorenModCommand('kh', obsoleteKhTarget);
+assert.strictEqual(obsoleteKhResult.ok, false);
+assert.strictEqual(obsoleteKhResult.command, undefined);
 
 // v1.3 第三批模块回归。
 expectCommand(
@@ -135,6 +158,7 @@ console.log('Caoren module command checks passed:', {
   modules: definitions.length,
   checked: [
     'doublejump',
+    'kh',
     'accuracy',
     'simple_hp',
     'onehp',

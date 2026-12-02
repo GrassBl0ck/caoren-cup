@@ -1,4 +1,5 @@
 using System.Globalization;
+using CaorenCup.Contracts;
 
 namespace CaorenDuel;
 
@@ -186,6 +187,36 @@ internal static class DuelRuntimePolicy
         return configuredTotalRounds;
     }
 
+    private static readonly Lazy<DuelCvarSetting[]> Defaults = new(() =>
+    {
+        using var stream = typeof(DuelRuntimePolicy).Assembly.GetManifestResourceStream("default_duel.cfg")
+            ?? throw new InvalidOperationException("Missing default_duel.cfg.");
+        using var reader = new StreamReader(stream);
+        var settings = new List<DuelCvarSetting>();
+        while (reader.ReadLine() is { } line)
+        {
+            var text = line.Split("//", 2)[0].Trim();
+            if (text.Length == 0) continue;
+            var parts = text.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 2 || !parts[0].StartsWith("mp_", StringComparison.Ordinal)
+                || !parts[0].All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
+                || !DuelServerCvarScope.TryNormalizeSafeValue(parts[1], out var value))
+                throw new InvalidOperationException($"Invalid default_duel.cfg entry: {text}");
+            settings.Add(new(parts[0], value, value));
+        }
+        return settings.ToArray();
+    });
+
+    internal static IReadOnlyList<DuelCvarSetting> BuildWarmupCvarPlan(int seconds) =>
+        Defaults.Value.Select(item => item.Name == "mp_warmuptime"
+            ? item with { Value = seconds.ToString(CultureInfo.InvariantCulture) } : item).ToArray();
+
+    internal static IReadOnlyList<GameModeCvarDefinition> DescribeCvars() => Defaults.Value
+        .Concat(BuildCvarPlan(new DuelGameConfig())).GroupBy(cvar => cvar.Name).Select(group => group.Last())
+        .Select(cvar => new GameModeCvarDefinition(cvar.Name,
+            cvar.Name.Contains("roundtime", StringComparison.Ordinal) ? GameModeCvarType.Decimal : GameModeCvarType.Integer,
+            cvar.Value, WebEditable: false, GameEditable: false)).ToArray();
+
     public static IReadOnlyList<DuelCvarSetting> BuildCvarPlan(DuelGameConfig config)
     {
         return BuildCvarPlan(config, EngineRoundLimit(config.TotalRounds), includeNativePostMatch: true);
@@ -209,6 +240,8 @@ internal static class DuelRuntimePolicy
             new("mp_winlimit", "0", "0"),
             new("mp_match_can_clinch", "0", "1"),
             new("mp_roundtime", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
+            new("mp_roundtime_defuse", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
+            new("mp_roundtime_hostage", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
             new("mp_freezetime", "0", "15"),
             new("mp_round_restart_delay", "2", "7"),
             new("mp_free_armor", "0", "0"),

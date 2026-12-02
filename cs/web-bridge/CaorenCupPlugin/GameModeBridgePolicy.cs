@@ -4,7 +4,7 @@ namespace CaorenCupPlugin;
 
 public static class GameModeBridgePolicy
 {
-    public static object? ToHeartbeatState(ActiveGameModeState? state) => state is null ? null : new
+    public static object? ToHeartbeatState(ActiveGameModeState? state) => state is null || !GameModeCommandPolicy.IsAllowedMode(state.ModeId) ? null : new
     {
         state.ModeId, Lifecycle = state.Lifecycle.ToString(), state.WarmupSeconds, state.Revision, state.Error,
     };
@@ -12,7 +12,15 @@ public static class GameModeBridgePolicy
         IReadOnlyDictionary<string, string> overrides, int? warmupSeconds = null, string? mapName = null)
     {
         if (runtime is null) return GameModeResult.Fail("模式管理尚未加载。");
-        if (type == "GAME_MODE_STOP") return runtime.Stop();
+        if (runtime.IsLocalMatchActive) return GameModeResult.Fail("本地比赛运行中，不接受网页模式操作。");
+        if (modeId.Length > 0 && !GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("该模式不接受网页操作。");
+        if (type == "GAME_MODE_STOP")
+        {
+            var selectedMode = runtime.State.ModeId;
+            if (!string.IsNullOrEmpty(selectedMode) && !GameModeCommandPolicy.IsAllowedMode(selectedMode))
+                return GameModeResult.Fail("当前模式不接受网页操作。");
+            return runtime.Stop();
+        }
         if (type is not ("GAME_MODE_SELECT" or "GAME_MODE_START")) return GameModeResult.Fail("未知模式操作。");
         if (!GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("未知模式。");
         var descriptor = runtime.AvailableModes.FirstOrDefault(mode => mode.Id == modeId && mode.Available);

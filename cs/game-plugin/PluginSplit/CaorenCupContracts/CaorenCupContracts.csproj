@@ -10,4 +10,7 @@
     <Compile Include="..\..\CaorenCupConfig.cs" Link="CaorenCupConfig.cs" />
     <Compile Include="..\..\Features\ManagedCvarScope.cs" Link="ManagedCvarScope.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../CaorenCupInGameMenu/CommandHelpCatalog.json" LogicalName="CaorenCup.CommandHelpCatalog.json" />
+  </ItemGroup>
 </Project>

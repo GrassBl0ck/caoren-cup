@@ -419,7 +419,10 @@
     "Examples": [
       "/ammo all 50 25"
     ],
-    "Notes": [],
+    "Notes": [
+      "默认关闭；初始枪械概率 50%、道具概率 30%。有限数值超出 0～100 时按边界计算。",
+      "单独输入 /ammo 0 关闭。"
+    ],
     "Sources": [
       "game-plugin/Features/AmmoFeature.cs"
     ],
@@ -577,7 +580,9 @@
     "Examples": [
       "/armor ct 150"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/armor 0（也可用 off 或 disable）。"
+    ],
     "Sources": [
       "game-plugin/Features/ArmorFeature.cs"
     ],
@@ -886,7 +891,9 @@
     "Examples": [
       "/bleed all 1 -2"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/bleed 0（也可用 off）。旧的第 4 项血量限制可保留（整数或 -），现在由 /hpcap 统一控制。"
+    ],
     "Sources": [
       "game-plugin/Features/BleedFeature.cs"
     ],
@@ -1194,7 +1201,9 @@
     "Examples": [
       "/cash all 2 1"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/cash 0（也可用 off）。"
+    ],
     "Sources": [
       "game-plugin/Features/MoneyFeature.cs"
     ],
@@ -1355,7 +1364,10 @@
     "Examples": [
       "/dmg t 2 50 1.5"
     ],
-    "Notes": [],
+    "Notes": [
+      "单独输入 /dmg 0 或 /dmg off 关闭；三项数值的 - 保留各自当前值。",
+      "默认关闭；初始受伤倍率 1、上限 0、窗口 1 秒。"
+    ],
     "Sources": [
       "game-plugin/Features/DamageFeature.cs"
     ],
@@ -1547,7 +1559,7 @@
       "/dj 0"
     ],
     "Parameters": [
-      "目标：t=T 方，ct=CT 方，all=双方；/dj 0 关闭。",
+      "目标：t=T 方，ct=CT 方，all=双方；/dj 0 关闭。无效阵营不会改动设置。",
       "次数是总跳跃段数，包含地面跳跃；2=共 2 段，最多 1 次额外空中跳跃。走下边缘也计为第 1 段。",
       "向上速度默认 300，是上推速度，不是百分比。",
       "true允许在上升时再次跳跃；false须下降后跳跃，省略为 false。",
@@ -1556,7 +1568,9 @@
     "Examples": [
       "/dj t 2 300 true"
     ],
-    "Notes": [],
+    "Notes": [
+      "默认关闭。次数必须显式填写；输入非法参数不会改设置。"
+    ],
     "Sources": [
       "game-plugin/Features/DoubleJumpFeature.cs"
     ],
@@ -1614,7 +1628,7 @@
           "Parameter": 0
         },
         {
-          "Text": "：t=T 方，ct=CT 方，all=双方；/dj 0 关闭。"
+          "Text": "：t=T 方，ct=CT 方，all=双方；/dj 0 关闭。无效阵营不会改动设置。"
         }
       ],
       [
@@ -1727,46 +1741,6 @@
         ]
       }
     ]
-  },
-  {
-    "Name": "/eco",
-    "Console": "css_eco",
-    "Module": "特色玩法",
-    "Summary": "关闭经济竞猜模块",
-    "Permission": "@css/root",
-    "Usage": [
-      "/eco 0"
-    ],
-    "Parameters": [
-      "0关闭经济竞猜；非管理员的金额竞猜用法属于玩家功能，不在这里展开。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/Features/EcoGuessFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/eco"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "0",
-          "Parameter": 0
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "0关闭经济竞猜；非管理员的金额竞猜用法属于玩家功能，不在这里展开。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
   },
   {
     "Name": "/esp",
@@ -1938,7 +1912,9 @@
     "Examples": [
       "/ffire all 1 0"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/ffire 0（也可用 off）。"
+    ],
     "Sources": [
       "game-plugin/Features/FriendlyFireFeature.cs"
     ],
@@ -2098,7 +2074,10 @@
     "Examples": [
       "/fh all -1"
     ],
-    "Notes": [],
+    "Notes": [
+      "默认关闭，初始倍率为 -1；/fh all - 保留当前倍率。",
+      "单独输入 /fh 0 或 /fh off 才会关闭；/fh all 0 会开启火焰免疫。"
+    ],
     "Sources": [
       "game-plugin/Features/FireHealFeature.cs"
     ],
@@ -2195,130 +2174,6 @@
           },
           {
             "Text": "；回血受血量上限保护。"
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "Name": "/fov",
-    "Console": "css_fov",
-    "Module": "特色玩法",
-    "Summary": "第一人称视野角度",
-    "Permission": "@css/root",
-    "Usage": [
-      "/fov <t/ct/all/0> <30～150>"
-    ],
-    "Parameters": [
-      "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
-      "角度限制 30～150；90 为正常视野，越大越宽；支持 -。",
-      "关闭后恢复默认 90 视野。"
-    ],
-    "Examples": [
-      "/fov all 110"
-    ],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/Features/FOVFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/fov"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<t/ct/all/0>",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<30～150>",
-          "Parameter": 1
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "目标",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "t=T方、ct=CT方、all=双方、0=关闭该模块",
-          "Parameter": 0
-        },
-        {
-          "Text": "。"
-        }
-      ],
-      [
-        {
-          "Text": "角度",
-          "Parameter": 1
-        },
-        {
-          "Text": "限制 30～150；"
-        },
-        {
-          "Text": "90 为正常视野，越大越宽",
-          "Parameter": 1
-        },
-        {
-          "Text": "；支持 -。"
-        }
-      ],
-      [
-        {
-          "Text": "关闭后恢复默认 90 视野。"
-        }
-      ]
-    ],
-    "WorkedExamples": [
-      {
-        "Command": [
-          {
-            "Text": "/fov"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "all",
-            "Parameter": 0
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "110",
-            "Parameter": 1
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "对"
-          },
-          {
-            "Text": "双方",
-            "Parameter": 0
-          },
-          {
-            "Text": "设置"
-          },
-          {
-            "Text": "110 度视野",
-            "Parameter": 1
-          },
-          {
-            "Text": "。"
           }
         ]
       }
@@ -2666,18 +2521,21 @@
     "Summary": "击杀后的血量变化",
     "Permission": "@css/root",
     "Usage": [
-      "/kh <t/ct/all/vip/0> [变动血量]"
+      "/kh <t/ct/all/0> [变动血量]"
     ],
     "Parameters": [
       "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
-      "vip表示满足配置 VipFlag 权限的玩家。",
       "变动血量为整数，正数回血、负数扣血；省略或 - 保持当前值。",
       "血量上下限由 /hpcap 控制；未启用时默认回血上限 100、扣血下限 1。"
     ],
     "Examples": [
       "/kh all 25"
     ],
-    "Notes": [],
+    "Notes": [
+      "单独输入 /kh 0、/kh off 或 /kh false 可关闭，保留其他值。",
+      "初始增减值为 25；例如 /kh ct -10 让 CT 每次击杀扣 10 血。",
+      "兼容旧指令的第三个数字或区间（如 1-100），但该值不生效；请用 /hpcap。"
+    ],
     "Sources": [
       "game-plugin/Features/KillHealFeature.cs"
     ],
@@ -2690,7 +2548,7 @@
           "Text": " "
         },
         {
-          "Text": "<t/ct/all/vip/0>",
+          "Text": "<t/ct/all/0>",
           "Parameter": 0
         },
         {
@@ -2717,15 +2575,6 @@
         },
         {
           "Text": "。"
-        }
-      ],
-      [
-        {
-          "Text": "vip",
-          "Parameter": 0
-        },
-        {
-          "Text": "表示满足配置 VipFlag 权限的玩家。"
         }
       ],
       [
@@ -2805,12 +2654,14 @@
     "Parameters": [
       "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
       "无敌时长限制 0～60 秒；额外速度限制 0～500%，50 表示增加 50%。",
-      "每人每回合只触发一次；两个数值不支持 -。"
+      "每名玩家每条命最多触发一次；两个数值不支持 -。"
     ],
     "Examples": [
       "/lhimm all 2 50"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/lhimm 0（也可用 off 或 disable）。"
+    ],
     "Sources": [
       "game-plugin/Features/LhImmFeature.cs"
     ],
@@ -2884,7 +2735,7 @@
       ],
       [
         {
-          "Text": "每人每回合只触发一次；两个数值不支持 -。"
+          "Text": "每名玩家每条命最多触发一次；两个数值不支持 -。"
         }
       ]
     ],
@@ -2939,173 +2790,7 @@
             "Parameter": 2
           },
           {
-            "Text": "，每人每回合最多触发一次。"
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "Name": "/magic",
-    "Console": "css_magic",
-    "Module": "特色玩法",
-    "Summary": "弹道吸附范围与单次伤害",
-    "Permission": "@css/root",
-    "Usage": [
-      "/magic <t/ct/all/0> [吸附半径] [单次伤害]"
-    ],
-    "Parameters": [
-      "目标：t=T方，ct=CT方，all=双方，0=关闭该模块。",
-      "吸附半径为判定范围，单次伤害为整数。省略保留当前值，支持 -。",
-      "魔法伤害通常最低保留目标1HP，最后1点需要正常命中。"
-    ],
-    "Examples": [
-      "/magic all 60 10"
-    ],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/Features/MagicFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/magic"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<t/ct/all/0>",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "[吸附半径]",
-          "Parameter": 1
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "[单次伤害]",
-          "Parameter": 2
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "目标",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "t=T方",
-          "Parameter": 0
-        },
-        {
-          "Text": "，"
-        },
-        {
-          "Text": "ct=CT方",
-          "Parameter": 0
-        },
-        {
-          "Text": "，"
-        },
-        {
-          "Text": "all=双方",
-          "Parameter": 0
-        },
-        {
-          "Text": "，0=关闭该模块。"
-        }
-      ],
-      [
-        {
-          "Text": "吸附半径",
-          "Parameter": 1
-        },
-        {
-          "Text": "为判定范围，"
-        },
-        {
-          "Text": "单次伤害",
-          "Parameter": 2
-        },
-        {
-          "Text": "为整数。省略保留当前值，支持 -。"
-        }
-      ],
-      [
-        {
-          "Text": "魔法伤害通常最低保留"
-        },
-        {
-          "Text": "目标",
-          "Parameter": 0
-        },
-        {
-          "Text": "1HP，最后1点需要正常命中。"
-        }
-      ]
-    ],
-    "WorkedExamples": [
-      {
-        "Command": [
-          {
-            "Text": "/magic"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "all",
-            "Parameter": 0
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "60",
-            "Parameter": 1
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "10",
-            "Parameter": 2
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "对"
-          },
-          {
-            "Text": "双方",
-            "Parameter": 0
-          },
-          {
-            "Text": "启用魔法吸附，"
-          },
-          {
-            "Text": "判定半径 60",
-            "Parameter": 1
-          },
-          {
-            "Text": "，"
-          },
-          {
-            "Text": "单次伤害 10",
-            "Parameter": 2
-          },
-          {
-            "Text": "；实际扣血受下限保护。"
+            "Text": "，每名玩家每条命最多触发一次。"
           }
         ]
       }
@@ -3128,7 +2813,9 @@
     "Examples": [
       "/smoke all 20 -2"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/smoke 0（也可用 off）。"
+    ],
     "Sources": [
       "game-plugin/Features/SmokeFeature.cs"
     ],
@@ -3273,26 +2960,30 @@
   {
     "Name": "/sp",
     "Console": "css_sp",
-    "Module": "特色玩法",
-    "Summary": "管理员技能点控制",
-    "Permission": "@css/root",
+    "Module": "非对称竞技",
+    "Summary": "管理和使用阵营技能点",
+    "Permission": "管理：@css/root；购买和使用：阵营玩家",
     "Usage": [
       "/sp <t/ct/all> <整数或+增量/-减量>",
       "/sp swap",
-      "/sp <0|off|false|1|on|true>"
+      "/sp <0|off|false|1|on|true>",
+      "/sp buy <1～5|y|n>",
+      ".sp <1|3|5|rand>"
     ],
     "Parameters": [
       "t/ct/all选择修改队伍；50 直接设为 50、+10 加 10、-5 扣 5，最低为 0。",
       "swap交换双方技能点并清理本回合使用／购买状态。",
       "0/off/false禁用并清空点数；1/on/true启用。",
-      "玩家 .sp 和 /sp buy 属于玩家操作，不在管理员参数中展开。"
+      "每点每名队员支付 600 元；购买需队友同意。y 同意，n 拒绝。.sp 消耗本队技能点。"
     ],
     "Examples": [
       "/sp ct +10"
     ],
-    "Notes": [],
+    "Notes": [
+      "只在非对称竞技中使用。进入时默认开启，退出后点数和待确认购买清空。"
+    ],
     "Sources": [
-      "game-plugin/Features/SkillPointsFeature.cs"
+      "game-plugin/PluginSplit/CaorenCupGamemode_Unbalanced/SkillPoints.cs"
     ],
     "ColoredUsage": [
       [
@@ -3336,6 +3027,16 @@
         {
           "Text": "<0|off|false|1|on|true>",
           "Parameter": 0
+        }
+      ],
+      [
+        {
+          "Text": "/sp buy <1～5|y|n>"
+        }
+      ],
+      [
+        {
+          "Text": ".sp <1|3|5|rand>"
         }
       ]
     ],
@@ -3383,7 +3084,7 @@
       ],
       [
         {
-          "Text": "玩家 .sp 和 /sp buy 属于玩家操作，不在管理员参数中展开。"
+          "Text": "每点每名队员支付 600 元；购买需队友同意。y 同意，n 拒绝。.sp 消耗本队技能点。"
         }
       ]
     ],
@@ -3431,134 +3132,6 @@
     ]
   },
   {
-    "Name": "/tag",
-    "Console": "css_tag",
-    "Module": "特色玩法",
-    "Summary": "受击减速倍率",
-    "Permission": "@css/root",
-    "Usage": [
-      "/tag <t/ct/all/0> <0～1|df>"
-    ],
-    "Parameters": [
-      "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
-      "减速倍率：0 表示中弹明显停顿、1 表示不受中弹减速；数字限制到 0～1。",
-      "df取消该阵营的自定义倍率，恢复引擎默认减速。"
-    ],
-    "Examples": [
-      "/tag all 1"
-    ],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/Features/TaggingControlFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/tag"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<t/ct/all/0>",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<0～1|df>",
-          "Parameter": 1
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "目标",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "t=T方、ct=CT方、all=双方、0=关闭该模块",
-          "Parameter": 0
-        },
-        {
-          "Text": "。"
-        }
-      ],
-      [
-        {
-          "Text": "减速倍率",
-          "Parameter": 1
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "0 表示中弹明显停顿、1 表示不受中弹减速",
-          "Parameter": 1
-        },
-        {
-          "Text": "；数字限制到 0～1。"
-        }
-      ],
-      [
-        {
-          "Text": "df",
-          "Parameter": 1
-        },
-        {
-          "Text": "取消该阵营的自定义倍率，恢复引擎默认减速。"
-        }
-      ]
-    ],
-    "WorkedExamples": [
-      {
-        "Command": [
-          {
-            "Text": "/tag"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "all",
-            "Parameter": 0
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "1",
-            "Parameter": 1
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "对"
-          },
-          {
-            "Text": "双方",
-            "Parameter": 0
-          },
-          {
-            "Text": "设置"
-          },
-          {
-            "Text": "不受中弹减速",
-            "Parameter": 1
-          },
-          {
-            "Text": "。"
-          }
-        ]
-      }
-    ]
-  },
-  {
     "Name": "/wspd",
     "Console": "css_wspd",
     "Module": "特色玩法",
@@ -3570,12 +3143,14 @@
     "Parameters": [
       "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
       "切枪速度、射击速度均为百分比，限制 10～500；切枪 100 原版、200 两倍、50 半速，射击 100 原版、200 两倍、50 半速；均支持 -。",
-      "换弹速度参数已经移除，额外的第三个速度参数会被忽略。"
+      "换弹速度已移除；兼容旧第三项（数字或 -），不会应用。"
     ],
     "Examples": [
       "/wspd all 100 200"
     ],
-    "Notes": [],
+    "Notes": [
+      "关闭：/wspd 0（也可用 off 或 disable）。"
+    ],
     "Sources": [
       "game-plugin/Features/WeaponSpeedFeature.cs"
     ],
@@ -3656,7 +3231,7 @@
       ],
       [
         {
-          "Text": "换弹速度参数已经移除，额外的第三个速度参数会被忽略。"
+          "Text": "换弹速度已移除；兼容旧第三项（数字或 -），不会应用。"
         }
       ]
     ],
@@ -3730,7 +3305,7 @@
     ],
     "Parameters": [
       "gravity=重力，原默认 800；jump=起跳上推速度，默认 301.9933；fall=落地伤害倍率，默认 1。",
-      "friction=地面摩擦，默认 5.2；speed=全局最大速度，默认 320。这些值直接写入原生变量。",
+      "friction=地面摩擦，默认 5.2；speed=全局最大速度，默认 320。数值必须是有限数字。",
       "bhop：1 开启连跳并取消跳跃／落地体力消耗、0 关闭并恢复默认体力。",
       "reset 恢复该模块变量，兼容 0/off/disable；全局生效，不按阵营划分。"
     ],
@@ -3865,7 +3440,7 @@
           "Parameter": 1
         },
         {
-          "Text": "。这些值直接写入原生变量。"
+          "Text": "。数值必须是有限数字。"
         }
       ],
       [
@@ -3934,38 +3509,40 @@
     ]
   },
   {
-    "Name": "/mod",
-    "Console": "css_mod",
+    "Name": "/combat",
+    "Console": "css_combat",
     "Module": "特色玩法",
     "Summary": "全局命中部位、吸血与自伤规则",
     "Permission": "@css/root",
     "Usage": [
-      "/mod hit-scale <t/ct/all/0> <头部倍率> <身体倍率>",
-      "/mod headshot <0|1>",
-      "/mod vampire <比例>",
-      "/mod selfdamage <比例>",
-      "/mod he-damage <倍率>",
-      "/mod reset"
+      "/combat hit-scale <t/ct/all/0> <头部倍率> <身体倍率>",
+      "/combat headshot <0|1>",
+      "/combat vampire <比例>",
+      "/combat selfdamage <比例>",
+      "/combat he-damage <倍率>",
+      "/combat reset"
     ],
     "Parameters": [
       "hit-scale：目标 t/ct/all/0；头部倍率、身体倍率分别改变对应命中伤害，hitscale 为别名。",
-      "headshot：1只允许爆头伤害；0关闭限制。",
+      "headshot：1 只允许爆头伤害；0 关闭限制。也可用 true/false。",
       "vampire：比例 0 关闭、0.1 将伤害的 10% 转为回血。",
       "selfdamage：比例为攻击落空时对攻击者的最大伤害比例，0 关闭。",
-      "he-damage：倍率只改变高爆伤害；hedamage、grenade-damage 为别名。",
+      "he-damage：倍率只改变高爆手雷伤害；也可写 hedamage。",
       "reset 恢复变量；damage、drain 子命令已停用。"
     ],
     "Examples": [
-      "/mod he-damage 2"
+      "/combat he-damage 2"
     ],
-    "Notes": [],
+    "Notes": [
+      "旧用法 /combat grenade-damage <高爆倍率> [火焰倍率] 只改高爆；火焰请用 /fh。reset 也可写 0/off/disable。"
+    ],
     "Sources": [
       "game-plugin/Features/ModifierFeature.cs"
     ],
     "ColoredUsage": [
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -3998,7 +3575,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4017,7 +3594,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4036,7 +3613,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4055,7 +3632,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4074,7 +3651,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4184,7 +3761,7 @@
           "Parameter": 1
         },
         {
-          "Text": "只改变高爆伤害；hedamage、grenade-damage 为别名。"
+          "Text": "只改变高爆手雷伤害；也可写 hedamage。"
         }
       ],
       [
@@ -4197,7 +3774,7 @@
       {
         "Command": [
           {
-            "Text": "/mod"
+            "Text": "/combat"
           },
           {
             "Text": " "
@@ -4256,8 +3833,8 @@
       "grenade：目标 t/ct/all/0；投掷物列表用空格分隔，none 不发。",
       "armor：目标只接受 all 或 0；护甲值 0 不免费发、1 防弹衣、2 防弹衣和头盔。",
       "buy：秒数是购买时限；开关 1 任何地点可买、0 仅购买区。",
-      "allow：heavy、pistols、rifles、smgs的 -1=双方、0=禁止、2仅T、3仅CT；zeus是每回合次数，0 禁止、-1 不限。",
-      "healthshot：目标 t/ct/all/0；效果 heal 快速回血、regen 强化回血、immune 短暂无伤、resist 减伤。属性变量是全局设置。",
+      "allow：heavy、pistols、rifles、smgs的 -1=默认，0=禁止、1=允许、2仅T、3仅CT；zeus是每回合次数，0 禁止、-1 不限。",
+      "healthshot：目标 t/ct/all/0；效果 heal 快速回血、regen 强化回血、immune 短暂无伤、resist 减伤。按实际使用者生效。独立入口：/health_shot（/hs） t/ct/all/指定玩家 heal/reg/imm/res。",
       "reset 恢复本模块变量，兼容 0/off/disable；不使用 - 保持参数。"
     ],
     "Examples": [
@@ -4600,7 +4177,7 @@
           "Parameter": 4
         },
         {
-          "Text": "的 -1=双方、0=禁止、2仅T、3仅CT；"
+          "Text": "的 -1=默认，0=禁止、1=允许、2仅T、3仅CT；"
         },
         {
           "Text": "zeus",
@@ -4630,7 +4207,7 @@
           "Parameter": 2
         },
         {
-          "Text": " heal 快速回血、regen 强化回血、immune 短暂无伤、resist 减伤。属性变量是全局设置。"
+          "Text": " heal 快速回血、regen 强化回血、immune 短暂无伤、resist 减伤。按实际使用者生效。独立入口：/health_shot（/hs） t/ct/all/指定玩家 heal/reg/imm/res。"
         }
       ],
       [
@@ -4771,14 +4348,15 @@
     "Summary": "预设列表、信息与应用",
     "Permission": "按预设配置；reload需@css/root",
     "Usage": [
-      "/preset list [all]",
+      "/preset list [all/scoped]",
+      "/preset <名称或编号> <t/ct/all/指定玩家/0>",
       "/preset info <名称>",
       "/preset <名称>",
       "/preset reset",
       "/preset reload"
     ],
     "Parameters": [
-      "list只列活动预设；加all列出全部；info查看指定预设说明。",
+      "list 列出活动预设；all 查看原库，scoped 查看可按对象开启的玩法；0 关闭指定玩法。",
       "名称必须来自当前预设库；archived 只展示不执行，迁移到 Feature 的预设提示替代指令。",
       "reset 重置变量并执行 reset-base；reload 从文件重载预设库。",
       "应用／重置按预设权限判断，playable 默认 changemap，restricted 默认 root；reload 固定 root。"
@@ -4806,7 +4384,23 @@
           "Text": " "
         },
         {
-          "Text": "[all]",
+          "Text": "[all/scoped]",
+          "Parameter": 1
+        }
+      ],
+      [
+        {
+          "Text": "/preset "
+        },
+        {
+          "Text": "<名称或编号>",
+          "Parameter": 0
+        },
+        {
+          "Text": " "
+        },
+        {
+          "Text": "<t/ct/all/指定玩家/0>",
           "Parameter": 1
         }
       ],
@@ -4869,32 +4463,7 @@
     "ColoredParameters": [
       [
         {
-          "Text": "list",
-          "Parameter": 0
-        },
-        {
-          "Text": "只列活动预设；加"
-        },
-        {
-          "Text": "all",
-          "Parameter": 1
-        },
-        {
-          "Text": "列出全部；"
-        },
-        {
-          "Text": "info",
-          "Parameter": 0
-        },
-        {
-          "Text": "查看"
-        },
-        {
-          "Text": "指定预设",
-          "Parameter": 1
-        },
-        {
-          "Text": "说明。"
+          "Text": "list 列出活动预设；all 查看原库，scoped 查看可按对象开启的玩法；0 关闭指定玩法。"
         }
       ],
       [
@@ -4959,7 +4528,7 @@
   },
   {
     "Name": "/hpcap",
-    "Console": "hpcap",
+    "Console": "hpcap / css_hpcap",
     "Module": "全局管理",
     "Summary": "模块血量全局上下限",
     "Permission": "@css/root",
@@ -4973,7 +4542,7 @@
     ],
     "Examples": [],
     "Notes": [
-      "当前实现第一参数为0时直接禁用，即使还有最大值；设置范围时请使用正整数最小值。"
+      "/hpcap 0 99 是把下限设为 0、上限设为 99；只有单独输入 0 才会关闭。"
     ],
     "Sources": [
       "game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs"
@@ -5179,477 +4748,6 @@
         },
         {
           "Text": "只查询当前状态；禁止时会清理已开启的noclip。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/duel",
-    "Console": "css_duel",
-    "Module": "单挑",
-    "Summary": "单挑配置与比赛管理",
-    "Permission": "@css/root",
-    "Usage": [
-      "/duel help|status|reset|start|pause|resume|stop|maps",
-      "/duel rounds <手枪回合> <步枪回合> <狙击回合>",
-      "/duel time <分钟>",
-      "/duel nades <none|random1|random2|random3|full>",
-      "/duel map <序号|地图名|创意工坊ID>"
-    ],
-    "Parameters": [
-      "help/status/reset/start/pause/resume/stop/maps分别查看帮助、状态、重置、开赛、暂停、恢复、停止、列地图。",
-      "rounds：步枪回合、手枪回合、狙击回合均非负，总和至少 1。",
-      "time：分钟 0.25～5；0.25=15秒。",
-      "nades：模式 none 无道具、random1/2/3 随机对应件数、full 全道具。",
-      "map：目标可填列表序号、地图名或工坊 ID；切图影响全服。"
-    ],
-    "Examples": [
-      "/duel rounds 3 3 3",
-      "/duel time 1"
-    ],
-    "Notes": [],
-    "Sources": [
-      "duel-plugin/CaorenDuelPlugin.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/duel"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "help|status|reset|start|pause|resume|stop|maps",
-          "Parameter": 0
-        }
-      ],
-      [
-        {
-          "Text": "/duel"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "rounds",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<手枪回合>",
-          "Parameter": 1
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<步枪回合>",
-          "Parameter": 2
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<狙击回合>",
-          "Parameter": 3
-        }
-      ],
-      [
-        {
-          "Text": "/duel"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "time",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<分钟>",
-          "Parameter": 1
-        }
-      ],
-      [
-        {
-          "Text": "/duel"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "nades",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<none|random1|random2|random3|full>",
-          "Parameter": 1
-        }
-      ],
-      [
-        {
-          "Text": "/duel"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "map",
-          "Parameter": 0
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<序号|地图名|创意工坊ID>",
-          "Parameter": 1
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "help/status/reset/start/pause/resume/stop/maps",
-          "Parameter": 0
-        },
-        {
-          "Text": "分别查看帮助、状态、重置、开赛、暂停、恢复、停止、列地图。"
-        }
-      ],
-      [
-        {
-          "Text": "rounds",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "步枪回合",
-          "Parameter": 1
-        },
-        {
-          "Text": "、"
-        },
-        {
-          "Text": "手枪回合",
-          "Parameter": 2
-        },
-        {
-          "Text": "、"
-        },
-        {
-          "Text": "狙击回合",
-          "Parameter": 3
-        },
-        {
-          "Text": "均非负，总和至少 1。"
-        }
-      ],
-      [
-        {
-          "Text": "time",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "分钟",
-          "Parameter": 1
-        },
-        {
-          "Text": " 0.25～5；0.25=15秒。"
-        }
-      ],
-      [
-        {
-          "Text": "nades",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "模式",
-          "Parameter": 1
-        },
-        {
-          "Text": " none 无道具、random1/2/3 随机对应件数、full 全道具。"
-        }
-      ],
-      [
-        {
-          "Text": "map",
-          "Parameter": 0
-        },
-        {
-          "Text": "："
-        },
-        {
-          "Text": "目标",
-          "Parameter": 1
-        },
-        {
-          "Text": "可填列表序号、地图名或工坊 ID；切图影响全服。"
-        }
-      ]
-    ],
-    "WorkedExamples": [
-      {
-        "Command": [
-          {
-            "Text": "/duel"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "rounds",
-            "Parameter": 0
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "3",
-            "Parameter": 1
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "3",
-            "Parameter": 2
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "3",
-            "Parameter": 3
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "配置"
-          },
-          {
-            "Text": "武器阶段回合数",
-            "Parameter": 0
-          },
-          {
-            "Text": "："
-          },
-          {
-            "Text": "步枪 3 回合",
-            "Parameter": 1
-          },
-          {
-            "Text": "、"
-          },
-          {
-            "Text": "手枪 3 回合",
-            "Parameter": 2
-          },
-          {
-            "Text": "、"
-          },
-          {
-            "Text": "狙击 3 回合",
-            "Parameter": 3
-          },
-          {
-            "Text": "。"
-          }
-        ]
-      },
-      {
-        "Command": [
-          {
-            "Text": "/duel"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "time",
-            "Parameter": 0
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "1",
-            "Parameter": 1
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "将"
-          },
-          {
-            "Text": "单回合时限",
-            "Parameter": 0
-          },
-          {
-            "Text": "设为"
-          },
-          {
-            "Text": "1 分钟（60 秒）",
-            "Parameter": 1
-          },
-          {
-            "Text": "。"
-          }
-        ]
-      }
-    ]
-  },
-  {
-    "Name": "/dp",
-    "Console": "css_dp",
-    "Module": "单挑",
-    "Summary": "暂停单挑",
-    "Permission": "@css/root",
-    "Usage": [
-      "/dp"
-    ],
-    "Parameters": [
-      "无参数，等同 /duel pause。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "duel-plugin/CaorenDuelPlugin.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/dp"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "无参数，等同 /duel pause。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/dr",
-    "Console": "css_dr",
-    "Module": "单挑",
-    "Summary": "恢复单挑",
-    "Permission": "@css/root",
-    "Usage": [
-      "/dr"
-    ],
-    "Parameters": [
-      "无参数，等同 /duel resume。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "duel-plugin/CaorenDuelPlugin.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/dr"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "无参数，等同 /duel resume。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/duel_map",
-    "Console": "css_duel_map",
-    "Module": "单挑",
-    "Summary": "切换单挑地图",
-    "Permission": "@css/root",
-    "Usage": [
-      "/duel_map <序号|地图名|创意工坊ID>"
-    ],
-    "Parameters": [
-      "参数与 /duel map 相同；会切换全服地图。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "duel-plugin/CaorenDuelPlugin.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/duel_map"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "<序号|地图名|创意工坊ID>",
-          "Parameter": 0
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "参数与 /duel map 相同；会切换全服地图。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/duel_maps",
-    "Console": "css_duel_maps",
-    "Module": "单挑",
-    "Summary": "单挑地图列表",
-    "Permission": "@css/root",
-    "Usage": [
-      "/duel_maps"
-    ],
-    "Parameters": [
-      "无参数，查看可切换地图及序号。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "duel-plugin/CaorenDuelPlugin.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/duel_maps"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "无参数，查看可切换地图及序号。"
         }
       ]
     ],
@@ -5864,11 +4962,11 @@
     "Permission": "@css/root",
     "Usage": [
       "/ps <文件名|别名|完整路径>",
-      "/ps 0"
+      "/ps 0|1"
     ],
     "Parameters": [
-      "0禁用音效广播模块。文件名使用配置前缀，别名来自SoundMap，完整路径按插件规则处理。",
-      "解析多个词时按完整参数字符串匹配音效；音效播放影响全服。"
+      "0/off/false 关闭，1/on/true 开启。可输入配置里的音效别名、文件名或完整路径。",
+      "带空格的路径请用英文双引号括起；音效向全服播放。"
     ],
     "Examples": [],
     "Notes": [],
@@ -5896,7 +4994,7 @@
           "Text": " "
         },
         {
-          "Text": "0",
+          "Text": "0|1",
           "Parameter": 0
         }
       ]
@@ -5904,132 +5002,12 @@
     "ColoredParameters": [
       [
         {
-          "Text": "0禁用音效广播模块。"
-        },
-        {
-          "Text": "文件名",
-          "Parameter": 0
-        },
-        {
-          "Text": "使用配置前缀，"
-        },
-        {
-          "Text": "别名",
-          "Parameter": 0
-        },
-        {
-          "Text": "来自SoundMap，"
-        },
-        {
-          "Text": "完整路径",
-          "Parameter": 0
-        },
-        {
-          "Text": "按插件规则处理。"
+          "Text": "0/off/false 关闭，1/on/true 开启。可输入配置里的音效别名、文件名或完整路径。"
         }
       ],
       [
         {
-          "Text": "解析多个词时按完整参数字符串匹配音效；音效播放影响全服。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/alias_reload",
-    "Console": "css_alias_reload",
-    "Module": "指令别名",
-    "Summary": "重载指令别名配置",
-    "Permission": "@css/root",
-    "Usage": [
-      "/alias_reload"
-    ],
-    "Parameters": [
-      "无参数，仅重新读取和注册Alias别名，不重载其他模块。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/PluginSplit/CaorenCupQOL_Alias/AliasFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/alias_reload"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "无参数，仅重新读取和注册Alias别名，不重载其他模块。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/p1",
-    "Console": "css_p1",
-    "Module": "指令别名",
-    "Summary": "暂停比赛的当前配置别名",
-    "Permission": "Alias.Permission，当前为@css/changemap",
-    "Usage": [
-      "/p1"
-    ],
-    "Parameters": [
-      "当前配置映射mp_pause_match，无参数；如修改Alias配置，以 /alias_list 的实时映射为准。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/PluginSplit/CaorenCupQOL_Alias/AliasFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/p1"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "当前配置映射mp_pause_match，无参数；如修改Alias配置，以 /alias_list 的实时映射为准。"
-        }
-      ]
-    ],
-    "WorkedExamples": []
-  },
-  {
-    "Name": "/un",
-    "Console": "css_un",
-    "Module": "指令别名",
-    "Summary": "恢复比赛的当前配置别名",
-    "Permission": "Alias.Permission，当前为@css/changemap",
-    "Usage": [
-      "/un"
-    ],
-    "Parameters": [
-      "当前配置映射mp_unpause_match，无参数；如修改Alias配置，以 /alias_list 的实时映射为准。"
-    ],
-    "Examples": [],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/PluginSplit/CaorenCupQOL_Alias/AliasFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/un"
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "当前配置映射mp_unpause_match，无参数；如修改Alias配置，以 /alias_list 的实时映射为准。"
+          "Text": "带空格的路径请用英文双引号括起；音效向全服播放。"
         }
       ]
     ],
@@ -6452,106 +5430,6 @@
     "WorkedExamples": []
   },
   {
-    "Name": "/radarcolor",
-    "Console": "css_radarcolor",
-    "Module": "小地图颜色",
-    "Summary": "查询或重新分配队友颜色",
-    "Permission": "@css/root",
-    "Usage": [
-      "/radarcolor [status|apply]"
-    ],
-    "Parameters": [
-      "省略或status查询状态；apply/fix重新分配当前玩家颜色。",
-      "颜色修复常开。0/off/disable不会关闭，只重新应用并提示常开；1/on/enable同样重新应用。"
-    ],
-    "Examples": [
-      "/radarcolor apply"
-    ],
-    "Notes": [],
-    "Sources": [
-      "game-plugin/PluginSplit/CaorenCupQOL_RadarColor/RadarColorFeature.cs"
-    ],
-    "ColoredUsage": [
-      [
-        {
-          "Text": "/radarcolor"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "[status|apply]",
-          "Parameter": 0
-        }
-      ]
-    ],
-    "ColoredParameters": [
-      [
-        {
-          "Text": "省略或"
-        },
-        {
-          "Text": "status",
-          "Parameter": 0
-        },
-        {
-          "Text": "查询状态；"
-        },
-        {
-          "Text": "apply/fix",
-          "Parameter": 0
-        },
-        {
-          "Text": "重新分配当前玩家颜色。"
-        }
-      ],
-      [
-        {
-          "Text": "颜色修复常开。"
-        },
-        {
-          "Text": "0/off/disable",
-          "Parameter": 0
-        },
-        {
-          "Text": "不会关闭，只重新应用并提示常开；"
-        },
-        {
-          "Text": "1/on/enable",
-          "Parameter": 0
-        },
-        {
-          "Text": "同样重新应用。"
-        }
-      ]
-    ],
-    "WorkedExamples": [
-      {
-        "Command": [
-          {
-            "Text": "/radarcolor"
-          },
-          {
-            "Text": " "
-          },
-          {
-            "Text": "apply",
-            "Parameter": 0
-          }
-        ],
-        "Effect": [
-          {
-            "Text": "重新分配当前玩家颜色",
-            "Parameter": 0
-          },
-          {
-            "Text": "，颜色修复仍保持常开。"
-          }
-        ]
-      }
-    ]
-  },
-  {
     "Name": "/caudio",
     "Console": "css_caudio",
     "Module": "统一音频服务",
@@ -6652,5 +5530,51 @@
       ]
     ],
     "WorkedExamples": []
+  },
+  {
+    "Name": "/hd",
+    "Console": "css_hd",
+    "Module": "特色玩法",
+    "Summary": "自动或手动设置头部大小",
+    "Permission": "@css/root",
+    "Usage": ["/hd 0", "/hd 1 [强度]", "/hd 2 <玩家名片段|t|ct> <倍率>"],
+    "Parameters": [
+      "0 关闭并恢复 1x；1 按本场净击杀自动缩放，强度为有限正数，省略时为 1。",
+      "2 手动；目标可以是在线玩家的唯一名字片段（允许空格）或 t、ct。倍率须大于 0、不超过 20。"
+    ],
+    "Examples": ["/hd 1 0.5", "/hd 2 Player Name 1.5", "/hd 2 ct 2"],
+    "Notes": [
+      "个人设置优先于队伍；自动与手动互斥。同一手动模式内的连续操作会保留其他设置。",
+      "默认关闭。重生、回合和同图重连继续生效；换图、重启、重载或 /reset_plu 清空。",
+      "超过 3x 时，部分头部边缘可能无法命中。"
+    ],
+    "WorkedExamples": [
+      {"Command": [{"Text": "/hd 1 0.5"}], "Effect": [{"Text": "自动随战绩缩放头部，强度为 0.5。"}]},
+      {"Command": [{"Text": "/hd 2 Player Name 1.5"}], "Effect": [{"Text": "将唯一匹配的玩家头部放大至 1.5 倍。"}]},
+      {"Command": [{"Text": "/hd 2 ct 2"}], "Effect": [{"Text": "将 CT 的头部放大至 2 倍。"}]}
+    ],
+    "Sources": ["game-plugin/Features/HeadSizeFeature.cs", "game-plugin/Features/HeadSize/HeadSizeRules.cs"]
+  },
+  {
+    "Name": "/fv",
+    "Console": "css_friends_vine / css_fv",
+    "Module": "特色玩法",
+    "Summary": "同队玩家周期性变大变小",
+    "Permission": "@css/root",
+    "Usage": ["/friends_vine <最小倍数> <最大倍数> <周期秒数>", "/fv <最小倍数> <最大倍数> <周期秒数>", "/fv 0"],
+    "Parameters": [
+      "三项都为有限正数；最大倍数不小于最小倍数。倍数相对于玩家开启前的体型。",
+      "周期单位为秒，表示从最小到最大再回到最小的完整时间。"
+    ],
+    "Examples": ["/fv 0.8 1.2 2", "/friends_vine 0"],
+    "Notes": [
+      "默认关闭。管理员须在 T 或 CT 阵营内开启，仅影响自己的阵营；控制台可用 css_fv 0 全场关闭。",
+      "跨回合持续；死亡暂停、复活继续。单独输入 0 全场关闭并恢复原体型。"
+    ],
+    "WorkedExamples": [
+      {"Command": [{"Text": "/fv 0.8 1.2 2"}], "Effect": [{"Text": "自己的阵营在 0.8 到 1.2 倍之间循环缩放，每 2 秒一圈。"}]},
+      {"Command": [{"Text": "/friends_vine 0"}], "Effect": [{"Text": "停止所有阵营的循环缩放，恢复原体型。"}]}
+    ],
+    "Sources": ["game-plugin/Features/FriendsVineFeature.cs"]
   }
 ]

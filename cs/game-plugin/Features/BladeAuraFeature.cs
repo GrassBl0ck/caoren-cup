@@ -54,13 +54,13 @@ public class BladeAuraFeature : ICaorenFeature
 
         if (argCount == 1)
         {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \u0004{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \u0004/aura <t/ct/all/0> [击退联动1/0] [衰减倍率] [最低生效伤害]");
-                CaorenCupUtils.PrintToChat(player, "说明: \u0001接 \u00040\u0001 为禁用。衰减指每超出原版刀距一倍，伤害衰减多少。");
-                CaorenCupUtils.PrintToChat(player, "范例: \u0004/aura all 1 0.5 15 \u0001(全员开启，带击退，50%衰减，伤害衰减到15以下则剑气消散)");
-            }
+            PrintUsage(player);
+            return;
+        }
+
+        if (argCount > 5)
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -68,6 +68,12 @@ public class BladeAuraFeature : ICaorenFeature
 
         if (targetArg == "0")
         {
+            if (argCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 剑气模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -76,7 +82,7 @@ public class BladeAuraFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 \u0004t\u0001, \u0004ct\u0001, \u0004all\u0001，或使用 \u00040\u0001 禁用。");
+            PrintUsage(player);
             return;
         }
 
@@ -84,9 +90,13 @@ public class BladeAuraFeature : ICaorenFeature
         float decay = _config.Aura.DecayRate;
         int minDmg = _config.Aura.MinDamage;
 
-        if (argCount >= 3 && info.GetArg(2) != "-") allowKb = info.GetArg(2) == "1";
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), decay, out decay)) { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的衰减倍率参数。"); return; }
-        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), minDmg, out minDmg)) { if (player != null) CaorenCupUtils.PrintToChat(player, "无效的最低伤害参数。"); return; }
+        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalSwitch(info.GetArg(2), allowKb, out allowKb))
+        {
+            PrintUsage(player);
+            return;
+        }
+        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), decay, out decay)) { PrintUsage(player); return; }
+        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), minDmg, out minDmg)) { PrintUsage(player); return; }
 
         _config.Aura.Enabled = true;
         _config.Aura.Target = targetArg;
@@ -98,6 +108,9 @@ public class BladeAuraFeature : ICaorenFeature
         string kbStr = allowKb ? "开启" : "关闭";
         CaorenCupUtils.PrintToChatAll($"剑气已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 击退: \u0004{kbStr}\u0001 | 折减: \u0004{decay * 100}%\u0001 | 溃散阈值: \u0004{minDmg}\u0001");
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/aura");
 
     // --- 核心：剑气挥出逻辑 ---
     private HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
@@ -131,6 +144,8 @@ public class BladeAuraFeature : ICaorenFeature
             (float)(Math.Sin(yaw) * Math.Cos(pitch)),
             (float)(-Math.Sin(pitch))
         );
+
+        ModifierVisualEffects.Blade(eyePos, aForward, yaw, isHeavy);
 
         foreach (var enemy in Utilities.GetPlayers())
         {

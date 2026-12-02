@@ -347,11 +347,10 @@
                             <select id="game-mode-id">
                                 <option value="competitive">Competitive（竞技）</option>
                                 <option value="rush">RUSH</option>
-                                <option value="duel">Duel（单挑）</option>
                                 <option value="ability">Ability（异能）</option>
                                 <option value="random" hidden disabled>随机乱斗</option>
                                 <option value="undercover" disabled>Undercover（卧底，尚未加载）</option>
-                                <option value="unbalanced" disabled>Unbalanced（非对称，尚未加载）</option>
+                                <option value="unbalanced" hidden disabled>非对称竞技</option>
                             </select>
                         </label>
                         <label>
@@ -374,62 +373,9 @@
                     </div>
                 </label>
 
-                <label class="match-options-row" style="display:none;" aria-hidden="true">
-                    <input type="checkbox" id="match-option-duel">
-                    <div>
-                        <div class="match-options-title">&#21551;&#29992;&#21333;&#25361;&#27169;&#24335;</div>
-                        <div class="match-options-desc">&#24320;&#21551;&#21518;&#65292;&#26412;&#23616;&#21482;&#21462;&#21069;&#20004;&#21517;&#29609;&#23478;&#36827;&#34892; 1v1&#65292;&#36339;&#36807;&#38431;&#38271;&#36873;&#20154;&#12289;&#22320;&#22270; BP&#12289;&#36873;&#36793;&#21644;&#21351;&#24213;&#27969;&#31243;&#12290;&#27491;&#24335;&#24320;&#22987;&#26102;&#20250;&#19979;&#21457;&#30701;&#22238;&#21512;&#21333;&#25361;&#35268;&#21017;&#12290;</div>
-                    </div>
-                </label>
-
                 <div class="match-options-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <label><span class="match-options-title">A 队名称</span><input id="match-option-team-a-name" type="text" maxlength="32" value="A队"></label>
                     <label><span class="match-options-title">B 队名称</span><input id="match-option-team-b-name" type="text" maxlength="32" value="B队"></label>
-                </div>
-
-                <div class="match-options-row" id="duel-options-row">
-                    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;width:100%;">
-                        <label>
-                            <div class="match-options-title">&#21333;&#25361;&#22320;&#22270;</div>
-                            <select id="match-option-duel-map">
-                                <option value="5e_akm4_aim_duel" data-workshop-id="3250543760">5e_akm4_aim_duel</option>
-                                <option value="AIM Map" data-workshop-id="3084291314">AIM Map</option>
-                                <option value="aim_awp [CS2 Port]" data-workshop-id="3444237717">aim_awp [CS2 Port]</option>
-                                <option value="The_Arena" data-workshop-id="3529094738">The_Arena</option>
-                                <option value="5e_awp_space" data-workshop-id="3250550000">5e_awp_space</option>
-                                <option value="AIM TRAINING DUEL" data-workshop-id="3714852830">AIM TRAINING DUEL</option>
-                                <option value="AimDuel" data-workshop-id="3581460570">AimDuel</option>
-                            </select>
-                            <div id="duel-map-workshop-notice" class="match-options-desc" style="margin-top:6px;"></div>
-                        </label>
-                        <label>
-                            <div class="match-options-title">&#22238;&#21512;&#20998;&#38047;</div>
-                            <input id="match-option-duel-round-time" type="number" min="0.25" max="5" step="0.25" value="1">
-                        </label>
-                        <label>
-                            <div class="match-options-title">手枪回合</div>
-                            <input id="match-option-duel-pistol-rounds" type="number" min="0" max="99" step="1" value="8">
-                        </label>
-                        <label>
-                            <div class="match-options-title">步枪回合</div>
-                            <input id="match-option-duel-rifle-rounds" type="number" min="0" max="99" step="1" value="16">
-                        </label>
-                        <label>
-                            <div class="match-options-title">狙击回合</div>
-                            <input id="match-option-duel-sniper-rounds" type="number" min="0" max="99" step="1" value="12">
-                        </label>
-                        <label>
-                            <div class="match-options-title">道具模式</div>
-                            <select id="match-option-duel-utility-mode">
-                                <option value="none">不启用道具</option>
-                                <option value="random1">每回合随机 1 道具</option>
-                                <option value="random2">每回合随机 2 道具</option>
-                                <option value="random3">每回合随机 3 道具</option>
-                                <option value="full">每回合 4 道具</option>
-                            </select>
-                            <div class="match-options-desc">不含诱饵弹，闪光最多 1 个。</div>
-                        </label>
-                    </div>
                 </div>
 
                 <div class="match-options-row" id="match-option-test-bots-row" style="display:none;">
@@ -556,14 +502,6 @@
                         <label class="caoren-mod-field">倍率 <input id="caoren-cash-multiplier" type="number" min="0" max="10" step="0.1" value="1.5"></label>
                         <label class="caoren-mod-field">回合奖励 <input id="caoren-cash-round" type="checkbox" checked></label>
                         <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('cash','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('cash','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>玩家 FOV</h5>
-                        <p>对应 <code>css_fov</code>。调整玩家视野范围。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-fov-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">FOV <input id="caoren-fov-value" type="number" min="30" max="150" step="1" value="100"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('fov','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('fov','disable')">禁用</button></div>
                     </div>
 
                     <div class="caoren-mod-card">

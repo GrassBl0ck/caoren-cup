@@ -37,31 +37,29 @@ public sealed class FriendsVineFeature : ICaorenFeature
 
     private void OnCommand(CCSPlayerController? player, CommandInfo info)
     {
+        bool stop = info.ArgCount == 2 && info.GetArg(1) == "0";
+        FriendsVineCycle? cycle = null;
+        if (!stop && (info.ArgCount != 4 || !FriendsVineCycle.TryParse(
+                info.GetArg(1), info.GetArg(2), info.GetArg(3), out cycle)))
+        {
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fv");
+            return;
+        }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
             Reply(player, info, "你没有权限使用此指令。");
             return;
         }
-
-        if (info.ArgCount == 2 && info.GetArg(1) == "0")
+        if (stop)
         {
             _runtime.StopAll();
             CaorenCupUtils.PrintToChatAll("已停止所有玩家的循环缩放，并恢复原体型。");
             return;
         }
-
-        if (info.ArgCount != 4 || !FriendsVineCycle.TryParse(
-                info.GetArg(1), info.GetArg(2), info.GetArg(3), out var cycle))
-        {
-            Reply(player, info, "用法：/fv <最小倍数> <最大倍数> <周期秒数>；/fv 0 全场停止。");
-            Reply(player, info, "倍数和周期必须是有限正数，最大值不能小于最小值。例如：/fv 0.8 1.2 2");
-            return;
-        }
-
         if (player == null || !player.IsValid ||
             player.TeamNum is not ((byte)CsTeam.Terrorist) and not ((byte)CsTeam.CounterTerrorist))
         {
-            Reply(player, info, "开启效果需要管理员在游戏内加入 T 或 CT；控制台可用 css_fv 0 全场停止。");
+            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fv");
             return;
         }
 

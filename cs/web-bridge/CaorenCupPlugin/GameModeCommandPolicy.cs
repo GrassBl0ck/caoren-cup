@@ -9,7 +9,6 @@ public static class GameModeCommandPolicy
         "competitive",
         "random",
         "rush",
-        "duel",
         "ability",
         "undercover",
         "unbalanced",
@@ -33,7 +32,7 @@ public static class GameModeCommandPolicy
 
     private static readonly Regex SafeValue = new(@"\A[A-Za-z0-9_.-]+\z", RegexOptions.CultureInvariant);
 
-    public static bool IsAllowedMode(string modeId) => AllowedModes.Contains(modeId);
+    public static bool IsAllowedMode(string? modeId) => modeId is not null && AllowedModes.Contains(modeId);
 
     public static bool IsAllowedCvar(string name, string value) =>
         AllowedCvars.Contains(name) && SafeValue.IsMatch(value);

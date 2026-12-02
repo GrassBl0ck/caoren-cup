@@ -65,6 +65,17 @@ assert.equal(classifyServerCommand('host_workshop_map 3250543760'), 'map');
 assert.equal(classifyServerCommand('wp_refresh 76561198000000001 safe'), 'cosmetic');
 assert.equal(classifyServerCommand('sv_cheats 1'), 'unknown');
 
+const retiredCommands = [
+  'css_eco 3000', 'CSS_TAG ct default', 'css_magic all 60 20', 'css_fov t 120',
+  'css_alias_reload', 'css_p1', 'css_un', 'css_radarcolor apply',
+];
+const modifiersEnabled = baseSession({
+  matchOptions: { ...baseSession().matchOptions, caorenModifiersEnabled: true },
+});
+for (const command of retiredCommands) {
+  assert.equal(classifyServerCommand(command), 'unknown', command);
+  assertRejected(modifiersEnabled, command);
+}
 const legacyMatchzyCompetitive = baseSession();
 assertAllowed(legacyMatchzyCompetitive, 'mp_restartgame 1');
 assertAllowed(legacyMatchzyCompetitive, 'mp_warmup_end');

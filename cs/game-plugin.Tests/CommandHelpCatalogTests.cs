@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CaorenCup.Features.InGameMenu;
 using Xunit;
 
@@ -9,12 +10,36 @@ public sealed class CommandHelpCatalogTests
     public void Embedded_catalog_is_complete_unique_and_alphabetically_ordered()
     {
         var catalog = CommandHelpCatalog.Load();
-        Assert.Equal(53, catalog.Entries.Count);
+        Assert.Equal(42, catalog.Entries.Count);
         Assert.Equal(catalog.Entries.OrderBy(e => e.Name.TrimStart('/'), StringComparer.OrdinalIgnoreCase), catalog.Entries);
         Assert.Equal(catalog.Entries.Count, catalog.Entries.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(catalog.Entries, e => { Assert.NotEmpty(e.Usage); Assert.NotEmpty(e.Parameters); Assert.NotEmpty(e.Sources); });
-        foreach (var name in new[] { "/acc", "/loadout", "/mod", "/move", "/duel", "/notice", "/wp_refresh", "/crcvote_admin" })
+        foreach (var name in new[] { "/acc", "/loadout", "/combat", "/move", "/notice", "/wp_refresh", "/crcvote_admin" })
             Assert.Contains(catalog.Entries, e => e.Name == name);
+    }
+
+    [Fact]
+    public void Admin_help_contains_no_retired_duel_command_references()
+    {
+        var entries = System.Text.Json.JsonSerializer.Serialize(CommandHelpCatalog.Load().Entries);
+        Assert.DoesNotMatch(@"(?i)(?:/|\bcss_)(?:duel(?:_maps?)?|dp|dr)\b", entries);
+    }
+
+    [Fact]
+    public void Private_help_and_admin_menu_use_the_same_precise_parameter_text()
+    {
+        var catalog = CommandHelpCatalog.Load();
+        foreach (string name in new[] { "/kh", "/dj", "/hpcap", "/hd", "/fv", "/fh", "/dmg", "/ammo" })
+        {
+            var entry = catalog.Entries.Single(e => e.Name == name);
+            var lines = CaorenCupCommandHelp.Lines(name).ToArray();
+            Assert.Contains(entry.Console, lines[0]);
+            Assert.All(entry.Usage, usage => Assert.Contains($"用法：{usage}", lines));
+            Assert.All(entry.Parameters, parameter => Assert.Contains($"参数：{parameter}", lines));
+        }
+        Assert.Contains(CaorenCupCommandHelp.Lines("/hpcap"), line => line.Contains("/hpcap 0 99"));
+        Assert.Contains(CaorenCupCommandHelp.Lines("/fv"), line => line.Contains("/friends_vine"));
+        Assert.Contains(CaorenCupCommandHelp.Lines("/kh"), line => line.Contains("/kh ct -10"));
     }
 
     [Fact]
@@ -57,8 +82,6 @@ public sealed class CommandHelpCatalogTests
         Assert.Contains(loadout.Parameters, text => text.Contains("2仅T、3仅CT"));
         var ammo = catalog.Entries.Single(e => e.Name == "/ammo");
         Assert.Contains(ammo.Parameters, text => text.Contains("不支持 -"));
-        var duel = catalog.Entries.Single(e => e.Name == "/duel");
-        Assert.Contains(duel.Parameters, text => text.Contains("15秒"));
         Assert.True(catalog.DetailLines(loadout).Count > CommandHelpCatalog.DetailPageSize);
     }
 }

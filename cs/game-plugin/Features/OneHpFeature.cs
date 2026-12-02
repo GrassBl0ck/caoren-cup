@@ -82,15 +82,13 @@ public class OneHpFeature : ICaorenFeature
 
         if (argCount == 1)
         {
-            if (player != null)
-            {
-                CaorenCupUtils.PrintToChat(player, $"当前状态: \u0004{GetStatusInfo()}");
-                CaorenCupUtils.PrintToChat(player, "用法: \u0004/1hp <t/ct/all/0> <模式1/2> [值1] [值2] [值3] [值4]");
-                CaorenCupUtils.PrintToChat(player, " \u0004模式 1\u0001 (转生): [值1]=\u000D0原地/1己家/2敌家\u0001, [值2]=\u000D延迟秒数\u0001, [值3]=\u000D复活血量\u0001, [值4]=\u000D无敌秒数");
-                CaorenCupUtils.PrintToChat(player, " \u0004模式 2\u0001 (自爆): [值1]=\u000D爆炸伤害\u0001, [值2]=\u000D爆炸半径");
-                CaorenCupUtils.PrintToChat(player, "说明: \u0001接 \u00040\u0001 为直接禁用本模块。");
-                CaorenCupUtils.PrintToChat(player, "半径参考: \u0001近身\u000464\u0001 | 霰弹\u0004300\u0001 | 炸雷\u0004350\u0001 | C4\u0004500~1500");
-            }
+            PrintUsage(player);
+            return;
+        }
+
+        if (argCount > 7)
+        {
+            PrintUsage(player);
             return;
         }
 
@@ -98,6 +96,12 @@ public class OneHpFeature : ICaorenFeature
 
         if (targetArg == "0")
         {
+            if (argCount != 2)
+            {
+                PrintUsage(player);
+                return;
+            }
+
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 秽土转生模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -106,13 +110,13 @@ public class OneHpFeature : ICaorenFeature
 
         if (targetArg != "t" && targetArg != "ct" && targetArg != "all")
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "无效阵营，请使用 \u0004t\u0001, \u0004ct\u0001, \u0004all\u0001，或使用 \u00040\u0001 禁用。");
+            PrintUsage(player);
             return;
         }
 
         if (argCount < 3 || !CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), _config.OneHp.Mode, out int mode) || mode < 1 || mode > 2)
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "模式代码错误，请使用 1 (转生) 或 2 (自爆)。");
+            PrintUsage(player);
             return;
         }
 
@@ -121,10 +125,15 @@ public class OneHpFeature : ICaorenFeature
         float arg3 = _config.OneHp.Arg3;
         float arg4 = _config.OneHp.Arg4;
 
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), arg1, out arg1)) return;
-        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), arg2, out arg2)) return;
-        if (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), arg3, out arg3)) return;
-        if (argCount >= 7 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)) return;
+        if ((argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), arg1, out arg1)) ||
+            (argCount >= 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), arg2, out arg2)) ||
+            (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), arg3, out arg3)) ||
+            (argCount >= 7 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)) ||
+            (mode == 1 && argCount >= 4 && info.GetArg(3) != "-" && arg1 is not (0f or 1f or 2f)))
+        {
+            PrintUsage(player);
+            return;
+        }
 
         _config.OneHp.Enabled = true;
         _config.OneHp.Target = targetArg;
@@ -138,6 +147,9 @@ public class OneHpFeature : ICaorenFeature
         string modeStr = mode == 1 ? "秽土转生" : "死后自爆";
         CaorenCupUtils.PrintToChatAll($"效果已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 模式: \u0004{modeStr}\u0001");
     }
+
+    private static void PrintUsage(CCSPlayerController? player) =>
+        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/1hp");
 
     // --- 锁血机制 ---
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
@@ -190,8 +202,8 @@ public class OneHpFeature : ICaorenFeature
         }
         else if (mode == 2) // 模式2：正常死，自爆
         {
-            ExecuteExplosion(player, (int)_config.OneHp.Arg1, _config.OneHp.Arg2);
             _triggeredPlayers.Add(player.Index);
+            ExecuteExplosion(player, (int)_config.OneHp.Arg1, _config.OneHp.Arg2);
         }
 
         return HookResult.Continue;
@@ -304,7 +316,9 @@ public class OneHpFeature : ICaorenFeature
         var pawn = player.PlayerPawn.Value;
         if (pawn == null) return;
 
-        Vector center = new Vector(pawn.AbsOrigin!.X, pawn.AbsOrigin.Y, pawn.AbsOrigin.Z);
+        if (pawn.AbsOrigin is not { } origin) return;
+        Vector center = new Vector(origin.X, origin.Y, origin.Z);
+        ModifierVisualEffects.Flash(ModifierVisualEffects.Explosion, center);
 
         foreach (var enemy in Utilities.GetPlayers())
         {

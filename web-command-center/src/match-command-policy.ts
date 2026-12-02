@@ -44,7 +44,6 @@ const CAOREN_MODIFIER_COMMANDS = new Set([
   'css_aura',
   'css_cash',
   'css_dj',
-  'css_fov',
   'css_hpcap',
   'reset_plu',
   'css_dmg',
@@ -58,8 +57,6 @@ const CAOREN_MODIFIER_COMMANDS = new Set([
   'css_ffire',
   'css_fh',
   'css_wspd',
-  'css_tag',
-  'css_magic',
   'css_bq',
 ]);
 

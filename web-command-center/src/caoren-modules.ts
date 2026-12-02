@@ -68,13 +68,6 @@ const TEAM_OPTIONS: CaorenModOption[] = [
   { label: '全体玩家', value: 'all' },
 ];
 
-const TEAM_OPTIONS_WITH_VIP: CaorenModOption[] = [
-  { label: 'T 阵营', value: 't' },
-  { label: 'CT 阵营', value: 'ct' },
-  { label: '全体玩家', value: 'all' },
-  { label: 'VIP 玩家', value: 'vip' },
-];
-
 const ESP_MODE_OPTIONS: CaorenModOption[] = [
   { label: '持续透视', value: 0 },
   { label: '准星指着透', value: 1 },
@@ -177,15 +170,8 @@ export const CAOREN_MOD_MODULES: CaorenModModule[] = [
     buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_cash 0' : cmd(['css_cash', t, n(v, 'multiplier', 1), b01(v, 'roundReward', true)]); },
   }),
   makeModule({
-    id: 'fov', name: 'FOV', title: 'FOV', command: 'css_fov', aliases: ['fov', 'fieldofview'], category: '基础修改',
-    description: '视野 FOV 调整。命令：css_fov <t/ct/all/0> <30-150>。',
-    params: [pTeam(), pNum('value', 'FOV 数值', 110, 30, 150, 1)],
-    examples: ['css_fov all 110', 'css_fov 0'],
-    buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_fov 0' : cmd(['css_fov', t, n(v, 'value', 110)]); },
-  }),
-  makeModule({
     id: 'doublejump', name: 'DJ / DoubleJump', title: '二段跳/多段跳', command: 'css_dj', aliases: ['dj', 'doublejump', 'DoubleJump'], category: '基础修改',
-    description: '二段跳/多段跳控制。命令：css_dj <t/ct/all/0> <跳跃次数> <高度力度> <上升期起跳true/false>。',
+    description: '二段跳/多段跳控制。命令：css_dj <t/ct/all> <跳跃次数> [向上推力] [上升期起跳 true/false]；css_dj 0 关闭。无效阵营不会改动设置。',
     params: [pTeam(), pNum('jumps', '额外跳跃次数', 2, 1, 10, 1), pNum('velocity', '高度力度', 300, 0, 2000, 10), pBool('allowInstantJump', '上升期也能起跳', true, 'true=空中上升阶段也能继续跳；false=必须下落阶段才能连跳。')],
     examples: ['css_dj t 2 300 true', 'css_dj all 3 250 false', 'css_dj 0'],
     buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_dj 0' : cmd(['css_dj', t, n(v, 'jumps', 2), n(v, 'velocity', 300), btf(v, 'allowInstantJump', true)]); },
@@ -220,10 +206,15 @@ export const CAOREN_MOD_MODULES: CaorenModModule[] = [
   }),
   makeModule({
     id: 'kh', name: 'KH / KillHeal', title: '击杀回血/击杀扣血', command: 'css_kh', aliases: ['kh', 'killheal', 'KillHeal', '击杀'], category: '生命修改',
-    description: '击杀后恢复或扣除击杀者血量；支持 T、CT、全员、VIP。血量上下限由 css_hpcap 控制。命令：css_kh <t/ct/all/vip/0> [变动数值]。',
-    params: [pTeam('目标', TEAM_OPTIONS_WITH_VIP), pNum('amount', '击杀后血量变化', 25, -1000, 1000, 1)],
-    examples: ['css_kh t 50', 'css_kh vip -10', 'css_kh 0'],
-    buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_kh 0' : cmd(['css_kh', t, n(v, 'amount', 25)]); },
+    description: '击杀后恢复或扣除击杀者血量；支持 T、CT、全员。血量上下限由 css_hpcap 控制。命令：css_kh <t/ct/all/0> [变动数值]。',
+    params: [pTeam('目标'), pNum('amount', '击杀后血量变化', 25, -1000, 1000, 1)],
+    examples: ['css_kh t 50', 'css_kh ct -10', 'css_kh 0'],
+    buildCommand: (v) => {
+      const t = target(v);
+      if (isOffTarget(t)) return 'css_kh 0';
+      if (t !== 't' && t !== 'ct' && t !== 'all') throw new Error('击杀回血目标必须是 t、ct 或 all。');
+      return cmd(['css_kh', t, n(v, 'amount', 25)]);
+    },
   }),
   makeModule({
     id: 'kb', name: 'KB / KnockBack', title: '动能击退', command: 'css_kb', aliases: ['kb', 'knockback', 'KnockBack'], category: '物理修改',
@@ -273,20 +264,6 @@ export const CAOREN_MOD_MODULES: CaorenModModule[] = [
     params: [pTeam(), pNum('switchSpeed', '切枪速度 %', 100, 0, 1000, 1), pNum('fireSpeed', '射击速度 %', 200, 0, 1000, 1)],
     examples: ['css_wspd all 100 200', 'css_wspd ct 80 150', 'css_wspd 0'],
     buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_wspd 0' : cmd(['css_wspd', t, n(v, 'switchSpeed', 100), n(v, 'fireSpeed', 200)]); },
-  }),
-  makeModule({
-    id: 'tag', name: 'TAG / Tagging', title: '受击速度控制', command: 'css_tag', aliases: ['tag', 'tagging', 'TaggingControl'], category: '移动修改',
-    description: '控制玩家被击中后的减速倍率。df/default 恢复官方默认。命令：css_tag <目标/0> <倍率/df>。',
-    params: [pTeam(), pText('value', '速度倍率 / df', '1.0', '填 df/default 恢复默认；0 表示无减速；1.0 表示原版减速。')],
-    examples: ['css_tag t 1.0', 'css_tag ct df', 'css_tag 0'],
-    buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_tag 0' : cmd(['css_tag', t, s(v, 'value', '1.0')]); },
-  }),
-  makeModule({
-    id: 'magic', name: 'MAGIC / MagicBullet', title: '魔法弹道吸附', command: 'css_magic', aliases: ['magic', 'magicbullet', 'Magic'], category: '武器修改',
-    description: '子弹打到墙面或地面时，在指定半径内回溯吸附敌人并造成额外伤害。命令：css_magic <t/ct/all/0> [吸附半径] [单次伤害]。',
-    params: [pTeam('拥有魔法弹道的阵营'), pNum('radius', '吸附半径', 60, 0, 5000, 1), pNum('damage', '单次伤害', 20, 0, 1000, 1)],
-    examples: ['css_magic all 60 20', 'css_magic t 120 15', 'css_magic 0'],
-    buildCommand: (v) => { const t = target(v); return isOffTarget(t) ? 'css_magic 0' : cmd(['css_magic', t, n(v, 'radius', 60), n(v, 'damage', 20)]); },
   }),
   makeModule({
     id: 'bq', name: 'BQ / BombQuiz', title: '黑客攻防/拆包答题', command: 'css_bq', aliases: ['bq', 'bombquiz', 'BombQuiz'], category: '玩法修改',

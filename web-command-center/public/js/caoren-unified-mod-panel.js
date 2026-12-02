@@ -8,7 +8,6 @@
     'css_armor': 'ARMOR',
     'css_aura': 'AURA',
     'css_cash': 'CASH',
-    'css_fov': 'FOV',
     'css_dj': 'DJ',
     'css_hpcap': 'HPCAP',
     'reset_all': 'RESET',
@@ -24,8 +23,6 @@
     'css_ffire': 'FFIRE',
     'css_fh': 'FH',
     'css_wspd': 'WSPD',
-    'css_tag': 'TAG',
-    'css_magic': 'MAGIC',
     'css_bq': 'BQ'
   };
 
@@ -34,7 +31,6 @@
     'css_armor': 'Armor',
     'css_aura': 'Aura',
     'css_cash': 'Cash',
-    'css_fov': 'FOV',
     'css_dj': 'DoubleJump',
     'css_hpcap': 'HpCap',
     'reset_all': 'ResetAll',
@@ -50,8 +46,6 @@
     'css_ffire': 'FriendlyFire',
     'css_fh': 'FireHeal',
     'css_wspd': 'WeaponSpeed',
-    'css_tag': 'TaggingControl',
-    'css_magic': 'Magic',
     'css_bq': 'BombQuiz'
   };
 
@@ -60,7 +54,6 @@
     'css_armor': ['armor', '防弹衣', '护甲'],
     'css_aura': ['aura', 'bladeaura', 'sword', '剑气'],
     'css_cash': ['cash', 'money', 'economy', '经济', '金钱'],
-    'css_fov': ['fov', 'fieldofview', '视野'],
     'css_dj': ['dj', 'doublejump', 'jump', '二段跳', '多段跳'],
     'css_hpcap': ['hpcap', 'hp cap', 'healthcap', 'simplehp', '血量', '生命'],
     'css_dmg': ['dmg', 'damage', '伤害倍率', '锁血'],
@@ -74,8 +67,6 @@
     'css_ffire': ['ffire', 'friendlyfire', 'friendly fire', '友伤'],
     'css_fh': ['fh', 'fireheal', 'fire heal', '火疗', '火焰伤害'],
     'css_wspd': ['wspd', 'weaponspeed', 'weapon speed', '切枪', '射速'],
-    'css_tag': ['tag', 'taggingcontrol', 'tagging control', '受击速度', '减速'],
-    'css_magic': ['magic', 'magicbullet', '魔法弹道', '吸附'],
     'css_bq': ['bq', 'bombquiz', 'bomb quiz', '黑客攻防', '拆包答题']
   };
 
@@ -385,9 +376,9 @@
       const text = String(node.textContent || '');
       let score = 0;
       if (text.indexOf('CaorenCup 修改可视化面板') >= 0) score += 10;
-      if (text.indexOf('无中生有') >= 0 || text.indexOf('玩家 FOV') >= 0 || text.indexOf('一键重置修改') >= 0) score += 4;
+      if (text.indexOf('无中生有') >= 0 || text.indexOf('一键重置修改') >= 0) score += 4;
       if (text.indexOf('推进阶段') >= 0) score += 3;
-      if (text.indexOf('css_ammo') >= 0 || text.indexOf('css_fov') >= 0 || text.indexOf('css_hpcap') >= 0) score += 3;
+      if (text.indexOf('css_ammo') >= 0 || text.indexOf('css_hpcap') >= 0) score += 3;
       if (score > bestScore) {
         best = node;
         bestScore = score;
@@ -418,7 +409,7 @@
       if (el.classList.contains('caoren-unified-mod-shell')) return;
       const text = String(el.textContent || '');
       const hasApply = text.indexOf('应用') >= 0 || text.indexOf('重置所有修改') >= 0;
-      const hasCommand = text.indexOf('对应 css_') >= 0 || text.indexOf('对应 reset_') >= 0 || text.indexOf('css_ammo') >= 0 || text.indexOf('css_fov') >= 0 || text.indexOf('css_hpcap') >= 0 || text.indexOf('第二批新增模块') >= 0;
+      const hasCommand = text.indexOf('对应 css_') >= 0 || text.indexOf('对应 reset_') >= 0 || text.indexOf('css_ammo') >= 0 || text.indexOf('css_hpcap') >= 0 || text.indexOf('第二批新增模块') >= 0;
       const hasPhase = text.indexOf('推进阶段') >= 0 || text.indexOf('终止本局游戏') >= 0 || text.indexOf('配置任务模板') >= 0;
       const isPanelTitle = text.indexOf('CaorenCup 修改可视化面板') >= 0 && text.length < 240;
       if (hasApply && hasCommand && !hasPhase && !isPanelTitle) el.classList.add('caoren-legacy-mod-hidden');

@@ -112,7 +112,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     id: 'unbalanced',
     displayName: 'Unbalanced（非对称竞技）',
     pluginKey: 'CaorenCupGamemode_Unbalanced',
-    availability: 'planned',
+    availability: 'available',
     defaultWarmupSeconds: 15,
     cvars: [],
   },
@@ -125,9 +125,9 @@ export const GAME_MODE_STANDARD_CVARS = standardCvars();
 export const isAvailableGameMode = (modeId: GameModeId): boolean =>
   GAME_MODE_MANIFESTS[modeId].availability === 'available';
 
-// Random is only offered after the connected server confirms its provider is loaded.
+// Optional modes require a heartbeat from their installed game provider.
 export const isLoadedGameMode = (modeId: GameModeId, loaded?: readonly GameModeId[]): boolean =>
-  isAvailableGameMode(modeId) && (modeId !== 'random' || loaded?.includes(modeId) === true);
+  isAvailableGameMode(modeId) && ((modeId !== 'random' && modeId !== 'unbalanced') || loaded?.includes(modeId) === true);
 
 export const normalizeGameModeId = (raw: unknown, legacy?: Partial<MatchOptions>): GameModeId => {
   if (typeof raw === 'string' && raw in GAME_MODE_MANIFESTS) return raw as GameModeId;
