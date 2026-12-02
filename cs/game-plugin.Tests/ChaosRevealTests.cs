@@ -134,23 +134,37 @@ public class ChaosRevealTests
             return double.Parse(match.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         }
         double tile = LengthOf(@"\.Tile \{ width: (\d+)px");
-        double pitch = tile + LengthOf(@"\.Tile \{[^}]*margin-right: (\d+)px");
-        double marker = LengthOf(@"\.MarkerUpper, \.MarkerLower \{ x: (\d+)px");
-        Assert.Equal(RevealDraw.CardCount * pitch, LengthOf(@"\.Track \{ width: (\d+)px"));
-        double start = 0;
+        double pitch = LengthOf(@"\.Lane1 \{ x: (\d+)px");
+        double marker = LengthOf(@"\.Window \{ width: (\d+)px") / 2;
+        Assert.Contains(".MarkerUpper, .MarkerLower { horizontal-align: center;", css);
+        Assert.Equal(2 * marker, LengthOf(@"\.Track \{ width: (\d+)px"));
+        Assert.InRange(pitch - tile, 0, 10);
+        Assert.Contains(".Tile.Run0, .Track.First .Tile { opacity: 1; }", css);
+        double offset = 0;
         foreach (var (phase, stop, seconds) in new[] {
             ("First", RevealDraw.FirstStop, ChaosReveal.FirstSpin), ("Second", RevealDraw.SecondStop, ChaosReveal.SecondSpin) })
         {
-            var rule = System.Text.RegularExpressions.Regex.Match(css, @"\.Track\." + phase + @" \{([^}]+)\}").Groups[1].Value;
-            var end = LengthOf(@"translateX\((-?\d+)px\)", rule);
-            Assert.InRange(marker - end - stop * pitch, 1, tile - 1);
-            Assert.InRange((start - end) / pitch, 9, 12);
-            Assert.Equal((double)seconds, LengthOf(@"animation-duration: ([\d.]+)s", rule), 3);
-            Assert.Contains($"animation-name: Chaos{phase}Pass", rule);
-            var motion = css[css.IndexOf($"@keyframes 'Chaos{phase}Pass'", StringComparison.Ordinal)..];
-            Assert.Equal(start, LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion));
-            Assert.Equal(end, LengthOf(@"100% \{ transform: translateX\((-?\d+)px\)", motion));
-            start = end;
+            Assert.Equal((double)seconds * 2, LengthOf(@"\.Track\." + phase + @" \.Tile \{ animation-duration: ([\d.]+)s"), 3);
+            double next = LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", css[css.IndexOf($"@keyframes 'Chaos{phase}0'", StringComparison.Ordinal)..]);
+            Assert.InRange(marker - next - stop * pitch, 1, tile - 1);
+            Assert.InRange((offset - next) / pitch, 9, 12);
+            for (var i = 0; i < slots.Length; i++)
+            {
+                var cell = reveal.Descendants().Single(el => (string?)el.Attribute("id") == slots[i]);
+                Assert.Equal($"Tile Lane{i % 5} Run{i / 5}", (string?)cell.Attribute("class"));
+                double lane = LengthOf(@"\.Lane" + i % 5 + @" \{ x: (\d+)px");
+                Assert.InRange(lane, 0, 2 * marker - 1);
+                var name = $"Chaos{phase}{i / 5}";
+                Assert.Contains($".Track.{phase} .Run{i / 5} {{ animation-name: {name}; }}", css);
+                var motion = System.Text.RegularExpressions.Regex.Match(css,
+                    "@keyframes '" + name + @"'\s*\{(?:[^{}]|\{[^{}]*\})*\}").Value;
+                // Keep the fallback paint bounds in the window for every bank.
+                Assert.Equal(0d, LengthOf(@"100% \{ transform: translateX\((-?\d+)px\)", motion));
+                Assert.Equal(i * pitch + offset, lane + LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion));
+                Assert.Equal(i * pitch + next, lane + LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", motion));
+                Assert.Equal(i * pitch + next, lane + LengthOf(@"99% \{ transform: translateX\((-?\d+)px\)", motion));
+            }
+            offset = next;
         }
         var known = menu.Descendants().SelectMany(e => e.Attributes().Select(a => (e.Name, a.Name))).ToHashSet();
         foreach (var e in reveal.Descendants())
