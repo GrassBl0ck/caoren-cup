@@ -3934,18 +3934,18 @@
     ]
   },
   {
-    "Name": "/mod",
-    "Console": "css_mod",
+    "Name": "/combat",
+    "Console": "css_combat",
     "Module": "特色玩法",
     "Summary": "全局命中部位、吸血与自伤规则",
     "Permission": "@css/root",
     "Usage": [
-      "/mod hit-scale <t/ct/all/0> <头部倍率> <身体倍率>",
-      "/mod headshot <0|1>",
-      "/mod vampire <比例>",
-      "/mod selfdamage <比例>",
-      "/mod he-damage <倍率>",
-      "/mod reset"
+      "/combat hit-scale <t/ct/all/0> <头部倍率> <身体倍率>",
+      "/combat headshot <0|1>",
+      "/combat vampire <比例>",
+      "/combat selfdamage <比例>",
+      "/combat he-damage <倍率>",
+      "/combat reset"
     ],
     "Parameters": [
       "hit-scale：目标 t/ct/all/0；头部倍率、身体倍率分别改变对应命中伤害，hitscale 为别名。",
@@ -3956,7 +3956,7 @@
       "reset 恢复变量；damage、drain 子命令已停用。"
     ],
     "Examples": [
-      "/mod he-damage 2"
+      "/combat he-damage 2"
     ],
     "Notes": [],
     "Sources": [
@@ -3965,7 +3965,7 @@
     "ColoredUsage": [
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -3998,7 +3998,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4017,7 +4017,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4036,7 +4036,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4055,7 +4055,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4074,7 +4074,7 @@
       ],
       [
         {
-          "Text": "/mod"
+          "Text": "/combat"
         },
         {
           "Text": " "
@@ -4197,7 +4197,7 @@
       {
         "Command": [
           {
-            "Text": "/mod"
+            "Text": "/combat"
           },
           {
             "Text": " "

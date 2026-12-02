@@ -5,7 +5,7 @@ using CounterStrikeSharp.API.Core;
 namespace CaorenCup;
 
 /// <summary>草人杯特色玩法与通用规则的单个插件宿主。</summary>
-public sealed class CaorenCupPlugin : BasePlugin
+public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 {
     public override string ModuleName => "CaorenCup Fun Commands";
     public override string ModuleVersion => "2.2.3";
@@ -20,13 +20,15 @@ public sealed class CaorenCupPlugin : BasePlugin
     public string LegacyConfigPath => Core.LegacyConfigPath;
     public string ConfigModulesDirectory => Core.ModulesDirectory;
 
-    public void SaveConfig() => Core.SaveConfig();
+public void SaveConfig() { if (!_changingTemporaryEffect) Core.SaveConfig(); }
     public void MeasurePerformance(string callbackName, Action callback) => callback();
     public T MeasurePerformance<T>(string callbackName, Func<T> callback) => callback();
 
     public override void OnAllPluginsLoaded(bool hotReload)
     {
         _ = Core;
+        _classic.Init(this);
+        ProtectTemporaryCommands();
 
         ICaorenFeature[] features =
         {
@@ -87,6 +89,8 @@ public sealed class CaorenCupPlugin : BasePlugin
 
     public override void Unload(bool hotReload)
     {
+        ReleaseTemporaryEffects();
+        _classic.Clear();
         CaorenCupPlayerEffectsAccess.UnregisterConsumer(this);
         CaorenCupModuleRegistry.Unregister(this);
         foreach (var feature in _features)

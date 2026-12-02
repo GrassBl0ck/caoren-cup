@@ -11,13 +11,13 @@ using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace CaorenCup.Features;
 
-public class LhImmFeature : ICaorenFeature
+public partial class LhImmFeature : ICaorenFeature
 {
     public string FeatureName => "名刀无敌 (LhImm)";
 
     private CaorenCupPlugin _plugin = null!;
 
-    private readonly LhImmRuntimeSettings _settings = new();
+    private LhImmRuntimeSettings _settings = new();
 
     private readonly Dictionary<uint, ImmuneState> _immunePlayers = new();
     private readonly HashSet<uint> _usedThisLife = new();

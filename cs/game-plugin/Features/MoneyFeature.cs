@@ -10,7 +10,7 @@ using System.Collections.Generic;
 
 namespace CaorenCup.Features;
 
-public class MoneyFeature : ICaorenFeature
+public partial class MoneyFeature : ICaorenFeature
 {
     public string FeatureName => "Money Multiplier (经济倍率)";
 
@@ -135,6 +135,7 @@ public class MoneyFeature : ICaorenFeature
         // 判断阵营
         if (!IsTarget(killer)) return HookResult.Continue;
 
+        if(_bonus!=null && killer.TeamNum==@event.Userid?.TeamNum)return HookResult.Continue;
         var services = killer.InGameMoneyServices;
         if (services != null)
         {
@@ -156,9 +157,11 @@ public class MoneyFeature : ICaorenFeature
         if (!_moneyBeforeDeath.TryGetValue(steamId, out int beforeMoney)) return HookResult.Continue;
         _moneyBeforeDeath.Remove(steamId);
 
+        var capturedSettings=_settings;
+        uint controller=killer.EntityHandle.Raw;
         _plugin.AddTimer(0.1f, () =>
         {
-            if (!killer.IsValid) return;
+            if (!killer.IsValid || killer.EntityHandle.Raw!=controller || !ReferenceEquals(_settings,capturedSettings) || !_settings.Enabled) return;
 
             var result = ApplyMultiplierFromActualAward(killer, beforeMoney, _settings.Multiplier);
             if (result.Changed)
@@ -237,6 +240,7 @@ public class MoneyFeature : ICaorenFeature
         int actualDelta = newMoney - current;
         if (actualDelta == 0) return CashAdjustmentResult.NoChange;
 
+        if (_bonus!=null && actualDelta>0) TrackBonus(player,current,actualDelta);
         services.Account = newMoney;
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
         return new CashAdjustmentResult(true, actualAward, actualDelta, newMoney);

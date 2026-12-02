@@ -8,6 +8,7 @@ public static class GameModeCommandPolicy
     {
         "competitive",
         "random",
+        "chaos",
         "rush",
         "duel",
         "ability",
@@ -17,6 +18,8 @@ public static class GameModeCommandPolicy
 
     private static readonly HashSet<string> AllowedCvars = new(StringComparer.OrdinalIgnoreCase)
     {
+        "css_chaos_count",
+        "css_chaos_interval",
         "mp_freezetime",
         "mp_roundtime_defuse",
         "mp_round_restart_delay",

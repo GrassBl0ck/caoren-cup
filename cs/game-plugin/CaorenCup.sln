@@ -31,6 +31,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaorenCupGamemode_Ability",
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaorenCupGamemode_Random", "PluginSplit\CaorenCupGamemode_Random\CaorenCupGamemode_Random.csproj", "{DA43214F-EAC1-4435-AE66-B4438A49A502}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CaorenCupGamemode_Chaos", "PluginSplit\CaorenCupGamemode_Chaos\CaorenCupGamemode_Chaos.csproj", "{22900FBF-1091-4D3E-9916-FD66148833D2}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -197,6 +199,18 @@ Global
 		{DA43214F-EAC1-4435-AE66-B4438A49A502}.Release|x64.Build.0 = Release|Any CPU
 		{DA43214F-EAC1-4435-AE66-B4438A49A502}.Release|x86.ActiveCfg = Release|Any CPU
 		{DA43214F-EAC1-4435-AE66-B4438A49A502}.Release|x86.Build.0 = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|x64.Build.0 = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Debug|x86.Build.0 = Debug|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|x64.ActiveCfg = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|x64.Build.0 = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|x86.ActiveCfg = Release|Any CPU
+		{22900FBF-1091-4D3E-9916-FD66148833D2}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -213,5 +227,6 @@ Global
 		{21912D13-4293-4126-A166-C97149256D94} = {D513A1E4-FA4C-B951-467E-AEC32A2E8A31}
 		{3C9673EC-F807-4E33-A635-C862FAC5BD91} = {D513A1E4-FA4C-B951-467E-AEC32A2E8A31}
 		{DA43214F-EAC1-4435-AE66-B4438A49A502} = {D513A1E4-FA4C-B951-467E-AEC32A2E8A31}
+		{22900FBF-1091-4D3E-9916-FD66148833D2} = {D513A1E4-FA4C-B951-467E-AEC32A2E8A31}
 	EndGlobalSection
 EndGlobal

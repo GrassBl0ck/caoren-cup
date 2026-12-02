@@ -41,7 +41,12 @@ public sealed partial class CaorenCupCorePlugin
     private void RegisterCoreCommands()
     {
         AddCommand("helpall", "查看所有指令入口", OnCommandHelp);
-        AddCommand("help_plu", "查看插件列表", OnCommandHelpPlu);
+        AddCommand("modifications", "查看规则与效果目录", OnCommandModifications);
+        AddCommand("mod", "查看规则与效果目录（简写）", OnCommandModifications);
+        AddCommand("mods", "查看规则与效果目录（简写）", OnCommandModifications);
+        AddCommand("css_modifications", "查看规则与效果目录", OnCommandModifications);
+        AddCommand("css_mod", "查看规则与效果目录（简写）", OnCommandModifications);
+        AddCommand("css_mods", "查看规则与效果目录（简写）", OnCommandModifications);
         AddCommand("status", "查看功能状态", OnCommandStatus);
         AddCommand("reset_plu", "重置", OnCommandReset);
         AddCommand("save_plu", "保存", OnCommandSave);
@@ -72,7 +77,7 @@ public sealed partial class CaorenCupCorePlugin
     {
         if (player is null) return;
         Reply(player, "=== 草人杯 总指令菜单 ===");
-        Reply(player, $"/help_plu : 查看所有功能插件列表");
+        Reply(player, "/mod（/mods、/modifications）：查看规则与效果目录");
         Reply(player, "/status : 查看状态");
         Reply(player, "/save_plu : 保存配置");
         Reply(player, "/reset_plu : 一键重置");
@@ -97,12 +102,10 @@ public sealed partial class CaorenCupCorePlugin
         }
     }
 
-    private void OnCommandHelpPlu(CCSPlayerController? player, CommandInfo info)
+    private void OnCommandModifications(CCSPlayerController? player, CommandInfo info)
     {
-        if (player is null) return;
-        Reply(player, "=== 功能模块列表 ===");
-        foreach (var module in CaorenCupModuleRegistry.Snapshot())
-            CaorenCupChat.PrintToChat(player, CaorenCupChat.StripChatColors(module.Help()));
+        foreach (var line in ModificationDirectory.Render(CaorenCupModuleRegistry.Snapshot()))
+            Reply(player, line);
     }
 
     private void OnCommandStatus(CCSPlayerController? player, CommandInfo info)

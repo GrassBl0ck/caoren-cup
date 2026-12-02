@@ -22,7 +22,7 @@ export type Team = 'CT' | 'T' | 'Unassigned';
 export type RosterTeam = 'A' | 'B';
 export type MatchMode = 'competitive' | 'duel';
 export type MatchController = 'matchzy' | 'caoren';
-export type GameModeId = 'competitive' | 'rush' | 'duel' | 'ability' | 'undercover' | 'unbalanced' | 'random';
+export type GameModeId = 'competitive' | 'rush' | 'duel' | 'ability' | 'undercover' | 'unbalanced' | 'random' | 'chaos';
 export type GameModeLifecycle = 'Lobby' | 'Warmup' | 'Live' | 'Stopped' | 'Error';
 export type AbilityId =
     | 'medic'

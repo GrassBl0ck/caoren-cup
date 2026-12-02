@@ -7,7 +7,7 @@ namespace CaorenCup.Features;
 
 public class ModifierFeature : ICaorenFeature
 {
-    public string FeatureName => "Modifier (/mod 全局 CVar 规则)";
+    public string FeatureName => "Modifier (/combat 全局 CVar 规则)";
 
     private const string Owner = "Modifier";
     private CaorenCupPlugin _plugin = null!;
@@ -16,8 +16,8 @@ public class ModifierFeature : ICaorenFeature
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
-        plugin.AddCommand("css_mod", "规则 CVar: /mod hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
-        plugin.AddCommand("mod", "规则 CVar: /mod hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
+        plugin.AddCommand("css_combat", "规则 CVar: /combat hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
+        plugin.AddCommand("combat", "规则 CVar: /combat hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
     }
 
     public void OnConfigParsed(CaorenCupConfig config) { }
@@ -34,7 +34,7 @@ public class ModifierFeature : ICaorenFeature
     }
 
     public string GetHelpEntry() =>
-        $" {ChatColors.Green}/mod hit-scale|headshot|vampire|selfdamage|he-damage|reset{ChatColors.Default} : 爆头/吸血/自伤/高爆 CVar";
+        $" {ChatColors.Green}/combat hit-scale|headshot|vampire|selfdamage|he-damage|reset{ChatColors.Default} : 爆头/吸血/自伤/高爆 CVar";
 
     public string GetStatusInfo() =>
         $"Modifier: {(_enabled ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
@@ -43,12 +43,12 @@ public class ModifierFeature : ICaorenFeature
         _enabled ? "[全局 CVar 规则] 已修改命中部位、爆头限定、吸血、自伤或高爆伤害。" : null;
 
     public string GetFeatureDescription() =>
-        "/mod hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)\n" +
-        "/mod headshot <0/1>  (全局)\n" +
-        "/mod vampire <amount>  (全局)\n" +
-        "/mod selfdamage <amount>  (全局)\n" +
-        "/mod he-damage <scale>  (全局，只改高爆伤害倍率)\n" +
-        "/mod reset 恢复本模块托管的 CVar。\n" +
+        "/combat hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)\n" +
+        "/combat headshot <0/1>  (全局)\n" +
+        "/combat vampire <amount>  (全局)\n" +
+        "/combat selfdamage <amount>  (全局)\n" +
+        "/combat he-damage <scale>  (全局，只改高爆伤害倍率)\n" +
+        "/combat reset 恢复本模块托管的 CVar。\n" +
         "普通受伤倍率/锁血请用 /dmg，持续扣血请用 /bleed，火焰伤害请用 /fh。";
 
     private void OnCommand(CCSPlayerController? player, CommandInfo info)
@@ -76,7 +76,7 @@ public class ModifierFeature : ICaorenFeature
                 HandleHitScale(player, info);
                 return;
             case "damage":
-                Reply(player, "/mod damage 已停用，避免和 /dmg 重叠。命中部位倍率请用 /mod hit-scale，普通受伤倍率请用 /dmg。");
+                Reply(player, "/combat damage 已停用，避免和 /dmg 重叠。命中部位倍率请用 /combat hit-scale，普通受伤倍率请用 /dmg。");
                 return;
             case "headshot":
                 HandleSingle(player, info, "mp_damage_headshot_only", "false", "0/1");
@@ -85,7 +85,7 @@ public class ModifierFeature : ICaorenFeature
                 HandleSingle(player, info, "mp_damage_vampiric_amount", "0", "amount");
                 return;
             case "drain":
-                Reply(player, "/mod drain 已停用，避免和 /bleed 重叠。请使用 /bleed <t/ct/all/0> <秒> <负数扣血>。");
+                Reply(player, "/combat drain 已停用，避免和 /bleed 重叠。请使用 /bleed <t/ct/all/0> <秒> <负数扣血>。");
                 return;
             case "selfdamage":
                 HandleSingle(player, info, "mp_weapon_self_inflict_amount", "0", "amount");
@@ -107,7 +107,7 @@ public class ModifierFeature : ICaorenFeature
     {
         if (info.ArgCount < 5 || !TryParseFloat(info.GetArg(3), out float head) || !TryParseFloat(info.GetArg(4), out float body))
         {
-            Reply(player, "用法: /mod hit-scale <t/ct/all/0> <headScale> <bodyScale>");
+            Reply(player, "用法: /combat hit-scale <t/ct/all/0> <headScale> <bodyScale>");
             return;
         }
 
@@ -145,7 +145,7 @@ public class ModifierFeature : ICaorenFeature
     {
         if (info.ArgCount < 3)
         {
-            Reply(player, $"用法: /mod {info.GetArg(1)} <{usage}>");
+            Reply(player, $"用法: /combat {info.GetArg(1)} <{usage}>");
             return;
         }
 
@@ -159,7 +159,7 @@ public class ModifierFeature : ICaorenFeature
     {
         if (info.ArgCount < 3 || !TryParseFloat(info.GetArg(2), out float he))
         {
-            Reply(player, "用法: /mod he-damage <scale>");
+            Reply(player, "用法: /combat he-damage <scale>");
             return;
         }
 
@@ -172,7 +172,7 @@ public class ModifierFeature : ICaorenFeature
     {
         if (info.ArgCount < 3 || !TryParseFloat(info.GetArg(2), out float he))
         {
-            Reply(player, "用法: /mod he-damage <scale>。火焰伤害请使用 /fh。");
+            Reply(player, "用法: /combat he-damage <scale>。火焰伤害请使用 /fh。");
             return;
         }
 
@@ -201,12 +201,12 @@ public class ModifierFeature : ICaorenFeature
 
     private void PrintUsage(CCSPlayerController? player)
     {
-        Reply(player, "/mod hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)");
-        Reply(player, "/mod headshot <0/1>  (全局)");
-        Reply(player, "/mod vampire <amount>  (全局)");
-        Reply(player, "/mod selfdamage <amount>  (全局)");
-        Reply(player, "/mod he-damage <scale>  (全局)");
-        Reply(player, "/mod reset");
+        Reply(player, "/combat hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)");
+        Reply(player, "/combat headshot <0/1>  (全局)");
+        Reply(player, "/combat vampire <amount>  (全局)");
+        Reply(player, "/combat selfdamage <amount>  (全局)");
+        Reply(player, "/combat he-damage <scale>  (全局)");
+        Reply(player, "/combat reset");
         Reply(player, "普通受伤倍率/锁血用 /dmg；持续扣血用 /bleed；火焰伤害用 /fh。");
     }
 

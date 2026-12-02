@@ -25,6 +25,14 @@ const standardCvars = (overrides: Partial<Record<GameModeId, GameModeCvarDefinit
   overrides;
 
 export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
+  chaos: {
+    id: 'chaos', displayName: '规则轮盘', pluginKey: 'CaorenCupGamemode_Chaos',
+    availability: 'available', defaultWarmupSeconds: 15,
+    cvars: [
+      { name: 'css_chaos_interval', type: 'integer', defaultValue: '1', min: 1, max: 30, webEditable: true },
+      { name: 'css_chaos_count', type: 'integer', defaultValue: '2', min: 1, max: 8, webEditable: true },
+    ],
+  },
   random: {
     id: 'random', displayName: '随机乱斗', pluginKey: 'CaorenCupGamemode_Random',
     availability: 'available', defaultWarmupSeconds: 15,
@@ -127,7 +135,7 @@ export const isAvailableGameMode = (modeId: GameModeId): boolean =>
 
 // Random is only offered after the connected server confirms its provider is loaded.
 export const isLoadedGameMode = (modeId: GameModeId, loaded?: readonly GameModeId[]): boolean =>
-  isAvailableGameMode(modeId) && (modeId !== 'random' || loaded?.includes(modeId) === true);
+  isAvailableGameMode(modeId) && ((modeId !== 'random' && modeId !== 'chaos') || loaded?.includes(modeId) === true);
 
 export const normalizeGameModeId = (raw: unknown, legacy?: Partial<MatchOptions>): GameModeId => {
   if (typeof raw === 'string' && raw in GAME_MODE_MANIFESTS) return raw as GameModeId;

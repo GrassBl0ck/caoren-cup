@@ -8,12 +8,12 @@ using CaorenCup.Contracts;
 
 namespace CaorenCup.Features;
 
-public class WeaponSpeedFeature : ICaorenFeature
+public partial class WeaponSpeedFeature : ICaorenFeature
 {
     public string FeatureName => "武器速度控制 (WeaponSpeed)";
 
     private CaorenCupPlugin _plugin = null!;
-    private readonly WeaponSpeedRuntimeSettings _settings = new();
+    private WeaponSpeedRuntimeSettings _settings = new();
     private readonly PlayerWeaponSpeedState[] _states = new PlayerWeaponSpeedState[65];
 
     private sealed class WeaponSpeedRuntimeSettings

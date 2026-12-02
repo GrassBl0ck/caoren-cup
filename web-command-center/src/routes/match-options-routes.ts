@@ -1,9 +1,11 @@
 import type { Express, Request } from 'express';
-import { GamePhase, MatchOptions } from '../types';
+import { GamePhase, GameModeId, MatchOptions } from '../types';
+import { isLoadedGameMode } from '../game-mode';
 
 type RegisterMatchOptionsRoutesDeps = {
   isMatchAdmin: (req: Request) => boolean;
   getPhase: () => GamePhase;
+  getAvailableGameModes?: () => readonly GameModeId[] | undefined;
   ensureMatchOptions: () => MatchOptions;
   applyMatchOptions: (rawOptions: unknown) => MatchOptions;
   notify: (message: string) => void;
@@ -38,6 +40,9 @@ export function registerMatchOptionsRoutes(app: Express, deps: RegisterMatchOpti
     }
 
     const rawOptions = req.body?.matchOptions || {};
+    if (rawOptions.gameModeId === 'chaos' && !isLoadedGameMode('chaos', deps.getAvailableGameModes?.())) {
+      return res.status(400).json({ success: false, error: '规则轮盘插件尚未加载', phase });
+    }
     if (rawOptions.matchMode === 'duel') {
       return res.status(400).json({
         success: false,

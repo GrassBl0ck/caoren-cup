@@ -8,7 +8,7 @@ using System.Collections.Generic;
 
 namespace CaorenCup.Features;
 
-public class KbFeature : ICaorenFeature
+public partial class KbFeature : ICaorenFeature
 {
     public string FeatureName => "动能打击(物理击退)模块";
 
@@ -132,7 +132,7 @@ public class KbFeature : ICaorenFeature
         // 霰弹枪/手雷多重判定冷却 (0.05秒内只受一次力)
         if (_lastKbTime.TryGetValue(victim.Index, out float lastTime))
         {
-            if (Server.CurrentTime - lastTime < 0.05f) return HookResult.Continue;
+            if (Server.CurrentTime - lastTime < _hitCooldown) return HookResult.Continue;
         }
         _lastKbTime[victim.Index] = Server.CurrentTime;
 

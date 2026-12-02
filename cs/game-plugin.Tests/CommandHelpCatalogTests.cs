@@ -13,7 +13,7 @@ public sealed class CommandHelpCatalogTests
         Assert.Equal(catalog.Entries.OrderBy(e => e.Name.TrimStart('/'), StringComparer.OrdinalIgnoreCase), catalog.Entries);
         Assert.Equal(catalog.Entries.Count, catalog.Entries.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(catalog.Entries, e => { Assert.NotEmpty(e.Usage); Assert.NotEmpty(e.Parameters); Assert.NotEmpty(e.Sources); });
-        foreach (var name in new[] { "/acc", "/loadout", "/mod", "/move", "/duel", "/notice", "/wp_refresh", "/crcvote_admin" })
+        foreach (var name in new[] { "/acc", "/loadout", "/combat", "/move", "/duel", "/notice", "/wp_refresh", "/crcvote_admin" })
             Assert.Contains(catalog.Entries, e => e.Name == name);
     }
 

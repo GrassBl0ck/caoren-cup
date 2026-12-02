@@ -350,6 +350,7 @@
                                 <option value="duel">Duel（单挑）</option>
                                 <option value="ability">Ability（异能）</option>
                                 <option value="random" hidden disabled>随机乱斗</option>
+                                <option value="chaos" hidden disabled>规则轮盘</option>
                                 <option value="undercover" disabled>Undercover（卧底，尚未加载）</option>
                                 <option value="unbalanced" disabled>Unbalanced（非对称，尚未加载）</option>
                             </select>
@@ -358,6 +359,10 @@
                             <div class="match-options-title">Warmup 秒数</div>
                             <input id="game-mode-warmup-seconds" type="number" min="1" max="300" step="1" value="15">
                         </label>
+                    </div>
+                    <div id="chaos-options" hidden>
+                        <label>每组持续回合 <input id="chaos-interval" type="number" value="1" min="1" max="30" step="1"></label>
+                        <label>同时启用修改 <input id="chaos-count" type="number" value="2" min="1" max="8" step="1"></label>
                     </div>
                     <div class="match-options-desc" style="margin-top:6px;">在客户端完成阵容和模式设置后，由管理员开始；Warmup 结束后由 Gamemode 自动开始正式比赛。</div>
                 </div>

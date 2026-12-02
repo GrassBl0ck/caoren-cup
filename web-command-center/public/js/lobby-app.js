@@ -898,6 +898,22 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     randomOption.hidden = !loaded;
                     randomOption.disabled = !loaded;
                 }
+                const chaosOption = gameModeInput.querySelector('option[value="chaos"]');
+                const chaosLoaded = state?.availableGameModes?.includes('chaos') === true;
+                if (chaosOption) { chaosOption.hidden = !chaosLoaded; chaosOption.disabled = !chaosLoaded; }
+                const chaosPanel = document.getElementById('chaos-options');
+                if (chaosPanel) chaosPanel.hidden = gameModeId !== 'chaos' || !chaosLoaded;
+                for (const [elementId, key, fallback] of [['chaos-interval', 'css_chaos_interval', '1'], ['chaos-count', 'css_chaos_count', '2']]) {
+                    const input = document.getElementById(elementId);
+                    if (!input) continue;
+                    input.disabled = !editable || !chaosLoaded || gameModeId !== 'chaos';
+                    if (document.activeElement !== input) input.value = String(optionValue(key, serverOptions.gameModeCvarOverrides?.[key] ?? fallback));
+                    input.onchange = () => {
+                        if (!input.reportValidity()) return;
+                        setPendingMatchOption(key, input.value);
+                        scheduleMatchOptionsAutosave(100);
+                    };
+                }
                 gameModeInput.value = gameModeId;
                 gameModeInput.disabled = !editable;
                 gameModeInput.onchange = () => {
@@ -1095,7 +1111,10 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const matchOptions = {
                 gameModeId: selectedGameMode,
                 gameModeWarmupSeconds: Math.max(1, Math.min(300, Number(document.getElementById('game-mode-warmup-seconds')?.value || 15))),
-                gameModeCvarOverrides: {},
+                gameModeCvarOverrides: selectedGameMode === 'chaos' ? {
+                    css_chaos_interval: document.getElementById('chaos-interval')?.value || '1',
+                    css_chaos_count: document.getElementById('chaos-count')?.value || '2',
+                } : {},
                 matchMode: duelEnabled ? 'duel' : 'competitive',
                 undercoverModeEnabled: selectedGameMode === 'undercover',
 

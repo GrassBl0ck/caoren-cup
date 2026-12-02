@@ -9,7 +9,7 @@ using System.Linq;
 
 namespace CaorenCup.Features;
 
-public class OneHpFeature : ICaorenFeature
+public partial class OneHpFeature : ICaorenFeature
 {
     public string FeatureName => "秽土转生/亡语模块";
 
@@ -66,6 +66,7 @@ public class OneHpFeature : ICaorenFeature
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
         _isRoundActive = false;
+        _lifeEpoch++;
         return HookResult.Continue;
     }
 
@@ -228,18 +229,22 @@ public class OneHpFeature : ICaorenFeature
         }
         // 如果是 1:己方出生点，不需要处理 targetPos，因为 Respawn 本身就是己方出生点
 
+        int epoch=_lifeEpoch;
+        var settings=_config;
+        uint controller=player.EntityHandle.Raw;
         // 开始倒计时转生
         _plugin.AddTimer(delay, () =>
         {
             // 如果玩家退出了或者回合已经结束了，取消转生
-            if (!player.IsValid || !_isRoundActive) return;
+            if (!player.IsValid || player.EntityHandle.Raw!=controller || player.PawnIsAlive || !_isRoundActive || epoch!=_lifeEpoch || !ReferenceEquals(settings,_config)) return;
 
             player.Respawn(); // 执行复活
+            uint life=player.PlayerPawn.Raw;
 
             // 延迟一帧，等待模型物理实体构建完毕
             _plugin.AddTimer(0.1f, () =>
             {
-                if (!player.IsValid || !player.PawnIsAlive) return;
+                if (!player.IsValid || !player.PawnIsAlive || player.PlayerPawn.Raw!=life || !_isRoundActive || epoch!=_lifeEpoch || !ReferenceEquals(settings,_config)) return;
                 var newPawn = player.PlayerPawn.Value;
                 if (newPawn == null) return;
 
@@ -250,6 +255,8 @@ public class OneHpFeature : ICaorenFeature
                 }
 
                 // 2. 发放满配神装
+                if (_temporaryKit!=null) GiveTemporaryKit(player,newPawn);
+                else {
                 player.RemoveWeapons();
                 player.GiveNamedItem("item_assaultsuit"); // 全甲
 
@@ -271,6 +278,7 @@ public class OneHpFeature : ICaorenFeature
                     player.GiveNamedItem(nades[rnd.Next(nades.Length)]);
                 }
 
+                }
                 // 3. 设置血量与锁血无敌
                 int finalRespawnHp = CaorenCupUtils.ClampModuleSetHealth(_plugin, targetHp);
                 CaorenCupUtils.ApplyModuleSetHealth(_plugin, newPawn, finalRespawnHp);

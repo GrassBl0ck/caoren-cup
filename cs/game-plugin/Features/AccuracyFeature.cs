@@ -25,7 +25,7 @@ namespace CaorenCup.Features;
 ///    - m_flRecoilIndex
 /// 3. CS2 内部移动散布/后坐力计算不属于稳定公开 API，效果需要实测。
 /// </summary>
-public class AccuracyFeature : ICaorenFeature
+public partial class AccuracyFeature : ICaorenFeature
 {
     public string FeatureName => "武器精准";
 
@@ -36,7 +36,7 @@ public class AccuracyFeature : ICaorenFeature
     private const string WeaponSchemaClass = "CCSWeaponBase";
     private const float Epsilon = 0.0001f;
 
-    private readonly AccRuntimeSettings _settings = new();
+    private AccRuntimeSettings _settings = new();
 
     // Schema 偏移缓存：key = class:field
     private readonly Dictionary<string, int?> _schemaOffsetCache = new();

@@ -8,7 +8,7 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCup.Features;
 
-public sealed class FriendsVineFeature : ICaorenFeature
+public sealed partial class FriendsVineFeature : ICaorenFeature
 {
     public string FeatureName => "FriendsVine";
     private readonly FriendsVineRuntime _runtime = new();

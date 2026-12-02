@@ -429,6 +429,7 @@ const isMatchAdmin = registerMatchAdminSessions(io, getSession, (identityId, cen
 });
 
 registerMatchOptionsRoutes(app, {
+    getAvailableGameModes: () => getSession().availableGameModes,
     isMatchAdmin,
     getPhase: () => getSession().phase,
     ensureMatchOptions,

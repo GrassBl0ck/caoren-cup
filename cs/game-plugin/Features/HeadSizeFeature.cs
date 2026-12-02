@@ -10,7 +10,7 @@ using System.Security.Cryptography;
 
 namespace CaorenCup.Features;
 
-public sealed class HeadSizeFeature : ICaorenFeature
+public sealed partial class HeadSizeFeature : ICaorenFeature
 {
     private const string PawnClass = "CCSPlayerPawn";
     private const string ScaleField = "m_flBigHeadScale";
@@ -224,6 +224,19 @@ public sealed class HeadSizeFeature : ICaorenFeature
         return _schemaSupported.Value;
     }
 
+    private bool? _verifiedExecutable;
+    private bool SupportedExecutable()
+    {
+        if (_verifiedExecutable is {} known) return known;
+        if (!OperatingSystem.IsLinux()) return false;
+        try {
+            using var binary=File.OpenRead(Addresses.ServerPath);
+            _verifiedExecutable=Convert.ToHexString(SHA256.HashData(binary)).Equals(
+                "1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d", StringComparison.OrdinalIgnoreCase);
+        } catch(IOException) { _verifiedExecutable=false; }
+        return _verifiedExecutable.Value;
+    }
+
     private void EnableNativeGate()
     {
         if (!_nativeResetHooked)
@@ -232,10 +245,8 @@ public sealed class HeadSizeFeature : ICaorenFeature
             // 游戏更新后先拒绝启用，避免旧签名误匹配或悄悄退回已知失效的接入时机。
             // 不跳过原生处理，只在重置函数完成后应用本模块倍率。
             if (!OperatingSystem.IsLinux()) throw new InvalidOperationException("当前头部原生适配仅支持已核对的 Linux 服务端。");
-            using (var binary = File.OpenRead(Addresses.ServerPath))
-                if (!Convert.ToHexString(SHA256.HashData(binary)).Equals(
-                    "1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("服务端版本已变化，停止使用未核对的头部原生时序钩子。");
+            if (!SupportedExecutable())
+                throw new InvalidOperationException("服务端版本已变化，停止使用未核对的头部原生时序钩子。");
             _playerNativeReset = new MemoryFunctionVoid<CCSPlayerPawnBase>(
                 "55 48 89 E5 41 57 41 56 41 55 41 54 53 48 89 FB 48 81 EC 68 01 00 00 E8 ? ? ? ? 48 85 C0 74 13 49 89 C4 48 89 C7 E8 ? ? ? ? 4C 89 E7 E8 ? ? ? ? F3 0F 10 0D ? ? ? ? 0F 2E 8B");
             if (_playerNativeReset.Handle == IntPtr.Zero)

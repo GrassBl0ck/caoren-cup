@@ -182,9 +182,11 @@ public class FriendlyFireFeature : ICaorenFeature
             if (healAmount > 0)
             {
                 // 为了安全，延迟 0.1 秒回血，防止与引擎底层扣血事件冲突
+                var settings=_settings;
+                var life=victimPawn.EntityHandle.Raw;
                 _plugin.AddTimer(0.1f, () =>
                 {
-                    if (victimPawn.IsValid && victimPawn.Health > 0)
+                    if (ReferenceEquals(settings,_settings) && settings.Enabled && victimPawn.IsValid && victimPawn.EntityHandle.Raw==life && victimPawn.Health > 0)
                     {
                         int maxHp = victimPawn.MaxHealth > 0 ? victimPawn.MaxHealth : 100;
                         maxHp = CaorenCupUtils.GetHpCapMax(_plugin, maxHp);

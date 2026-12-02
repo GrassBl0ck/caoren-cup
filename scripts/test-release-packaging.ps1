@@ -24,7 +24,7 @@ function Put([string]$Relative, [string]$Text) {
 }
 
 $manifest = Read-ServerPackageManifest $repo
-Check (@($manifest.plugins).Count -eq 15) '15 buildable plugin projects and destinations'
+Check (@($manifest.plugins).Count -eq 16) '16 buildable plugin projects and destinations'
 Check (@($manifest.externalComponents.name) -contains 'CS2Snake') 'Snake is an explicit external component'
 $selected = @(Select-ReleaseModules $manifest @('CaorenDuel', 'CS2MiniGames'))
 Check ($selected.Count -eq 2 -and $selected[0].directory -eq 'CaorenCupGamemodes/CaorenCupSolos/CaorenDuel') 'partial selection preserves nested directories'

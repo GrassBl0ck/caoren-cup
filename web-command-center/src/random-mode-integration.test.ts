@@ -115,12 +115,16 @@ test('actual lobby menu hides unloaded Random and enables it after server confir
   assert.ok(start >= 0 && end > start);
   const panel = { style: { display: '' } };
   const option = { hidden: false, disabled: false };
-  const select = { value: '', disabled: false, querySelector: () => option };
+  const chaosOption = { hidden: false, disabled: false };
+  const select = { value: '', disabled: false, querySelector: (selector: string) =>
+    selector.includes('"chaos"') ? chaosOption : option };
   const context = vm.createContext({
     document: { getElementById: (id: string) => id === 'match-options-panel' ? panel : id === 'game-mode-id' ? select : null, querySelector: () => null },
     getPendingMatchOptions: () => null, DUEL_DEFAULT_MAP: 'duel_01', syncCaorenModPanel() {}, syncAbilityModeConfigPanel() {},
   });
   vm.runInContext(source.slice(start, end), context);
+  context.syncMatchOptionsPanel({ phase: 'Lobby', availableGameModes: ['chaos'], matchOptions: { gameModeId: 'chaos' } }, true);
+  assert.equal(chaosOption.hidden, false); assert.equal(option.hidden, true);
   context.syncMatchOptionsPanel({ phase: 'Lobby', matchOptions: {} }, true);
   assert.equal(option.hidden, true);
   assert.equal(option.disabled, true);

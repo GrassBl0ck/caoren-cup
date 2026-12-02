@@ -1,0 +1,159 @@
+<root>
+  <styles>
+    <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_chaos_reveal.vcss_c"/>
+  </styles>
+  <Panel class="Screen" hittest="false">
+    <Panel id="dialog" class="Screen" hittest="false">
+      <Panel id="chaos" class="Wheel" hittest="false">
+        <Panel class="BrandRow"><Label class="Brand" text="CHAOS  /  规则轮盘"/></Panel>
+        <Label class="Heading" text="本轮修改"/>
+        <Panel class="Rail">
+          <Panel class="Window">
+            <Panel id="track" class="Track" hittest="false">
+            <Panel id="slot0" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot0_type}"/>
+              <Label class="Title" text="{s:slot0_title}"/>
+            </Panel>
+            <Panel id="slot1" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_type}"/>
+              <Label class="Title" text="{s:slot1_title}"/>
+            </Panel>
+            <Panel id="slot2" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot2_type}"/>
+              <Label class="Title" text="{s:slot2_title}"/>
+            </Panel>
+            <Panel id="slot3" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot3_type}"/>
+              <Label class="Title" text="{s:slot3_title}"/>
+            </Panel>
+            <Panel id="slot4" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot4_type}"/>
+              <Label class="Title" text="{s:slot4_title}"/>
+            </Panel>
+            <Panel id="slot5" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot5_type}"/>
+              <Label class="Title" text="{s:slot5_title}"/>
+            </Panel>
+            <Panel id="slot6" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot6_type}"/>
+              <Label class="Title" text="{s:slot6_title}"/>
+            </Panel>
+            <Panel id="slot7" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot7_type}"/>
+              <Label class="Title" text="{s:slot7_title}"/>
+            </Panel>
+            <Panel id="slot8" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot8_type}"/>
+              <Label class="Title" text="{s:slot8_title}"/>
+            </Panel>
+            <Panel id="slot9" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot9_type}"/>
+              <Label class="Title" text="{s:slot9_title}"/>
+            </Panel>
+            <Panel id="slot10" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot10_type}"/>
+              <Label class="Title" text="{s:slot10_title}"/>
+            </Panel>
+            <Panel id="slot11" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot11_type}"/>
+              <Label class="Title" text="{s:slot11_title}"/>
+            </Panel>
+            <Panel id="slot12" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot12_type}"/>
+              <Label class="Title" text="{s:slot12_title}"/>
+            </Panel>
+            <Panel id="slot13" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot13_type}"/>
+              <Label class="Title" text="{s:slot13_title}"/>
+            </Panel>
+            <Panel id="slot14" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot14_type}"/>
+              <Label class="Title" text="{s:slot14_title}"/>
+            </Panel>
+            <Panel id="slot15" class="Tile" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot15_type}"/>
+              <Label class="Title" text="{s:slot15_title}"/>
+            </Panel>
+            </Panel>
+          </Panel>
+          <Panel class="MarkerUpper"/><Panel class="MarkerLower"/>
+        </Panel>
+        <Panel class="Results">
+          <Panel id="result0" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result0_title}"/>
+              <Label class="Summary" text="{s:result0_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result1" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result1_title}"/>
+              <Label class="Summary" text="{s:result1_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result2" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result2_title}"/>
+              <Label class="Summary" text="{s:result2_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result3" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result3_title}"/>
+              <Label class="Summary" text="{s:result3_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result4" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result4_title}"/>
+              <Label class="Summary" text="{s:result4_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result5" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result5_title}"/>
+              <Label class="Summary" text="{s:result5_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result6" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result6_title}"/>
+              <Label class="Summary" text="{s:result6_summary}"/>
+            </Panel>
+          </Panel>
+          <Panel id="result7" class="Result" hittest="false">
+            <Panel class="Stamp" hittest="false"/>
+            <Panel class="ResultCopy" hittest="false">
+              <Label class="ResultTitle" text="{s:result7_title}"/>
+              <Label class="Summary" text="{s:result7_summary}"/>
+            </Panel>
+          </Panel>
+        </Panel>
+      </Panel>
+    </Panel>
+  </Panel>
+</root>

@@ -7,14 +7,14 @@ using System;
 
 namespace CaorenCup.Features;
 
-public class ArmorFeature : ICaorenFeature
+public partial class ArmorFeature : ICaorenFeature
 {
     public string FeatureName => "Armor (防弹衣耐久控制)";
 
     private CaorenCupPlugin _plugin = null!;
 
     // 独立运行时配置：不写入 CaorenCup.json，重启后默认关闭
-    private readonly ArmorRuntimeSettings _settings = new();
+    private ArmorRuntimeSettings _settings = new();
 
     private sealed class ArmorRuntimeSettings
     {
@@ -141,9 +141,13 @@ public class ArmorFeature : ICaorenFeature
         if (!IsArmorPurchase(weapon)) return HookResult.Continue;
 
         // 多延迟几次是为了防止购买事件后游戏本身又把 ArmorValue 覆盖回 100。
-        ApplyArmor(player);
-        _plugin.AddTimer(0.05f, () => ApplyArmor(player));
-        _plugin.AddTimer(0.20f, () => ApplyArmor(player));
+        var settings=_settings;
+        uint life=player.PlayerPawn.Raw;
+        void Reapply() {
+            if (ReferenceEquals(settings,_settings) && settings.Enabled && player.IsValid && player.PlayerPawn.Raw==life)
+                ApplyArmor(player);
+        }
+        Reapply(); _plugin.AddTimer(0.05f, Reapply); _plugin.AddTimer(0.20f, Reapply);
 
         return HookResult.Continue;
     }
@@ -172,6 +176,7 @@ public class ArmorFeature : ICaorenFeature
         var pawn = player.PlayerPawn.Value;
         if (pawn == null || !pawn.IsValid) return;
 
+        if (_leasedArmor != null) _leasedArmor.TryAdd(pawn.EntityHandle.Raw, (pawn.ArmorValue,_settings.Value));
         pawn.ArmorValue = _settings.Value;
 
         // 尽量同步到客户端 HUD。不同 CSS 版本 schema 名可能不同，所以做容错。

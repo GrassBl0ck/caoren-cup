@@ -154,10 +154,12 @@ public class SmokeFeature : ICaorenFeature
 
         if (!IsTarget(thrower)) return HookResult.Continue;
 
+        var settings=_settings;
         Vector pos = new Vector(@event.X, @event.Y, @event.Z);
 
         _plugin.AddTimer(0.1f, () =>
         {
+            if(!ReferenceEquals(settings,_settings) || !settings.Enabled)return;
             var smokes = Utilities.FindAllEntitiesByDesignerName<CSmokeGrenadeProjectile>("smokegrenade_projectile");
             CSmokeGrenadeProjectile? targetEntity = null;
             float minDist = 50.0f;
@@ -173,13 +175,12 @@ public class SmokeFeature : ICaorenFeature
 
             if (targetEntity != null)
             {
-                int entIdx = (int)targetEntity.Index;
+                var handle=new CHandle<CSmokeGrenadeProjectile>(targetEntity.EntityHandle.Raw);
                 if (_settings.Duration < 21.5f)
                 {
                     _plugin.AddTimer(_settings.Duration, () =>
                     {
-                        var ent = Utilities.GetEntityFromIndex<CSmokeGrenadeProjectile>(entIdx);
-                        if (ent != null && ent.IsValid) ent.Remove();
+                        if(ReferenceEquals(settings,_settings) && settings.Enabled && handle.Value is {IsValid:true} ent) ent.Remove();
                     });
                 }
             }

@@ -1,0 +1,76 @@
+using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Utils;
+using CaorenCup.FunCommands;
+
+namespace CaorenCup.Features;
+
+public partial class KbFeature
+{
+    private float _hitCooldown = .05f;
+    internal void Cooldown(float seconds) => _hitCooldown=seconds;
+}
+public partial class BleedFeature
+{
+    internal void ApplyOnce(int amount)
+    {
+        var before=_settings;
+        try {
+            _settings=new(){Enabled=true,Amount=amount,TargetTeam="all"};
+            foreach(var p in Utilities.GetPlayers())
+                if(p.IsValid && p.PawnIsAlive && p.TeamNum is 2 or 3) ApplyChange(p);
+        } finally { _settings=before; }
+    }
+}
+public sealed partial class FriendsVineFeature
+{
+    internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
+    {
+        if(_runtime.IsActive) return null;
+        if(probe) return ()=>{};
+        var cycle=new FriendsVineCycle((float)v["min"],(float)v["max"],(double)v["seconds"]);
+        _runtime.Start(2,cycle,Server.EngineTime); _runtime.Start(3,cycle,Server.EngineTime);
+        return _runtime.StopAll;
+    }
+}
+public sealed partial class HeadSizeFeature
+{
+    internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
+    {
+        if(_runtime.Mode!=HeadSizeMode.Off || !SupportedExecutable() || !EnsureSchema()) return null;
+        if(probe) return ()=>{};
+        try {
+            var players=ReadPlayers(false,out var error);
+            if(error!=null) throw new InvalidOperationException(error);
+            foreach(var team in new[]{"t","ct"})
+            {
+                var r=_runtime.Execute(new HeadSizeCommand(HeadSizeMode.Manual,Target:team,Scale:(float)v["scale"]),players);
+                if(!r.Success) throw new InvalidOperationException(r.Update.Error ?? string.Join(" ",r.Messages));
+            }
+            EnableNativeGate();
+        } catch { ResetAll(); throw; }
+        return ()=>{var result=ResetAll();if(!result.Success)throw new InvalidOperationException(result.Error);};
+    }
+}
+public partial class ArmorFeature
+{
+    private Dictionary<uint,(int Original,int Written)>? _leasedArmor;
+    internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
+    {
+        if(_settings.Enabled) return null;
+        if(probe) return ()=>{};
+        var previous=_settings;
+        _settings=new(){Enabled=true,Target="all",Value=(int)v["amount"]};
+        _leasedArmor=[];
+        return ()=>{
+            foreach(var (id,change) in _leasedArmor)
+            {
+                if(new CHandle<CCSPlayerPawn>(id).Value is not {IsValid:true,Health:>0} pawn || pawn.ArmorValue>change.Written) continue;
+                // Preserve wear: if 10 of our 150 points were used, a normal 100-point vest now has 90.
+                pawn.ArmorValue=Math.Clamp(change.Original-(change.Written-pawn.ArmorValue),0,change.Original);
+                Utilities.SetStateChanged(pawn,"CCSPlayerPawn","m_ArmorValue");
+            }
+            _leasedArmor=null; _settings=previous;
+        };
+    }
+}

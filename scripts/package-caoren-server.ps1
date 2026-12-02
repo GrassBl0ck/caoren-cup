@@ -64,6 +64,10 @@ foreach ($plugin in $plugins) {
     $destination = Resolve-ReleasePath $stage $relative
     Copy-ReleasePublishTree $publish $destination
     $required += "$relative/$($plugin.name).dll", "$relative/$($plugin.name).deps.json"
+    if ($plugin.name -eq 'CaorenCupGamemode_Chaos') {
+        Copy-Item -LiteralPath (Join-Path $publish 'chaos-pool.json') -Destination (Join-Path $destination 'chaos-pool.json')
+        $required += "$relative/chaos-pool.json"
+    }
     if ($plugin.name -eq 'CaorenCupGamemode_Random') {
         Copy-Item -LiteralPath (Join-Path $publish 'catalog-source.json') -Destination (Join-Path $destination 'catalog-source.json')
         $required += "$relative/native/libcaorencup_engine.so", "$relative/catalog-source.json"
