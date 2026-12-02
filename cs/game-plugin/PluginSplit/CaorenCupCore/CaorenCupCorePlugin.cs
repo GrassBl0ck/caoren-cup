@@ -62,6 +62,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);
         RegisterListener<Listeners.OnMapStart>(_ => ScheduleMapSetup());
+        RegisterListener<Listeners.OnServerHibernationUpdate>(_ => Server.NextWorldUpdate(ApplySharedIntro));
         RegisterMatchZyPracticeStateListeners();
         ScheduleMapSetup();
         RegisterCoreCommands();
@@ -79,9 +80,11 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
 
     private void ScheduleMapSetup()
     {
+        // A simulation timer can remain suspended until the first player joins.
+        // Apply lineup policy in a world update, even on an empty, hibernating server.
+        Server.NextWorldUpdate(ApplySharedIntro);
         AddTimer(0.25f, () =>
         {
-            ApplySharedIntro();
             // MatchZy remains installed for /prac, but must not auto-enter match mode.
             // The guard runs after plugin loading and before MatchZy's delayed AutoStart.
             Server.ExecuteCommand("matchzy_autostart_mode 0");
