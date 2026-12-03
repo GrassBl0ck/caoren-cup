@@ -30,7 +30,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     availability: 'available', defaultWarmupSeconds: 15,
     cvars: [
       { name: 'css_chaos_interval', type: 'integer', defaultValue: '1', min: 1, max: 30, webEditable: true },
-      { name: 'css_chaos_count', type: 'integer', defaultValue: '2', min: 1, max: 8, webEditable: true },
+      { name: 'css_chaos_budget', type: 'integer', defaultValue: '7', min: 1, webEditable: true },
     ],
   },
   random: {
@@ -164,6 +164,8 @@ export const normalizeGameModeOverrides = (modeId: GameModeId, raw: unknown): Re
 
 export const validateModeCvar = (definition: GameModeCvarDefinition, value: string): boolean => {
   if (definition.type === 'boolean') return ['0', '1', 'true', 'false'].includes(value.toLowerCase());
+  // Match the game command's Int32 representation without advertising a gameplay ceiling.
+  if (definition.name === 'css_chaos_budget' && (!/^\d+$/.test(value) || Number(value) > 2147483647)) return false;
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return false;
   if (definition.type === 'integer' && !Number.isInteger(numeric)) return false;

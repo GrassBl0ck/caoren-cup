@@ -22,7 +22,10 @@ test('通用比赛设置入口不能绕过轮盘插件加载状态',()=>{
   handler({ body:{ matchOptions:data } },response);
   assert.equal(code,400); assert.equal(writes,0);
 });
-test('轮盘只透传合法周期与数量',()=>{
-  assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_count:'3',css_chaos_interval:'2',mp_freezetime:'0'}),{css_chaos_count:'3',css_chaos_interval:'2'});
-  assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_count:'9',css_chaos_interval:'1.2'}),{});
+test('轮盘只透传合法周期与预算，弃用旧数量',()=>{
+  assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:'10',css_chaos_interval:'2',mp_freezetime:'0'}),{css_chaos_budget:'10',css_chaos_interval:'2'});
+  assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:'1000'}),{css_chaos_budget:'1000'});
+  for (const value of ['1e2','3.0','-2','2147483648']) assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:value}),{});
+  assert.equal(GAME_MODE_MANIFESTS.chaos.cvars.find(c=>c.name==='css_chaos_budget')?.defaultValue,'7');
+  assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:'0',css_chaos_count:'9',css_chaos_interval:'1.2'}),{});
 });

@@ -37,15 +37,15 @@ public class ChaosRevealTests
         reveal.Tick(20.3f);
         Assert.Equal(new[]{"strip"}, events);
         reveal.Tick(20.5f);
-        reveal.Tick(25.3f);
+        reveal.Tick(24.8f);
         Assert.Equal(new[]{"strip","spin"}, events);
-        reveal.Tick(25.4f);
-        reveal.Tick(26f);
-        reveal.Tick(29.7f);
+        reveal.Tick(24.9f);
+        reveal.Tick(25.45f);
+        reveal.Tick(28.8f);
         Assert.Equal(new[]{"strip","spin","pin","again"},events);
-        reveal.Tick(29.9f);
+        reveal.Tick(28.95f);
         Assert.Equal(new[]{"strip","spin","pin","again","results"},events);
-        reveal.Tick(30.2f); reveal.Tick(30.5f); reveal.EndFreeze(); reveal.Tick(40);
+        reveal.Tick(29.2f); reveal.Tick(29.5f); reveal.EndFreeze(); reveal.Tick(40);
         Assert.Equal(new[]{"strip","spin","pin","again","results","造成 85 点伤害。","hide"}, events);
     }
     [Fact] public void A_late_tick_starts_the_first_spin_instead_of_skipping_it()
@@ -139,15 +139,16 @@ public class ChaosRevealTests
         Assert.Contains(".MarkerUpper, .MarkerLower { horizontal-align: center;", css);
         Assert.Equal(2 * marker, LengthOf(@"\.Track \{ width: (\d+)px"));
         Assert.InRange(pitch - tile, 0, 10);
+        // Horizontal endpoint tangents start and stop at rest; no intermediate key restarts the brake.
+        Assert.Contains("animation-timing-function: cubic-bezier(0.10, 0, 0.035, 1);", css);
         Assert.Contains(".Tile.Run0, .Track.First .Tile { opacity: 1; }", css);
-        double offset = 0;
+        const int bankSize = 5;
+        double travel = (RevealDraw.CardCount - bankSize) * pitch;
+        Assert.Equal(20 * pitch, travel);
         foreach (var (phase, stop, seconds) in new[] {
             ("First", RevealDraw.FirstStop, ChaosReveal.FirstSpin), ("Second", RevealDraw.SecondStop, ChaosReveal.SecondSpin) })
         {
             Assert.Equal((double)seconds * 2, LengthOf(@"\.Track\." + phase + @" \.Tile \{ animation-duration: ([\d.]+)s"), 3);
-            double next = LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", css[css.IndexOf($"@keyframes 'Chaos{phase}0'", StringComparison.Ordinal)..]);
-            Assert.InRange(marker - next - stop * pitch, 1, tile - 1);
-            Assert.InRange((offset - next) / pitch, 9, 12);
             for (var i = 0; i < slots.Length; i++)
             {
                 var cell = reveal.Descendants().Single(el => (string?)el.Attribute("id") == slots[i]);
@@ -160,11 +161,23 @@ public class ChaosRevealTests
                     "@keyframes '" + name + @"'\s*\{(?:[^{}]|\{[^{}]*\})*\}").Value;
                 // Keep the fallback paint bounds in the window for every bank.
                 Assert.Equal(0d, LengthOf(@"100% \{ transform: translateX\((-?\d+)px\)", motion));
-                Assert.Equal(i * pitch + offset, lane + LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion));
-                Assert.Equal(i * pitch + next, lane + LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", motion));
-                Assert.Equal(i * pitch + next, lane + LengthOf(@"99% \{ transform: translateX\((-?\d+)px\)", motion));
+                double begin = lane + LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion);
+                double slot = phase == "First" ? i : (i + bankSize) % slots.Length;
+                Assert.Equal(slot * pitch, begin);
+                if (phase == "Second")
+                {
+                    double previous = i * pitch - travel;
+                    Assert.True(previous == begin || (previous + tile <= 0 && begin >= 2 * marker),
+                        "Only offscreen cards may wrap between draws.");
+                }
+                var stops = System.Text.RegularExpressions.Regex.Matches(motion, @"([\d.]+)%\s*\{")
+                    .Select(match => match.Groups[1].Value).ToArray();
+                Assert.Equal(new[] { "0", "50", "99", "100" }, stops);
+                double end = lane + LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", motion);
+                Assert.Equal(begin - travel, end);
+                Assert.Equal(end, lane + LengthOf(@"99% \{ transform: translateX\((-?\d+)px\)", motion));
+                if (i == stop) Assert.InRange(marker - end, 1, tile - 1);
             }
-            offset = next;
         }
         var known = menu.Descendants().SelectMany(e => e.Attributes().Select(a => (e.Name, a.Name))).ToHashSet();
         foreach (var e in reveal.Descendants())

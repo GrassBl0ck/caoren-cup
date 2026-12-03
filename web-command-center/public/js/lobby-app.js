@@ -872,7 +872,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 const chaosLoaded = state?.availableGameModes?.includes('chaos') === true;
                 const chaosPanel = document.getElementById('chaos-options');
                 if (chaosPanel) chaosPanel.hidden = gameModeId !== 'chaos' || !chaosLoaded;
-                for (const [elementId, key, fallback] of [['chaos-interval', 'css_chaos_interval', '1'], ['chaos-count', 'css_chaos_count', '2']]) {
+                for (const [elementId, key, fallback] of [['chaos-interval', 'css_chaos_interval', '1'], ['chaos-budget', 'css_chaos_budget', '7']]) {
                     const input = document.getElementById(elementId);
                     if (!input) continue;
                     input.disabled = !editable || !chaosLoaded || gameModeId !== 'chaos';
@@ -1018,7 +1018,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 gameModeWarmupSeconds: Math.max(1, Math.min(300, Number(document.getElementById('game-mode-warmup-seconds')?.value || 15))),
                 gameModeCvarOverrides: selectedGameMode === 'chaos' ? {
                     css_chaos_interval: document.getElementById('chaos-interval')?.value || '1',
-                    css_chaos_count: document.getElementById('chaos-count')?.value || '2',
+                    css_chaos_budget: document.getElementById('chaos-budget')?.value || '7',
                 } : {},
                 undercoverModeEnabled: selectedGameMode === 'undercover',
 

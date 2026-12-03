@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -20,8 +21,10 @@ public sealed class ChaosPhase
 public sealed class ChaosRule
 {
     public required string Id { get; init; }
+    public int Impact { get; init; } = 1; // Legacy custom pools had no rating.
     public required string Name { get; init; }
     public required string Family { get; init; }
+    public string? VariantGroup { get; init; } // Ticket sharing only; Family still controls mutual exclusion.
     public required string Description { get; init; }
     // Optional for compatibility with previously installed and custom catalogs.
     public string Category { get; init; } = "";
@@ -68,7 +71,8 @@ public sealed class ChaosPool
         {
             if (string.IsNullOrWhiteSpace(rule.Id) || !ids.Add(rule.Id) || string.IsNullOrWhiteSpace(rule.Family)
                 || string.IsNullOrWhiteSpace(rule.Name) || rule.Conflicts.Contains(rule.Id)
-                || rule.Tags.Distinct().Count() != rule.Tags.Length || rule.Tags.Any(t => !pool.Limits.ContainsKey(t))
+                || (rule.VariantGroup != null && string.IsNullOrWhiteSpace(rule.VariantGroup))
+                || rule.Impact is < 1 or > 5 || rule.Tags.Distinct().Count() != rule.Tags.Length || rule.Tags.Any(t => !pool.Limits.ContainsKey(t))
                 || (rule.Enabled && rule.Effects.Length == 0 && rule.Cycle.Length == 0)
                 || rule.Cycle.Length == 1 || rule.Cycle.Any(p=>p.Seconds is < 1 or > 90 || p.Effects.Length+p.OnElapsed.Length==0 || string.IsNullOrWhiteSpace(p.Label) || p.OnElapsed.Any(e=>e.Kind!="pulseStep")))
                 throw new InvalidDataException($"修改条目无效：{rule.Id}");
@@ -77,40 +81,214 @@ public sealed class ChaosPool
         return pool;
     }
 
-    public IReadOnlyList<ChaosRule>? Draw(int count, IReadOnlySet<string> previous, Func<ChaosRule,bool> eligible, Random rng, IReadOnlySet<string>? environment=null)
+    internal static double TicketsPerVariant(int count) => count switch
     {
-        if (count < 1 || count > 8) return null;
-        var families = Rules.Where(rule => rule.Enabled && !previous.Contains(rule.Id) && eligible(rule))
-            .GroupBy(rule => rule.Family).Select(g => g.ToArray()).ToArray();
-        var resources=families.SelectMany(x=>x).ToDictionary(r=>r.Id,r=>r.Resources().ToHashSet());
-        rng.Shuffle(families);
-        foreach (var family in families) rng.Shuffle(family);
-        var picked = new List<ChaosRule>(count);
-        var attempts = 0;
-        return Search(0) ? picked.ToArray() : null;
+        < 1 => throw new ArgumentOutOfRangeException(nameof(count)),
+        1 => 1,
+        2 => 1.5 / 2,
+        3 => 2.0 / 3,
+        4 => 2.25 / 4,
+        _ => 2.5 / count
+    };
 
-        bool Search(int start)
+    public IReadOnlyList<ChaosRule>? Draw(int budget, IReadOnlySet<string> previous, Func<ChaosRule, bool> eligible,
+        Random rng, IReadOnlySet<string>? environment = null, bool requireFollowingGroup = false)
+    {
+        if (budget < 1) return null;
+        // Budget, map, previous group and dead ends do not redistribute a missing variant's ticket.
+        var tickets = Rules.Where(r => r.Enabled && r.VariantGroup != null)
+            .GroupBy(r => r.VariantGroup!, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => TicketsPerVariant(g.Count()), StringComparer.Ordinal);
+        var rules = Rules.Where(r => r.Enabled && r.Impact <= budget && eligible(r)).ToArray();
+        var resources = rules.ToDictionary(r => r.Id, r => r.Resources().ToHashSet());
+        var indices = rules.Select((r, i) => (r.Id, i)).ToDictionary(x => x.Id, x => x.i);
+        static InvalidOperationException TooComplex() => new("组合搜索达到本次工作量限制，未抽取部分词条；请调整预算或词条池。");
+        int states = 0;
+        BudgetCompletion? completion = null;
+        var source = rules.Where(r => !previous.Contains(r.Id)).ToArray();
+        if (requireFollowingGroup && budget > rules.Length / 2)
         {
-            if (picked.Count == count) return environment==null || picked.All(r=>r.Requires.All(t=>
-                environment.Contains(t) || picked.Any(other=>other.Supplies.Contains(t))));
-            // Bounded per game-thread draw, including pathological custom catalogs.
-            for (int i = start; i <= families.Length - (count - picked.Count); i++)
+            if (Capacity(rules, 2) < 2L * budget) return null;
+            // Start validation needs any disjoint pair, not a random live draw. Build both
+            // sides together first, so the first group cannot consume all of the second's options.
+            var conflicts = rules.ToDictionary(r => r.Id, r => rules.Count(other => !Compatible(r, other)));
+            for (int attempt = 0; attempt < 32; attempt++)
             {
-                foreach (var candidate in families[i])
+                var groups = new[] { new List<ChaosRule>(), new List<ChaosRule>() };
+                var remaining = new[] { budget, budget };
+                var order = rules.ToArray();
+                rng.Shuffle(order);
+                double price = (attempt % 8) * 0.035;
+                foreach (var candidate in order.OrderByDescending(r => r.Impact / (1 + price * conflicts[r.Id])))
                 {
-                    if (++attempts > 30000) return false;
-                    if (picked.Any(existing => existing.Conflicts.Contains(candidate.Id)
-                        || candidate.Conflicts.Contains(existing.Id) || resources[existing.Id].Overlaps(resources[candidate.Id]))) continue;
-                    if (candidate.Tags.Any(tag => picked.Count(r => r.Tags.Contains(tag)) >= Limits[tag])) continue;
-                    picked.Add(candidate);
-                    if (Search(i + 1)) return true;
-                    picked.RemoveAt(picked.Count - 1);
+                    int first = remaining[0] >= remaining[1] ? 0 : 1;
+                    for (int choice = 0; choice < 2; choice++)
+                    {
+                        int side = choice == 0 ? first : 1 - first;
+                        var group = groups[side];
+                        if (candidate.Impact > remaining[side] || side == 0 && previous.Contains(candidate.Id)
+                            || group.Any(r => !Compatible(r, candidate))
+                            || candidate.Tags.Any(t => group.Count(r => r.Tags.Contains(t)) >= Limits[t])) continue;
+                        group.Add(candidate);
+                        remaining[side] -= candidate.Impact;
+                        break;
+                    }
                 }
+                if (remaining[0] == 0 && remaining[1] == 0 && groups.All(HasSupplies)) return groups[0];
             }
-            return false;
+        }
+        return FindGroup(source, requireFollowingGroup);
+
+        bool Compatible(ChaosRule a, ChaosRule b) =>
+            a.Family != b.Family && !a.Conflicts.Contains(b.Id) && !b.Conflicts.Contains(a.Id)
+            && !resources[a.Id].Overlaps(resources[b.Id]);
+
+        bool HasSupplies(List<ChaosRule> group) => environment == null || group.All(r =>
+            r.Requires.All(key => environment.Contains(key) || group.Any(other => other.Supplies.Contains(key))));
+
+        static long Capacity(ChaosRule[] choices, int groups) => choices.GroupBy(r => r.Family)
+            .Sum(g => g.OrderByDescending(r => r.Impact).Take(groups).Sum(r => (long)r.Impact));
+
+        IReadOnlyList<ChaosRule>? FindGroup(ChaosRule[] source, bool checkNext)
+        {
+            if (budget > source.Length / 2 && Capacity(source, 1) < budget) return null;
+            var picked = new List<ChaosRule>();
+            var usedTags = new Dictionary<string, int>();
+            var dead = new HashSet<BigInteger>();
+            return Search(budget, source, 0) ? picked.ToArray() : null;
+
+            bool Search(int remaining, ChaosRule[] available, BigInteger mask)
+            {
+                if (remaining == 0)
+                {
+                    if (!HasSupplies(picked)) return false;
+                    if (!checkNext) return true;
+                    var excluded = picked.Select(r => r.Id).ToHashSet();
+                    return FindGroup(rules.Where(r => !excluded.Contains(r.Id)).ToArray(), false) != null;
+                }
+                if (dead.Contains(mask)) return false;
+                // Never skip an unproven branch and silently bias the draw on a pathological custom pool.
+                if (++states > 4096) throw TooComplex();
+                var candidates = available.Where(r => r.Impact <= remaining).ToArray();
+                long capacity = Capacity(candidates, 1);
+                if (capacity >= remaining && budget > 20 && remaining > candidates.Length / 2
+                    && (states >= 32 || budget * 4L >= rules.Length * 3L || remaining * 4L > capacity * 3L))
+                {
+                    completion ??= new BudgetCompletion(rules, Limits, environment, Compatible);
+                    if (!completion.CanReach(remaining, candidates, picked, usedTags)) return false;
+                }
+                if (capacity >= remaining && (environment == null || picked.All(r => r.Requires.All(key =>
+                    environment.Contains(key) || picked.Any(t => t.Supplies.Contains(key)) || candidates.Any(t => t.Supplies.Contains(key))))))
+                {
+                    // Only tier selection is uniform. Backtracking skips infeasible cards without
+                    // increasing the odds of cards with more possible completions.
+                    var tiers = candidates.GroupBy(r => r.Impact).Select(g => g.ToArray()).ToArray();
+                    if (requireFollowingGroup)
+                        Array.Sort(tiers, (a, b) => b[0].Impact.CompareTo(a[0].Impact));
+                    else
+                        rng.Shuffle(tiers);
+                    foreach (var tier in tiers)
+                    {
+                        // Independent exponential keys give a weighted order without replacement.
+                        // Removing dead ends preserves the ticket ratio among the surviving cards.
+                        var ordered = tier.OrderBy(r => -Math.Log(1.0 - rng.NextDouble()) /
+                            (r.VariantGroup == null ? 1.0 : tickets[r.VariantGroup]));
+                        foreach (var next in ordered)
+                        {
+                            picked.Add(next);
+                            foreach (var tag in next.Tags) usedTags[tag] = usedTags.GetValueOrDefault(tag) + 1;
+                            var rest = next.Impact == remaining ? [] : candidates.Where(r =>
+                                Compatible(r, next)
+                                && r.Tags.All(t => usedTags.GetValueOrDefault(t) < Limits[t])).ToArray();
+                            if (Search(remaining - next.Impact, rest, mask | (BigInteger.One << indices[next.Id]))) return true;
+                            foreach (var tag in next.Tags) usedTags[tag]--;
+                            picked.RemoveAt(picked.Count - 1);
+                        }
+                    }
+                }
+                dead.Add(mask);
+                return false;
+            }
         }
     }
 }
+
+// For tight budgets, cache the attainable sums of each remaining pool. Excluding a card,
+// or including it and removing its conflicts, exhausts every legal unordered combination.
+internal sealed class BudgetCompletion
+{
+    private readonly ChaosRule[] rules;
+    private readonly Dictionary<string, int> indices;
+    private readonly BigInteger[] blocked, supplies, needs;
+    private readonly record struct Quota(int Shift, int Limit, BigInteger Field, BigInteger Members);
+    private readonly Dictionary<string, Quota> quotas = [];
+    private readonly Dictionary<(BigInteger Open, BigInteger Counts, BigInteger Need, BigInteger Have), BigInteger> memo = [];
+
+    public BudgetCompletion(ChaosRule[] catalog, Dictionary<string,int> limits,
+        IReadOnlySet<string>? environment, Func<ChaosRule,ChaosRule,bool> compatible)
+    {
+        rules = catalog.GroupBy(r => r.Family).SelectMany(g => g).ToArray();
+        indices = rules.Select((r,i) => (r.Id,i)).ToDictionary(x => x.Id,x => x.i);
+        blocked = new BigInteger[rules.Length];
+        needs = new BigInteger[rules.Length];
+        supplies = new BigInteger[rules.Length];
+        var keys = rules.SelectMany(r => r.Requires).Where(t => environment != null && !environment.Contains(t))
+            .Distinct().Select((t,i) => (t,i)).ToDictionary(x => x.t, x => BigInteger.One << x.i);
+        int shift = 0;
+        foreach (var (tag,limit) in limits)
+        {
+            int width = (int)BigInteger.Log2(limit) + 1;
+            quotas[tag] = new(shift, limit, (BigInteger.One << width) - 1, 0);
+            shift += width;
+        }
+        for (int i=0; i<rules.Length; i++)
+        {
+            var rule = rules[i];
+            for (int j=0; j<rules.Length; j++)
+                if (!compatible(rule,rules[j])) blocked[i] |= BigInteger.One << j;
+            foreach (var key in rule.Requires) needs[i] |= keys.GetValueOrDefault(key);
+            foreach (var key in rule.Supplies) supplies[i] |= keys.GetValueOrDefault(key);
+            foreach (var tag in rule.Tags)
+            {
+                var q = quotas[tag];
+                quotas[tag] = q with { Members = q.Members | (BigInteger.One << i) };
+            }
+        }
+    }
+
+    public bool CanReach(int target, ChaosRule[] choices, List<ChaosRule> picked, Dictionary<string,int> used)
+    {
+        BigInteger open = 0, counts = 0, need = 0, have = 0;
+        foreach (var rule in choices) open |= BigInteger.One << indices[rule.Id];
+        foreach (var rule in picked) { need |= needs[indices[rule.Id]]; have |= supplies[indices[rule.Id]]; }
+        foreach (var (tag,n) in used) counts |= (BigInteger)n << quotas[tag].Shift;
+        return ((Sums(open,counts,need & ~have,have) >> target) & 1) != 0;
+    }
+
+    private BigInteger Sums(BigInteger open, BigInteger counts, BigInteger need, BigInteger have)
+    {
+        if (open.IsZero) return need.IsZero ? BigInteger.One : BigInteger.Zero;
+        var state = (open,counts,need,have);
+        if (memo.TryGetValue(state,out var hit)) return hit;
+        if (memo.Count >= 180000) throw new InvalidOperationException("修改池的组合过于复杂，未抽取部分词条；请调整预算或词条池。");
+        int i = (int)BigInteger.TrailingZeroCount(open);
+        var rest = open ^ (BigInteger.One << i);
+        var take = rest & ~blocked[i];
+        var nextCounts = counts;
+        foreach (var tag in rules[i].Tags)
+        {
+            var q = quotas[tag];
+            nextCounts += BigInteger.One << q.Shift;
+            if (((nextCounts >> q.Shift) & q.Field) == q.Limit) take &= ~q.Members;
+        }
+        var nextHave = have | supplies[i];
+        var sums = Sums(rest,counts,need,have) |
+            (Sums(take,nextCounts,(need | needs[i]) & ~nextHave,nextHave) << rules[i].Impact);
+        memo[state] = sums;
+        return sums;
+    }
+}
+
 
 // Effect names, writable fields and bounds are code-owned. Catalog entries never contain console commands.
 // New numbers or combinations of existing effects require only a new rule in the JSON.
@@ -145,7 +323,7 @@ public static class ChaosParameters
             ["speed"]=new(){["switch"]=new(50,250),["fire"]=new(50,180)},
             ["accuracy"]=new(){["movement"]=new(0,4),["recoil"]=new(0,2)},
             ["lastlife"]=new(){["seconds"]=new(0.1m,2),["boost"]=new(0,100)},
-            ["friendly"]=new(){["scale"]=new(-1,1)}, ["esp"]=new(){["range"]=new(100,1000,true),["aim"]=new(0,1,true)},
+            ["friendly"]=new(){["scale"]=new(-1,1)}, ["esp"]=new(){["range"]=new(100,1200,true),["aim"]=new(0,1,true)},
             ["quiz"]=new(){["type"]=new(7,7,true),["seconds"]=new(5,15,true)},
             ["classic"]=new(){["id"]=new(1,37,true)},
             ["armor"]=new(){["amount"]=new(0,200,true)}, ["head"]=new(){["scale"]=new(0.5m,2)},

@@ -22,7 +22,7 @@ internal sealed record RevealCard(string Title, string Summary, string Category)
 
 internal sealed class RevealDraw
 {
-    public const int CardCount = 25, FirstStop = 12, SecondStop = 22;
+    public const int CardCount = 25, FirstStop = 22, SecondStop = 17;
     public RevealCard[] Strip { get; }
     public RevealCard[] Results { get; }
     public RevealDraw(IReadOnlyList<ChaosRule> selected, IReadOnlyList<ChaosRule> pool, Random random)
@@ -60,9 +60,11 @@ internal interface IRevealSurface
 // A freeze can end earlier than the configured duration. All paths share one detail-announcement latch.
 internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<ChaosRule>> announce, Action<string> log)
 {
-    internal const float LeadIn = .40f, FirstSpin = 4.85f, BetweenSpins = .50f, SecondSpin = 3.80f;
+    internal const float LeadIn = .40f, FirstSpin = 4.35f, BetweenSpins = .50f, SecondSpin = 3.40f;
     private const float ChatDelay = .20f, MinimumHold = .45f;
-    private static readonly float[] CueFractions = [.05f, .12f, .20f, .29f, .39f, .50f, .62f, .76f, .91f];
+    // Both stops have the same alignment. Tick on alternate edges during the rush,
+    // then on each edge during braking without sending an audio burst.
+    private static readonly float[] CueFractions = [.0267f, .0560f, .0811f, .1098f, .1451f, .1897f, .2471f, .3234f, .4307f, .5047f, .6050f, .7724f];
     private IReadOnlyList<ChaosRule>? _group;
     private float _nextPhase, _spinStart, _freezeEnd, _detailsAt, _hideAt;
     private bool _preparing, _compact;

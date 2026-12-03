@@ -12,6 +12,11 @@ internal sealed class ChaosRevealHud : IRevealSurface
     private CCSCustomHudLayout? _hud;
     private RevealDraw? _pending;
     private bool _withStrip;
+    private const int ResultSlots = 8; // Existing Panorama layout: result0 through result7.
+    internal static RevealCard VisibleResult(RevealCard[] results, int index) =>
+        index == ResultSlots - 1 && results.Length > ResultSlots
+            ? new("更多修改", "完整词条见聊天栏。", "规则")
+            : results[index];
     private int _card, _selected;
     private float _nextCard;
     private readonly HashSet<(string Panel, string Class)> _enabled = [];
@@ -26,7 +31,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
         _pending = draw;
         _withStrip = !compact;
         _card = 0;
-        _selected = draw.Results.Length;
+        _selected = Math.Min(draw.Results.Length, ResultSlots);
         _nextCard = Server.CurrentTime + .05f;
         return _hud.IsValid;
     }
@@ -44,7 +49,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
         else
         {
             int result = _card - stripLength;
-            Bind("result" + result, draw.Results[result], true);
+            Bind("result" + result, VisibleResult(draw.Results, result), true);
             Class("result" + result, "InGroup");
         }
         if (++_card < stripLength + _selected) return false;

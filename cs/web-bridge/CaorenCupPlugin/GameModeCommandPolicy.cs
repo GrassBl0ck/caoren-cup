@@ -17,7 +17,7 @@ public static class GameModeCommandPolicy
 
     private static readonly HashSet<string> AllowedCvars = new(StringComparer.OrdinalIgnoreCase)
     {
-        "css_chaos_count",
+        "css_chaos_budget",
         "css_chaos_interval",
         "mp_freezetime",
         "mp_roundtime_defuse",
