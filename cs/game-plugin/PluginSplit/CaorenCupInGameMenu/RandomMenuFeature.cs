@@ -12,9 +12,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         public RandomMenuPage Page;
         public RandomMenuPage DetailFrom;
-        public bool Detailed;
         public int ListPage;
         public int DescriptionPage;
+        public readonly int[] OfferPageIndices = new int[3];
         public string DetailKey = "";
         public RandomPlayerView? Displayed;
         public string Signature = "";
@@ -51,7 +51,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         {
             var sid = player.SteamID.ToString();
             if (IsVoteDraftAwaitingInput(sid) || _votePages.ContainsKey(sid) || _navigator.HasSession(sid)) continue;
-            if (api.GetView(player) is not { CanLock: true, Offers.Count: > 0 } view || view.Round != round) continue;
+            if (api.GetView(player) is not { CanSkip: true } view || view.Round != round) continue;
 
             if (!_personalViews.ContainsKey(sid)) OpenPersonalMenu(player);
             _randomMenus.Remove(sid);
@@ -96,12 +96,40 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var api = CaorenCupRandomAccess.TryGet();
         if (api?.IsRunning != true) { ClosePersonalMenu(player); return true; }
         if (!_randomMenus.TryGetValue(sid, out var menu) || menu.Displayed is not { } shown) return true;
+        if (shown.PendingActiveCard is { } candidate)
+        {
+            const string prefix = "random_discard_";
+            if (id.StartsWith(prefix, StringComparison.Ordinal) && int.TryParse(id.AsSpan(prefix.Length), out var discard)
+                && discard is >= 1 and <= 4)
+            {
+                var key = discard == 4 ? candidate.Key : shown.ActiveBindings.FirstOrDefault(item => item.Slot == discard)?.Card.Key;
+                if (key is not null)
+                {
+                    var result = api.ResolveActiveChoice(player, key, shown.Revision);
+                    if (key != candidate.Key)
+                    {
+                        if (RandomMenuPresentation.FinishPurchase(result, candidate, message => Chat(sid, message), () => ClosePersonalMenu(player)))
+                            return true;
+                    }
+                    else Chat(sid, result.Message);
+                }
+            }
+            RenderRandomMenu(player);
+            return true;
+        }
         switch (id)
         {
+            case "random_skip":
+                if (menu.Page == RandomMenuPage.Offers && shown.CanSkip)
+                {
+                    var skipped = api.SkipDraft(player, shown.Revision);
+                    Chat(sid, skipped.Message);
+                    if (skipped.Success) { ClosePersonalMenu(player); return true; }
+                }
+                break;
             case "random_offers": menu.Page = RandomMenuPage.Offers; menu.ListPage = 0; break;
             case "random_owned": menu.Page = RandomMenuPage.Owned; menu.ListPage = 0; break;
             case "random_overview": menu.Page = RandomMenuPage.Overview; break;
-            case "random_toggle": menu.Detailed = !menu.Detailed; menu.DescriptionPage = 0; break;
             case "random_prev":
                 if (menu.Page == RandomMenuPage.Detail) menu.DescriptionPage = Math.Max(0, menu.DescriptionPage - 1);
                 else menu.ListPage = Math.Max(0, menu.ListPage - 1);
@@ -111,7 +139,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 else menu.ListPage++;
                 break;
             case "random_reroll":
-                if (menu.Page == RandomMenuPage.Offers && shown.CanReroll) Chat(sid, api.Reroll(player, shown.Revision).Message);
+                if (menu.Page == RandomMenuPage.Offers && shown.CanReroll)
+                {
+                    var result = api.Reroll(player, shown.Revision);
+                    if (result.Success) Array.Clear(menu.OfferPageIndices);
+                    Chat(sid, result.Message);
+                }
                 break;
             case "random_exchange":
                 if (shown.CanExchange) Chat(sid, api.Exchange(player, shown.Revision).Message);
@@ -124,11 +157,23 @@ public sealed partial class CaorenCupInGameMenuPlugin
                     Chat(sid, api.Activate(player, menu.DetailKey, shown.Revision).Message);
                 break;
             default:
+                var nextPage = id.StartsWith("random_offer_next_", StringComparison.Ordinal);
+                if (nextPage || id.StartsWith("random_offer_prev_", StringComparison.Ordinal))
+                {
+                    if (menu.Page == RandomMenuPage.Offers &&
+                        int.TryParse(id.AsSpan("random_offer_next_".Length), out var pageSlot) &&
+                        pageSlot >= 0 && pageSlot < Math.Min(shown.Offers.Count, menu.OfferPageIndices.Length))
+                        menu.OfferPageIndices[pageSlot] += nextPage ? 1 : -1;
+                    break;
+                }
                 if (id.StartsWith("random_lock_", StringComparison.Ordinal))
                 {
                     if (menu.Page == RandomMenuPage.Offers && int.TryParse(id.AsSpan("random_lock_".Length), out var lockSlot) &&
                         lockSlot >= 0 && lockSlot < shown.Offers.Count)
-                        Chat(sid, api.SetLock(player, shown.Offers[lockSlot].Key, shown.Revision).Message);
+                    {
+                        var key = shown.Offers[lockSlot].Key;
+                        Chat(sid, api.SetLock(player, shown.LockedKey == key ? "" : key, shown.Revision).Message);
+                    }
                     break;
                 }
                 var buying = id.StartsWith("random_buy_", StringComparison.Ordinal);
@@ -145,7 +190,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 {
                     // 整张卡面是交易入口；由API重新验证实时阶段/余额，失败保留界面并显示真实原因。
                     var result = api.Purchase(player, card.Key, shown.Revision);
-                    if (RandomMenuPresentation.FinishPurchase(result, message => Chat(sid, message), () => ClosePersonalMenu(player)))
+                    if (result.Pending) break;
+                    if (RandomMenuPresentation.FinishPurchase(result, card, message => Chat(sid, message), () => ClosePersonalMenu(player)))
                         return true;
                 }
                 else
@@ -182,13 +228,36 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var signature = System.Text.Json.JsonSerializer.Serialize(data);
         if (onlyIfChanged && menu.Signature == signature) return;
         menu.Displayed = data; menu.Signature = signature;
-        _personalSurface.SetClass(player, "dialog", "WideMenu", menu.Page is RandomMenuPage.Offers or RandomMenuPage.Owned);
-        _personalSurface.SetClass(player, "dialog", "CompactDetail", menu.Page == RandomMenuPage.Detail);
+        var replacing = data.PendingActiveCard is not null;
+        var floating = !replacing && menu.Page == RandomMenuPage.Offers;
+        _personalSurface.SetClass(player, "dialog", "WideMenu", !replacing && menu.Page is RandomMenuPage.Offers or RandomMenuPage.Owned);
+        _personalSurface.SetClass(player, "dialog", "RbFloatingOffers", floating);
+        _personalSurface.SetClass(player, "dialog", "RbControlsV2", floating);
+        _personalSurface.SetClass(player, "dialog", "RbReplacing", replacing);
+        _personalSurface.SetClass(player, "dialog", "CompactDetail", !replacing && menu.Page == RandomMenuPage.Detail);
         void Text(string key, string value) => _personalSurface.SetVariable(player, key, value);
         void Hide(string panel, bool hide) => _personalSurface.SetClass(player, panel, "Hidden", hide);
         void Selected(string panel, bool selected) => _personalSurface.SetClass(player, panel, "CaorenTabSelected", selected);
+        Hide("random_replacement_panel", !replacing);
+        Hide("random_skip_host", !floating || !data.CanSkip);
+        _personalSurface.SetClass(player, "random_collection_nav", "RbDraftCanSkip", floating && data.CanSkip);
+        if (data.PendingActiveCard is { } incoming)
+        {
+            RenderPlayerNavigation(player);
+            foreach (var binding in data.ActiveBindings)
+            {
+                Text("random_discard_title" + binding.Slot, RandomMenuPresentation.CardTitle(binding.Card));
+                Text("random_discard_description" + binding.Slot, binding.Card.SimpleDescription);
+                Text("random_discard_key" + binding.Slot, RandomActiveBinding.InputLabel(binding.Slot));
+            }
+            Text("random_discard_title4", RandomMenuPresentation.CardTitle(incoming));
+            Text("random_discard_description4", incoming.SimpleDescription);
+            return;
+        }
         Text("random_balance", $"第 {data.Round}/24 回合  ·  强化券 {data.Coupons}");
+        Text("random_offer_balance", $"{data.Round}/24 回合 · {data.Coupons} 券");
         Text("random_status", data.Status);
+        Hide("random_status_hint", menu.Page == RandomMenuPage.Offers && data.CanLock && data.Offers.Count > 0);
         Selected("random_offers", menu.Page == RandomMenuPage.Offers || menu.Page == RandomMenuPage.Detail && menu.DetailFrom == RandomMenuPage.Offers);
         Selected("random_owned", menu.Page == RandomMenuPage.Owned || menu.Page == RandomMenuPage.Detail && menu.DetailFrom == RandomMenuPage.Owned);
         Selected("random_overview", menu.Page == RandomMenuPage.Overview);
@@ -198,14 +267,18 @@ public sealed partial class CaorenCupInGameMenuPlugin
         Hide("random_detail_panel", menu.Page != RandomMenuPage.Detail);
         Hide("random_reroll", menu.Page != RandomMenuPage.Offers || !data.CanReroll);
         Hide("random_reroll_unavailable", menu.Page == RandomMenuPage.Offers && data.CanReroll);
+        Text("random_reroll_hint", data.CanReroll ? "重抽 · 1 券，保留已锁卡" : "当前不可重抽");
         Hide("random_exchange", !data.CanExchange);
         Hide("random_exchange_unavailable", data.CanExchange);
-        Text("random_toggle_label", menu.Detailed ? "切换简洁描述" : "切换详细描述");
-        Text("random_description_mode", menu.Detailed ? "详细描述 · 长文可在卡片内滚动" : "简洁描述 · 可切换查看完整规则");
+        // Hide the obsolete control on clients that still have an older Workshop layout.
+        Hide("random_toggle", true);
         Hide("random_empty", true);
         Hide("random_lock_bar", menu.Page != RandomMenuPage.Offers || !data.CanLock);
         Hide("random_unlock_host", data.LockedKey.Length == 0);
         Hide("random_skill_host", true);
+        Hide("random_secondary_actions", data.LockedKey.Length == 0);
+        _personalSurface.SetClass(player, "random_secondary_actions", "RbUnlockInline",
+            menu.Page == RandomMenuPage.Offers && data.Offers.Any(card => card.Key == data.LockedKey));
         Hide("random_prev", true); Hide("random_next", true);
         Text("random_page", "");
 
@@ -219,26 +292,59 @@ public sealed partial class CaorenCupInGameMenuPlugin
             Text("random_empty", offers ? "当前没有可购买的 BUFF。" : "还没有获得 BUFF，可在购买时间内选择强化。");
             Text("random_page", $"{(offers ? "本回合强化" : "已拥有的强化")}  ·  {menu.ListPage + 1}/{count} 页");
             Hide("random_prev", menu.ListPage == 0); Hide("random_next", menu.ListPage >= count - 1);
+            var showOfferActions = false;
             for (var i = 0; i < 3; i++)
             {
                 var index = menu.ListPage * 3 + i; var card = index < rows.Count ? rows[index] : null;
                 Hide("random_buy_" + i, card is null);
                 Hide("random_buy_" + i + "_host", card is null);
+                Hide("random_offer_actions_" + i, !offers || card is null);
                 if (card is null) continue;
                 Text("random_card_name" + i, RandomMenuPresentation.CardTitle(card));
                 PersonalPaint(player).Glyph(_personalSurface, player, "card_glyph_" + i, card.Key, card.Quality);
                 SetRandomIcons(player, "random_card_" + i, card.Category, card.Scope);
-                Hide("random_lock_" + i + "_host", !offers || !data.CanLock);
-                Text("random_lock_label" + i, data.LockedKey == card.Key ? "已锁定 · " + card.Name : "锁定 · " + card.Name);
-                Text("random_card_description" + i, RandomMenuPresentation.CardDescription(card, menu.Detailed));
+                var locked = data.LockedKey == card.Key;
+                var showLock = offers && (data.CanLock || locked);
+                Hide("random_lock_" + i + "_host", !showLock);
+                _personalSurface.SetClass(player, "random_lock_" + i, "RbLocked", locked);
+                Text("random_lock_label" + i, locked ? "已锁定 · " + card.Name : "锁定 · " + card.Name);
+                var description = offers
+                    ? RandomMenuPresentation.OfferDescription(card, data.Owned)
+                    : card.SimpleDescription;
+                Text("random_card_description" + i, description);
+                if (offers)
+                {
+                    var pages = RandomMenuPresentation.OfferDescriptionPages(description);
+                    var page = menu.OfferPageIndices[i] = Math.Clamp(menu.OfferPageIndices[i], 0, pages.Count - 1);
+                    var multiPage = pages.Count > 1;
+                    Text("random_offer_description" + i, pages[page]);
+                    Text("random_offer_page_label" + i, $"{page + 1}/{pages.Count}");
+                    Hide("random_offer_page_" + i, !multiPage);
+                    Hide("random_offer_prev_" + i, !multiPage);
+                    Hide("random_offer_next_" + i, !multiPage);
+                    _personalSurface.SetClass(player, "random_offer_prev_" + i, "RbPageEnd", page == 0);
+                    _personalSurface.SetClass(player, "random_offer_next_" + i, "RbPageEnd", page == pages.Count - 1);
+                    showOfferActions |= showLock || multiPage;
+                }
                 var canBuy = offers && data.CanPurchase && data.Coupons >= card.Cost;
                 var action = !offers ? "点击查看详情" : canBuy ? $"点击选择 · {card.Cost} 券" : data.Coupons < card.Cost ? "强化券不足" : "当前不可购买";
                 Text("random_card_action" + i, action);
+                Text("random_offer_price" + i, canBuy ? $"{card.Cost} 券" : data.Coupons < card.Cost ? "券不足" : "不可购买");
                 Text("random_card_hint" + i, $"{card.Category} · {card.Scope} · {action}");
-                _personalSurface.SetClass(player, "random_buy_" + i, "RandomCardUnavailable", offers && !canBuy);
-                foreach (var quality in RandomMenuPresentation.QualityCodes)
-                    _personalSurface.SetClass(player, "random_buy_" + i, "RandomQuality" + quality, card.Quality == quality);
+                // The new layout pages its visible text below the card. Keep legacy scrolling intact.
+                var button = "random_buy_" + i;
+                var face = "random_face_" + i;
+                _personalSurface.SetClass(player, button, "RbMotionOn", canBuy);
+                _personalSurface.SetClass(player, button, "RbOfferMotion", offers);
+                // The public Workshop layout still paints the button itself.
+                foreach (var panel in new[] { button, face })
+                {
+                    _personalSurface.SetClass(player, panel, "RandomCardUnavailable", offers && !canBuy);
+                    foreach (var quality in RandomMenuPresentation.QualityCodes)
+                        _personalSurface.SetClass(player, panel, "RandomQuality" + quality, card.Quality == quality);
+                }
             }
+            Hide("random_lock_bar", !offers || !showOfferActions);
         }
         else if (menu.Page == RandomMenuPage.Overview)
         {
@@ -265,11 +371,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
             SetRandomIcons(player, "random_detail", card.Category, card.Scope);
             var skill = data.Skills.FirstOrDefault(skill => skill.Key == card.Key);
             Hide("random_skill_host", skill is null);
+            Hide("random_secondary_actions", skill is null && data.LockedKey.Length == 0);
             Text("random_skill_label", skill is null ? "" : skill.Available ? "发动 · " + skill.Name : skill.Status);
-            var pages = RandomMenuPresentation.DescriptionPages(menu.Detailed ? card.DetailedDescription : card.SimpleDescription);
+            var pages = RandomMenuPresentation.DescriptionPages(card.DetailedDescription);
             menu.DescriptionPage = Math.Clamp(menu.DescriptionPage, 0, pages.Count - 1);
             Text("random_detail_description", pages[menu.DescriptionPage]);
-            Text("random_page", $"{(menu.Detailed ? "详细描述" : "简洁描述")} · {menu.DescriptionPage + 1}/{pages.Count} 页");
+            Text("random_page", $"详细描述 · {menu.DescriptionPage + 1}/{pages.Count} 页");
             Hide("random_prev", menu.DescriptionPage == 0); Hide("random_next", menu.DescriptionPage >= pages.Count - 1);
         }
     }

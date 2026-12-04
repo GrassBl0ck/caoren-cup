@@ -16,6 +16,10 @@ test('new sessions use an available gamemode manifest', () => {
 });
 
 test('random requires a loaded provider and rejects fixed-rule overrides', () => {
+  const settings = GAME_MODE_MANIFESTS.random.cvars;
+  assert.equal(settings.find(item => item.name === 'mp_freezetime')?.defaultValue, '25');
+  assert.equal(settings.find(item => item.name === 'sv_voiceenable')?.defaultValue, '0');
+  assert.deepEqual(normalizeGameModeOverrides('random', { mp_freezetime: '10', sv_voiceenable: '1' }), {});
   assert.equal(normalizeGameModeId('random'), 'random');
   assert.equal(isLoadedGameMode('random'), false);
   assert.equal(isLoadedGameMode('random', ['competitive']), false);

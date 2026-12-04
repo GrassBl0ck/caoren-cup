@@ -60,6 +60,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var sid = player.SteamID.ToString(); _personalViews[sid] = view;
         if (view != PersonalView.HudEditor) _editorStates.Remove(sid);
         _personalSurface.SetClass(player, "dialog", "WideMenu", view == PersonalView.Random);
+        _personalSurface.SetClass(player, "dialog", "RbFloatingOffers", false);
         _personalSurface.SetClass(player, "dialog", "CompactDetail", view == PersonalView.Detail);
         _personalSurface.SetClass(player, "player_back", "Hidden", view == PersonalView.Commands);
         foreach (var pair in new[] { (PersonalView.Commands, "player_commands"),

@@ -1,9 +1,9 @@
 {
   "schema": 2,
   "internalVersion": "2.2",
-  "releaseVersion": "2.2.2",
-  "masterVersion": "v010",
-  "masterSha256": "e6ebba40bb3ef692cbe4e6185d35378d50ba23210c4d40e04a43663983997637",
+  "releaseVersion": "2.7.1",
+  "masterVersion": "v022",
+  "masterSha256": "f050412091f162d36567b536a854298448ec0e7ef4adb5f03cdd3b013e38bd7a",
   "enabled": [
     {
       "displayId": "D-1",
@@ -302,14 +302,6 @@
       "cost": 3
     },
     {
-      "displayId": "C-8",
-      "key": "anti_tag",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 3
-    },
-    {
       "displayId": "C-9",
       "key": "soft_landing",
       "quality": "C",
@@ -362,7 +354,7 @@
       "key": "time_resist",
       "quality": "B",
       "scope": "个人",
-      "maxLevel": 1,
+      "maxLevel": 2,
       "cost": 5
     },
     {
@@ -372,6 +364,234 @@
       "scope": "个人",
       "maxLevel": 1,
       "cost": 8
+    },
+    {
+      "displayId": "B-17",
+      "key": "grenade_reserve",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 9,
+      "cost": 6
+    },
+    {
+      "displayId": "B-18",
+      "key": "nuke",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 7
+    },
+    {
+      "displayId": "B-19",
+      "key": "hardy_frame",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 6,
+      "cost": 7
+    },
+    {
+      "displayId": "A-13",
+      "key": "root_bomb",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 9
+    },
+    {
+      "displayId": "A-14",
+      "key": "fire_potion",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8
+    },
+    {
+      "displayId": "A-15",
+      "key": "sniper_specialist",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10
+    },
+    {
+      "displayId": "S-7",
+      "key": "wager",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 11
+    },
+    {
+      "displayId": "S-8",
+      "key": "copycat",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 13
+    },
+    {
+      "displayId": "S-9",
+      "key": "fire_feast",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 15
+    },
+    {
+      "displayId": "S-10",
+      "key": "ant",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 12
+    },
+    {
+      "displayId": "C-10",
+      "key": "blood_he",
+      "quality": "C",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 4
+    },
+    {
+      "displayId": "D-4",
+      "key": "knife_accel",
+      "quality": "D",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 2
+    },
+    {
+      "displayId": "B-20",
+      "key": "quick_scrape",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 7
+    },
+    {
+      "displayId": "S-11",
+      "key": "global_insight",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 15
+    },
+    {
+      "displayId": "S-12",
+      "key": "blind_monk",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 13
+    },
+    {
+      "displayId": "A-16",
+      "key": "first_strike",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 9
+    },
+    {
+      "displayId": "A-17",
+      "key": "pistol_master",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10
+    },
+    {
+      "displayId": "B-21",
+      "key": "quick_dash",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7
+    },
+    {
+      "displayId": "S-13",
+      "key": "black_hole",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 15
+    },
+    {
+      "displayId": "A-18",
+      "key": "duel_domain",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10
+    },
+    {
+      "displayId": "B-22",
+      "key": "army_together",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 6
+    },
+    {
+      "displayId": "B-23",
+      "key": "best_partners",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 7
+    },
+    {
+      "displayId": "S-14",
+      "key": "old_era",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 15
+    },
+    {
+      "displayId": "A-19",
+      "key": "half_life",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10
+    },
+    {
+      "displayId": "D-5",
+      "key": "infinite_life",
+      "quality": "D",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 0,
+      "repeatable": true,
+      "drawWeight": 2
+    },
+    {
+      "displayId": "D-6",
+      "key": "infinite_glass",
+      "quality": "D",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 0,
+      "repeatable": true,
+      "drawWeight": 1.5
+    },
+    {
+      "displayId": "A-20",
+      "key": "tiga",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 9
+    },
+    {
+      "displayId": "S-15",
+      "key": "ender_pearl",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 14
     }
   ],
   "economy": {

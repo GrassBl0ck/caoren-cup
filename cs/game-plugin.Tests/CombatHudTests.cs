@@ -89,7 +89,6 @@ public sealed class CombatHudTests
         var styles = File.ReadAllText(Path.Combine(root, "styles/custom_game/caoren_buff_icons.vcss"));
         var hud = XDocument.Load(Path.Combine(root, "layout/custom_game/caoren_combat_hud.vxml"));
         var buttons = hud.Descendants("Button").Select(e => (string?)e.Attribute("id")).ToHashSet();
-        Assert.Equal(46, catalog.Count);
         foreach (var card in catalog)
         {
             var file = "buff_" + card.Key;
@@ -99,7 +98,14 @@ public sealed class CombatHudTests
             Assert.Contains(file + ".vsvg", styles);
         }
         for (var i = 0; i < catalog.Count(c => !c.Active); i++) Assert.Contains("all_" + i, buttons);
-        for (var i = 0; i < catalog.Count(c => c.Active); i++) Assert.Contains("skill_" + i, buttons);
+        Assert.Equal(new[] { "skill_0", "skill_1", "skill_2" },
+            buttons.OfType<string>().Where(id => id.StartsWith("skill_", StringComparison.Ordinal)).Order());
+        var blind = hud.Descendants("Panel").Single(panel => (string?)panel.Attribute("id") == "blind_mask");
+        Assert.All(blind.DescendantsAndSelf(), panel => Assert.Equal("false", (string?)panel.Attribute("hittest")));
+        Assert.Equal(20, blind.Descendants("Panel").Count(panel =>
+            panel.Attribute("id")?.Value.StartsWith("blind_tile_", StringComparison.Ordinal) == true));
+        var white = hud.Descendants("Panel").Single(panel => (string?)panel.Attribute("id") == "tiga_white");
+        Assert.Equal("false", (string?)white.Attribute("hittest"));
         Assert.DoesNotContain("random_skill", buttons);
         var menu = XDocument.Load(Path.Combine(root, "layout/custom_game/caoren_player_menu.vxml"));
         var ids = menu.Descendants().Attributes("id").Select(a => a.Value).ToHashSet();

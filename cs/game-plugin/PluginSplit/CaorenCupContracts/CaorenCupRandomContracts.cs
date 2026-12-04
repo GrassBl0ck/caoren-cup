@@ -16,9 +16,23 @@ public sealed record RandomPlayerView(long Revision, int Round, int Coupons, boo
     public string LockedKey { get; init; } = "";
     public int PerformanceCoupons { get; init; }
     public bool CanLock { get; init; }
+    public bool CanSkip { get; init; }
+    public RandomBuffView? PendingActiveCard { get; init; }
+    public IReadOnlyList<RandomActiveBinding> ActiveBindings { get; init; } = [];
     public IReadOnlyList<RandomSkillView> Skills { get; init; } = [];
 }
+public sealed record RandomActiveBinding(int Slot, RandomBuffView Card)
+{
+    public static string InputLabel(int slot) => slot switch
+    {
+        1 => "自选技能键",
+        2 => "检视键",
+        3 => "开麦键",
+        _ => throw new ArgumentOutOfRangeException(nameof(slot)),
+    };
+}
 public sealed record RandomSkillView(string Key, string Name, bool Available, string Status);
+public sealed record RandomBlindView(uint CoveredTiles, string Distances);
 public sealed record RandomAdminPlayerView(string SteamId, string Name, int Team, bool Connected,
     bool Participating, int Coupons, bool PurchasedThisRound, bool RerolledThisRound,
     bool ExchangedThisRound, IReadOnlyList<RandomBuffView> Owned)
@@ -39,8 +53,12 @@ public interface ICaorenCupRandomApi
 {
     bool IsRunning { get; }
     RandomPlayerView? GetView(CCSPlayerController player);
+    RandomBlindView? GetBlindView(CCSPlayerController player) => null;
+    bool IsTigaWhite(CCSPlayerController player) => false;
     RandomAdminView? GetAdminView(CCSPlayerController administrator);
     GameModeResult Purchase(CCSPlayerController player, string key, long revision);
+    GameModeResult ResolveActiveChoice(CCSPlayerController player, string discardKey, long revision);
+    GameModeResult SkipDraft(CCSPlayerController player, long revision);
     GameModeResult Reroll(CCSPlayerController player, long revision);
     GameModeResult Exchange(CCSPlayerController player, long revision);
     GameModeResult SetLock(CCSPlayerController player, string key, long revision);

@@ -7,6 +7,38 @@
     </styles>
     <Panel class="HudRoot" hittest="false">
       <Panel id="dialog" class="HudRoot HudPart" hittest="false">
+        <Panel id="blind_mask" class="HudRoot HudPart" hittest="false">
+          <Panel class="BlindMaskGrid" hittest="false">
+            <Panel class="BlindMaskRow" hittest="false">
+                <Panel id="blind_tile_0" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_1" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_2" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_3" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_4" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_5" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_6" class="BlindTile" hittest="false"/>
+            </Panel>
+            <Panel class="BlindMaskRow" hittest="false">
+                <Panel id="blind_tile_7" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_8" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_9" class="BlindTile" hittest="false"/>
+                <Panel class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_10" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_11" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_12" class="BlindTile" hittest="false"/>
+            </Panel>
+            <Panel class="BlindMaskRow" hittest="false">
+                <Panel id="blind_tile_13" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_14" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_15" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_16" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_17" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_18" class="BlindTile" hittest="false"/>
+                <Panel id="blind_tile_19" class="BlindTile" hittest="false"/>
+            </Panel>
+          </Panel>
+          <Label class="BlindDistances" text="{s:blind_enemy_distances}" hittest="false"/>
+        </Panel>
         <Panel id="buffs" class="MoveBar BuffBar" hittest="false">
             <Button id="buff_0" class="HudPart HudSlot Passive">
                 <Panel class="SlotLine" hittest="false">
@@ -388,6 +420,181 @@
                 </Panel>
                 <Label class="HoverDescription" text="{s:all_42_hint}" hittest="false"/>
             </Button>
+            <Button id="all_43" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_43_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_43_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_43_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_44" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_44_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_44_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_44_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_45" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_45_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_45_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_45_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_46" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_46_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_46_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_46_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_47" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_47_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_47_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_47_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_48" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_48_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_48_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_48_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_49" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_49_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_49_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_49_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_50" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_50_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_50_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_50_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_51" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_51_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_51_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_51_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_52" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_52_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_52_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_52_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_53" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_53_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_53_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_53_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_54" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_54_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_54_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_54_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_55" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_55_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_55_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_55_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_56" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_56_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_56_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_56_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_57" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_57_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_57_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_57_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_58" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_58_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_58_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_58_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_59" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_59_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_59_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_59_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_60" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_60_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_60_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_60_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_61" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_61_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_61_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_61_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_62" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_62_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_62_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_62_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_63" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_63_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_63_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_63_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_64" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_64_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_64_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_64_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_65" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_65_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_65_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_65_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_66" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_66_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_66_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_66_hint}" hittest="false"/>
+            </Button>
+            <Button id="all_67" class="HudPart HudSlot CollectionItem">
+                <Panel class="SlotLine" hittest="false">
+                    <Panel id="all_67_icon" class="BuffGlyph" hittest="false"/>
+                    <Label class="SlotLabel" text="{s:all_67_label}" hittest="false"/>
+                </Panel>
+                <Label class="HoverDescription" text="{s:all_67_hint}" hittest="false"/>
+            </Button>
             </Panel>
         </Panel>
         <Panel id="detail" class="HudPart InspectWindow" hittest="true">
@@ -395,5 +602,6 @@
             <Label class="DetailText" text="{s:hud_description}" hittest="false"/>
         </Panel>
       </Panel>
+      <Panel id="tiga_white" class="HudRoot HudPart TigaWhite" hittest="false"/>
     </Panel>
 </root>

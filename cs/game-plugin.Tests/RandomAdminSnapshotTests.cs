@@ -29,7 +29,8 @@ public sealed class RandomAdminSnapshotTests
     public void Inspection_does_not_create_players_spend_randomness_or_invalidate_a_pending_purchase()
     {
         var draws = 0;
-        var match = new RandomMatch(RandomCatalog.Cards.Where(c => c.Quality == "D").ToArray(), shuffle: _ => draws++, roundCoupons: 1);
+        var pool = RandomCatalog.Cards.Where(c => c.Quality == "D" && c.DrawWeight == 1).ToArray();
+        var match = new RandomMatch(pool, shuffle: _ => draws++, roundCoupons: 1);
         match.Start(); match.BeginRound(1, ["p"]); match.ObservePlayer(Identity());
         var before = match.View("p", true)!;
         for (var i = 0; i < 3; i++)
@@ -111,7 +112,10 @@ public sealed class RandomAdminSnapshotTests
     [Fact]
     public void Buff_snapshots_are_detached_and_stop_clears_only_retained_match_participants()
     {
-        var match = new RandomMatch(RandomCatalog.Cards.Where(c => c.Quality == "D").ToArray(), roundCoupons: 1); match.Start(); match.BeginRound(1, ["p"]); match.ObservePlayer(Identity());
+        var match = new RandomMatch([RandomCatalog.Find(RandomCatalog.Reload)!], roundCoupons: 1);
+        match.Start();
+        match.BeginRound(1, ["p"]);
+        match.ObservePlayer(Identity());
         var first = match.View("p", true)!;
         Assert.True(match.Purchase("p", RandomCatalog.Reload, first.Revision, true).Success);
         var snapshot = match.AdminSnapshot([Identity()]);

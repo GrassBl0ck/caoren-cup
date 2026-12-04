@@ -14,6 +14,9 @@ public sealed partial class RandomMatch
         _players.Clear();
         _identities.Clear();
         _teamLevels.Clear();
+        _spentBlackHoleTeams.Clear();
+        _sealedPlayer = null;
+        _oldEraSpent = false;
         _uses.Clear();
         _pending.Clear();
     }
@@ -22,7 +25,7 @@ public sealed partial class RandomMatch
 
     private int Level(Player player, BuffDefinition card)
     {
-        if (card.Scope != "团队") return player.Levels.GetValueOrDefault(card.Key);
+        if (card.Scope != "团队") return BlackHoleUnavailable(player, card) ? 0 : player.Levels.GetValueOrDefault(card.Key);
         return _teamLevels.TryGetValue(player.Team, out var levels) ? levels.GetValueOrDefault(card.Key) : 0;
     }
 
@@ -31,7 +34,7 @@ public sealed partial class RandomMatch
         lock (_gate)
         {
             var card = _cards.FirstOrDefault(item => item.Key == key);
-            return card is not null && _players.TryGetValue(id, out var player) ? Level(player, card) : 0;
+            return card is not null && id != _sealedPlayer && _players.TryGetValue(id, out var player) ? Level(player, card) : 0;
         }
     }
 
@@ -49,6 +52,13 @@ public sealed partial class RandomMatch
             levels[card.Key] = level;
             Use(UsageOwner(player.Id, card), card.Key);
         }
+        if (card.Active && card.Scope != "团队") UpdateActiveSlot(player, card.Key, level);
+        if (level > 0 && card.Key == RandomCatalog.OldEra && !_oldEraSpent) ConsumeOldEra();
+        if (level == 0 && card.Key == RandomCatalog.Wager)
+        {
+            player.WagerRound = 0;
+            player.WagerDamageAdjustment = 0;
+        }
     }
 
     private RandomBuffView[] Owned(Player player) => _cards.Where(card => Level(player, card) > 0)
@@ -62,25 +72,28 @@ public sealed partial class RandomMatch
     public static IReadOnlyDictionary<string, int> QualityWeights(int round)
     {
         int[] weights = round <= 8 ? [35, 40, 20, 4, 1]
-            : round <= 16 ? [15, 30, 35, 15, 5] : [5, 15, 40, 25, 15];
+            : round <= 16 ? [20, 25, 32, 15, 8] : [12, 20, 35, 22, 11];
         return new Dictionary<string, int> { ["D"] = weights[0], ["C"] = weights[1], ["B"] = weights[2],
             ["A"] = weights[3], ["S"] = weights[4] };
     }
 
     private string[] NewOffers(Player player)
     {
-        var fresh = Draw(Eligible(player).Where(card => card.Key != player.Locked), player.Locked.Length == 0 ? 3 : 2);
-        return player.Locked.Length == 0 ? fresh : new[] { player.Locked }.Concat(fresh).ToArray();
+        var reserved = new[] { player.Locked, player.CopyOffer }.OfType<string>()
+            .Where(key => key.Length != 0).Distinct(StringComparer.Ordinal).ToArray();
+        return reserved.Concat(Draw(Eligible(player).Where(card => !reserved.Contains(card.Key)), 3 - reserved.Length)).ToArray();
     }
 
     private void ReconcileOffers(Player player)
     {
         var eligible = Eligible(player).Select(card => card.Key).ToHashSet(StringComparer.Ordinal);
         if (!eligible.Contains(player.Locked)) player.Locked = "";
-        if (player.Bought || !RoundOpen) return;
+        if (player.CopyOffer is { } copy && !eligible.Contains(copy)) player.CopyOffer = null;
+        if (player.Bought || player.Skipped || !RoundOpen) return;
         var valid = player.Offers.Where(eligible.Contains).Distinct(StringComparer.Ordinal).ToArray();
         var needed = Math.Max(0, Math.Min(3, eligible.Count) - valid.Length);
         player.Offers = valid.Concat(Draw(Eligible(player).Where(card => !valid.Contains(card.Key)), needed)).ToArray();
+        if (player.PendingActiveKey is { } pending && !player.Offers.Contains(pending)) player.PendingActiveKey = null;
     }
 
     private void RefreshTeamOffers(Player source, BuffDefinition card)
@@ -100,7 +113,7 @@ public sealed partial class RandomMatch
             if (!Running) return GameModeResult.Fail("随机乱斗未运行。");
             var player = Get(id);
             if (revision != player.Revision) return Stale();
-            if (key.Length > 0 && !CanTrade(player, window)) return GameModeResult.Fail("当前不能锁定新卡。");
+            if (key.Length > 0 && !CanDraft(player, window)) return GameModeResult.Fail("当前不能锁定新卡。");
             if (key.Length > 0 && (player.Bought || !player.Offers.Contains(key)))
                 return GameModeResult.Fail("只能锁定当前候选卡。");
             player.Locked = key;
@@ -182,11 +195,17 @@ public sealed partial class RandomMatch
             }
             if (operation is not ("give" or "set" or "remove")) return GameModeResult.Fail("不支持的测试操作。");
             var desired = operation == "remove" ? 0 : request.Level;
-            if (desired < 0 || desired > card.MaxLevel || (desired == 0 && operation != "remove"))
+            if (desired > 0 && card.Key == RandomCatalog.OldEra && _oldEraSpent &&
+                Level(player, card) == 0) return GameModeResult.Fail("时代变回去了在本场已用过。");
+            if (desired > 0 && BlackHoleUnavailable(player, card))
+                return GameModeResult.Fail("目标未参赛或所属队伍的末日黑洞额度已用完。");
+            if (desired < 0 || desired > (card.Repeatable ? 24 : card.MaxLevel) || (desired == 0 && operation != "remove"))
                 return GameModeResult.Fail($"等级范围为1至{card.MaxLevel}。");
             var previous = Level(player, card);
             if (previous == desired || operation == "give" && previous > desired)
                 return GameModeResult.Fail("目标已拥有相同或更高的指定等级。");
+            if (card.Active && previous == 0 && desired > 0 && player.ActiveSlots.All(slot => slot is not null))
+                return GameModeResult.Fail("目标主动技能已满，请先移除一张。");
             CancelCardTasks(request.TargetKey, card.Key);
             SetLevel(player, card, desired);
             if (desired == 0) player.Growth.Remove(card.Key);

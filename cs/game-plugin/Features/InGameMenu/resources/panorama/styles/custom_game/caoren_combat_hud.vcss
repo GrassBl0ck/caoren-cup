@@ -1,6 +1,27 @@
 .HudRoot { width: 100%; height: 100%; }
 .HudPart, .NoIcon, .HoverDescription { visibility: collapse; }
 .HudPart.HudVisible { visibility: visible; }
+.TigaWhite { background-color: #ffffff; z-index: 200; }
+
+.BlindMaskGrid {
+    width: 58%;
+    height: 48%;
+    horizontal-align: center;
+    vertical-align: center;
+    flow-children: down;
+}
+.BlindMaskRow { width: 100%; height: fill-parent-flow(1); flow-children: right; }
+.BlindTile { width: fill-parent-flow(1); height: 100%; }
+.BlindTile.BlindCovered { background-color: #000000; }
+.BlindDistances {
+    horizontal-align: center;
+    vertical-align: center;
+    margin-top: 51%;
+    padding: 3px 10px;
+    font-size: 16px;
+    color: #ffffff;
+    background-color: #111820dd;
+}
 .MoveBar { width: 34%; height: 16%; flow-children: down; }
 .BuffBar { flow-children: right; }
 .SkillBar .HudSlot { horizontal-align: center; }

@@ -2,9 +2,9 @@
 
 草台杯是一个面向自定义比赛和朋友间娱乐对局的社区项目，包含 **Counter-Strike 2（CS）** 与 **Minecraft Java（MC）** 两个板块。
 
-CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 正式房间现开放竞技和异能，MC 服务器内容独立安装。
+CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间开放竞技和异能；下表另列游戏服可运行的模式，单挑等模式有独立入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.7.0/CaotaiCupClient-Setup-v2.7.0.msi) · [v2.7.0 完整发行与安装说明](https://github.com/GrassBl0ck/caoren-cup/releases/tag/v2.7.0)
+[下载 Windows 客户端](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.7.0/CaotaiCupClient-Setup-v2.7.0.msi) · [v2.7.1 发行与安装说明](https://github.com/GrassBl0ck/caoren-cup/releases/tag/v2.7.1)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
@@ -14,9 +14,9 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 网站与游戏服务器通过桥接插件同步比赛状态，支持从组队到结算的完整流程：
 
-**加入大厅 → 队长选择与 Roll 点 → 队长选人 → 地图 Ban/Pick → 阵营选择 → 赛前设置 → 正式比赛 → 赛后指认与积分结算。**
+**加入大厅 → 队长选择与 Roll 点 → 队长选人 → 地图 Ban/Pick → 阵营选择 → 赛前设置 → 正式比赛 → 赛后结算。**
 
-身份玩法包含士兵、卧底和侦探。卧底通过九宫格任务板完成任务、获取连线得分，并在赛后面对其他玩家的指认；桥接插件同步比分、回合事件和个人战绩。
+只有采用卧底规则的对局才进行身份分配和赛后指认。身份玩法包含士兵、卧底和侦探。卧底通过九宫格任务板完成任务、获取连线得分，并在赛后面对其他玩家的指认；桥接插件同步比分、回合事件和个人战绩。
 
 具体判定和分值见 [CS 完整规则](docs/rules/caoren-cup-full-rules.md)。
 
@@ -25,18 +25,22 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 内容 | 简介 |
 |---|---|
 | 竞技模式 | 切回默认竞技规则，统一管理模式状态与比赛配置。 |
-| 单挑 | 独立的 CaorenDuel 插件，支持单挑对局；使用前按[单挑测试流程](docs/duel-mode-test-flow.md)验收。 |
+| 规则轮盘 | 默认每个正式回合抽一组相容的规则，合计 7 点影响力，不是固定抽 7 条。聊天公布具体效果，`/chaosinfo` 可查本组。主持人用 `/gm chaos` 选择、`/gm start` 开始。 |
+| 非对称竞技 | 双方可以人数不同；技能点只在此模式启用时使用。 |
+| 单挑 | 管理员在游戏内用 `/gm duel` 选择、`/gm start` 开始；玩家用 `/gm duel help` 查规则。网页只能查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
 | 异能模式 | 网页职业 Ban/Pick、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
-| 随机乱斗 | 每回合选择、购买和升级强化，卡池含 46 项 Buff，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
+| 随机乱斗 | 每回合选择、购买和升级强化，卡池含 73 项 Buff，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
 | CS2 小游戏 | 独立的俄罗斯方块小游戏，包含计分、等级和排行榜，详见[组件说明](cs/mini-games-plugin/README.md)。 |
+
+规则轮盘、非对称竞技和随机乱斗的网页选项仅在服务器报告对应插件已加载后显示。轮盘没有配套画面资源时，仍可在聊天里看结果。
 
 随机乱斗的逐卡、多玩家联动和完整客户端游玩验收仍待完成；功能收录与已完成的验证范围见各模块说明和[版本记录](docs/releases/)。
 
 ### 菜单与玩家工具
 
-- **游戏内菜单**：管理员配置、玩家个人设置、模式选择、投票与常用指令入口。
+- **游戏内帮助**：`/helpall` 打开总导航，`/mod` 查规则与效果指令，`/cm` 打开玩家菜单。管理员调整战斗参数用 `/combat`。
 - **换肤**：游戏内及网站换肤入口，武器、手套、探员等配置由换肤组件管理。
 - **音频与显示**：全服音效、个人音量、雷达颜色与血量显示等工具。
 - **赛事网站**：玩家登录、比赛大厅、身份与任务面板、战绩和积分展示。
@@ -97,7 +101,7 @@ Windows 服务端路线尚未验证，Ubuntu 从空机器部署的完整流程�
 |---|---|
 | [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) | CS2 插件框架。 |
 | [Metamod:Source](https://github.com/alliedmodders/metamod-source) | CS2 服务端插件基础组件。 |
-| [MatchZy](https://github.com/shobhit-pathak/MatchZy) | CS2 比赛管理与练习功能。 |
+| [MatchZy](https://github.com/shobhit-pathak/MatchZy) | 旧比赛流程与 CSV 格式的来源；草台杯 `/gm` 正式比赛不要求安装 MatchZy。 |
 | [MultiAddonManager](https://github.com/Source2ZE/MultiAddonManager) | CS2 菜单、音频等工坊资源的加载与分发。 |
 | [Paper](https://github.com/PaperMC/Paper) | MC 自研插件使用的服务端 API 与运行环境。 |
 

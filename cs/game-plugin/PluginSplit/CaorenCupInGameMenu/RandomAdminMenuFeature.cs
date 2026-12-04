@@ -128,7 +128,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             rows.AddRange(view.Players.Select(entry => (entry.SteamId, RandomAdminMenuPresentation.PlayerRow(entry), RandomAdminMenuPresentation.Presence(entry))));
         else if (state.Page == RandomAdminPage.Buffs)
         {
-            rows.Add(("@filter", "筛选品质 · " + (state.Quality.Length == 0 ? "全部" : state.Quality), "按品质筛选46项卡牌"));
+            rows.Add(("@filter", "筛选品质 · " + (state.Quality.Length == 0 ? "全部" : state.Quality), $"按品质筛选{view!.Catalog.Count}项卡牌"));
             rows.Add(("@clear", "清空或重置个人 / 全队", "个人和全队操作分别列出"));
             rows.AddRange(view!.Catalog.Where(entry => state.Quality.Length == 0 || entry.Quality == state.Quality)
                 .Select(entry => (entry.Key, RandomAdminMenuPresentation.BuffRow(entry) +

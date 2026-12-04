@@ -32,39 +32,115 @@ public sealed partial class CaorenCupRandomPlugin
         return damage.Ability.Value?.DesignerName ?? attacker?.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName ?? "";
     }
 
-    private void PrepareCombatDamage(CEntityInstance entity, CTakeDamageInfo damage)
+    private bool PrepareCombatDamage(CEntityInstance entity, CTakeDamageInfo damage)
     {
-        if (!IsRunning || !_match.RoundOpen || entity.DesignerName != "player") return;
+        if (!IsRunning || !_match.RoundOpen || entity.DesignerName != "player") return false;
         var pawn = entity.As<CCSPlayerPawn>();
         var victim = Controller(pawn);
-        if (!Participant(victim) || !victim!.PawnIsAlive) return;
-        NormalizeMovementForDamage(victim);
-        var attacker = Controller(damage.Attacker.Value);
+        if (!Participant(victim) || !victim!.PawnIsAlive) return false;
+        if (_blackHoleExecutions.Contains(pawn.EntityHandle.Raw)) return false;
         var id = Id(victim);
-        if (!ExcludedDamage(damage) && (damage.BitsDamageType & DamageTypes_t.DMG_FALL) != 0)
+        if (_passives.TryGetValue(id, out var passive) && passive.Pawn == pawn.EntityHandle.Raw &&
+            passive.Insurance.Blocks(_match.Round, Server.CurrentTime) && _match.Level(id, "death_insurance") > 0)
         {
-            damage.Damage *= _match.Level(id, "soft_landing") switch { 1 => 0.5f, 2 => 0.25f, _ => 1 };
-            return;
+            damage.Damage = 0;
+            return true;
         }
-        if (!Enemy(attacker, victim) || ExcludedDamage(damage)) return;
-        _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
-        var generated = Generated(damage);
+        var attacker = Controller(damage.Attacker.Value);
         var weapon = DamageWeapon(damage, attacker);
+        var excluded = ExcludedDamage(damage);
+        var generated = Generated(damage);
+        if (Participant(attacker) && attacker!.Slot != victim.Slot && !excluded && OldEra(attacker))
+        {
+            if (generated || !IsKnife(weapon))
+            {
+                damage.Damage = 0;
+                return true;
+            }
+            if (Enemy(attacker, victim))
+            {
+                NormalizeMovementForDamage(victim);
+                _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
+                damage.Damage = RandomThirdRules.OldEraDamage(pawn.MaxHealth, (attacker.Buttons & PlayerButtons.Attack2) != 0);
+                damage.DamageFlags |= TakeDamageFlags_t.DFLAG_IGNORE_ARMOR;
+                ReserveInsurance(id, damage);
+                return false;
+            }
+        }
+        if (generated && Participant(attacker) && _match.IsSealed(Id(attacker!)))
+        {
+            damage.Damage = 0;
+            return true;
+        }
+        if (Participant(attacker) && IsKnife(weapon) && !Generated(damage) && attacker != victim)
+            _knifeContact[attacker!.PlayerPawn.Raw] = Server.TickCount;
+        if (Participant(attacker) && !Generated(damage) && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon)) &&
+            _blackHoles.ContainsKey(attacker!.PlayerPawn.Raw))
+        {
+            damage.Damage = 0;
+            return true;
+        }
+        var fire = weapon is "inferno" or "molotov_projectile" or "incgrenade_projectile" ||
+                   (damage.BitsDamageType & DamageTypes_t.DMG_BURN) != 0;
+        var potion = _match.Level(id, RandomCatalog.FirePotion) > 0;
+        if (fire && potion)
+        {
+            damage.Damage = 0;
+            return true;
+        }
+        NormalizeMovementForDamage(victim);
+        var changes = (potion ? 0.10f : 0f) + (_match.Level(id, RandomCatalog.FirstStrike) > 0 ? OpeningDamage(id, false) : 0)
+            - NearbyArmy(victim);
+        if (fire)
+            changes -= _match.Level(id, "fire_resist") switch { 1 => 0.25f, 2 => 0.40f, _ => 0f };
+        var glass = 1f;
+        if (Participant(attacker))
+        {
+            var attackerId = Id(attacker!);
+            changes += _match.WagerDamageAdjustment(attackerId);
+            if (_match.Level(attackerId, RandomCatalog.Ant) > 0) changes -= 0.20f;
+            if (_match.Level(attackerId, RandomCatalog.QuickScrape) > 0) changes -= 0.50f;
+            if (_match.Level(attackerId, RandomCatalog.FirstStrike) > 0) changes += OpeningDamage(attackerId, true);
+            if (PartnersBoosted(attackerId)) changes += 0.20f;
+            glass = RandomThirdRules.GlassDamage(_match.Level(attackerId, RandomCatalog.InfiniteGlass));
+        }
+        if (!excluded && (damage.BitsDamageType & DamageTypes_t.DMG_FALL) != 0)
+        {
+            changes -= _match.Level(id, "soft_landing") switch { 1 => 0.50f, 2 => 0.75f, _ => 0f };
+            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes) * glass;
+            return false;
+        }
+        if (!Enemy(attacker, victim) || excluded)
+        {
+            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes) * glass;
+            return false;
+        }
+        _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
+        var attackId = Id(attacker!);
         if (!generated && CaorenCupDamageSources.IsGun(weapon))
         {
-            var attackId = Id(attacker!);
-            var multiplier = 1f;
-            if (_match.Level(attackId, RandomCatalog.Tank) > 0) multiplier += _match.Growth(attackId, RandomCatalog.Tank) * 0.01f;
-            if (_match.Level(attackId, RandomCatalog.Light) > 0) multiplier -= 0.1f;
-            var reduction = _match.Level(id, "time_resist") == 0 ? 0 : Math.Min(0.1, Math.Floor(_combatSeconds.GetValueOrDefault(id) / 5) * 0.02);
-            damage.Damage *= multiplier * (float)(1 - Math.Min(0.75, reduction));
+            var growth = _match.Level(attackId, RandomCatalog.Tank) > 0 ? _match.Growth(attackId, RandomCatalog.Tank) : 0;
+            var reduction = RandomAttributes.TimeDamageReduction(_match.Level(id, "time_resist"), _combatSeconds.GetValueOrDefault(id));
+            if (IsSniper(weapon) && _match.Level(attackId, RandomCatalog.Sniper) > 0 &&
+                ((int)damage.HitGroupId == 1 || (int)damage.GetHitGroup() == 1)) changes += 3f;
+            damage.Damage = RandomAttributes.GunDamage(damage.Damage, growth, _match.Level(attackId, RandomCatalog.Light) > 0, reduction, changes);
         }
-        else if (!generated && (weapon.Contains("knife", StringComparison.Ordinal) || weapon.Contains("bayonet", StringComparison.Ordinal)))
+        else
         {
-            var attackId = Id(attacker!);
-            if (_match.Level(attackId, RandomCatalog.Light) > 0)
-                damage.Damage *= 1.15f + _match.Growth(attackId, RandomCatalog.Light) * 0.03f;
+            if (!generated && (weapon.Contains("knife", StringComparison.Ordinal) || weapon.Contains("bayonet", StringComparison.Ordinal)) &&
+                _match.Level(attackId, RandomCatalog.Light) > 0)
+                changes += RandomAttributes.LightKnifeDamage(_match.Growth(attackId, RandomCatalog.Light)) - 1f;
+            if (RandomBatchCombatRules.IsManualHighExplosive(weapon, generated))
+                changes += _match.Level(attackId, RandomCatalog.Nuke) switch { 1 => 0.20f, 2 => 0.40f, _ => 0f };
+            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
         }
+        damage.Damage *= glass;
+        ReserveInsurance(id, damage);
+        return false;
+    }
+
+    private void ReserveInsurance(string id, CTakeDamageInfo damage)
+    {
         if (damage.Damage > 0 && (damage.DamageFlags & TakeDamageFlags_t.DFLAG_PREVENT_DEATH) == 0 &&
             _match.TryReserve(id, "death_insurance", 1, 0, Server.CurrentTime, out var reservation))
         {
@@ -73,16 +149,24 @@ public sealed partial class CaorenCupRandomPlugin
         }
     }
 
-    private void FinishCombatDamage(CBaseEntity entity, CTakeDamageInfo damage, CTakeDamageResult result)
+    private void FinishCombatDamage(CBaseEntity entity, CTakeDamageInfo damage, CTakeDamageResult? result)
     {
         if (!IsRunning || !_match.RoundOpen || entity.DesignerName != "player") return;
         var pawn = entity.As<CCSPlayerPawn>();
         var victim = Controller(pawn);
-        var attacker = Controller(damage.Attacker.Value);
         if (!Participant(victim)) return;
+        if (_blackHoleExecutions.Contains(pawn.EntityHandle.Raw)) return;
         if (victim!.PawnIsAlive) FinishMovementDamage(victim);
+        var hasInsurance = _insurance.Remove(damage.Handle, out var reservation);
+        // A post callback can arrive without a native result; no damage amount can be inferred.
+        if (result is null || result.Handle == nint.Zero)
+        {
+            if (hasInsurance) _match.Cancel(reservation);
+            return;
+        }
+        var attacker = Controller(damage.Attacker.Value);
         var saved = false;
-        if (_insurance.Remove(damage.Handle, out var reservation))
+        if (hasInsurance)
         {
             // 引擎在 Post 中的 Damage 已过护甲，HealthLost 则已经夹到免死后的值。
             // 不能用 HealthLost==HealthBefore-1 判断，否则普通的99点伤害也会耗掉保险。
@@ -92,14 +176,27 @@ public sealed partial class CaorenCupRandomPlugin
                     pawn.Health = 1;
                     Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
                     FillClip(victim!);
+                    var state = Passive(victim!);
+                    state.Insurance = DeathInsuranceWindow.AfterSave(_match.Round, Server.CurrentTime);
                     return true;
                 }, Server.CurrentTime);
             else _match.Cancel(reservation);
         }
-        if (!Enemy(attacker, victim!) || ExcludedDamage(damage) || result.HealthLost <= 0) return;
+        if (result.HealthLost <= 0) return;
+        if (_blackHoles.TryGetValue(pawn.EntityHandle.Raw, out var hole)) hole.Expires -= 1;
+        if (!Enemy(attacker, victim!) || ExcludedDamage(damage)) return;
         var actual = Math.Min(Math.Max(0, result.HealthBefore), result.HealthLost);
         var generated = Generated(damage);
-        var gun = !generated && CaorenCupDamageSources.IsGun(DamageWeapon(damage, attacker));
+        var weapon = DamageWeapon(damage, attacker);
+        var gun = !generated && CaorenCupDamageSources.IsGun(weapon);
+        if (actual <= 0) return;
+        RecordOpenings(attacker!, victim!);
+        if (RandomBatchCombatRules.IsManualHighExplosive(weapon, generated))
+            RecordBloodGrenadeDamage(attacker!, damage, actual);
+        if (gun && attacker!.PawnIsAlive && _match.Level(Id(attacker), RandomCatalog.PistolMaster) > 0 &&
+            Pistol(damage.Ability.Value?.As<CBasePlayerWeapon>() ?? attacker.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value) &&
+            attacker.PlayerPawn.Value is { } pistolPawn)
+            Heal(pistolPawn, Math.Max(1, (int)MathF.Round(pistolPawn.MaxHealth * 0.05f)));
         if (!generated)
         {
             var key = (Id(attacker!), pawn.EntityHandle.Raw);
@@ -110,10 +207,16 @@ public sealed partial class CaorenCupRandomPlugin
             var attackId = Id(attacker);
             var health = attacker.PlayerPawn.Value!;
             var remaining = Math.Max(0, 75 - _match.Usage(attackId, "lifesteal").Used);
-            var heal = Math.Min(Math.Min(actual / 4, remaining), Math.Max(0, Math.Min(200, health.MaxHealth) - health.Health));
+            var heal = Math.Min(Math.Min(actual / 4, remaining), Math.Max(0, health.MaxHealth - health.Health));
             if (heal > 0) Effect(attackId, "lifesteal", 75, 0, () => Heal(health, heal) > 0, heal);
         }
         if (!victim!.PawnIsAlive || pawn.Health <= 0) return;
+        if (!generated && (gun || IsKnife(weapon)) && _match.Level(Id(attacker!), RandomCatalog.QuickScrape) > 0 &&
+            attacker!.PlayerPawn.Value is { IsValid: true } sourcePawn)
+            KnockUpAgain(pawn, sourcePawn);
+        if (_match.Level(Id(attacker!), RandomCatalog.RootBomb) > 0 &&
+            RandomBatchCombatRules.CanRoot(DamageWeapon(damage, attacker), generated, actual))
+            RootEnemy(pawn);
         if (!saved) EmergencyHeal(victim);
         if (gun) ArmorBuddy(victim);
         if (gun) KineticHit(attacker!, victim, damage);
@@ -125,7 +228,7 @@ public sealed partial class CaorenCupRandomPlugin
 
     private static int Heal(CCSPlayerPawn pawn, int amount)
     {
-        var restored = Math.Min(Math.Max(0, amount), Math.Max(0, Math.Min(200, pawn.MaxHealth) - pawn.Health));
+        var restored = Math.Min(Math.Max(0, amount), Math.Max(0, pawn.MaxHealth - pawn.Health));
         if (restored <= 0 || pawn.Health <= 0) return 0;
         pawn.Health += restored;
         Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
@@ -160,7 +263,7 @@ public sealed partial class CaorenCupRandomPlugin
                 Heal(pawn, 25);
                 return true;
             })) return;
-        var hp = _match.HealAfterDamage(id, pawn.Health, Math.Min(200, pawn.MaxHealth), true);
+        var hp = _match.HealAfterDamage(id, pawn.Health, pawn.MaxHealth, true);
         if (hp != pawn.Health)
         { pawn.Health = hp; Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth"); }
     }
@@ -175,9 +278,14 @@ public sealed partial class CaorenCupRandomPlugin
             .Select(other => (Player: other, Distance: Distance(origin, other.PlayerPawn.Value!.AbsOrigin)))
             .Where(item => item.Distance <= 4 * 39.3701f && Visible(pawn, item.Player.PlayerPawn.Value!))
             .OrderBy(item => item.Distance).FirstOrDefault().Player;
-        if (other?.PlayerPawn.Value is not { } teammate || pawn.ArmorValue >= 100 && teammate.ArmorValue >= 100) return;
-        Effect(Id(player), "armor_buddy", 3, 6, () =>
-        { var restored = Armor(pawn, level == 1 ? 10 : 15); restored += Armor(teammate, level == 1 ? 10 : 15); return restored > 0; });
+        if (other?.PlayerPawn.Value is not { } teammate) return;
+        var health = level == 1 ? 30 : 60;
+        var armor = level == 1 ? 10 : 15;
+        Effect(Id(player), "armor_buddy", 1, 0, () =>
+        {
+            var restored = Heal(pawn, health) + Heal(teammate, health) + Armor(pawn, armor) + Armor(teammate, armor);
+            return restored > 0;
+        });
     }
 
     private static float Distance(Vector from, Vector? to) => to is null ? float.PositiveInfinity :

@@ -16,7 +16,12 @@ for (const text of [
   '忘记密码可在首页用邮箱验证码重设',
   '不平衡竞技',
   '卧底模式',
-  '.sp 1/3/5/r',
+  '<code>.sp r</code>',
+  '<code>/helpall</code>',
+  '<code>/mod</code>',
+  '<code>/chaosinfo</code>',
+  '<code>/gm duel</code>',
+  '<code>/randombuffs</code>',
   'snd_toolvolume',
   '独立密码',
 ]) {

@@ -163,9 +163,21 @@ public sealed class InGameMenuUiAudioTests
                     Assert.Contains(button.Ancestors(), panel => (string?)panel.Attribute("id") == "hud_editor");
                     continue;
                 }
+                var buttonId = (string)button.Attribute("id")!;
                 var host = button.Parent!;
-                Assert.Equal((string?)button.Attribute("id") + "_host", (string?)host.Attribute("id"));
-                var hint = Assert.Single(host.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.StartsWith("CaorenHoverHint") == true);
+                if (name == "caoren_player_menu" && buttonClasses.Contains("RbPageStep"))
+                {
+                    Assert.Matches(@"^random_offer_(?:prev|next)_[0-2]$", buttonId);
+                    Assert.Equal("random_offer_actions_" + buttonId[^1], (string?)host.Attribute("id"));
+                    Assert.Equal("random_lock_bar", (string?)host.Parent?.Attribute("id"));
+                    Assert.Contains((string)button.Element("Label")!.Attribute("text")!, new[] { "‹", "›" });
+                    continue;
+                }
+                Assert.Equal(buttonId + "_host", (string?)host.Attribute("id"));
+                // The reroll tooltip belongs to the group so it also covers the disabled icon.
+                var hintOwner = name == "caoren_player_menu" && buttonId == "random_reroll" ? host.Parent! : host;
+                if (hintOwner != host) Assert.Equal("random_reroll_group", (string?)hintOwner.Attribute("id"));
+                var hint = Assert.Single(hintOwner.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.StartsWith("CaorenHoverHint") == true);
                 Assert.Equal("false", (string?)hint.Attribute("hittest"));
                 Assert.NotEmpty((string?)hint.Element("Label")?.Attribute("text") ?? "");
             }

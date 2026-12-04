@@ -6,7 +6,114 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class RandomModeTests
 {
-    private static RandomMatch Match() { var m = new RandomMatch(RandomCatalog.Cards.Where(c => c.Quality == "D").Select(c => c with { Cost = 1 }).ToArray(), roundCoupons: 1); m.Start(); m.BeginRound(1, ["p"]); return m; }
+    private static RandomMatch ActiveDraft()
+    {
+        var cards = Enumerable.Range(1, 5).Select(i =>
+            new BuffDefinition($"active{i}", $"D-{i}", $"主动 {i}", "战术", "简", "详", 1, Cost: 1) { Active = true });
+        var match = new RandomMatch(cards.ToArray(), shuffle: _ => { }, roundCoupons: 2);
+        match.Start();
+        return match;
+    }
+
+    private static RandomPlayerView FillActiveSlots(RandomMatch match)
+    {
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.True(match.BeginRound(i, ["p"]));
+            Buy(match, $"active{i}");
+            Assert.True(match.EndRound(i));
+        }
+        Assert.True(match.BeginRound(4, ["p"]));
+        var view = match.View("p", true)!;
+        Assert.Equal(new[] { "active1", "active2", "active3" }, view.ActiveBindings.Select(binding => binding.Card.Key));
+        Assert.Equal(new[] { 1, 2, 3 }, view.ActiveBindings.Select(binding => binding.Slot));
+        return view;
+    }
+
+    [Fact]
+    public void Fourth_active_card_only_charges_after_a_confirmed_in_place_exchange()
+    {
+        var match = ActiveDraft();
+        var before = FillActiveSlots(match);
+        var result = match.Purchase("p", "active4", before.Revision, true);
+        Assert.True(result.Pending);
+        Assert.False(result.Success);
+        var pending = match.View("p", true)!;
+        Assert.Equal(before.Coupons, pending.Coupons);
+        Assert.Equal("active4", pending.PendingActiveCard?.Key);
+        Assert.Equal(before.ActiveBindings, pending.ActiveBindings);
+        Assert.False(match.AllDraftsComplete(["p"]));
+        Assert.False(match.Purchase("p", "active5", pending.Revision, true).Success);
+        Assert.False(match.ResolveActiveChoice("p", "active2", before.Revision, true).Success);
+        Assert.True(match.ResolveActiveChoice("p", "active2", pending.Revision, true).Success);
+        var after = match.View("p", true)!;
+        Assert.Equal(before.Coupons - 1, after.Coupons);
+        Assert.Null(after.PendingActiveCard);
+        Assert.Equal(new[] { "active1", "active4", "active3" }, after.ActiveBindings.Select(binding => binding.Card.Key));
+        Assert.Equal(0, match.Level("p", "active2"));
+        Assert.True(match.AllDraftsComplete(["p"]));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Declining_the_new_card_or_letting_freeze_expire_preserves_all_three_slots_and_coupons(bool timeout)
+    {
+        var match = ActiveDraft();
+        var before = FillActiveSlots(match);
+        Assert.True(match.Purchase("p", "active4", before.Revision, true).Pending);
+        var pending = match.View("p", true)!;
+        if (timeout)
+        {
+            Assert.False(match.ResolveActiveChoice("p", "active1", pending.Revision, false).Success);
+            match.CancelActiveChoices();
+        }
+        else Assert.True(match.ResolveActiveChoice("p", "active4", pending.Revision, true).Success);
+        var after = match.View("p", true)!;
+        Assert.Null(after.PendingActiveCard);
+        Assert.Equal(before.Coupons, after.Coupons);
+        Assert.Equal(before.ActiveBindings, after.ActiveBindings);
+        Assert.False(match.AllDraftsComplete(["p"]));
+    }
+
+    [Fact]
+    public void All_present_players_must_purchase_or_explicitly_skip_in_the_current_round()
+    {
+        var match = ActiveDraft();
+        Assert.True(match.BeginRound(1, ["p", "q", "bot"]));
+        Buy(match, "active1");
+        var q = match.View("q", true)!;
+        Assert.False(match.AllDraftsComplete([]));
+        Assert.False(match.AllDraftsComplete(["p", "q"]));
+        Assert.True(match.SkipDraft("q", q.Revision, true).Success);
+        Assert.False(match.Purchase("q", "active1", match.View("q", true)!.Revision, true).Success);
+        Assert.True(match.AllDraftsComplete(["p", "q"]));
+        Assert.False(match.AllDraftsComplete(["p", "q", "bot"]));
+        Assert.True(match.EndRound(1));
+        Assert.True(match.BeginRound(2, ["p", "q"]));
+        Assert.False(match.AllDraftsComplete(["p", "q"]));
+    }
+
+    [Theory]
+    [InlineData(10f, 30f, 15f)]
+    [InlineData(10f, 15.01f, 15f)]
+    [InlineData(10f, 15f, null)]
+    [InlineData(10f, 14f, null)]
+    public void Ready_draft_deadline_only_shortens_a_freeze_with_over_five_seconds_left(
+        float now, float originalDeadline, float? expected)
+    {
+        Assert.Equal(expected, RandomMatch.EarlierReadyFreezeDeadline(now, originalDeadline));
+    }
+
+    private static RandomMatch Match()
+    {
+        var cards = new[] { RandomCatalog.Reload, RandomCatalog.Medkit, RandomCatalog.Ghost }
+            .Select(key => RandomCatalog.Find(key)! with { Cost = 1 }).ToArray();
+        var match = new RandomMatch(cards, roundCoupons: 1);
+        match.Start();
+        match.BeginRound(1, ["p"]);
+        return match;
+    }
     private static void Buy(RandomMatch m, string key) => Assert.True(m.Purchase("p", key, m.View("p", true)!.Revision, true).Success);
     [Fact] public void Duplicate_round_and_reconnect_do_not_mint_coupons_and_half_keeps_upgrades()
     {
@@ -58,13 +165,27 @@ public sealed class RandomModeTests
         for(int round=2;round<=4;round++){Buy(m,RandomCatalog.Reload);m.EndRound(round);m.BeginRound(round+1,["p"]);}
         var v=m.View("p",true)!;Assert.Single(v.Offers);Assert.Equal(2,v.Owned.Count);
         Assert.Equal(3,v.Owned.Single(c=>c.Key==RandomCatalog.Reload).Level);
-        Assert.Equal(25,m.ReloadArmor("p",0,true));
+        Assert.Equal((20, 100), m.ReloadRecovery("p", true));
     }
-    [Fact] public void Reload_requires_real_transfer_and_consumes_first_even_at_full_armor()
+    [Theory]
+    [InlineData(1, 0, 15)]
+    [InlineData(2, 10, 100)]
+    [InlineData(3, 20, 100)]
+    public void A_real_reload_recovers_at_the_current_level_with_no_round_quota(int level, int health, int armor)
     {
-        var m=Match();Buy(m,RandomCatalog.Reload);
-        Assert.Equal(5,m.ReloadArmor("p",5,false));Assert.Equal(100,m.ReloadArmor("p",100,true));Assert.Equal(5,m.ReloadArmor("p",5,true));
-        m.EndRound(1);m.BeginRound(2,["p"]);Assert.Equal(100,m.ReloadArmor("p",95,true));
+        var m = Match();
+        Assert.Equal((0, 0), m.ReloadRecovery("p", true));
+        m.ObservePlayer(new("p", "玩家", 2));
+        Assert.True(m.DebugChange(new("give", "p", RandomCatalog.Reload, level)).Success);
+        Assert.Equal((0, 0), m.ReloadRecovery("p", false));
+        Assert.Equal((health, armor), m.ReloadRecovery("p", true));
+        Assert.Equal((health, armor), m.ReloadRecovery("p", true));
+        Assert.Equal(0, m.Usage("p", RandomCatalog.Reload).Used);
+        m.EndRound(1);
+        Assert.Equal((0, 0), m.ReloadRecovery("p", true));
+    }
+    [Fact] public void Reload_observation_rejects_interruptions_and_scripted_refills()
+    {
         var o=new ReloadObservation(10,90);Assert.False(o.Observe(10,90,true));Assert.True(o.Observe(30,70,false));
         o=new(10,90);Assert.False(o.Observe(10,90,true));Assert.False(o.Observe(10,90,false));Assert.True(o.Finished);Assert.False(o.Observe(30,70,false));
         o=new(10,90);Assert.False(o.Observe(30,90,true)); // scripted clip refill
@@ -90,12 +211,44 @@ public sealed class RandomModeTests
         var commands=new List<string>();var context=new GameModeRuntimeContext{ExecuteServerCommand=commands.Add,GetCurrentMap=()=>"custom",Notify=_=>{}};
         p.OnWarmupStarted(context);p.OnLiveStarted(context);p.OnStopped(context);Assert.Equal(1,starts);Assert.Equal(2,stops);Assert.Contains("mp_warmup_end",commands);
     }
-    [Fact] public void Existing_overcap_attributes_are_never_reduced_and_performance_does_not_mint_coupons()
+    [Theory]
+    [InlineData("mp_freezetime", "25")]
+    [InlineData("sv_voiceenable", "0")]
+    public void Random_mode_has_fixed_freeze_time_and_disables_voice_only_in_its_cvar_scope(string name, string expected)
+    {
+        var provider = new RandomGameModeProvider(() => GameModeResult.Ok("ok"), () => { }, () => { });
+        var setting = provider.Descriptor.Cvars.Single(cvar => cvar.Name == name);
+        Assert.Equal(expected, setting.DefaultValue);
+        Assert.False(setting.WebEditable);
+        Assert.False(setting.GameEditable);
+        Assert.True(setting.RestoreOnStop);
+    }
+
+    [Theory]
+    [InlineData("ammo_grenade_limit_total", "4")]
+    [InlineData("ammo_grenade_limit_flashbang", "2")]
+    [InlineData("ammo_grenade_limit_default", "1")]
+    public void Default_grenade_capacity_is_stock_for_random_mode(string name, string expected)
+    {
+        var provider = new RandomGameModeProvider(() => GameModeResult.Ok("ok"), () => { }, () => { });
+        var setting = provider.Descriptor.Cvars.Single(cvar => cvar.Name == name);
+        Assert.Equal(expected, setting.DefaultValue);
+        Assert.False(setting.WebEditable);
+    }
+    [Theory]
+    [InlineData(-1, 0, 1, 1)]
+    [InlineData(4, 2, 4, 2)]
+    [InlineData(20, 10, 20, 10)]
+    [InlineData(99, 22, 20, 10)]
+    public void Random_grenade_supply_limit_checks_total_and_single_type_separately(
+        int total, int perType, int expectedTotal, int expectedPerType)
+    {
+        Assert.Equal((expectedTotal, expectedPerType), RandomGrenadeCapacity.Limit(total, perType));
+    }
+    [Fact] public void Tracking_combat_events_does_not_mint_coupons_and_invalid_health_caps_do_not_charge()
     {
         var m=Match();m.Record("p","kill");m.Record("p","damage",500);m.Record("p","plant");
-        Assert.Equal(1,m.View("p",true)!.Coupons);Buy(m,RandomCatalog.Reload);
-        Assert.Equal(150,m.ReloadArmor("p",150,true));
-        m.EndRound(1);m.BeginRound(2,["p"]);Buy(m,RandomCatalog.Medkit);
+        Assert.Equal(1,m.View("p",true)!.Coupons);Buy(m,RandomCatalog.Medkit);
         Assert.Equal(40,m.HealAfterDamage("p",40,0,true)); // invalid cap must not consume a charge
         Assert.Equal(55,m.HealAfterDamage("p",40,100,true));
     }

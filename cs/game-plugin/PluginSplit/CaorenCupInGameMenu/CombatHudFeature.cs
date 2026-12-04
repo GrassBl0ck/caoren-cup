@@ -10,6 +10,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 {
     private readonly CustomHudMenuSurface _combat = new("panorama/layout/custom_game/caoren_combat_hud.xml");
     private readonly Dictionary<ulong, CombatView> _combatViews = new();
+    private readonly HashSet<ulong> _whiteCombatViews = new();
 
     private sealed class CombatView : HudInspection
     {
@@ -36,6 +37,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             if (player is { IsValid: true }) ReleaseCombatInput(player);
         });
         AddCommand("css_crchud_bind", "查看个人 HUD 的绑键指引", CombatBindingGuide);
+        AddTimer(0.1f, RefreshTigaWhite, TimerFlags.REPEAT);
         AddTimer(0.5f, () =>
         {
             if (!_enabled) return;
@@ -43,6 +45,28 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 if (IsHuman(player)) RefreshCombatHud(player);
         }, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapEnd>(ClearCombatHud);
+    }
+
+    private void RefreshTigaWhite()
+    {
+        var random = _enabled ? CaorenCupRandomAccess.TryGet() : null;
+        if (random?.IsRunning != true && _whiteCombatViews.Count == 0) return;
+        foreach (var player in Utilities.GetPlayers().Where(IsHuman))
+        {
+            if (random?.IsTigaWhite(player) == true)
+            {
+                if (!_combat.IsAlive)
+                {
+                    _combatViews.Clear();
+                    _whiteCombatViews.Clear();
+                    _combat.EnsureEntity();
+                }
+                if (_combat.IsAlive && _whiteCombatViews.Add(player.SteamID))
+                    _combat.SetClass(player, "tiga_white", "HudVisible", true);
+            }
+            else if (_whiteCombatViews.Remove(player.SteamID))
+                _combat.SetClass(player, "tiga_white", "HudVisible", false);
+        }
     }
 
     private static void CombatBindingGuide(CCSPlayerController? player, CommandInfo command)
@@ -98,6 +122,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (!_combat.IsAlive)
         {
             _combatViews.Clear();
+            _whiteCombatViews.Clear();
             _combat.EnsureEntity();
             if (!_combat.IsAlive) return;
         }
@@ -109,6 +134,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         var paint = view.Paint;
         paint.Style(_combat, player, "dialog", "visible", "HudVisible");
+        var blind = CaorenCupRandomAccess.TryGet()?.GetBlindView(player);
+        paint.Style(_combat, player, "blind_mask", "visible", blind is null ? "" : "HudVisible");
+        if (blind is not null)
+        {
+            for (var index = 0; index < 20; index++)
+                paint.Style(_combat, player, "blind_tile_" + index, "black", (blind.CoveredTiles & (1u << index)) != 0 ? "BlindCovered" : "");
+            paint.Text(_combat, player, "blind_enemy_distances", blind.Distances);
+        }
         var positions = SavedLayout(player);
         paint.Position(_combat, player, "buffs", positions.Buffs);
         paint.Position(_combat, player, "skills", positions.Skills);
@@ -135,7 +168,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         paint.Style(_combat, player, "collection", "visible", view.Expanded ? "HudVisible" : "");
         if (view.Expanded)
         {
-            for (var i = 0; i < 43; i++) Slot("all_" + i, data.Buffs.ElementAtOrDefault(i));
+            for (var i = 0; i < 68; i++) Slot("all_" + i, data.Buffs.ElementAtOrDefault(i));
         }
         var detail = view.DetailKey is null ? null : view.Items.Values.FirstOrDefault(x => x.Key == view.DetailKey);
         if (detail is null) view.ClearDetail();
@@ -179,6 +212,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         _combat.RemoveEntity();
         _combatViews.Clear();
+        _whiteCombatViews.Clear();
         _editorStates.Clear();
         _cardPaint.Clear();
     }

@@ -8,8 +8,23 @@ public static class RandomMenuPresentation
     public static readonly string[] QualityCodes = ["D", "C", "B", "A", "S"];
     public static readonly string[] Categories = ["进攻", "防御", "机动", "战术", "补给"];
 
-    public static string CardDescription(RandomBuffView card, bool detailed) =>
-        detailed ? card.DetailedDescription : card.SimpleDescription;
+    public static string OfferDescription(RandomBuffView card, IReadOnlyList<RandomBuffView> owned)
+    {
+        bool Has(string key) => owned.Any(buff => buff.Key == key);
+        var hint = card.Key switch
+        {
+            "smoke_haste" when Has("smoke_train") => "烟雾列车铺出的烟，也能让你加速。",
+            "smoke_regen" when Has("smoke_train") => "停在烟雾列车铺出的烟里，也能恢复生命。",
+            "smoke_train" => string.Join("；", new[]
+            {
+                Has("smoke_haste") ? "铺出的烟能触发烟中急行" : null,
+                Has("smoke_regen") ? "在烟里停留能触发烟中休整" : null
+            }.Where(text => text is not null)),
+            _ => ""
+        };
+        var description = card.SimpleDescription;
+        return hint.Length == 0 ? description : $"{description}\n\n搭配提示：{hint.TrimEnd('。')}。";
+    }
 
     public static string CardTitle(RandomBuffView card) => card.Level > 1 ? $"{card.Name}-{card.Level}级" : card.Name;
 
@@ -19,10 +34,18 @@ public static class RandomMenuPresentation
     };
 
     /// <summary>成功交易先反馈，再关闭并释放输入；失败只反馈，不改变当前查看状态。</summary>
-    public static bool FinishPurchase(GameModeResult result, Action<string> notify, Action close)
+    public static bool FinishPurchase(GameModeResult result, RandomBuffView awarded, Action<string> notify, Action close)
     {
-        notify(result.Message);
-        if (!result.Success) return false;
+        if (!result.Success)
+        {
+            notify(result.Message);
+            return false;
+        }
+        // The offer snapshot describes the awarded level; a successful purchase validated its revision.
+        // Pack the details together so every catalog paragraph doesn't take its own chat line.
+        var detail = string.Join(" ", awarded.DetailedDescription.Split('\n',
+            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        notify($"{result.Message}\n{detail}");
         close();
         return true;
     }
@@ -47,9 +70,12 @@ public static class RandomMenuPresentation
     }
 
     // 保守的行宽与每页行数，完整保留文字；不通过缩小字号容纳详细机制。
-    public static IReadOnlyList<string> DescriptionPages(string description)
+    public static IReadOnlyList<string> DescriptionPages(string description) => Paginate(description, 38, 7);
+
+    public static IReadOnlyList<string> OfferDescriptionPages(string description) => Paginate(description, 12, 7);
+
+    private static IReadOnlyList<string> Paginate(string description, int lineLength, int linesPerPage)
     {
-        const int lineLength = 38, linesPerPage = 7;
         var lines = new List<string>();
         foreach (var paragraph in description.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {

@@ -19,6 +19,12 @@ for (const text of [
   '卧底模式',
   'Demo 查看方式',
   '娱乐玩法修改汇总',
+  '规则轮盘',
+  '`/chaosinfo`',
+  '`/helpall`',
+  '`/mod`',
+  '`/gm duel`',
+  '`/preset list scoped`',
 ]) {
   assert.ok(source.includes(text), `缺少规则内容：${text}`);
 }

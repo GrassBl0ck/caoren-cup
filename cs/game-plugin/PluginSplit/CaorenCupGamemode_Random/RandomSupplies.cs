@@ -6,8 +6,38 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCup.Gamemodes.Random;
 
+public static class RandomGrenadeCapacity
+{
+    public const int DefaultTotal = 4;
+    public const int DefaultFlashbangs = 2;
+    public const int DefaultPerType = 1;
+
+    public static (int Total, int PerType) Limit(int total, int perType) =>
+        (Math.Clamp(total, 1, 20), Math.Clamp(perType, 1, 10));
+
+    public static (int Total, int PerType) Get(string weapon, int reserveLevel, int nukeLevel)
+    {
+        var reserve = Math.Clamp(reserveLevel, 0, 9);
+        var perType = weapon == "weapon_flashbang" ? DefaultFlashbangs + 2 * reserve : DefaultPerType + reserve;
+        if (weapon == "weapon_hegrenade") perType += Math.Clamp(nukeLevel, 0, 2);
+        return Limit(DefaultTotal + 4 * reserve, perType);
+    }
+}
+
 public sealed partial class CaorenCupRandomPlugin
 {
+    private (int Total, int PerType) GrenadeCapacity(CCSPlayerController player, string weapon)
+    {
+        var id = Id(player);
+        return RandomGrenadeCapacity.Get(weapon, _match.Level(id, RandomCatalog.GrenadeReserve), _match.Level(id, RandomCatalog.Nuke));
+    }
+
+    private bool TryGiveRandomGrenade(CCSPlayerController player, string weapon)
+    {
+        var limits = GrenadeCapacity(player, weapon);
+        return CaorenCupGrenadeSupply.TryGive(player, weapon, limits.Total, limits.PerType);
+    }
+
     private readonly Dictionary<uint, IReadOnlyDictionary<string, int>> _deathInventory = new();
     private readonly HashSet<(uint Pawn, string Weapon, int Tick)> _throws = [];
     private readonly HashSet<(uint Pawn, uint Weapon, int Tick)> _shots = [];
@@ -37,7 +67,7 @@ public sealed partial class CaorenCupRandomPlugin
         var insideOwnSmoke = _manualSmokes.Values.Any(item => item.Owner == id && item.Round == _match.Round &&
             item.Handle.Value is { IsValid: true, DidSmokeEffect: true } smoke && CaorenCupNativeEngine.SmokeContains(smoke, point));
         if (insideOwnSmoke) Effect(id, "smoke_supply", 1, 0,
-            () => CaorenCupGrenadeSupply.TryGive(killer, "weapon_smokegrenade"), channel: "kill");
+            () => TryGiveRandomGrenade(killer, "weapon_smokegrenade"), channel: "kill");
     }
 
     private void GiveRoundSupplies(CCSPlayerController player, string? only = null)
@@ -45,12 +75,12 @@ public sealed partial class CaorenCupRandomPlugin
         if (!player.PawnIsAlive) return;
         var id = Id(player);
         if (only is null or "smoke_supply")
-            Effect(id, "smoke_supply", 1, 0, () => CaorenCupGrenadeSupply.TryGive(player, "weapon_smokegrenade"), channel: "round");
+            Effect(id, "smoke_supply", 1, 0, () => TryGiveRandomGrenade(player, "weapon_smokegrenade"), channel: "round");
         if (only is null or "arsenal") Effect(id, "arsenal", 1, 0, () =>
         {
             var success = false;
             foreach (var weapon in CaorenCupGrenadeSupply.Types.Take(3))
-                success |= CaorenCupGrenadeSupply.TryGive(player, weapon);
+                success |= TryGiveRandomGrenade(player, weapon);
             return success;
         }, channel: "round");
     }
@@ -62,6 +92,10 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = e.Weapon.StartsWith("weapon_", StringComparison.Ordinal) ? e.Weapon : "weapon_" + e.Weapon;
         if (!_throws.Add((player.PlayerPawn.Raw, weapon, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
+        if (weapon == "weapon_hegrenade") PayForBloodGrenade(player);
+        if (weapon == "weapon_decoy") TrackPearlThrow(player);
+        if ((weapon is "weapon_molotov" or "weapon_incgrenade") && _match.Level(id, RandomCatalog.FireFeast) > 0)
+            SpawnFireFeast(player, weapon);
         var pawn = player.PlayerPawn.Raw;
         var round = _match.Round;
         var candidates = new[] { "grenade_refund", "flash_to_he", "he_supply", "arsenal" }
@@ -74,9 +108,9 @@ public sealed partial class CaorenCupRandomPlugin
         {
             if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid || !player.PawnIsAlive || player.PlayerPawn.Raw != pawn) return;
             if (weapon == "weapon_hegrenade" && StillOwned("grenade_refund") && Effect(id, "grenade_refund", 1, 0,
-                () => CaorenCupGrenadeSupply.TryGive(player, "weapon_hegrenade"))) return;
+                () => TryGiveRandomGrenade(player, "weapon_hegrenade"))) return;
             if (weapon == "weapon_flashbang" && StillOwned("flash_to_he") && Effect(id, "flash_to_he", 1, 0,
-                () => CaorenCupGrenadeSupply.TryGive(player, "weapon_hegrenade"))) return;
+                () => TryGiveRandomGrenade(player, "weapon_hegrenade"))) return;
             if (weapon == "weapon_hegrenade" && StillOwned("he_supply") && _match.TryReserve(id, "he_supply", 3, 6, Server.CurrentTime, out var reservation))
             {
                 AddTimer(0.9f, () =>
@@ -84,7 +118,7 @@ public sealed partial class CaorenCupRandomPlugin
                     if (!player.IsValid || !player.PawnIsAlive || player.PlayerPawn.Raw != pawn)
                     { _match.Cancel(reservation); return; }
                     var supplied = _match.Complete(reservation,
-                        () => CaorenCupGrenadeSupply.TryGive(player, "weapon_hegrenade"), Server.CurrentTime);
+                        () => TryGiveRandomGrenade(player, "weapon_hegrenade"), Server.CurrentTime);
                     if (!supplied && StillOwned("arsenal")) ArsenalEmpty(player);
                 }, TimerFlags.STOP_ON_MAPCHANGE);
                 return;
@@ -97,20 +131,27 @@ public sealed partial class CaorenCupRandomPlugin
     private void ArsenalEmpty(CCSPlayerController player)
     {
         if (player.PlayerPawn.Value is not { } pawn || CaorenCupGrenadeSupply.Inventory(pawn).Values.Sum() > 0) return;
-        Effect(Id(player), "arsenal", 1, 0, () => CaorenCupGrenadeSupply.TryGive(player, "weapon_hegrenade"), channel: "empty");
+        Effect(Id(player), "arsenal", 1, 0, () => TryGiveRandomGrenade(player, "weapon_hegrenade"), channel: "empty");
     }
 
     private HookResult OnShot(EventWeaponFire e, GameEventInfo info)
     {
         var player = e.Userid;
-        if (!IsRunning || !_match.RoundOpen || !Participant(player) || !player!.PawnIsAlive || !CaorenCupDamageSources.IsGun(e.Weapon))
+        if (!IsRunning || !_match.RoundOpen || !Participant(player) || !player!.PawnIsAlive)
             return HookResult.Continue;
+        if (IsKnife(e.Weapon))
+        {
+            ObserveKnifeSwing(player);
+            return HookResult.Continue;
+        }
+        if (!CaorenCupDamageSources.IsGun(e.Weapon)) return HookResult.Continue;
         var weapon = player.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value;
         if (weapon is not { IsValid: true } || !_shots.Add((player.PlayerPawn.Raw, weapon.EntityHandle.Raw, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
         var pawn = player.PlayerPawn.Raw;
         var round = _match.Round;
         var handle = new CHandle<CBasePlayerWeapon>(weapon.EntityHandle.Raw);
+        var freePistolShot = Pistol(weapon) && _match.Level(id, RandomCatalog.PistolMaster) > 0;
         var candidates = new[] { "ammo_coupon", "magazine_repeat" }
             .Where(key => _match.Level(id, key) > 0)
             .ToDictionary(key => key, key => _match.Usage(id, key).Generation);
@@ -122,9 +163,11 @@ public sealed partial class CaorenCupRandomPlugin
                 player.PlayerPawn.Value?.WeaponServices?.MyWeapons.Any(item => item.Raw == handle.Raw) != true) return;
             bool StillOwned(string key) => candidates.TryGetValue(key, out var generation) &&
                 _match.Level(id, key) > 0 && _match.Usage(id, key).Generation == generation;
+            if (freePistolShot && _match.Level(id, RandomCatalog.PistolMaster) > 0)
+                CaorenCupWeaponAmmo.AddClip(current, 1);
             var level = _match.Level(id, "ammo_coupon");
-            if (StillOwned("ammo_coupon") && System.Random.Shared.NextDouble() < (level == 1 ? 0.15 : 0.25))
-                Effect(id, "ammo_coupon", level == 1 ? 20 : 30, 0, () => CaorenCupWeaponAmmo.AddClip(current, 1) > 0);
+            if (StillOwned("ammo_coupon") && System.Random.Shared.NextDouble() < (level == 1 ? 0.20 : 0.40))
+                CaorenCupWeaponAmmo.AddClip(current, 1);
             if (current.Clip1 == 0 && StillOwned("magazine_repeat"))
                 Effect(id, "magazine_repeat", 1, 0, () => CaorenCupWeaponAmmo.AddClip(current, CaorenCupWeaponAmmo.Capacity(current)) > 0);
         });
@@ -133,9 +176,16 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void KillSupplies(CCSPlayerController killer)
     {
-        if (!killer.PawnIsAlive || killer.PlayerPawn.Value is not { } pawn) return;
+        if (!killer.PawnIsAlive) return;
         var id = Id(killer);
-        Effect(id, "kill_he", 2, 5, () => CaorenCupGrenadeSupply.TryGive(killer, "weapon_hegrenade"));
+        Effect(id, "kill_he", 2, 5, () => TryGiveRandomGrenade(killer, "weapon_hegrenade"));
+        Effect(id, "kill_reload", 2, 5, () => FillClip(killer));
+    }
+
+    private void RepairOnKill(CCSPlayerController killer)
+    {
+        if (!Participant(killer) || !killer.PawnIsAlive || killer.PlayerPawn.Value is not { } pawn) return;
+        var id = Id(killer);
         var repair = _match.Level(id, "field_repair");
         if (repair > 0)
             Effect(id, "field_repair", 2, 3, () =>
@@ -144,7 +194,6 @@ public sealed partial class CaorenCupRandomPlugin
                 recovered += Armor(pawn, repair == 1 ? 10 : 15);
                 return recovered > 0;
             });
-        Effect(id, "kill_reload", 2, 5, () => FillClip(killer));
     }
 
     private void RescueTeam(CCSPlayerController victim)

@@ -21,9 +21,12 @@ public sealed class RandomEconomyTests
     [Fact]
     public void Approved_catalog_has_all_cards_and_levels_with_fixed_prices()
     {
-        Assert.Equal(46, RandomCatalog.Cards.Count);
-        Assert.Equal(66, RandomCatalog.Cards.Sum(card => card.MaxLevel));
-        Assert.Equal(46, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
+        Assert.Equal(73, RandomCatalog.Cards.Count);
+        Assert.Equal(115, RandomCatalog.Cards.Sum(card => card.MaxLevel));
+        Assert.Equal(73, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
+        Assert.Null(RandomCatalog.Find("C-8"));
+        Assert.Equal("软着陆", RandomCatalog.Find("C-9")!.Name);
+        Assert.Equal(2, RandomCatalog.Find("B-16")!.MaxLevel);
         foreach (var card in RandomCatalog.Cards)
         {
             Assert.Equal(card.MaxLevel, card.LevelDescriptions.Count);
@@ -87,10 +90,10 @@ public sealed class RandomEconomyTests
     [Theory]
     [InlineData(1, 35, 40, 20, 4, 1)]
     [InlineData(8, 35, 40, 20, 4, 1)]
-    [InlineData(9, 15, 30, 35, 15, 5)]
-    [InlineData(16, 15, 30, 35, 15, 5)]
-    [InlineData(17, 5, 15, 40, 25, 15)]
-    [InlineData(24, 5, 15, 40, 25, 15)]
+    [InlineData(9, 20, 25, 32, 15, 8)]
+    [InlineData(16, 20, 25, 32, 15, 8)]
+    [InlineData(17, 12, 20, 35, 22, 11)]
+    [InlineData(24, 12, 20, 35, 22, 11)]
     public void Quality_weights_follow_total_rounds(int round, int d, int c, int b, int a, int s) =>
         Assert.Equal(new[] { d, c, b, a, s }, new[] { "D", "C", "B", "A", "S" }.Select(key => RandomMatch.QualityWeights(round)[key]));
 
@@ -156,12 +159,12 @@ public sealed class RandomEconomyTests
     public void Debug_edits_preserve_used_quota_and_explicit_reset_cancels_pending_tasks()
     {
         var match = Start(null, "p");
-        Assert.True(match.DebugChange(new("give", "p", RandomCatalog.Reload, 3)).Success);
-        Assert.Equal(25, match.ReloadArmor("p", 0, true));
-        Assert.True(match.DebugChange(new("set", "p", RandomCatalog.Reload, 1)).Success);
-        Assert.Equal(0, match.ReloadArmor("p", 0, true));
-        Assert.True(match.DebugChange(new("reset", "p", RandomCatalog.Reload)).Success);
-        Assert.Equal(15, match.ReloadArmor("p", 0, true));
+        Assert.True(match.DebugChange(new("give", "p", RandomCatalog.Medkit, 3)).Success);
+        Assert.Equal(50, match.HealAfterDamage("p", 25, 100, true));
+        Assert.True(match.DebugChange(new("set", "p", RandomCatalog.Medkit, 1)).Success);
+        Assert.Equal(25, match.HealAfterDamage("p", 25, 100, true));
+        Assert.True(match.DebugChange(new("reset", "p", RandomCatalog.Medkit)).Success);
+        Assert.Equal(40, match.HealAfterDamage("p", 25, 100, true));
         Assert.True(match.DebugChange(new("give", "p", "smoke_train")).Success);
         Assert.True(match.TryReserve("p", "smoke_train", 1, 0, 0, out var pending));
         Assert.True(match.DebugChange(new("remove", "p", "smoke_train")).Success);
@@ -247,12 +250,70 @@ public sealed class RandomEconomyTests
     }
 
     [Fact]
-    public void Diagonal_flat_speed_is_added_after_percentage_and_then_clamped_to_held_weapon_cap()
+    public void Movement_combines_flat_speed_and_base_percentages_before_the_walking_ceiling()
     {
-        Assert.Equal(290, RandomAttributes.Speed(250, false, false, 0, 0, false, 0, false, true), 3);
-        Assert.Equal(270, RandomAttributes.Speed(250, true, false, 0, 0, false, 0, false, true), 3);
-        Assert.Equal(375, RandomAttributes.Speed(250, false, true, 5, 2, true, 2, true, true), 3);
-        Assert.Equal(150, RandomAttributes.Speed(100, false, true, 5, 2, true, 2, true, true), 3);
+        Assert.Equal(365, RandomAttributes.ApplyBaseModifiers(250, 40, 0.10f + 0.20f), 3);
+        Assert.Equal(290, RandomAttributes.Speed(250, false, false, 0, 0, false, 0, false, true, true), 3);
+        Assert.Equal(270, RandomAttributes.Speed(250, true, false, 0, 0, false, 0, false, true, true), 3);
+        Assert.Equal(432.5, RandomAttributes.Speed(250, false, true, 5, 2, true, 2, true, true, true), 3);
+        Assert.Equal(750, RandomAttributes.Speed(500, false, true, 5, 2, true, 2, true, true, true), 3);
+        Assert.Equal(125, RandomAttributes.Speed(100, true, false, 0, 0, false, 0, false, false, true), 3);
+        Assert.Equal(92, RandomAttributes.Speed(100, true, false, 0, 0, false, 0, false, false, false), 3);
+    }
+
+    [Theory]
+    [InlineData(0.8f, -0.5f, 0.4f)]
+    [InlineData(1.2f, -0.9f, 0.3f)]
+    [InlineData(1.2f, 2f, 2.4f)]
+    public void Body_scale_clamps_relative_to_the_original_pawn_size(float original, float change, float expected)
+    {
+        Assert.Equal(expected, RandomAttributes.BodyScale(original, change), 3);
+    }
+
+    [Theory]
+    [InlineData(5, false, 0.16f, 89f)]
+    [InlineData(5, true, 0.16f, 79f)]
+    [InlineData(0, true, 0.10f, 80f)]
+    public void Attacker_and_defender_gun_modifiers_are_both_based_on_the_original_hit(
+        int growth, bool light, float reduction, float expected)
+    {
+        Assert.Equal(expected, RandomAttributes.GunDamage(100, growth, light, reduction), 3);
+    }
+
+    [Theory]
+    [InlineData(0, 262.5f, 1.15f)]
+    [InlineData(1, 275f, 1.35f)]
+    [InlineData(5, 325f, 2.15f)]
+    public void Light_engine_growth_adds_five_percent_speed_and_twenty_percent_knife_damage(
+        int stacks, float expectedSpeed, float expectedKnife)
+    {
+        Assert.Equal(expectedSpeed, RandomAttributes.Speed(250, false, true, stacks, 0, false, 0, false, false, true), 3);
+        Assert.Equal(expectedKnife, RandomAttributes.LightKnifeDamage(stacks), 3);
+    }
+
+    [Theory]
+    [InlineData(0, 40, 0)]
+    [InlineData(1, 4.99, 0)]
+    [InlineData(1, 5, 0.02)]
+    [InlineData(1, 40, 0.10)]
+    [InlineData(2, 3.99, 0)]
+    [InlineData(2, 4, 0.02)]
+    [InlineData(2, 28, 0.14)]
+    [InlineData(2, 32, 0.16)]
+    [InlineData(2, 40, 0.16)]
+    public void Thick_skin_uses_its_level_timing_and_cap(int level, double seconds, float expected)
+    {
+        Assert.Equal(expected, RandomAttributes.TimeDamageReduction(level, seconds), 3);
+    }
+
+    [Fact]
+    public void Death_insurance_blocks_for_half_a_second_but_not_in_a_new_round()
+    {
+        var window = DeathInsuranceWindow.AfterSave(4, 60);
+        Assert.True(window.Blocks(4, 60));
+        Assert.True(window.Blocks(4, 60.499));
+        Assert.False(window.Blocks(4, 60.5));
+        Assert.False(window.Blocks(5, 60.25));
     }
 
     [Fact]

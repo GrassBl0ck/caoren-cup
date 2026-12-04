@@ -36,7 +36,7 @@ public sealed partial class CaorenCupRandomPlugin
         var result = _match.DebugChange(request);
         if (!result.Success) return result;
         if (request.Operation == "reset" && !request.TeamScope) ResetPassiveUsage(target, request.BuffKey);
-        ApplyHealthAttributes(target);
+        ApplyPawnAttributes(target);
         if (request.Operation is "give" or "set") GiveRoundSupplies(target, request.BuffKey);
         var card = RandomCatalog.Find(request.BuffKey);
         var scope = request.TeamScope || card?.Scope == "团队" ? $"{target.Team}全队" : target.PlayerName;
@@ -94,5 +94,52 @@ public sealed partial class CaorenCupRandomPlugin
         var card = command.ArgCount > 1 ? RandomCatalog.Find(command.GetArg(1)) : null;
         if (card is null) { CaorenCupChat.Reply(player, "/rbskill <卡牌编号、名称或内部键>"); return; }
         CaorenCupChat.Reply(player, Activate(player, card.Key, view.Revision).Message);
+    }
+
+    private static bool IsDraftFreeze(CCSGameRules? rules) =>
+        rules is { WarmupPeriod: false, FreezePeriod: true };
+
+    private void AnnounceSkillBindings(CCSPlayerController player)
+    {
+        if (!Human(player) || GetView(player) is not { } view) return;
+        var bindings = Enumerable.Range(1, 3).Select(slot =>
+            $"{RandomActiveBinding.InputLabel(slot)}：{view.ActiveBindings.FirstOrDefault(binding => binding.Slot == slot)?.Card.Name ?? "未绑定"}");
+        CaorenCupChat.PrintToChat(player, string.Join(" · ", bindings) + "。绑键指引：/rbkeys。");
+    }
+
+    private void CastSlotCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        // The two aliases can remain in the player's config without affecting other modes.
+        if (!IsRunning || player is null || !Participant(player) || command.ArgCount != 2 ||
+            !int.TryParse(command.GetArg(1), out var slot) || slot is < 1 or > 3 ||
+            GetView(player) is not { } view) return;
+        var binding = view.ActiveBindings.FirstOrDefault(item => item.Slot == slot);
+        if (binding != null) CaorenCupChat.Reply(player, Activate(player, binding.Card.Key, view.Revision).Message);
+    }
+
+    private static void SkillBindingGuide(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player is not { IsValid: true }) return;
+        if (command.ArgCount != 4)
+        {
+            CaorenCupChat.Reply(player, "/rbkeys <空闲技能键> <当前检视键> <当前开麦键>，例如 /rbkeys Z F K。");
+            return;
+        }
+        var keys = Enumerable.Range(1, 3).Select(command.GetArg).ToArray();
+        if (keys.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3 ||
+            keys.Any(key => key.Length is < 1 or > 24 || key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')))
+        {
+            CaorenCupChat.Reply(player, "请输入三个不同的键名，例如 Z、F、MOUSE4。");
+            return;
+        }
+        player.PrintToConsole("[草台杯] 先用 bind 键名查看旧绑定，再粘贴以下命令。检视和开麦的原动作会保留。");
+        player.PrintToConsole("alias +crc_rbinspect \"+lookatweapon; css_rbcast 2\"");
+        player.PrintToConsole("alias -crc_rbinspect \"-lookatweapon\"");
+        player.PrintToConsole("alias +crc_rbvoice \"+voicerecord; css_rbcast 3\"");
+        player.PrintToConsole("alias -crc_rbvoice \"-voicerecord\"");
+        player.PrintToConsole($"bind \"{keys[0]}\" \"css_rbcast 1\"");
+        player.PrintToConsole($"bind \"{keys[1]}\" \"+crc_rbinspect\"");
+        player.PrintToConsole($"bind \"{keys[2]}\" \"+crc_rbvoice\"");
+        CaorenCupChat.Reply(player, "已在控制台显示绑键指引；只需选一个新技能键。");
     }
 }

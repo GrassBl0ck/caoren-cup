@@ -32,6 +32,7 @@ public sealed partial class CaorenCupRandomPlugin
             _projectileHandles[(int)entity.Index] = entity.EntityHandle.Raw;
         TrackManualHe(entity);
         TrackManualSmoke(entity);
+        TrackPearlProjectile(entity);
     }
 
     private GeneratedProjectile? GeneratedAt(int index) => _projectileHandles.TryGetValue(index, out var raw)
@@ -127,6 +128,23 @@ public sealed partial class CaorenCupRandomPlugin
             return GameModeResult.Fail("尚未拥有这项主动技能。");
         if (!player.PawnIsAlive || !_match.RoundOpen || Rules() is not { WarmupPeriod: false, FreezePeriod: false })
             return GameModeResult.Fail("主动技能需要在正式交战时存活使用。");
+        if (_blackHoles.ContainsKey(player.PlayerPawn.Raw)) return GameModeResult.Fail("维持黑洞时不能发动其他技能。");
+        if (key == RandomCatalog.BlackHole)
+            return _match.TryActivateBlackHole(Id(player), () => StartBlackHole(player))
+                ? GameModeResult.Ok("末日黑洞已发动，己方本场额度已用完。")
+                : GameModeResult.Fail("己方额度已用完，或当前无法发动末日黑洞。");
+        if (key == RandomCatalog.QuickDash)
+        {
+            if (player.PlayerPawn.Value is not { MoveType: MoveType_t.MOVETYPE_WALK } pawn)
+                return GameModeResult.Fail("当前无法突进。");
+            var yaw = pawn.EyeAngles.Y * MathF.PI / 180;
+            var direction = new Vector(MathF.Cos(yaw), MathF.Sin(yaw), 0);
+            if (!_match.TryReserve(Id(player), key, int.MaxValue, 3, Server.CurrentTime, out var dash))
+                return GameModeResult.Fail("快速突进尚未冷却。");
+            var distance = RandomSecondBatchRules.DashDistance(_match.Level(Id(player), key));
+            return _match.Complete(dash, () => MoveSafely(pawn, direction, distance, false), Server.CurrentTime)
+                ? GameModeResult.Ok("已突进。") : GameModeResult.Fail("前方没有突进空间。");
+        }
         if (!_match.TryReserve(Id(player), key, 1, 0, Server.CurrentTime, out var reservation))
             return GameModeResult.Fail("本回合次数已用完，或技能正在执行。");
         if (key == "smoke_train")

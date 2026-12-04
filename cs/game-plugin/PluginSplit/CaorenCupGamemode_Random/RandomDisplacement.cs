@@ -25,6 +25,7 @@ public sealed partial class CaorenCupRandomPlugin
         {
             var he = handle.Value;
             if (!IsRunning || !_match.RoundOpen || _match.Round != round || he is not { IsValid: true } || _generatedProjectiles.ContainsKey(handle.Raw)) return;
+            BindBloodGrenade(he);
             var owner = Controller(he.Thrower.Value);
             if (!Participant(owner) || _match.Level(Id(owner!), "bounce_missile") == 0) return;
             _manualHe[handle.Raw] = new(handle, Id(owner!), _match.Round, _match.Usage(Id(owner!), "bounce_missile").Generation);
@@ -80,7 +81,7 @@ public sealed partial class CaorenCupRandomPlugin
             origin.Y + direction.Y / length * maximum, origin.Z);
         var trace = Trace.TraceHullShape(origin, destination, new(-16, -16, 0), new(16, 16, 72), pawn);
         if (trace.IsAllSolid || trace.Fraction <= 0) return false;
-        var fraction = Math.Max(0, trace.Fraction - 0.01f);
+        var fraction = trace.Fraction >= 1 ? 1 : Math.Max(0, trace.Fraction - 0.01f);
         var end = new Vector(origin.X + (destination.X - origin.X) * fraction,
             origin.Y + (destination.Y - origin.Y) * fraction, origin.Z);
         if (Distance(origin, end) < 1) return false;

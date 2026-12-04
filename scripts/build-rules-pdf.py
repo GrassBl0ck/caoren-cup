@@ -309,7 +309,7 @@ def build_story(
         elif block.kind == 'paragraph':
             story.append(Paragraph(_inline_markup(block.text), styles['body']))
         elif block.kind == 'bullet':
-            story.append(Paragraph(f'• {_inline_markup(block.text)}', styles['list']))
+            story.append(Paragraph(f'· {_inline_markup(block.text)}', styles['list']))
         elif block.kind == 'number':
             story.append(Paragraph(_inline_markup(block.text), styles['list']))
         elif block.kind == 'quote':

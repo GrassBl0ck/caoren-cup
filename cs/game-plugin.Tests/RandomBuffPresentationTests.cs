@@ -6,10 +6,7 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class RandomBuffPresentationTests
 {
     [Theory]
-    [InlineData(RandomCatalog.Reload, 1, 15, "恢复护甲")]
-    [InlineData(RandomCatalog.Reload, 2, 20, "恢复较多护甲")]
-    [InlineData(RandomCatalog.Reload, 3, 25, "恢复大量护甲")]
-    [InlineData(RandomCatalog.Medkit, 1, 15, "回复生命")]
+    [InlineData(RandomCatalog.Medkit, 1, 15, "回血")]
     [InlineData(RandomCatalog.Medkit, 2, 20, "回复较多生命")]
     [InlineData(RandomCatalog.Medkit, 3, 25, "回复大量生命")]
     public void Each_level_describes_only_its_effect_without_an_upgrade_appendix(string key, int level, int amount, string simpleEffect)
@@ -23,7 +20,7 @@ public sealed class RandomBuffPresentationTests
         Assert.Equal(definition.Cost, view.Cost);
         Assert.Equal("D", view.Quality);
         Assert.Contains(simpleEffect, view.SimpleDescription);
-        Assert.DoesNotMatch("[0-9]", view.SimpleDescription);
+        Assert.Contains("每回合限1次", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.DetailedDescription);
         Assert.DoesNotContain("1/2/3", view.DetailedDescription);
@@ -31,20 +28,9 @@ public sealed class RandomBuffPresentationTests
         foreach (var otherAmount in new[] { 15, 20, 25 }.Where(value => value != amount))
             Assert.DoesNotContain($"{otherAmount}点", view.DetailedDescription);
 
-        if (key == RandomCatalog.Reload)
-        {
-            Assert.Contains("每回合首次有效换弹", view.DetailedDescription);
-            Assert.Contains("最高不超过100", view.DetailedDescription);
-            Assert.Contains("实际从备用弹药装入弹匣", view.DetailedDescription);
-            Assert.Contains("直接补弹不触发", view.DetailedDescription);
-        }
-        else
-        {
-            Assert.Contains("受到敌方伤害后，若仍存活且生命偏低", view.SimpleDescription);
-            Assert.Contains("每回合一次", view.DetailedDescription);
-            Assert.Contains("受到敌方伤害后仍存活且生命低于50", view.DetailedDescription);
-            Assert.Contains("不超过自身生命上限", view.DetailedDescription);
-        }
+        Assert.Contains("低血量", view.SimpleDescription);
+        Assert.Contains("每回合限1次", view.DetailedDescription);
+        Assert.Contains("若存活且生命低于50", view.DetailedDescription);
     }
 
     [Fact]
@@ -56,11 +42,31 @@ public sealed class RandomBuffPresentationTests
         Assert.Equal("幽灵快递", view.Name);
         Assert.Equal(1, view.MaxLevel);
         Assert.Equal(definition.Cost, view.Cost);
-        Assert.DoesNotMatch("[0-9]", view.SimpleDescription);
+        Assert.Contains("每回合限1次", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.SimpleDescription);
-        Assert.Contains("每回合首次被敌方直接击杀", view.DetailedDescription);
-        Assert.Contains("从死亡位置抛出1颗普通诱饵弹", view.DetailedDescription);
-        Assert.Contains("方向随机，不造成额外伤害", view.DetailedDescription);
+        Assert.Contains("被敌人用武器或手投道具击杀", view.DetailedDescription);
+        Assert.Contains("在阵亡处抛出诱饵弹", view.DetailedDescription);
+    }
+
+    [Theory]
+    [InlineData("grenade_refund")]
+    [InlineData("magazine_repeat")]
+    [InlineData("death_insurance")]
+    public void Self_explanatory_cards_use_the_same_text_in_the_purchase_receipt(string key)
+    {
+        var card = RandomCatalog.Cards.Single(card => card.Key == key).View(1);
+        Assert.Equal(card.SimpleDescription, card.DetailedDescription);
+        Assert.Contains("每回合限1次", card.DetailedDescription);
+    }
+
+    [Fact]
+    public void Legacy_explains_which_enemy_kills_trigger_it_without_jargon()
+    {
+        var card = RandomCatalog.Cards.Single(card => card.Key == "legacy_double").View(1);
+        Assert.Contains("被敌人击杀", card.SimpleDescription);
+        Assert.Contains("用武器或手投道具击杀", card.DetailedDescription);
+        Assert.Contains("最多2件", card.DetailedDescription);
+        Assert.Contains("每回合限1次", card.DetailedDescription);
     }
 
     [Theory]
@@ -79,12 +85,12 @@ public sealed class RandomBuffPresentationTests
             var before = match.View("p", true)!;
             var offer = before.Offers.Single(card => card.Key == key);
             Assert.Equal(level, offer.Level);
-            Assert.Contains($"{10 + level * 5}点", offer.DetailedDescription);
+            Assert.Contains(levelText(level), offer.DetailedDescription);
             if (level > 1)
             {
                 var owned = Assert.Single(before.Owned);
                 Assert.Equal(level - 1, owned.Level);
-                Assert.Contains($"{10 + (level - 1) * 5}点", owned.DetailedDescription);
+                Assert.Contains(levelText(level - 1), owned.DetailedDescription);
                 Assert.NotEqual(owned.SimpleDescription, offer.SimpleDescription);
             }
             Assert.True(match.Purchase("p", key, before.Revision, true).Success);
@@ -97,6 +103,10 @@ public sealed class RandomBuffPresentationTests
 
         Assert.True(match.BeginRound(4, ["p"]));
         Assert.DoesNotContain(match.View("p", true)!.Offers, card => card.Key == key);
+
+        string levelText(int level) => key == RandomCatalog.Reload
+            ? level == 1 ? "15点护甲" : $"{10 * (level - 1)}点生命"
+            : $"{10 + level * 5}点生命";
     }
 
     [Fact]

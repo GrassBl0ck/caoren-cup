@@ -39,6 +39,8 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     cvars: [
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '24', min: 24, max: 24, webEditable: false },
       { name: 'mp_halftime', type: 'boolean', defaultValue: '1', webEditable: false },
+      { name: 'mp_freezetime', type: 'integer', defaultValue: '25', min: 25, max: 25, webEditable: false },
+      { name: 'sv_voiceenable', type: 'boolean', defaultValue: '0', webEditable: false },
       { name: 'mp_match_can_clinch', type: 'boolean', defaultValue: '0', webEditable: false },
       { name: 'mp_overtime_enable', type: 'boolean', defaultValue: '0', webEditable: false },
       { name: 'mp_startmoney', type: 'integer', defaultValue: '800', min: 800, max: 800, webEditable: false },

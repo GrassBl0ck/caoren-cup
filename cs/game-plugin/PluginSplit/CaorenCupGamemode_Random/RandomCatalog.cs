@@ -10,6 +10,34 @@ public static class RandomCatalog
     public const string TeamRescue = "team_rescue";
     public const string Tank = "tank_engine";
     public const string Light = "light_engine";
+    public const string GrenadeReserve = "grenade_reserve";
+    public const string Nuke = "nuke";
+    public const string RootBomb = "root_bomb";
+    public const string FirePotion = "fire_potion";
+    public const string Hardy = "hardy_frame";
+    public const string Wager = "wager";
+    public const string Copycat = "copycat";
+    public const string FireFeast = "fire_feast";
+    public const string Ant = "ant";
+    public const string Sniper = "sniper_specialist";
+    public const string BloodHe = "blood_he";
+    public const string KnifeAccel = "knife_accel";
+    public const string QuickScrape = "quick_scrape";
+    public const string GlobalInsight = "global_insight";
+    public const string BlindMonk = "blind_monk";
+    public const string FirstStrike = "first_strike";
+    public const string PistolMaster = "pistol_master";
+    public const string QuickDash = "quick_dash";
+    public const string BlackHole = "black_hole";
+    public const string DuelDomain = "duel_domain";
+    public const string ArmyTogether = "army_together";
+    public const string BestPartners = "best_partners";
+    public const string OldEra = "old_era";
+    public const string HalfLife = "half_life";
+    public const string InfiniteLife = "infinite_life";
+    public const string InfiniteGlass = "infinite_glass";
+    public const string Tiga = "tiga";
+    public const string EnderPearl = "ender_pearl";
     public static IReadOnlyList<BuffDefinition> Cards { get; } = Load();
 
     public static BuffDefinition? Find(string input) => Cards.FirstOrDefault(card =>
@@ -34,14 +62,18 @@ public static class RandomCatalog
                 Quality = item.GetProperty("quality").GetString()!,
                 Scope = item.GetProperty("scope").GetString()!,
                 Active = item.GetProperty("active").GetBoolean(),
+                Repeatable = item.TryGetProperty("repeatable", out var repeatable) && repeatable.GetBoolean(),
+                DrawWeight = item.TryGetProperty("drawWeight", out var weight) ? weight.GetDouble() : 1,
                 LevelDescriptions = Array.AsReadOnly(descriptions)
             };
-            if (card.Cost < 0 || card.MaxLevel < 1 || descriptions.Length != card.MaxLevel)
+            if (card.Cost < 0 || card.MaxLevel < 1 || descriptions.Length != card.MaxLevel ||
+                !double.IsFinite(card.DrawWeight) || card.DrawWeight <= 0)
                 throw new InvalidOperationException($"卡牌定义无效 {card.Key}");
             cards.Add(card);
         }
-        if (cards.Count != 46 || cards.Select(card => card.Key).Distinct(StringComparer.Ordinal).Count() != cards.Count)
-            throw new InvalidOperationException("随机乱斗必须包含46个唯一稳定键。");
+        if (cards.Count == 0 || cards.Select(card => card.Key).Distinct(StringComparer.Ordinal).Count() != cards.Count ||
+            cards.Select(card => card.DisplayId).Distinct(StringComparer.OrdinalIgnoreCase).Count() != cards.Count)
+            throw new InvalidOperationException("随机乱斗卡池不得为空，且卡牌键与展示编号必须唯一。");
         return cards.AsReadOnly();
     }
 }

@@ -1049,8 +1049,8 @@
                             </Panel>
                         </Panel>
                         <Panel id="player_random" class="CaorenMenuSection Hidden">
-                            <Panel class="CaorenRandomHeader"><Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel" /><Label text="{s:random_balance}" class="CaorenRandomBalance" /></Panel>
-                            <Label text="{s:random_status}" class="CaorenRandomStatus" />
+                            <Panel class="CaorenRandomHeader"><Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" /><Label text="选一张强化" class="SettingsSectionTitleLabel RbOfferOnly" /><Label text="{s:random_balance}" class="CaorenRandomBalance RbDefault" /><Label text="{s:random_offer_balance}" class="CaorenRandomBalance RbOfferOnly" /></Panel>
+                            <Label id="random_status_hint" text="{s:random_status}" class="CaorenRandomStatus" />
                             <Panel id="random_collection_nav" class="MenuCategories">
                                 <Panel id="random_offers_host" class="CaorenButtonHost CategoryTabHost">
                                     <Button id="random_offers" class="CaorenMenuButton CategoryTab"><Label text="强化三选一" /></Button>
@@ -1064,49 +1064,401 @@
                                     <Button id="random_overview" class="CaorenMenuButton CategoryTab"><Label text="概览" /></Button>
                                     <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="查看概览" /></Panel>
                                 </Panel>
+                                <Panel id="random_skip_host" class="CaorenButtonHost CategoryTabHost Hidden">
+                                    <Button id="random_skip" class="CaorenMenuButton CategoryTab"><Label text="跳过本回合" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="本回合不选强化，保留强化券" /></Panel>
+                                </Panel>
                             </Panel>
-                            <Label text="{s:random_description_mode}" class="CaorenRandomDescriptionMode" />
+                            <Panel id="random_replacement_panel" class="RbReplacement Hidden">
+                                <Label text="选一张主动强化弃掉" class="RbReplacementTitle" />
+                                <Label text="弃掉旧牌才扣券；弃掉新牌则取消购买。" class="RbReplacementHint" />
+                                <Panel class="RbReplacementRow">
+                                    <Panel id="random_discard_1_host" class="CaorenButtonHost RbDiscardHost">
+                                        <Button id="random_discard_1" class="CaorenMenuButton RbDiscardCard">
+                                            <Label text="{s:random_discard_key1}" class="RbDiscardKey" hittest="false" />
+                                            <Label text="{s:random_discard_title1}" class="RbDiscardName" hittest="false" />
+                                            <Label text="{s:random_discard_description1}" class="RbDiscardDescription" hittest="false" />
+                                        </Button>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="弃掉该牌并让新牌接替它的按键" /></Panel>
+                                    </Panel>
+                                    <Panel id="random_discard_2_host" class="CaorenButtonHost RbDiscardHost">
+                                        <Button id="random_discard_2" class="CaorenMenuButton RbDiscardCard">
+                                            <Label text="{s:random_discard_key2}" class="RbDiscardKey" hittest="false" />
+                                            <Label text="{s:random_discard_title2}" class="RbDiscardName" hittest="false" />
+                                            <Label text="{s:random_discard_description2}" class="RbDiscardDescription" hittest="false" />
+                                        </Button>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="弃掉该牌并让新牌接替它的按键" /></Panel>
+                                    </Panel>
+                                </Panel>
+                                <Panel class="RbReplacementRow">
+                                    <Panel id="random_discard_3_host" class="CaorenButtonHost RbDiscardHost">
+                                        <Button id="random_discard_3" class="CaorenMenuButton RbDiscardCard">
+                                            <Label text="{s:random_discard_key3}" class="RbDiscardKey" hittest="false" />
+                                            <Label text="{s:random_discard_title3}" class="RbDiscardName" hittest="false" />
+                                            <Label text="{s:random_discard_description3}" class="RbDiscardDescription" hittest="false" />
+                                        </Button>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="弃掉该牌并让新牌接替它的按键" /></Panel>
+                                    </Panel>
+                                    <Panel id="random_discard_4_host" class="CaorenButtonHost RbDiscardHost">
+                                        <Button id="random_discard_4" class="CaorenMenuButton RbDiscardCard RbDiscardCandidate">
+                                            <Label text="新牌" class="RbDiscardKey" hittest="false" />
+                                            <Label text="{s:random_discard_title4}" class="RbDiscardName" hittest="false" />
+                                            <Label text="{s:random_discard_description4}" class="RbDiscardDescription" hittest="false" />
+                                        </Button>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="放弃新牌，取消购买" /></Panel>
+                                    </Panel>
+                                </Panel>
+                            </Panel>
                             <Label id="random_empty" text="{s:random_empty}" class="CaorenGuidePage Hidden" />
                             <Panel id="random_list" class="CaorenRandomList">
                                 <Panel id="random_buy_0_host" class="CaorenButtonHost CaorenRandomCardHost">
-                                    <Button id="random_buy_0" class="CaorenMenuButton CaorenRandomCard RandomQualityD">
-                                        <Panel class="CaorenRandomCardCorners" hittest="false">
-                                            <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_0_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_0_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_0_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_0_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_0_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_0_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_0_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                    <Button id="random_buy_0" class="CaorenMenuButton CaorenMotionStage">
+                                        <Panel class="RbTrack RbZone1" hittest="false">
+                                            <Panel class="RbSensor RbCol0 RbRow0" hittest="true" />
+                                          <Panel class="RbTrack RbZone2" hittest="false">
+                                              <Panel class="RbSensor RbCol1 RbRow0" hittest="true" />
+                                            <Panel class="RbTrack RbZone3" hittest="false">
+                                                <Panel class="RbSensor RbCol2 RbRow0" hittest="true" />
+                                              <Panel class="RbTrack RbZone4" hittest="false">
+                                                  <Panel class="RbSensor RbCol3 RbRow0" hittest="true" />
+                                                <Panel class="RbTrack RbZone5" hittest="false">
+                                                    <Panel class="RbSensor RbCol4 RbRow0" hittest="true" />
+                                                  <Panel class="RbTrack RbZone6" hittest="false">
+                                                      <Panel class="RbSensor RbCol0 RbRow1" hittest="true" />
+                                                    <Panel class="RbTrack RbZone7" hittest="false">
+                                                        <Panel class="RbSensor RbCol1 RbRow1" hittest="true" />
+                                                      <Panel class="RbTrack RbZone8" hittest="false">
+                                                          <Panel class="RbSensor RbCol2 RbRow1" hittest="true" />
+                                                        <Panel class="RbTrack RbZone9" hittest="false">
+                                                            <Panel class="RbSensor RbCol3 RbRow1" hittest="true" />
+                                                          <Panel class="RbTrack RbZone10" hittest="false">
+                                                              <Panel class="RbSensor RbCol4 RbRow1" hittest="true" />
+                                                            <Panel class="RbTrack RbZone11" hittest="false">
+                                                                <Panel class="RbSensor RbCol0 RbRow2" hittest="true" />
+                                                              <Panel class="RbTrack RbZone12" hittest="false">
+                                                                  <Panel class="RbSensor RbCol1 RbRow2" hittest="true" />
+                                                                <Panel class="RbTrack RbZone13" hittest="false">
+                                                                    <Panel class="RbSensor RbCol2 RbRow2" hittest="true" />
+                                                                  <Panel class="RbTrack RbZone14" hittest="false">
+                                                                      <Panel class="RbSensor RbCol3 RbRow2" hittest="true" />
+                                                                    <Panel class="RbTrack RbZone15" hittest="false">
+                                                                        <Panel class="RbSensor RbCol4 RbRow2" hittest="true" />
+                                                                      <Panel class="RbTrack RbZone16" hittest="false">
+                                                                          <Panel class="RbSensor RbCol0 RbRow3" hittest="true" />
+                                                                        <Panel class="RbTrack RbZone17" hittest="false">
+                                                                            <Panel class="RbSensor RbCol1 RbRow3" hittest="true" />
+                                                                          <Panel class="RbTrack RbZone18" hittest="false">
+                                                                              <Panel class="RbSensor RbCol2 RbRow3" hittest="true" />
+                                                                            <Panel class="RbTrack RbZone19" hittest="false">
+                                                                                <Panel class="RbSensor RbCol3 RbRow3" hittest="true" />
+                                                                              <Panel class="RbTrack RbZone20" hittest="false">
+                                                                                  <Panel class="RbSensor RbCol4 RbRow3" hittest="true" />
+                                                                                <Panel class="RbTrack RbZone21" hittest="false">
+                                                                                    <Panel class="RbSensor RbCol0 RbRow4" hittest="true" />
+                                                                                  <Panel class="RbTrack RbZone22" hittest="false">
+                                                                                      <Panel class="RbSensor RbCol1 RbRow4" hittest="true" />
+                                                                                    <Panel class="RbTrack RbZone23" hittest="false">
+                                                                                        <Panel class="RbSensor RbCol2 RbRow4" hittest="true" />
+                                                                                      <Panel class="RbTrack RbZone24" hittest="false">
+                                                                                          <Panel class="RbSensor RbCol3 RbRow4" hittest="true" />
+                                                                                        <Panel class="RbTrack RbZone25" hittest="false">
+                                                                                            <Panel class="RbSensor RbCol4 RbRow4" hittest="true" />
+                                                                                          <Panel id="random_face_0" class="CaorenRandomCard RandomQualityD" hittest="false">
+                                                                                              <Panel class="RbMaterial" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailTop" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailBottom" hittest="false" />
+                                                                                              <Panel class="RbAura" hittest="false" />
+                                                                                              <Panel class="RbGlare" hittest="false" />
+                                                                                              <Panel class="RbScan" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomA" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomB" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomC" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark0" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark1" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark2" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark3" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark4" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark5" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine0" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine1" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine2" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine3" hittest="false" />
+                                                                                              <Panel class="RbCardContent" hittest="false">
+                                                                                                  <Panel class="CaorenRandomCardCorners" hittest="false">
+                                                                                                      <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_0_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_0_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_0_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_0_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_0_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_0_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_0_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                                                                                  </Panel>
+                                                                                                  <Panel id="card_glyph_0" class="BuffGlyph CardGlyph" hittest="false"/>
+                                                                                                  <Label text="{s:random_card_name0}" class="CaorenRandomCardName" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomCardDescriptionScroll RbDefault">
+                                                                                                  <Label text="{s:random_card_description0}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label text="{s:random_card_action0}" class="CaorenRandomCardActionHint RbDefault" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomOfferText RbOfferOnly" hittest="false">
+                                                                                                      <Label text="{s:random_offer_description0}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label id="random_offer_page_0" text="{s:random_offer_page_label0}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
+                                                                                                  <Label text="{s:random_offer_price0}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                              </Panel>
+                                                                                          </Panel>
+                                                                                        </Panel>
+                                                                                      </Panel>
+                                                                                    </Panel>
+                                                                                  </Panel>
+                                                                                </Panel>
+                                                                              </Panel>
+                                                                            </Panel>
+                                                                          </Panel>
+                                                                        </Panel>
+                                                                      </Panel>
+                                                                    </Panel>
+                                                                  </Panel>
+                                                                </Panel>
+                                                              </Panel>
+                                                            </Panel>
+                                                          </Panel>
+                                                        </Panel>
+                                                      </Panel>
+                                                    </Panel>
+                                                  </Panel>
+                                                </Panel>
+                                              </Panel>
+                                            </Panel>
+                                          </Panel>
                                         </Panel>
-                                        <Panel id="card_glyph_0" class="BuffGlyph CardGlyph" hittest="false"/>
-                                        <Label text="{s:random_card_name0}" class="CaorenRandomCardName" hittest="false" />
-                                        <Panel class="CaorenRandomCardDescriptionScroll">
-                                            <Label text="{s:random_card_description0}" class="CaorenRandomCardDescription" hittest="false" />
-                                        </Panel>
-                                        <Label text="{s:random_card_action0}" class="CaorenRandomCardActionHint" hittest="false" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_card_hint0}" /></Panel>
                                 </Panel>
                                 <Panel id="random_buy_1_host" class="CaorenButtonHost CaorenRandomCardHost">
-                                    <Button id="random_buy_1" class="CaorenMenuButton CaorenRandomCard RandomQualityD">
-                                        <Panel class="CaorenRandomCardCorners" hittest="false">
-                                            <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_1_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_1_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_1_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_1_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_1_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_1_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_1_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                    <Button id="random_buy_1" class="CaorenMenuButton CaorenMotionStage">
+                                        <Panel class="RbTrack RbZone1" hittest="false">
+                                            <Panel class="RbSensor RbCol0 RbRow0" hittest="true" />
+                                          <Panel class="RbTrack RbZone2" hittest="false">
+                                              <Panel class="RbSensor RbCol1 RbRow0" hittest="true" />
+                                            <Panel class="RbTrack RbZone3" hittest="false">
+                                                <Panel class="RbSensor RbCol2 RbRow0" hittest="true" />
+                                              <Panel class="RbTrack RbZone4" hittest="false">
+                                                  <Panel class="RbSensor RbCol3 RbRow0" hittest="true" />
+                                                <Panel class="RbTrack RbZone5" hittest="false">
+                                                    <Panel class="RbSensor RbCol4 RbRow0" hittest="true" />
+                                                  <Panel class="RbTrack RbZone6" hittest="false">
+                                                      <Panel class="RbSensor RbCol0 RbRow1" hittest="true" />
+                                                    <Panel class="RbTrack RbZone7" hittest="false">
+                                                        <Panel class="RbSensor RbCol1 RbRow1" hittest="true" />
+                                                      <Panel class="RbTrack RbZone8" hittest="false">
+                                                          <Panel class="RbSensor RbCol2 RbRow1" hittest="true" />
+                                                        <Panel class="RbTrack RbZone9" hittest="false">
+                                                            <Panel class="RbSensor RbCol3 RbRow1" hittest="true" />
+                                                          <Panel class="RbTrack RbZone10" hittest="false">
+                                                              <Panel class="RbSensor RbCol4 RbRow1" hittest="true" />
+                                                            <Panel class="RbTrack RbZone11" hittest="false">
+                                                                <Panel class="RbSensor RbCol0 RbRow2" hittest="true" />
+                                                              <Panel class="RbTrack RbZone12" hittest="false">
+                                                                  <Panel class="RbSensor RbCol1 RbRow2" hittest="true" />
+                                                                <Panel class="RbTrack RbZone13" hittest="false">
+                                                                    <Panel class="RbSensor RbCol2 RbRow2" hittest="true" />
+                                                                  <Panel class="RbTrack RbZone14" hittest="false">
+                                                                      <Panel class="RbSensor RbCol3 RbRow2" hittest="true" />
+                                                                    <Panel class="RbTrack RbZone15" hittest="false">
+                                                                        <Panel class="RbSensor RbCol4 RbRow2" hittest="true" />
+                                                                      <Panel class="RbTrack RbZone16" hittest="false">
+                                                                          <Panel class="RbSensor RbCol0 RbRow3" hittest="true" />
+                                                                        <Panel class="RbTrack RbZone17" hittest="false">
+                                                                            <Panel class="RbSensor RbCol1 RbRow3" hittest="true" />
+                                                                          <Panel class="RbTrack RbZone18" hittest="false">
+                                                                              <Panel class="RbSensor RbCol2 RbRow3" hittest="true" />
+                                                                            <Panel class="RbTrack RbZone19" hittest="false">
+                                                                                <Panel class="RbSensor RbCol3 RbRow3" hittest="true" />
+                                                                              <Panel class="RbTrack RbZone20" hittest="false">
+                                                                                  <Panel class="RbSensor RbCol4 RbRow3" hittest="true" />
+                                                                                <Panel class="RbTrack RbZone21" hittest="false">
+                                                                                    <Panel class="RbSensor RbCol0 RbRow4" hittest="true" />
+                                                                                  <Panel class="RbTrack RbZone22" hittest="false">
+                                                                                      <Panel class="RbSensor RbCol1 RbRow4" hittest="true" />
+                                                                                    <Panel class="RbTrack RbZone23" hittest="false">
+                                                                                        <Panel class="RbSensor RbCol2 RbRow4" hittest="true" />
+                                                                                      <Panel class="RbTrack RbZone24" hittest="false">
+                                                                                          <Panel class="RbSensor RbCol3 RbRow4" hittest="true" />
+                                                                                        <Panel class="RbTrack RbZone25" hittest="false">
+                                                                                            <Panel class="RbSensor RbCol4 RbRow4" hittest="true" />
+                                                                                          <Panel id="random_face_1" class="CaorenRandomCard RandomQualityD" hittest="false">
+                                                                                              <Panel class="RbMaterial" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailTop" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailBottom" hittest="false" />
+                                                                                              <Panel class="RbAura" hittest="false" />
+                                                                                              <Panel class="RbGlare" hittest="false" />
+                                                                                              <Panel class="RbScan" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomA" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomB" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomC" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark0" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark1" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark2" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark3" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark4" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark5" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine0" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine1" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine2" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine3" hittest="false" />
+                                                                                              <Panel class="RbCardContent" hittest="false">
+                                                                                                  <Panel class="CaorenRandomCardCorners" hittest="false">
+                                                                                                      <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_1_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_1_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_1_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_1_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_1_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_1_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_1_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                                                                                  </Panel>
+                                                                                                  <Panel id="card_glyph_1" class="BuffGlyph CardGlyph" hittest="false"/>
+                                                                                                  <Label text="{s:random_card_name1}" class="CaorenRandomCardName" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomCardDescriptionScroll RbDefault">
+                                                                                                  <Label text="{s:random_card_description1}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label text="{s:random_card_action1}" class="CaorenRandomCardActionHint RbDefault" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomOfferText RbOfferOnly" hittest="false">
+                                                                                                      <Label text="{s:random_offer_description1}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label id="random_offer_page_1" text="{s:random_offer_page_label1}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
+                                                                                                  <Label text="{s:random_offer_price1}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                              </Panel>
+                                                                                          </Panel>
+                                                                                        </Panel>
+                                                                                      </Panel>
+                                                                                    </Panel>
+                                                                                  </Panel>
+                                                                                </Panel>
+                                                                              </Panel>
+                                                                            </Panel>
+                                                                          </Panel>
+                                                                        </Panel>
+                                                                      </Panel>
+                                                                    </Panel>
+                                                                  </Panel>
+                                                                </Panel>
+                                                              </Panel>
+                                                            </Panel>
+                                                          </Panel>
+                                                        </Panel>
+                                                      </Panel>
+                                                    </Panel>
+                                                  </Panel>
+                                                </Panel>
+                                              </Panel>
+                                            </Panel>
+                                          </Panel>
                                         </Panel>
-                                        <Panel id="card_glyph_1" class="BuffGlyph CardGlyph" hittest="false"/>
-                                        <Label text="{s:random_card_name1}" class="CaorenRandomCardName" hittest="false" />
-                                        <Panel class="CaorenRandomCardDescriptionScroll">
-                                            <Label text="{s:random_card_description1}" class="CaorenRandomCardDescription" hittest="false" />
-                                        </Panel>
-                                        <Label text="{s:random_card_action1}" class="CaorenRandomCardActionHint" hittest="false" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_card_hint1}" /></Panel>
                                 </Panel>
                                 <Panel id="random_buy_2_host" class="CaorenButtonHost CaorenRandomCardHost">
-                                    <Button id="random_buy_2" class="CaorenMenuButton CaorenRandomCard RandomQualityD">
-                                        <Panel class="CaorenRandomCardCorners" hittest="false">
-                                            <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_2_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_2_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_2_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_2_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_2_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_2_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_2_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                    <Button id="random_buy_2" class="CaorenMenuButton CaorenMotionStage">
+                                        <Panel class="RbTrack RbZone1" hittest="false">
+                                            <Panel class="RbSensor RbCol0 RbRow0" hittest="true" />
+                                          <Panel class="RbTrack RbZone2" hittest="false">
+                                              <Panel class="RbSensor RbCol1 RbRow0" hittest="true" />
+                                            <Panel class="RbTrack RbZone3" hittest="false">
+                                                <Panel class="RbSensor RbCol2 RbRow0" hittest="true" />
+                                              <Panel class="RbTrack RbZone4" hittest="false">
+                                                  <Panel class="RbSensor RbCol3 RbRow0" hittest="true" />
+                                                <Panel class="RbTrack RbZone5" hittest="false">
+                                                    <Panel class="RbSensor RbCol4 RbRow0" hittest="true" />
+                                                  <Panel class="RbTrack RbZone6" hittest="false">
+                                                      <Panel class="RbSensor RbCol0 RbRow1" hittest="true" />
+                                                    <Panel class="RbTrack RbZone7" hittest="false">
+                                                        <Panel class="RbSensor RbCol1 RbRow1" hittest="true" />
+                                                      <Panel class="RbTrack RbZone8" hittest="false">
+                                                          <Panel class="RbSensor RbCol2 RbRow1" hittest="true" />
+                                                        <Panel class="RbTrack RbZone9" hittest="false">
+                                                            <Panel class="RbSensor RbCol3 RbRow1" hittest="true" />
+                                                          <Panel class="RbTrack RbZone10" hittest="false">
+                                                              <Panel class="RbSensor RbCol4 RbRow1" hittest="true" />
+                                                            <Panel class="RbTrack RbZone11" hittest="false">
+                                                                <Panel class="RbSensor RbCol0 RbRow2" hittest="true" />
+                                                              <Panel class="RbTrack RbZone12" hittest="false">
+                                                                  <Panel class="RbSensor RbCol1 RbRow2" hittest="true" />
+                                                                <Panel class="RbTrack RbZone13" hittest="false">
+                                                                    <Panel class="RbSensor RbCol2 RbRow2" hittest="true" />
+                                                                  <Panel class="RbTrack RbZone14" hittest="false">
+                                                                      <Panel class="RbSensor RbCol3 RbRow2" hittest="true" />
+                                                                    <Panel class="RbTrack RbZone15" hittest="false">
+                                                                        <Panel class="RbSensor RbCol4 RbRow2" hittest="true" />
+                                                                      <Panel class="RbTrack RbZone16" hittest="false">
+                                                                          <Panel class="RbSensor RbCol0 RbRow3" hittest="true" />
+                                                                        <Panel class="RbTrack RbZone17" hittest="false">
+                                                                            <Panel class="RbSensor RbCol1 RbRow3" hittest="true" />
+                                                                          <Panel class="RbTrack RbZone18" hittest="false">
+                                                                              <Panel class="RbSensor RbCol2 RbRow3" hittest="true" />
+                                                                            <Panel class="RbTrack RbZone19" hittest="false">
+                                                                                <Panel class="RbSensor RbCol3 RbRow3" hittest="true" />
+                                                                              <Panel class="RbTrack RbZone20" hittest="false">
+                                                                                  <Panel class="RbSensor RbCol4 RbRow3" hittest="true" />
+                                                                                <Panel class="RbTrack RbZone21" hittest="false">
+                                                                                    <Panel class="RbSensor RbCol0 RbRow4" hittest="true" />
+                                                                                  <Panel class="RbTrack RbZone22" hittest="false">
+                                                                                      <Panel class="RbSensor RbCol1 RbRow4" hittest="true" />
+                                                                                    <Panel class="RbTrack RbZone23" hittest="false">
+                                                                                        <Panel class="RbSensor RbCol2 RbRow4" hittest="true" />
+                                                                                      <Panel class="RbTrack RbZone24" hittest="false">
+                                                                                          <Panel class="RbSensor RbCol3 RbRow4" hittest="true" />
+                                                                                        <Panel class="RbTrack RbZone25" hittest="false">
+                                                                                            <Panel class="RbSensor RbCol4 RbRow4" hittest="true" />
+                                                                                          <Panel id="random_face_2" class="CaorenRandomCard RandomQualityD" hittest="false">
+                                                                                              <Panel class="RbMaterial" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailTop" hittest="false" />
+                                                                                              <Panel class="RbRail RbRailBottom" hittest="false" />
+                                                                                              <Panel class="RbAura" hittest="false" />
+                                                                                              <Panel class="RbGlare" hittest="false" />
+                                                                                              <Panel class="RbScan" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomA" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomB" hittest="false" />
+                                                                                              <Panel class="RbBloom RbBloomC" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark0" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark1" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark2" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark3" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark4" hittest="false" />
+                                                                                              <Panel class="RbSpark RbSpark5" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine0" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine1" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine2" hittest="false" />
+                                                                                              <Panel class="RbLine RbLine3" hittest="false" />
+                                                                                              <Panel class="RbCardContent" hittest="false">
+                                                                                                  <Panel class="CaorenRandomCardCorners" hittest="false">
+                                                                                                      <Panel class="CaorenRandomIcons" hittest="false"><Panel id="random_card_2_attack" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_attack.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="进攻" hittest="false" /></Panel></Panel><Panel id="random_card_2_defense" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_defense.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="防御" hittest="false" /></Panel></Panel><Panel id="random_card_2_mobility" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_mobility.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="机动" hittest="false" /></Panel></Panel><Panel id="random_card_2_tactics" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_tactics.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="战术" hittest="false" /></Panel></Panel><Panel id="random_card_2_supply" class="CaorenRandomIconHost Hidden" hittest="false"><Image class="CaorenRandomIcon" src="s2r://panorama/images/custom_game/random_supply.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="补给" hittest="false" /></Panel></Panel><Panel id="random_card_2_personal" class="CaorenRandomIconHost CaorenRandomScopeHost" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_personal.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="个人" hittest="false" /></Panel></Panel><Panel id="random_card_2_team" class="CaorenRandomIconHost CaorenRandomScopeHost Hidden" hittest="false"><Image class="CaorenRandomIcon CaorenRandomScopeIcon" src="s2r://panorama/images/custom_game/random_team.vsvg" hittest="true" /><Panel class="CaorenRandomIconHint" hittest="false"><Label class="CaorenRandomIconHintText" text="团队" hittest="false" /></Panel></Panel></Panel>
+                                                                                                  </Panel>
+                                                                                                  <Panel id="card_glyph_2" class="BuffGlyph CardGlyph" hittest="false"/>
+                                                                                                  <Label text="{s:random_card_name2}" class="CaorenRandomCardName" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomCardDescriptionScroll RbDefault">
+                                                                                                  <Label text="{s:random_card_description2}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label text="{s:random_card_action2}" class="CaorenRandomCardActionHint RbDefault" hittest="false" />
+                                                                                                  <Panel class="CaorenRandomOfferText RbOfferOnly" hittest="false">
+                                                                                                      <Label text="{s:random_offer_description2}" class="CaorenRandomCardDescription" hittest="false" />
+                                                                                                  </Panel>
+                                                                                                  <Label id="random_offer_page_2" text="{s:random_offer_page_label2}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
+                                                                                                  <Label text="{s:random_offer_price2}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                              </Panel>
+                                                                                          </Panel>
+                                                                                        </Panel>
+                                                                                      </Panel>
+                                                                                    </Panel>
+                                                                                  </Panel>
+                                                                                </Panel>
+                                                                              </Panel>
+                                                                            </Panel>
+                                                                          </Panel>
+                                                                        </Panel>
+                                                                      </Panel>
+                                                                    </Panel>
+                                                                  </Panel>
+                                                                </Panel>
+                                                              </Panel>
+                                                            </Panel>
+                                                          </Panel>
+                                                        </Panel>
+                                                      </Panel>
+                                                    </Panel>
+                                                  </Panel>
+                                                </Panel>
+                                              </Panel>
+                                            </Panel>
+                                          </Panel>
                                         </Panel>
-                                        <Panel id="card_glyph_2" class="BuffGlyph CardGlyph" hittest="false"/>
-                                        <Label text="{s:random_card_name2}" class="CaorenRandomCardName" hittest="false" />
-                                        <Panel class="CaorenRandomCardDescriptionScroll">
-                                            <Label text="{s:random_card_description2}" class="CaorenRandomCardDescription" hittest="false" />
-                                        </Panel>
-                                        <Label text="{s:random_card_action2}" class="CaorenRandomCardActionHint" hittest="false" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_card_hint2}" /></Panel>
                                 </Panel>
@@ -1141,25 +1493,35 @@
                                 <Panel id="random_prev_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_prev" class="CaorenMenuButton CaorenRandomAction"><Label text="上一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看上一页" /></Panel></Panel><Panel id="random_next_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_next" class="CaorenMenuButton CaorenRandomAction"><Label text="下一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看下一页" /></Panel></Panel>
                             </Panel>
                             <Panel id="random_lock_bar" class="CaorenAudioControls Hidden">
-                                <Panel id="random_lock_0_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_0" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label0}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
-                                <Panel id="random_lock_1_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_1" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label1}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
-                                <Panel id="random_lock_2_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_2" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label2}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
+                                <Panel id="random_offer_actions_0" class="RbCardControlSlot">
+                                    <Button id="random_offer_prev_0" class="CaorenMenuButton RbOfferOnly RbPageStep RbPagePrevious Hidden"><Label text="‹" hittest="false" /></Button>
+                                    <Panel id="random_lock_0_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_0" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label0}" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon RbUnlockedIcon" src="s2r://panorama/images/icons/ui/unlocked.vsvg" hittest="false" /><Image class="RbOfferOnly RbControlIcon RbLockedIcon" src="s2r://panorama/images/icons/ui/locked.vsvg" hittest="false" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
+                                    <Button id="random_offer_next_0" class="CaorenMenuButton RbOfferOnly RbPageStep RbPageNext Hidden"><Label text="›" hittest="false" /></Button>
+                                </Panel>
+                                <Panel id="random_offer_actions_1" class="RbCardControlSlot">
+                                    <Button id="random_offer_prev_1" class="CaorenMenuButton RbOfferOnly RbPageStep RbPagePrevious Hidden"><Label text="‹" hittest="false" /></Button>
+                                    <Panel id="random_lock_1_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_1" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label1}" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon RbUnlockedIcon" src="s2r://panorama/images/icons/ui/unlocked.vsvg" hittest="false" /><Image class="RbOfferOnly RbControlIcon RbLockedIcon" src="s2r://panorama/images/icons/ui/locked.vsvg" hittest="false" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
+                                    <Button id="random_offer_next_1" class="CaorenMenuButton RbOfferOnly RbPageStep RbPageNext Hidden"><Label text="›" hittest="false" /></Button>
+                                </Panel>
+                                <Panel id="random_offer_actions_2" class="RbCardControlSlot">
+                                    <Button id="random_offer_prev_2" class="CaorenMenuButton RbOfferOnly RbPageStep RbPagePrevious Hidden"><Label text="‹" hittest="false" /></Button>
+                                    <Panel id="random_lock_2_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_lock_2" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_lock_label2}" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon RbUnlockedIcon" src="s2r://panorama/images/icons/ui/unlocked.vsvg" hittest="false" /><Image class="RbOfferOnly RbControlIcon RbLockedIcon" src="s2r://panorama/images/icons/ui/locked.vsvg" hittest="false" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="免费保留这张候选卡，重抽仅刷新其他卡" /></Panel></Panel>
+                                    <Button id="random_offer_next_2" class="CaorenMenuButton RbOfferOnly RbPageStep RbPageNext Hidden"><Label text="›" hittest="false" /></Button>
+                                </Panel>
                             </Panel>
-                            <Panel class="CaorenAudioControls">
+                            <Panel id="random_secondary_actions" class="CaorenAudioControls">
                                 <Panel id="random_unlock_host" class="CaorenButtonHost Hidden"><Button id="random_unlock" class="CaorenMenuButton CaorenRandomAction"><Label text="解除锁卡" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="解除当前锁定，让后续候选恢复三个自由槽位" /></Panel></Panel>
                                 <Panel id="random_skill_host" class="CaorenButtonHost Hidden"><Button id="random_skill" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_skill_label}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="发动当前主动技能，由服务端检查阶段和剩余次数" /></Panel></Panel>
                             </Panel>
                             <Panel id="random_footer" class="CaorenRandomFooter">
                                 <Panel id="random_reroll_group" class="CaorenRandomFooterGroup">
-                                    <Panel id="random_reroll_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_reroll" class="CaorenMenuButton CaorenRandomAction"><Label text="重抽 · 1 券" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="全组换新，不可撤回" /></Panel></Panel>
-                                    <Panel id="random_reroll_unavailable" class="CaorenRandomUnavailable" hittest="false"><Label text="重抽不可用" /></Panel>
+                                    <Panel id="random_reroll_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_reroll" class="CaorenMenuButton CaorenRandomAction"><Label text="重抽 · 1 券" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /></Button></Panel>
+                                    <Panel id="random_reroll_unavailable" class="CaorenRandomUnavailable" hittest="false"><Label text="重抽不可用" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_reroll_hint}" hittest="false" /></Panel>
                                 </Panel>
-                                <Panel id="random_exchange_group" class="CaorenRandomFooterGroup">
-                                    <Panel id="random_exchange_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_exchange" class="CaorenMenuButton CaorenRandomAction"><Label text="兑换 · $1000 / 1 券" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="金币换券，每轮限一次" /></Panel></Panel>
+                                <Panel id="random_exchange_group" class="CaorenRandomFooterGroup CaorenRandomFooterLast">
+                                    <Panel id="random_exchange_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_exchange" class="CaorenMenuButton CaorenRandomAction"><Label text="兑换 · $1000 / 1 券" class="RbDefault" /><Label text="兑换" class="RbOfferOnly" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="$1000 换 1 券 · 每轮限一次" /></Panel></Panel>
                                     <Panel id="random_exchange_unavailable" class="CaorenRandomUnavailable" hittest="false"><Label text="当前不可兑换" /></Panel>
-                                </Panel>
-                                <Panel id="random_description_group" class="CaorenRandomFooterGroup CaorenRandomFooterLast">
-                                    <Panel id="random_toggle_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_toggle" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_toggle_label}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="切换全部卡片描述" /></Panel></Panel>
                                 </Panel>
                             </Panel>
                         </Panel>

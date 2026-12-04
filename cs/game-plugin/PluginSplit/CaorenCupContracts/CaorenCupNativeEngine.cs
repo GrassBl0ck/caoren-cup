@@ -10,8 +10,8 @@ namespace CaorenCup.Contracts;
 /// <summary>经镜像摘要验证的 Linux 引擎桥接。原生库与共享契约一起打包。</summary>
 public static class CaorenCupNativeEngine
 {
-    private const string SupportedImage = "ee0cc32a4b83c4a11bdd6bc32c5347000165ee236b5c6ff0b1901f49827405e3";
     private const string DensitySignature = "55 48 89 E5 41 57 41 56 48 8D 45 ? 41 55 49 89 FD 41 54 49 89 F4 53 48 89 D3 48 8D 55 ? 48 83 EC ? 66 48 0F 6E FA";
+    private const string AccuracyEntry = "55 48 89 E5 41 57 41 56 41 55 49 89 D5 41 54 49 89 F4 53 48 89 FB 48 83 EC 48 E8 ";
     private static nint _library, _visitor, _callback;
     private static SmokeDensity? _density;
     private static InaccuracyQuery? _inaccuracy;
@@ -21,7 +21,7 @@ public static class CaorenCupNativeEngine
     public static bool Available => _library != nint.Zero && _density is not null && _inaccuracy is not null;
     public static bool OnOwnerThread => Available && _onOwnerThread!() == 1;
     public static bool InaccuracyQueryInProgress => _inaccuracyDepth > 0;
-    public const string InaccuracySignature = "55 48 89 E5 41 57 41 56 41 55 49 89 D5 41 54 49 89 F4 53 48 89 FB 48 83 EC 48 E8 21 C3 1A 00 48 85 C0";
+    public static string InaccuracySignature { get; private set; } = "";
     public sealed record InaccuracyParts(float Total, float Movement, float Air);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] private delegate int AbiVersion();
@@ -47,15 +47,23 @@ public static class CaorenCupNativeEngine
             var path = Marshal.PtrToStringUTF8(getPath(address)) ?? throw new InvalidOperationException("无法确认引擎模块路径。");
             using var file = File.OpenRead(path);
             var hash = Convert.ToHexString(SHA256.HashData(file)).ToLowerInvariant();
-            if (hash != SupportedImage) throw new InvalidOperationException("游戏引擎已更新，需要重新验证随机乱斗原生接口。");
+            // The smoke ABI stays the same on these images, but the weapon function moves.
+            var (weaponOffset, weaponCall) = hash switch
+            {
+                "ee0cc32a4b83c4a11bdd6bc32c5347000165ee236b5c6ff0b1901f49827405e3" => (0x41fa0, "21 C3 1A 00"),
+                "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84" => (0x42620, "E1 C8 1A 00"),
+                _ => throw new InvalidOperationException("游戏引擎已更新，需要重新验证随机乱斗原生接口。")
+            };
+            var weaponSignature = AccuracyEntry + weaponCall + " 48 85 C0";
             _visitor = address - 0x1040;
             _callback = address - 0xaee0;
             _density = Marshal.GetDelegateForFunctionPointer<SmokeDensity>(NativeLibrary.GetExport(library, "crc_smoke_density"));
-            _inaccuracyAddress = address + 0x41fa0;
-            if (NativeAPI.FindSignature(Addresses.ServerPath, InaccuracySignature) != _inaccuracyAddress)
+            _inaccuracyAddress = address + weaponOffset;
+            if (NativeAPI.FindSignature(Addresses.ServerPath, weaponSignature) != _inaccuracyAddress)
                 throw new InvalidOperationException("原生精准接口指纹不匹配。");
             _inaccuracy = Marshal.GetDelegateForFunctionPointer<InaccuracyQuery>(NativeLibrary.GetExport(library, "crc_weapon_inaccuracy"));
             _onOwnerThread = Marshal.GetDelegateForFunctionPointer<AbiVersion>(NativeLibrary.GetExport(library, "crc_engine_on_owner_thread"));
+            InaccuracySignature = weaponSignature;
             _library = library;
         }
         catch { _density = null; _inaccuracy = null; NativeLibrary.Free(library); throw; }
