@@ -15,7 +15,7 @@ public static class RandomAdminMenuPresentation
         $"{player.Name} · {(player.Connected ? "在线" : "离线")} · 强化券 {player.Coupons} · BUFF {player.Owned.Select(buff => buff.Key).Distinct(StringComparer.Ordinal).Count()}";
 
     public static string RoundUsage(RandomAdminPlayerView player) =>
-        $"本回合：购买{Used(player.PurchasedThisRound)} · 重抽{Used(player.RerolledThisRound)} · 兑换{Used(player.ExchangedThisRound)}";
+        $"本回合：购买{Used(player.PurchasedThisRound)} · 重抽{player.RerollsThisRound}次 · 兑换{player.ExchangesThisRound}次";
 
     public static string BuffRow(RandomBuffView buff) =>
         $"{RandomMenuPresentation.CardTitle(buff)} · {RandomMenuPresentation.QualityName(buff.Quality)} / {buff.Category}";

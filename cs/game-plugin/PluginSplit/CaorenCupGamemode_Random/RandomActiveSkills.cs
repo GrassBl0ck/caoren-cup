@@ -7,7 +7,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class RandomMatch
 {
     private bool CanDraft(Player player, bool window) =>
-        CanTrade(player, window) && !player.Bought && !player.Skipped && player.PendingActiveKey is null;
+        CanTrade(window) && !player.Bought && !player.Skipped && player.PendingActiveKey is null;
 
     private IReadOnlyList<RandomActiveBinding> ActiveBindings(Player player)
     {

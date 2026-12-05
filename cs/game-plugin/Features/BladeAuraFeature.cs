@@ -223,26 +223,9 @@ public class BladeAuraFeature : ICaorenFeature
 
     private void ApplyLinkedKnockback(CCSPlayerPawn victimPawn, CCSPlayerPawn attackerPawn, int damage)
     {
-        float scale = (damage / 50.0f) * _config.Kb.Multiplier;
-
-        float dx = victimPawn.AbsOrigin!.X - attackerPawn.AbsOrigin!.X;
-        float dy = victimPawn.AbsOrigin.Y - attackerPawn.AbsOrigin.Y;
-        float length = (float)Math.Sqrt(dx * dx + dy * dy);
-
-        Vector pushDir;
-        if (length < 1.0f)
-            pushDir = new Vector(1, 0, 0);
-        else
-            pushDir = new Vector(dx / length, dy / length, 0);
-
-        float finalHorizontal = _config.Kb.Horizontal * scale;
-        Vector newVelocity = new Vector(
-            pushDir.X * finalHorizontal,
-            pushDir.Y * finalHorizontal,
-            _config.Kb.Vertical
-        );
-
-        victimPawn.Teleport(null, null, newVelocity);
+        var scale = damage / 50f * _config.Kb.Multiplier;
+        CaorenCup.Contracts.CaorenCupPlayerMovement.Knockback(victimPawn, attackerPawn,
+            _config.Kb.Horizontal * scale, _config.Kb.Vertical);
     }
 
     public string GetHelpEntry() => "/aura - 无极剑气(挥刀远程伤害)管理";

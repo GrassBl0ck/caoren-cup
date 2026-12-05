@@ -1,9 +1,9 @@
 {
   "schema": 2,
   "internalVersion": "2.2",
-  "releaseVersion": "2.7.1",
-  "masterVersion": "v022",
-  "masterSha256": "f050412091f162d36567b536a854298448ec0e7ef4adb5f03cdd3b013e38bd7a",
+  "releaseVersion": "2.7.2",
+  "masterVersion": "v024",
+  "masterSha256": "27b216096152d2fc16b72497ed528ea25ec2c9c38ab743d83671e1288437771d",
   "enabled": [
     {
       "displayId": "D-1",
@@ -599,9 +599,17 @@
     "performanceCap": 4,
     "killCoupons": 2,
     "otherPerformanceCoupons": 1,
-    "exchangeMoney": 1000,
-    "exchangeCapPerRound": 1,
-    "rerollCoupons": 1
+    "roundEndMoney": 5750,
+    "startMoney": 0,
+    "exchangeMoneyStep": 500,
+    "rerollCouponsStep": 1,
+    "tradePriceResetsEachRound": true,
+    "baseUpgradePriceStep": 1,
+    "baseUpgradePerLevel": {
+      "speed": 5,
+      "health": 12,
+      "damageMultiplier": 1.03
+    }
   },
   "limits": {
     "health": 200,
@@ -609,5 +617,5 @@
     "damageReductionPercent": 75,
     "fireRatePercent": 125
   },
-  "validationStatus": "in-progress"
+  "validationStatus": "2.7.2 本地源码；实际验证以本次交接记录为准，未部署"
 }

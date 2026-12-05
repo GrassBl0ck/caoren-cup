@@ -74,20 +74,37 @@ public static class RandomMenuPresentation
 
     public static IReadOnlyList<string> OfferDescriptionPages(string description) => Paginate(description, 12, 7);
 
+    private static IEnumerable<string> TextUnits(string paragraph)
+    {
+        // Keep a number with its decimal part and unit when the short card wraps.
+        var groups = System.Text.RegularExpressions.Regex.Split(paragraph, @"([0-9]+(?:[.．][0-9]+)?(?:[%％秒次点颗发张米券级])?)");
+        for (var i = 0; i < groups.Length; i++)
+        {
+            if (i % 2 == 1) { yield return groups[i]; continue; }
+            var elements = System.Globalization.StringInfo.GetTextElementEnumerator(groups[i]);
+            while (elements.MoveNext()) yield return elements.GetTextElement();
+        }
+    }
+
     private static IReadOnlyList<string> Paginate(string description, int lineLength, int linesPerPage)
     {
         var lines = new List<string>();
         foreach (var paragraph in description.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
             if (paragraph.Length == 0) { lines.Add(""); continue; }
-            var elements = System.Globalization.StringInfo.GetTextElementEnumerator(paragraph);
             var line = new System.Text.StringBuilder();
             var count = 0;
-            while (elements.MoveNext())
+            foreach (var unit in TextUnits(paragraph))
             {
-                line.Append(elements.GetTextElement());
-                if (++count < lineLength) continue;
-                lines.Add(line.ToString()); line.Clear(); count = 0;
+                var width = new System.Globalization.StringInfo(unit).LengthInTextElements;
+                if (count > 0 && count + width > lineLength)
+                {
+                    lines.Add(line.ToString());
+                    line.Clear();
+                    count = 0;
+                }
+                line.Append(unit);
+                count += width;
             }
             if (line.Length > 0) lines.Add(line.ToString());
         }

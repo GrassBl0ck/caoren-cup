@@ -106,6 +106,13 @@ public sealed partial class CaorenCupRandomPlugin
             var spin = new Vector(0, 0, 0);
             var he = HeFactory.Value.Invoke(position.Handle, angles.Handle, velocity.Handle, spin.Handle, pawn.Handle, 44);
             if (he is not { IsValid: true }) return null;
+            // A resolved factory address alone does not prove that this build armed the projectile.
+            if (!float.IsFinite(he.Damage) || !float.IsFinite(he.DmgRadius) || he.Damage <= 0 || he.DmgRadius <= 0)
+            {
+                he.Remove();
+                Logger.LogWarning("随机乱斗子雷未获得有效的引擎伤害或半径：{Card}", card);
+                return null;
+            }
             he.Damage *= damageScale;
             he.DmgRadius *= radiusScale;
             he.DetonateTime = Server.CurrentTime + delay;

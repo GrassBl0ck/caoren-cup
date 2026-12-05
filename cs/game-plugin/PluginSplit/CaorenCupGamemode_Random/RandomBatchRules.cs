@@ -23,7 +23,7 @@ public sealed partial class RandomMatch
         key == player.Locked || key == player.CopyOffer;
 
     private RandomBuffView OfferView(Player player, BuffDefinition card) =>
-        card.View(Level(player, card) + 1) with { Cost = OfferCost(player, card) };
+        card.View(Level(player, card) + 1) with { Cost = OfferCost(player, card), IsCopy = player.CopyOffer == card.Key };
 
     public RandomBuffView? TryCopyFromKill(string attacker, string victim)
     {

@@ -30,6 +30,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     private ChaosWarmupBaseline? _baseline;
     internal Func<ChaosWarmupBaseline?> LoadChaosBaseline { get; set; } = ChaosWarmupBaseline.Load;
     internal Action ApplySharedIntro { get; init; } = () => { };
+    internal Action ApplyTeamDamagePolicy { get; init; } = () => { };
     internal Action<string> LogWarmup { get; set; } = _ => { };
 
     private sealed record PendingRoundRestore(int Round);
@@ -323,6 +324,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             }
             _executeServerCommand("mp_warmup_start");
         }
+        ApplyTeamDamagePolicy();
         _state = _state with
         {
             Lifecycle = GameModeLifecycleState.Warmup,

@@ -98,6 +98,70 @@ public sealed class RandomEconomyTests
         Assert.Equal(new[] { d, c, b, a, s }, new[] { "D", "C", "B", "A", "S" }.Select(key => RandomMatch.QualityWeights(round)[key]));
 
     [Fact]
+    public void Paid_rerolls_preserve_a_lock_in_its_original_slot_and_restart_the_price_next_round()
+    {
+        var match = new RandomMatch(Pool(), roll: () => 0, roundCoupons: 12);
+        match.Start();
+        match.BeginRound(1, ["p"]);
+        var view = match.View("p", true)!;
+        var locked = view.Offers[1].Key;
+        Assert.True(match.SetLock("p", locked, view.Revision, true).Success);
+        foreach (var balance in new[] { 11, 9, 6 })
+        {
+            var before = match.View("p", true)!;
+            Assert.True(match.Reroll("p", before.Revision, true).Success);
+            var after = match.View("p", true)!;
+            Assert.Equal(locked, after.Offers[1].Key);
+            Assert.Equal(balance, after.Coupons);
+            Assert.Equal([locked], before.Offers.Select(x => x.Key).Intersect(after.Offers.Select(x => x.Key)));
+        }
+        match.EndRound(1);
+        match.BeginRound(2, ["p"]);
+        Assert.True(match.Reroll("p", match.View("p", true)!.Revision, true).Success);
+        Assert.Equal(17, match.View("p", true)!.Coupons);
+    }
+
+    [Fact]
+    public void End_of_round_cash_respects_the_wallet_and_leaves_native_teamkill_fines_configured()
+    {
+        Assert.Equal(5750, RandomRoundCash.EndBalance(0, 16000));
+        Assert.Equal(11250, RandomRoundCash.EndBalance(5500, 16000));
+        Assert.Equal(16000, RandomRoundCash.EndBalance(14000, 16000));
+        Assert.Equal("0", RandomRoundCash.ModeSettings.Single(setting => setting.Name == "mp_startmoney").DefaultValue);
+        Assert.Equal("0", RandomRoundCash.ModeSettings.Single(setting => setting.Name == "cash_team_per_dead_enemy").DefaultValue);
+        Assert.DoesNotContain(RandomRoundCash.ModeSettings, setting => setting.Name is "cash_player_killed_teammate" or "mp_playercashawards");
+    }
+
+    [Fact]
+    public void Base_upgrades_are_independent_repeatable_and_follow_the_player_across_halftime()
+    {
+        var match = new RandomMatch(Pool(), roll: () => 0, roundCoupons: 10);
+        match.Start();
+        match.ObservePlayer(new("p", "玩家", 2));
+        match.BeginRound(12, ["p"]);
+        var before = match.View("p", true)!;
+        Assert.False(match.UpgradeBase("p", RandomBaseStat.Speed, before.Revision, false).Success);
+        Assert.True(match.UpgradeBase("p", RandomBaseStat.Speed, before.Revision, true).Success);
+        Assert.False(match.UpgradeBase("p", RandomBaseStat.Speed, before.Revision, true).Success);
+        Assert.True(match.UpgradeBase("p", RandomBaseStat.Speed, match.View("p", true)!.Revision, true).Success);
+        Assert.True(match.UpgradeBase("p", RandomBaseStat.Health, match.View("p", true)!.Revision, true).Success);
+        Assert.True(match.UpgradeBase("p", RandomBaseStat.Damage, match.View("p", true)!.Revision, true).Success);
+        var view = match.View("p", true)!;
+        Assert.Equal(new RandomBaseLevels(2, 1, 1), view.BaseLevels);
+        Assert.Equal(5, view.Coupons);
+        Assert.True(view.CanPurchase);
+        Assert.Equal(260, RandomAttributes.UpgradedSpeed(250, view.BaseLevels.Speed));
+        Assert.Equal(112, RandomAttributes.UpgradedHealth(100, view.BaseLevels.Health));
+        Assert.Equal(106.09f, RandomAttributes.UpgradedDamage(100, 2), 3);
+        match.EndRound(12);
+        match.ObservePlayer(new("p", "玩家", 3));
+        match.BeginRound(13, ["p"]);
+        Assert.Equal(view.BaseLevels, match.View("p", true)!.BaseLevels);
+        Assert.True(match.UpgradeBase("p", RandomBaseStat.Speed, match.View("p", true)!.Revision, true).Success);
+        Assert.Equal(12, match.View("p", true)!.Coupons);
+    }
+
+    [Fact]
     public void Empty_quality_renormalizes_and_small_pool_cannot_charge_for_reroll()
     {
         var match = Start(Pool(4).Select(card => card with { Quality = "S" }).ToArray(), "p");

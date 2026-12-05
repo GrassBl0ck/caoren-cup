@@ -173,6 +173,21 @@ public sealed class InGameMenuUiAudioTests
                     Assert.Contains((string)button.Element("Label")!.Attribute("text")!, new[] { "‹", "›" });
                     continue;
                 }
+                if (name == "caoren_player_menu" && buttonClasses.Contains("RbBaseTile"))
+                {
+                    Assert.Matches("^random_base_(Speed|Health|Damage)$", buttonId);
+                    Assert.Equal("random_base_upgrades", (string?)host.Attribute("id"));
+                    Assert.Contains(button.Descendants("Label"), label =>
+                        (string?)label.Attribute("text") == "{s:random_base_cost_" + buttonId["random_base_".Length..] + "}");
+                    continue;
+                }
+                if (name == "caoren_player_menu" && buttonClasses.Contains("RbOwnedCard"))
+                {
+                    Assert.Matches("^random_owned_item_[0-9]+$", buttonId);
+                    Assert.Equal("RbOwnedRow", (string?)host.Attribute("class"));
+                    Assert.Contains(button.Elements("Label"), label => (string?)label.Attribute("class") == "RbOwnedDescription");
+                    continue;
+                }
                 Assert.Equal(buttonId + "_host", (string?)host.Attribute("id"));
                 // The reroll tooltip belongs to the group so it also covers the disabled icon.
                 var hintOwner = name == "caoren_player_menu" && buttonId == "random_reroll" ? host.Parent! : host;

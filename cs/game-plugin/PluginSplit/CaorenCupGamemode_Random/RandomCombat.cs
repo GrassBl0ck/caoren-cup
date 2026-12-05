@@ -8,6 +8,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class CaorenCupRandomPlugin
 {
     private readonly Dictionary<nint, BuffReservation> _insurance = new();
+    private readonly Dictionary<uint, (nint Info, int Health)> _healthBeforeDamage = new();
     private readonly HashSet<nint> _scriptDamage = [];
     private readonly Dictionary<(string Attacker, uint Victim), int> _directDamage = new();
     private readonly Dictionary<string, double> _combatSeconds = new();
@@ -25,11 +26,30 @@ public sealed partial class CaorenCupRandomPlugin
     private bool Generated(CTakeDamageInfo damage) => _scriptDamage.Contains(damage.Handle) ||
         _generatedProjectiles.ContainsKey(damage.Inflictor.Raw);
 
+    private static CCSPlayerController? DamageAttacker(CTakeDamageInfo damage)
+    {
+        var inflictor = damage.Inflictor.Value;
+        if (inflictor is { IsValid: true, DesignerName: "hegrenade_projectile" or "molotov_projectile" or "incgrenade_projectile" })
+        {
+            var projectile = inflictor.As<CBaseCSGrenadeProjectile>();
+            if (Controller(projectile.Thrower.Value) is { } owner) return owner;
+            if (Controller(projectile.OriginalThrower.Value) is { } original) return original;
+        }
+        return Controller(damage.Attacker.Value);
+    }
+
     private static string DamageWeapon(CTakeDamageInfo damage, CCSPlayerController? attacker)
     {
         var inflictor = damage.Inflictor.Value;
-        if (inflictor is { IsValid: true } && inflictor.DesignerName != "player") return inflictor.DesignerName;
-        return damage.Ability.Value?.DesignerName ?? attacker?.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName ?? "";
+        var weapon = inflictor is { IsValid: true } ? inflictor.DesignerName : "";
+        if (weapon is "hegrenade_projectile" or "inferno" or "molotov_projectile" or "incgrenade_projectile" or "planted_c4" or "trigger_hurt")
+            return weapon;
+        if (damage.Ability.Value is { IsValid: true, DesignerName: var ability } && ability.StartsWith("weapon_", StringComparison.Ordinal))
+            return ability;
+        const DamageTypes_t weaponContact = DamageTypes_t.DMG_BULLET | DamageTypes_t.DMG_SLASH | DamageTypes_t.DMG_CLUB;
+        return (damage.BitsDamageType & weaponContact) != 0
+            ? attacker?.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName ?? weapon
+            : weapon;
     }
 
     private bool PrepareCombatDamage(CEntityInstance entity, CTakeDamageInfo damage)
@@ -46,7 +66,7 @@ public sealed partial class CaorenCupRandomPlugin
             damage.Damage = 0;
             return true;
         }
-        var attacker = Controller(damage.Attacker.Value);
+        var attacker = DamageAttacker(damage);
         var weapon = DamageWeapon(damage, attacker);
         var excluded = ExcludedDamage(damage);
         var generated = Generated(damage);
@@ -97,6 +117,9 @@ public sealed partial class CaorenCupRandomPlugin
         if (Participant(attacker))
         {
             var attackerId = Id(attacker!);
+            if (!generated && !excluded && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon) ||
+                RandomBatchCombatRules.IsManualHighExplosive(weapon, generated) || fire))
+                damage.Damage = RandomAttributes.UpgradedDamage(damage.Damage, _match.BaseLevels(attackerId).Damage);
             changes += _match.WagerDamageAdjustment(attackerId);
             if (_match.Level(attackerId, RandomCatalog.Ant) > 0) changes -= 0.20f;
             if (_match.Level(attackerId, RandomCatalog.QuickScrape) > 0) changes -= 0.50f;
@@ -146,6 +169,16 @@ public sealed partial class CaorenCupRandomPlugin
         {
             damage.DamageFlags |= TakeDamageFlags_t.DFLAG_PREVENT_DEATH;
             _insurance[damage.Handle] = reservation;
+            var handle = damage.Handle;
+            // A later pre-hook can stop this hit, in which case there is no post-hook.
+            Server.NextWorldUpdate(() =>
+            {
+                if (_insurance.TryGetValue(handle, out var current) && current == reservation)
+                {
+                    _insurance.Remove(handle);
+                    _match.Cancel(reservation);
+                }
+            });
         }
     }
 
@@ -157,20 +190,22 @@ public sealed partial class CaorenCupRandomPlugin
         if (!Participant(victim)) return;
         if (_blackHoleExecutions.Contains(pawn.EntityHandle.Raw)) return;
         if (victim!.PawnIsAlive) FinishMovementDamage(victim);
+        var before = _healthBeforeDamage.Remove(pawn.EntityHandle.Raw, out var measured) &&
+            measured.Info == damage.Handle ? measured.Health : 0;
         var hasInsurance = _insurance.Remove(damage.Handle, out var reservation);
-        // A post callback can arrive without a native result; no damage amount can be inferred.
-        if (result is null || result.Handle == nint.Zero)
-        {
-            if (hasInsurance) _match.Cancel(reservation);
-            return;
-        }
-        var attacker = Controller(damage.Attacker.Value);
+        var native = result is { Handle: not 0 } ? result : null;
+        var attacker = DamageAttacker(damage);
         var saved = false;
         if (hasInsurance)
         {
+            // Do not leave this hit's prevent-death flag on a reused engine damage record.
+            damage.DamageFlags &= ~TakeDamageFlags_t.DFLAG_PREVENT_DEATH;
             // 引擎在 Post 中的 Damage 已过护甲，HealthLost 则已经夹到免死后的值。
             // 不能用 HealthLost==HealthBefore-1 判断，否则普通的99点伤害也会耗掉保险。
-            if (!result.WasDamageSuppressed && result.HealthBefore > 0 && damage.Damage >= result.HealthBefore)
+            var startHealth = native is { HealthBefore: > 0 } ? native.HealthBefore : before;
+            var effectiveDamage = Math.Max(native?.DamageDealt ?? 0, damage.Damage);
+            if (RandomBatchCombatRules.ConfirmDeathSave(startHealth, pawn.Health, effectiveDamage,
+                native is { WasDamageSuppressed: true }))
                 saved = _match.Complete(reservation, () =>
                 {
                     pawn.Health = 1;
@@ -182,14 +217,14 @@ public sealed partial class CaorenCupRandomPlugin
                 }, Server.CurrentTime);
             else _match.Cancel(reservation);
         }
-        if (result.HealthLost <= 0) return;
+        var actual = RandomBatchCombatRules.ResolveHealthLoss(native?.HealthLost ?? 0, native?.HealthBefore ?? 0, before, pawn.Health,
+            native is { WasDamageSuppressed: true });
+        if (actual <= 0) return;
         if (_blackHoles.TryGetValue(pawn.EntityHandle.Raw, out var hole)) hole.Expires -= 1;
         if (!Enemy(attacker, victim!) || ExcludedDamage(damage)) return;
-        var actual = Math.Min(Math.Max(0, result.HealthBefore), result.HealthLost);
         var generated = Generated(damage);
         var weapon = DamageWeapon(damage, attacker);
         var gun = !generated && CaorenCupDamageSources.IsGun(weapon);
-        if (actual <= 0) return;
         RecordOpenings(attacker!, victim!);
         if (RandomBatchCombatRules.IsManualHighExplosive(weapon, generated))
             RecordBloodGrenadeDamage(attacker!, damage, actual);
@@ -219,7 +254,7 @@ public sealed partial class CaorenCupRandomPlugin
             RootEnemy(pawn);
         if (!saved) EmergencyHeal(victim);
         if (gun) ArmorBuddy(victim);
-        if (gun) KineticHit(attacker!, victim, damage);
+        if (gun) KineticHit(attacker!, victim);
     }
 
     private bool Effect(string id, string key, int limit, double cooldown, Func<bool> effect, int amount = 1, string channel = "") =>
@@ -259,9 +294,9 @@ public sealed partial class CaorenCupRandomPlugin
             { Heal(pawn, 100); Armor(pawn, 100); FillClip(player); return true; })) return;
         if (pawn.Health <= 25 && Effect(id, "last_chance", 1, 0, () =>
             {
-                if (pawn.AbsOrigin is not { } origin || CreateSmoke(player, origin, "last_chance") is null) return false;
-                Heal(pawn, 25);
-                return true;
+                var healed = Heal(pawn, 25) > 0;
+                var smoked = pawn.AbsOrigin is { } origin && CreateSmoke(player, origin, "last_chance") is not null;
+                return healed || smoked;
             })) return;
         var hp = _match.HealAfterDamage(id, pawn.Health, pawn.MaxHealth, true);
         if (hp != pawn.Health)

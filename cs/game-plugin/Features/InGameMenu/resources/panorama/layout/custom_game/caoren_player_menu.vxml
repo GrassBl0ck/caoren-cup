@@ -1049,7 +1049,7 @@
                             </Panel>
                         </Panel>
                         <Panel id="player_random" class="CaorenMenuSection Hidden">
-                            <Panel class="CaorenRandomHeader"><Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" /><Label text="选一张强化" class="SettingsSectionTitleLabel RbOfferOnly" /><Label text="{s:random_balance}" class="CaorenRandomBalance RbDefault" /><Label text="{s:random_offer_balance}" class="CaorenRandomBalance RbOfferOnly" /></Panel>
+                            <Panel class="CaorenRandomHeader"><Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" /><Label text="选一张强化" class="SettingsSectionTitleLabel RbOfferOnly" /><Panel class="RbTicketBalance"><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /><Label text="{s:random_balance}" /></Panel></Panel>
                             <Label id="random_status_hint" text="{s:random_status}" class="CaorenRandomStatus" />
                             <Panel id="random_collection_nav" class="MenuCategories">
                                 <Panel id="random_offers_host" class="CaorenButtonHost CategoryTabHost">
@@ -1111,6 +1111,11 @@
                             </Panel>
                             <Label id="random_empty" text="{s:random_empty}" class="CaorenGuidePage Hidden" />
                             <Panel id="random_list" class="CaorenRandomList">
+                                <Panel id="random_base_upgrades" class="RbBaseUpgrades RbOfferOnly">
+                                    <Button id="random_base_Speed" class="RbBaseTile"><Label class="RbBaseTitle" text="基础移速" /><Label class="RbBaseEffect" text="+5" /><Label class="RbBaseLevel" text="{s:random_base_level_Speed}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Speed}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                    <Button id="random_base_Health" class="RbBaseTile"><Label class="RbBaseTitle" text="基础生命" /><Label class="RbBaseEffect" text="+12" /><Label class="RbBaseLevel" text="{s:random_base_level_Health}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Health}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                    <Button id="random_base_Damage" class="RbBaseTile"><Label class="RbBaseTitle" text="基础伤害" /><Label class="RbBaseEffect" text="×1.03" /><Label class="RbBaseLevel" text="{s:random_base_level_Damage}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Damage}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                </Panel>
                                 <Panel id="random_buy_0_host" class="CaorenButtonHost CaorenRandomCardHost">
                                     <Button id="random_buy_0" class="CaorenMenuButton CaorenMotionStage">
                                         <Panel class="RbTrack RbZone1" hittest="false">
@@ -1197,7 +1202,7 @@
                                                                                                       <Label text="{s:random_offer_description0}" class="CaorenRandomCardDescription" hittest="false" />
                                                                                                   </Panel>
                                                                                                   <Label id="random_offer_page_0" text="{s:random_offer_page_label0}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
-                                                                                                  <Label text="{s:random_offer_price0}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                                  <Panel class="RbOfferOnly RbCardPrice" hittest="false"><Label id="random_copy_0" class="RbCopyBadge Hidden" text="复制 · 半价" hittest="false" /><Label text="{s:random_offer_price0}" hittest="false" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel>
                                                                                               </Panel>
                                                                                           </Panel>
                                                                                         </Panel>
@@ -1314,7 +1319,7 @@
                                                                                                       <Label text="{s:random_offer_description1}" class="CaorenRandomCardDescription" hittest="false" />
                                                                                                   </Panel>
                                                                                                   <Label id="random_offer_page_1" text="{s:random_offer_page_label1}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
-                                                                                                  <Label text="{s:random_offer_price1}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                                  <Panel class="RbOfferOnly RbCardPrice" hittest="false"><Label id="random_copy_1" class="RbCopyBadge Hidden" text="复制 · 半价" hittest="false" /><Label text="{s:random_offer_price1}" hittest="false" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel>
                                                                                               </Panel>
                                                                                           </Panel>
                                                                                         </Panel>
@@ -1431,7 +1436,7 @@
                                                                                                       <Label text="{s:random_offer_description2}" class="CaorenRandomCardDescription" hittest="false" />
                                                                                                   </Panel>
                                                                                                   <Label id="random_offer_page_2" text="{s:random_offer_page_label2}" class="RbOfferOnly RbPageLabel Hidden" hittest="false" />
-                                                                                                  <Label text="{s:random_offer_price2}" class="CaorenRandomCardActionHint RbOfferOnly" hittest="false" />
+                                                                                                  <Panel class="RbOfferOnly RbCardPrice" hittest="false"><Label id="random_copy_2" class="RbCopyBadge Hidden" text="复制 · 半价" hittest="false" /><Label text="{s:random_offer_price2}" hittest="false" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel>
                                                                                               </Panel>
                                                                                           </Panel>
                                                                                         </Panel>
@@ -1492,6 +1497,428 @@
                                 <Label text="{s:random_page}" class="CaorenRandomPageLabel" />
                                 <Panel id="random_prev_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_prev" class="CaorenMenuButton CaorenRandomAction"><Label text="上一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看上一页" /></Panel></Panel><Panel id="random_next_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_next" class="CaorenMenuButton CaorenRandomAction"><Label text="下一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看下一页" /></Panel></Panel>
                             </Panel>
+                            <Panel id="random_owned_grid" class="RbOwnedGrid Hidden">
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_0" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph0" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name0}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc0}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_1" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph1" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name1}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc1}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_2" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph2" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name2}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc2}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_3" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph3" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name3}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc3}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_4" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph4" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name4}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc4}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_5" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph5" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name5}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc5}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_6" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph6" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name6}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc6}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_7" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph7" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name7}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc7}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_8" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph8" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name8}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc8}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_9" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph9" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name9}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc9}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_10" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph10" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name10}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc10}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_11" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph11" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name11}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc11}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_12" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph12" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name12}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc12}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_13" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph13" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name13}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc13}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_14" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph14" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name14}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc14}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_15" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph15" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name15}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc15}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_16" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph16" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name16}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc16}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_17" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph17" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name17}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc17}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_18" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph18" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name18}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc18}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_19" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph19" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name19}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc19}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_20" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph20" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name20}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc20}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_21" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph21" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name21}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc21}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_22" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph22" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name22}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc22}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_23" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph23" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name23}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc23}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_24" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph24" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name24}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc24}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_25" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph25" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name25}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc25}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_26" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph26" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name26}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc26}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_27" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph27" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name27}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc27}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_28" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph28" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name28}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc28}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_29" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph29" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name29}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc29}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_30" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph30" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name30}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc30}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_31" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph31" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name31}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc31}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_32" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph32" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name32}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc32}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_33" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph33" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name33}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc33}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_34" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph34" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name34}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc34}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_35" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph35" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name35}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc35}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_36" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph36" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name36}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc36}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_37" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph37" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name37}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc37}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_38" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph38" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name38}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc38}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_39" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph39" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name39}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc39}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_40" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph40" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name40}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc40}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_41" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph41" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name41}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc41}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_42" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph42" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name42}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc42}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_43" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph43" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name43}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc43}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_44" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph44" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name44}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc44}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_45" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph45" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name45}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc45}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_46" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph46" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name46}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc46}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_47" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph47" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name47}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc47}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_48" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph48" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name48}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc48}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_49" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph49" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name49}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc49}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_50" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph50" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name50}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc50}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_51" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph51" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name51}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc51}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_52" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph52" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name52}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc52}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_53" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph53" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name53}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc53}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_54" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph54" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name54}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc54}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_55" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph55" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name55}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc55}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_56" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph56" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name56}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc56}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_57" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph57" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name57}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc57}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_58" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph58" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name58}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc58}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_59" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph59" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name59}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc59}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_60" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph60" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name60}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc60}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_61" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph61" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name61}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc61}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_62" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph62" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name62}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc62}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_63" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph63" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name63}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc63}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_64" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph64" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name64}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc64}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_65" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph65" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name65}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc65}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_66" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph66" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name66}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc66}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_67" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph67" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name67}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc67}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_68" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph68" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name68}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc68}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_69" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph69" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name69}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc69}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_70" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph70" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name70}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc70}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_71" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph71" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name71}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc71}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                                <Panel class="RbOwnedRow">
+                                    <Button id="random_owned_item_72" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph72" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name72}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc72}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_73" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph73" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name73}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc73}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_74" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph74" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name74}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc74}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_75" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph75" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name75}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc75}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_76" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph76" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name76}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc76}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_77" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph77" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name77}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc77}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_78" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph78" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name78}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc78}" hittest="false" />
+                                    </Button>
+                                    <Button id="random_owned_item_79" class="RbOwnedCard Hidden">
+                                        <Panel id="random_owned_glyph79" class="BuffGlyph RbOwnedGlyph" hittest="false" />
+                                        <Label class="RbOwnedTitle" text="{s:random_owned_name79}" hittest="false" />
+                                        <Label class="RbOwnedDescription" text="{s:random_owned_desc79}" hittest="false" />
+                                    </Button>
+                                </Panel>
+                            </Panel>
                             <Panel id="random_lock_bar" class="CaorenAudioControls Hidden">
                                 <Panel id="random_offer_actions_0" class="RbCardControlSlot">
                                     <Button id="random_offer_prev_0" class="CaorenMenuButton RbOfferOnly RbPageStep RbPagePrevious Hidden"><Label text="‹" hittest="false" /></Button>
@@ -1515,13 +1942,13 @@
                             </Panel>
                             <Panel id="random_footer" class="CaorenRandomFooter">
                                 <Panel id="random_reroll_group" class="CaorenRandomFooterGroup">
-                                    <Panel id="random_reroll_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_reroll" class="CaorenMenuButton CaorenRandomAction"><Label text="重抽 · 1 券" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /></Button></Panel>
-                                    <Panel id="random_reroll_unavailable" class="CaorenRandomUnavailable" hittest="false"><Label text="重抽不可用" class="RbDefault" /><Image class="RbOfferOnly RbControlIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /></Panel>
+                                    <Panel id="random_reroll_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_reroll" class="CaorenMenuButton CaorenRandomAction"><Panel class="RbTradePrice" hittest="false"><Image class="RbRefreshIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /><Label text="{s:random_reroll_cost}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button></Panel>
+                                    <Panel id="random_reroll_unavailable" class="CaorenRandomUnavailable" hittest="false"><Panel class="RbTradePrice" hittest="false"><Image class="RbRefreshIcon" src="s2r://panorama/images/icons/ui/refresh_skinny.vsvg" hittest="false" /><Label text="{s:random_reroll_cost}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Panel>
                                     <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_reroll_hint}" hittest="false" /></Panel>
                                 </Panel>
                                 <Panel id="random_exchange_group" class="CaorenRandomFooterGroup CaorenRandomFooterLast">
-                                    <Panel id="random_exchange_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_exchange" class="CaorenMenuButton CaorenRandomAction"><Label text="兑换 · $1000 / 1 券" class="RbDefault" /><Label text="兑换" class="RbOfferOnly" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="$1000 换 1 券 · 每轮限一次" /></Panel></Panel>
-                                    <Panel id="random_exchange_unavailable" class="CaorenRandomUnavailable" hittest="false"><Label text="当前不可兑换" /></Panel>
+                                <Panel id="random_exchange_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_exchange" class="CaorenMenuButton CaorenRandomAction"><Panel class="RbTradePrice" hittest="false"><Label text="{s:random_exchange_cost}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button><Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:random_exchange_hint}" /></Panel></Panel>
+                                    <Panel id="random_exchange_unavailable" class="CaorenRandomUnavailable" hittest="false"><Panel class="RbTradePrice" hittest="false"><Label text="{s:random_exchange_cost}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Panel>
                                 </Panel>
                             </Panel>
                         </Panel>

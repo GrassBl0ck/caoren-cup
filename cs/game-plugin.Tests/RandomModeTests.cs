@@ -136,17 +136,21 @@ public sealed class RandomModeTests
         Assert.False(m.Purchase("p", RandomCatalog.Medkit, m.View("p", true)!.Revision, true).Success);
         Assert.Equal(0, m.View("p", true)!.Coupons);
     }
-    [Fact] public void Exchange_is_atomic_limited_and_unused_allowance_does_not_accumulate()
+    [Fact] public void Exchange_escalates_only_after_success_and_resets_each_round()
     {
-        var m = Match(); int money=999;
+        var m = Match(); int money=499;
         bool Debit(int n) { if(money<n)return false; money-=n; return true; }
         var rev=m.View("p", true)!.Revision;
         Assert.False(m.Exchange("p", rev, true, Debit).Success); Assert.Equal(1,m.View("p",true)!.Coupons);
         money=3000; Assert.True(m.Exchange("p",rev,true,Debit).Success);
-        Assert.False(m.Exchange("p",m.View("p",true)!.Revision,true,Debit).Success); Assert.Equal(2000,money);
+        Assert.Equal(2500,money);
+        Assert.False(m.Exchange("p",rev,true,Debit).Success);
+        Assert.True(m.Exchange("p",m.View("p",true)!.Revision,true,Debit).Success); Assert.Equal(1500,money);
+        Assert.True(m.Exchange("p",m.View("p",true)!.Revision,true,Debit).Success); Assert.Equal(0,money);
         m.EndRound(1); m.BeginRound(2,["p"]); m.EndRound(2); m.BeginRound(3,["p"]);
+        money=500;
         Assert.True(m.Exchange("p",m.View("p",true)!.Revision,true,Debit).Success);
-        Assert.False(m.Exchange("p",m.View("p",true)!.Revision,true,Debit).Success); Assert.Equal(1000,money);
+        Assert.Equal(0,money);
     }
     [Fact] public void Reroll_never_overlaps_and_small_pool_does_not_charge()
     {
@@ -225,15 +229,16 @@ public sealed class RandomModeTests
     }
 
     [Theory]
-    [InlineData("ammo_grenade_limit_total", "4")]
-    [InlineData("ammo_grenade_limit_flashbang", "2")]
-    [InlineData("ammo_grenade_limit_default", "1")]
-    public void Default_grenade_capacity_is_stock_for_random_mode(string name, string expected)
+    [InlineData("ammo_grenade_limit_total", "20")]
+    [InlineData("ammo_grenade_limit_flashbang", "10")]
+    [InlineData("ammo_grenade_limit_default", "10")]
+    public void Engine_grenade_ceiling_leaves_room_for_personal_capacity_and_cannot_be_overridden_in_game(string name, string expected)
     {
         var provider = new RandomGameModeProvider(() => GameModeResult.Ok("ok"), () => { }, () => { });
         var setting = provider.Descriptor.Cvars.Single(cvar => cvar.Name == name);
         Assert.Equal(expected, setting.DefaultValue);
         Assert.False(setting.WebEditable);
+        Assert.False(setting.GameEditable);
     }
     [Theory]
     [InlineData(-1, 0, 1, 1)]

@@ -56,7 +56,12 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             command => CounterStrikeSharp.API.Server.ExecuteCommand(command),
             () => CounterStrikeSharp.API.Server.MapName,
             message => CaorenCupChat.PrintToChatAll(message),
-            PerformReset) { LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note), ApplySharedIntro = ApplySharedIntro };
+            PerformReset)
+        {
+            LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
+            ApplySharedIntro = ApplySharedIntro,
+            ApplyTeamDamagePolicy = ApplyTeamDamagePolicy
+        };
         RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelChaosWarmupOnMapEnd());
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
@@ -68,6 +73,11 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
         RegisterEventHandler<EventRoundStart>(ConfirmEngineRoundRestore, HookMode.Pre);
+        RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            ApplyTeamDamagePolicy();
+            return HookResult.Continue;
+        }, HookMode.Pre);
         RegisterRadarTeammateColors();
     }
 
@@ -83,12 +93,20 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         // A simulation timer can remain suspended until the first player joins.
         // Apply lineup policy in a world update, even on an empty, hibernating server.
         Server.NextWorldUpdate(ApplySharedIntro);
+        Server.NextWorldUpdate(ApplyTeamDamagePolicy);
         AddTimer(0.25f, () =>
         {
             // MatchZy remains installed for /prac, but must not auto-enter match mode.
             // The guard runs after plugin loading and before MatchZy's delayed AutoStart.
             Server.ExecuteCommand("matchzy_autostart_mode 0");
         }, TimerFlags.STOP_ON_MAPCHANGE);
+    }
+
+    private static void ApplyTeamDamagePolicy()
+    {
+        // The engine groups team-damage and inactivity auto-kicks in this switch.
+        var autoKick = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find("mp_autokick");
+        if (autoKick?.GetPrimitiveValue<bool>() == true) autoKick.SetValue(false);
     }
 
     public override void Unload(bool hotReload)

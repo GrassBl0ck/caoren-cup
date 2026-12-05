@@ -31,7 +31,9 @@ public sealed partial class RandomMatch
         public string Id = "";
         public int Coupons, Round;
         public long Revision;
-        public bool Bought, Rolled, Exchanged, Skipped;
+        public bool Bought, Skipped;
+        public int Rerolls, Exchanges;
+        public RandomBaseLevels BaseLevels;
         public string? PendingActiveKey;
         public int WagerRound, CopiesBought, CopyTargetRound;
         public float WagerDamageAdjustment;
@@ -107,9 +109,11 @@ public sealed partial class RandomMatch
                     var owned = player is null ? Array.Empty<RandomBuffView>() : Owned(player);
                     return new RandomAdminPlayerView(id, identity.Name, identity.Team, connected,
                         Running && player is not null && identity.Team is 2 or 3, player?.Coupons ?? 0,
-                        currentRound && player!.Bought, currentRound && player!.Rolled, currentRound && player!.Exchanged,
+                        currentRound && player!.Bought, currentRound && player!.Rerolls > 0, currentRound && player!.Exchanges > 0,
                         Array.AsReadOnly(owned)) { IsBot = identity.IsBot, Revision = player?.Revision ?? 0,
-                            PerformanceCoupons = currentRound ? player!.PerformanceCoupons : 0 };
+                            PerformanceCoupons = currentRound ? player!.PerformanceCoupons : 0,
+                            RerollsThisRound = currentRound ? player!.Rerolls : 0,
+                            ExchangesThisRound = currentRound ? player!.Exchanges : 0 };
                 }).ToArray();
             return new(Round, Running, Array.AsReadOnly(rows))
                 { Catalog = _cards.Select(card => card.View(1)).ToArray() };
@@ -167,7 +171,7 @@ public sealed partial class RandomMatch
     private void PrepareRound(Player p)
     {
         if (p.Round == Round) return;
-        p.Round = Round; p.Bought = p.Rolled = p.Exchanged = false; p.Used.Clear();
+        p.Round = Round; p.Bought = false; p.Rerolls = p.Exchanges = 0; p.Used.Clear();
         RemoveSpentBlackHole(p);
         p.Skipped = false;
         p.PendingActiveKey = null;
@@ -208,8 +212,10 @@ public sealed partial class RandomMatch
         }
         return result.ToArray();
     }
-    private bool CanTrade(Player p, bool window) => Running && RoundOpen && Round is >= 1 and <= 24 && window;
-    private bool CanRoll(Player p, bool window) => CanDraft(p, window) && !p.Rolled && p.Coupons >= 1 &&
+    private bool CanTrade(bool window) => Running && RoundOpen && Round is >= 1 and <= 24 && window;
+    private static int RerollPrice(Player p) => p.Rerolls + 1;
+    private static int ExchangePrice(Player p) => 500 * (p.Exchanges + 1);
+    private bool CanRoll(Player p, bool window) => CanDraft(p, window) && p.Coupons >= RerollPrice(p) &&
         p.Offers.Any(key => !IsReservedOffer(p, key)) &&
         Eligible(p).Count(c => !p.Offers.Contains(c.Key)) >= p.Offers.Count(key => !IsReservedOffer(p, key));
     public RandomPlayerView? View(string id, bool window)
@@ -217,18 +223,20 @@ public sealed partial class RandomMatch
         lock (_gate)
         {
             if (!Running) return null;
-            var p = Get(id); var trade = CanTrade(p, window);
+            var p = Get(id); var trade = CanTrade(window) && p.PendingActiveKey is null;
             var draft = CanDraft(p, window);
             var status = Round == 0 ? "等待首回合" : !RoundOpen ? (Round >= 24 ? "对局已结束" : "回合已结束") :
                 !window ? "购买时间已结束" : p.Bought ? "本回合已购买" : p.Skipped ? "本回合已跳过" :
                 p.PendingActiveKey is not null ? "请选择要弃掉的主动强化" : p.Offers.Length == 0 ? "全部BUFF已拥有且满级" : "本回合可选择一项强化";
             return new(p.Revision, Round, p.Coupons, draft && p.Offers.Any(k => p.Coupons >= OfferCost(p, Card(k))),
-                CanRoll(p, window), trade && p.PendingActiveKey is null && !p.Exchanged, status,
+                CanRoll(p, window), trade, status,
                 p.Offers.Select(k => OfferView(p, Card(k))).ToArray(), Owned(p))
             {
                 LockedKey = p.Locked, PerformanceCoupons = p.PerformanceCoupons, CanLock = draft, CanSkip = draft,
                 PendingActiveCard = p.PendingActiveKey is { } key ? OfferView(p, Card(key)) : null,
-                ActiveBindings = ActiveBindings(p)
+                ActiveBindings = ActiveBindings(p),
+                RerollCost = RerollPrice(p), ExchangeCost = ExchangePrice(p),
+                CanUpgradeBase = trade, BaseLevels = p.BaseLevels
             };
         }
     }
@@ -260,13 +268,15 @@ public sealed partial class RandomMatch
         {
             if (!Running) return GameModeResult.Fail("随机乱斗未运行。");
             var p = Get(id); if (revision != p.Revision) return Stale();
-            if (!CanRoll(p, window)) return GameModeResult.Fail("当前无法重抽：需要足够的新候选、强化券和本回合次数。");
-            var reserved = p.Offers.Where(key => IsReservedOffer(p, key)).ToArray();
-            var freeCount = p.Offers.Length - reserved.Length;
+            if (!CanRoll(p, window)) return GameModeResult.Fail("当前无法重抽：需要足够的新候选和强化券。");
+            var price = RerollPrice(p);
+            var freeCount = p.Offers.Count(key => !IsReservedOffer(p, key));
             var fresh = Draw(Eligible(p).Where(c => !p.Offers.Contains(c.Key)), freeCount);
-            p.Offers = reserved.Concat(fresh).ToArray();
-            p.Coupons--; p.Rolled = true; p.Revision = ++_revision;
-            return GameModeResult.Ok("已重抽，本回合不能再次重抽或返回原选项。");
+            if (fresh.Length != freeCount) return GameModeResult.Fail("新候选不足，未扣除强化券。");
+            var next = 0;
+            p.Offers = p.Offers.Select(key => IsReservedOffer(p, key) ? key : fresh[next++]).ToArray();
+            p.Coupons -= price; p.Rerolls++; p.Revision = ++_revision;
+            return GameModeResult.Ok($"已花费{price}张强化券重抽。");
         }
     }
     public GameModeResult Exchange(string id, long revision, bool window, Func<int, bool> debit)
@@ -275,11 +285,39 @@ public sealed partial class RandomMatch
         {
             if (!Running) return GameModeResult.Fail("随机乱斗未运行。");
             var p = Get(id); if (revision != p.Revision) return Stale();
-            if (!CanTrade(p, window) || p.PendingActiveKey is not null || p.Exchanged)
-                return GameModeResult.Fail("当前不能兑换，或本回合额度已使用。");
-            if (!debit(1000)) return GameModeResult.Fail("金钱不足，未兑换。");
-            p.Coupons++; p.Exchanged = true; p.Revision = ++_revision;
-            return GameModeResult.Ok("已花费1000元兑换1张强化券，本回合额度已用完。");
+            if (!CanTrade(window) || p.PendingActiveKey is not null) return GameModeResult.Fail("当前不能兑换。");
+            var price = ExchangePrice(p);
+            if (!debit(price)) return GameModeResult.Fail("金钱不足，未兑换。");
+            p.Coupons++; p.Exchanges++; p.Revision = ++_revision;
+            return GameModeResult.Ok($"已花费${price}兑换1张强化券。");
+        }
+    }
+    public RandomBaseLevels BaseLevels(string id)
+    {
+        lock (_gate) return _players.TryGetValue(id, out var player) ? player.BaseLevels : default;
+    }
+
+    public GameModeResult UpgradeBase(string id, RandomBaseStat stat, long revision, bool window)
+    {
+        lock (_gate)
+        {
+            if (!CanTrade(window)) return GameModeResult.Fail("当前不能购买基础强化。");
+            if (!Enum.IsDefined(stat)) return GameModeResult.Fail("未找到该基础强化。");
+            var player = Get(id);
+            if (revision != player.Revision) return Stale();
+            if (player.PendingActiveKey is not null) return GameModeResult.Fail("请先结束当前强化替换。");
+            var levels = player.BaseLevels;
+            var price = levels.Level(stat) + 1;
+            if (player.Coupons < price) return GameModeResult.Fail("强化券不足。");
+            player.BaseLevels = stat switch
+            {
+                RandomBaseStat.Speed => levels with { Speed = price },
+                RandomBaseStat.Health => levels with { Health = price },
+                _ => levels with { Damage = price }
+            };
+            player.Coupons -= price;
+            player.Revision = ++_revision;
+            return GameModeResult.Ok("已购买基础强化。");
         }
     }
     private int Consume(string id, string key)

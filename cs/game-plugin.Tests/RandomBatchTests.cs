@@ -6,6 +6,56 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class RandomBatchTests
 {
+    [Fact]
+    public void Expanded_inventory_overrides_stock_caps_without_overriding_other_native_refusals()
+    {
+        var allowed = CounterStrikeSharp.API.Modules.Utils.AcquireResult.Allowed;
+        var type = CounterStrikeSharp.API.Modules.Utils.AcquireResult.ReachedGrenadeTypeLimit;
+        var total = CounterStrikeSharp.API.Modules.Utils.AcquireResult.ReachedGrenadeTotalLimit;
+        var restriction = (CounterStrikeSharp.API.Modules.Utils.AcquireResult)99;
+        var expanded = RandomGrenadeCapacity.Get("weapon_hegrenade", 1, 1);
+        Assert.Equal(allowed, RandomGrenadeCapacity.ResolveAcquisition(type, (4, 1), expanded));
+        Assert.Equal(type, RandomGrenadeCapacity.ResolveAcquisition(allowed, (4, 3), expanded));
+        Assert.Equal(total, RandomGrenadeCapacity.ResolveAcquisition(allowed, (8, 1), expanded));
+        Assert.Equal(restriction, RandomGrenadeCapacity.ResolveAcquisition(restriction, (1, 1), expanded));
+    }
+
+    [Fact]
+    public void Native_ceiling_and_client_display_do_not_give_expansion_to_other_players_or_types()
+    {
+        Assert.Equal((4, 2, 1), RandomGrenadeCapacity.ClientLimits(0, 0));
+        Assert.Equal((4, 2, 3), RandomGrenadeCapacity.ClientLimits(0, 2));
+        var allowed = CounterStrikeSharp.API.Modules.Utils.AcquireResult.Allowed;
+        var type = CounterStrikeSharp.API.Modules.Utils.AcquireResult.ReachedGrenadeTypeLimit;
+        Assert.Equal(allowed, RandomGrenadeCapacity.ResolveAcquisition(allowed, (2, 2),
+            RandomGrenadeCapacity.Get("weapon_hegrenade", 0, 2)));
+        Assert.Equal(type, RandomGrenadeCapacity.ResolveAcquisition(allowed, (2, 1),
+            RandomGrenadeCapacity.Get("weapon_smokegrenade", 0, 2)));
+        Assert.Equal(type, RandomGrenadeCapacity.ResolveAcquisition(allowed, (2, 1),
+            RandomGrenadeCapacity.Get("weapon_hegrenade", 0, 0)));
+    }
+
+    [Fact]
+    public void Grenade_root_uses_real_health_loss_not_post_armor_estimates_or_suppressed_hits()
+    {
+        const string he = "hegrenade_projectile";
+        var postWithoutResult = RandomBatchCombatRules.ResolveHealthLoss(0, 0, 100, 55, false);
+        Assert.True(RandomBatchCombatRules.CanRoot(he, false, postWithoutResult));
+        Assert.False(RandomBatchCombatRules.CanRoot(he, true, postWithoutResult));
+        Assert.False(RandomBatchCombatRules.CanRoot(he, false, RandomBatchCombatRules.ResolveHealthLoss(40, 100, 100, 60, false)));
+        Assert.False(RandomBatchCombatRules.CanRoot(he, false, RandomBatchCombatRules.ResolveHealthLoss(75, 100, 100, 25, true)));
+        Assert.Equal(20, RandomBatchCombatRules.ResolveHealthLoss(75, 20, 20, 0, false));
+    }
+
+    [Fact]
+    public void Missing_native_result_still_consumes_a_lethal_one_hp_save_but_not_an_ordinary_hit()
+    {
+        Assert.True(RandomBatchCombatRules.ConfirmDeathSave(100, 1, 100, false));
+        Assert.True(RandomBatchCombatRules.ConfirmDeathSave(1, 1, 5, false));
+        Assert.False(RandomBatchCombatRules.ConfirmDeathSave(100, 1, 99, false));
+        Assert.False(RandomBatchCombatRules.ConfirmDeathSave(100, 1, 500, true));
+        Assert.False(RandomBatchCombatRules.ConfirmDeathSave(0, 1, 500, false));
+    }
     private static RandomMatch Match(BuffDefinition[] cards, int firstRound = 1)
     {
         var match = new RandomMatch(cards, _ => { }, () => 0, roundCoupons: 18);

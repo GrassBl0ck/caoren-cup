@@ -116,7 +116,10 @@ public sealed class RandomMenuTests
             Assert.Contains(cardContent.Elements("Panel"), e => (string?)e.Attribute("class") == "CaorenRandomCardDescriptionScroll RbDefault");
             Assert.Contains(cardContent.Elements("Panel"), e => (string?)e.Attribute("class") == "CaorenRandomOfferText RbOfferOnly");
             var price = cardContent.Descendants("Label").Single(e => (string?)e.Attribute("text") == "{s:random_offer_price" + i + "}");
-            Assert.Equal(cardContent, price.Parent);
+            Assert.Equal(cardContent, price.Parent?.Parent);
+            Assert.Contains(price.Parent!.Elements("Image"), icon =>
+                (string?)icon.Attribute("src") == "s2r://panorama/images/custom_game/random_coupon.vsvg");
+            Assert.Contains(ById("random_copy_" + i), price.Parent!.Elements("Label"));
             Assert.Equal("false", (string?)price.Attribute("hittest"));
             Assert.DoesNotContain(cardContent.Descendants("Label"), label => ((string?)label.Attribute("text"))?.Contains("random_offer_purchase_hint") == true);
             var actions = ById("random_offer_actions_" + i);
@@ -136,6 +139,13 @@ public sealed class RandomMenuTests
             Assert.Contains(footer, ById(id).Ancestors());
         Assert.DoesNotContain(document.Descendants("Button"), e => (string?)e.Attribute("id") == "random_toggle");
         Assert.Contains(ById("random_reroll_group").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_reroll_hint}");
+        Assert.Contains(ById("random_reroll").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_reroll_cost}");
+        Assert.Contains(ById("random_exchange").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_exchange_cost}");
+        Assert.Equal(3, ById("random_base_upgrades").Elements("Button").Count());
+        var owned = ById("random_owned_grid");
+        Assert.True(owned.Descendants("Button").Count() >= RandomCatalog.Cards.Count);
+        Assert.All(owned.Descendants("Button"), card =>
+            Assert.StartsWith("random_owned_item_", (string)card.Attribute("id")!));
         var nav = ById("random_collection_nav");
         Assert.DoesNotContain("Hidden", (string?)nav.Attribute("class") ?? "");
         foreach (var id in new[] { "random_offers", "random_owned", "random_overview" })
@@ -264,6 +274,15 @@ public sealed class RandomMenuTests
             var page = Assert.Single(RandomMenuPresentation.OfferDescriptionPages(description));
             Assert.Equal(description.Replace("\n", ""), page.Replace("\n", ""));
         }
+    }
+
+    [Fact]
+    public void Card_wrapping_keeps_a_decimal_and_its_unit_together()
+    {
+        var text = new string('测', 10) + "0.5秒内恢复";
+        var page = Assert.Single(RandomMenuPresentation.OfferDescriptionPages(text));
+        Assert.Contains("\n0.5秒", page);
+        Assert.Equal(text, page.Replace("\n", ""));
     }
 
     [Fact] public void Overview_counts_distinct_buffs_and_contains_zero_categories()

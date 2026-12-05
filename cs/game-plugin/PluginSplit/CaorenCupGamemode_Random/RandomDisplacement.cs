@@ -79,7 +79,10 @@ public sealed partial class CaorenCupRandomPlugin
         if (length < 0.001f || maximum <= 0) return false;
         var destination = new Vector(origin.X + direction.X / length * maximum,
             origin.Y + direction.Y / length * maximum, origin.Z);
-        var trace = Trace.TraceHullShape(origin, destination, new(-16, -16, 0), new(16, 16, 72), pawn);
+        // Lift the sweep clear of the supporting floor; keep the actual destination on the floor.
+        var start = new Vector(origin.X, origin.Y, origin.Z + 1);
+        var finish = new Vector(destination.X, destination.Y, destination.Z + 1);
+        var trace = Trace.TraceHullShape(start, finish, pawn.Collision.Mins, pawn.Collision.Maxs, pawn);
         if (trace.IsAllSolid || trace.Fraction <= 0) return false;
         var fraction = trace.Fraction >= 1 ? 1 : Math.Max(0, trace.Fraction - 0.01f);
         var end = new Vector(origin.X + (destination.X - origin.X) * fraction,
@@ -96,13 +99,12 @@ public sealed partial class CaorenCupRandomPlugin
         return true;
     }
 
-    private void KineticHit(CCSPlayerController attacker, CCSPlayerController victim, CTakeDamageInfo damage)
+    private void KineticHit(CCSPlayerController attacker, CCSPlayerController victim)
     {
         var pawn = victim.PlayerPawn.Value!;
         if ((pawn.Flags & (uint)PlayerFlags.FL_ONGROUND) == 0 || pawn.AbsOrigin is not { } b ||
             attacker.PlayerPawn.Value?.AbsOrigin is not { } a) return;
-        var force = damage.DamageDirection;
-        var direction = MathF.Abs(force.X) + MathF.Abs(force.Y) > 0.001f ? new Vector(force.X, force.Y, 0) : new(b.X - a.X, b.Y - a.Y, 0);
+        var direction = new Vector(b.X - a.X, b.Y - a.Y, 0);
         Effect(Id(attacker), "kinetic_hit", 3, 5, () => MoveSafely(pawn, direction, 39.3701f, true));
     }
 

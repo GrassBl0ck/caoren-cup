@@ -1,6 +1,7 @@
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 
@@ -11,9 +12,11 @@ public static class RandomGrenadeCapacity
     public const int DefaultTotal = 4;
     public const int DefaultFlashbangs = 2;
     public const int DefaultPerType = 1;
+    public const int MaximumTotal = 20;
+    public const int MaximumPerType = 10;
 
     public static (int Total, int PerType) Limit(int total, int perType) =>
-        (Math.Clamp(total, 1, 20), Math.Clamp(perType, 1, 10));
+        (Math.Clamp(total, 1, MaximumTotal), Math.Clamp(perType, 1, MaximumPerType));
 
     public static (int Total, int PerType) Get(string weapon, int reserveLevel, int nukeLevel)
     {
@@ -22,10 +25,65 @@ public static class RandomGrenadeCapacity
         if (weapon == "weapon_hegrenade") perType += Math.Clamp(nukeLevel, 0, 2);
         return Limit(DefaultTotal + 4 * reserve, perType);
     }
+
+    public static (int Total, int Flash, int Other) ClientLimits(int reserveLevel, int nukeLevel)
+    {
+        var flash = Get("weapon_flashbang", reserveLevel, nukeLevel);
+        // Clients have one shared non-flash setting; the server still enforces each type separately.
+        return (flash.Total, flash.PerType, Get("weapon_hegrenade", reserveLevel, nukeLevel).PerType);
+    }
+
+    public static AcquireResult ResolveAcquisition(AcquireResult native, (int Total, int PerType) carried,
+        (int Total, int PerType) capacity)
+    {
+        if (native is not (AcquireResult.Allowed or AcquireResult.ReachedGrenadeTypeLimit or AcquireResult.ReachedGrenadeTotalLimit))
+            return native;
+        if (carried.Total >= capacity.Total) return AcquireResult.ReachedGrenadeTotalLimit;
+        return carried.PerType >= capacity.PerType ? AcquireResult.ReachedGrenadeTypeLimit : AcquireResult.Allowed;
+    }
 }
 
 public sealed partial class CaorenCupRandomPlugin
 {
+    private readonly Dictionary<uint, (int Total, int Flash, int Other)> _sentGrenadeLimits = new();
+
+    private void SyncGrenadeLimits(CCSPlayerController player, string id)
+    {
+        if (!OnlineHuman(player)) return;
+        var limits = RandomGrenadeCapacity.ClientLimits(_match.Level(id, RandomCatalog.GrenadeReserve),
+            _match.Level(id, RandomCatalog.Nuke));
+        var handle = player.EntityHandle.Raw;
+        if (_sentGrenadeLimits.TryGetValue(handle, out var previous) && previous == limits) return;
+        SendGrenadeLimits(player, limits);
+        _sentGrenadeLimits[handle] = limits;
+    }
+
+    private static void SendGrenadeLimits(CCSPlayerController player, (int Total, int Flash, int Other) limits)
+    {
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        player.ReplicateConVar("ammo_grenade_limit_total", limits.Total.ToString(culture));
+        player.ReplicateConVar("ammo_grenade_limit_flashbang", limits.Flash.ToString(culture));
+        player.ReplicateConVar("ammo_grenade_limit_default", limits.Other.ToString(culture));
+    }
+
+    private void ClearGrenadeLimitReplication()
+    {
+        if (_sentGrenadeLimits.Count == 0) return;
+        var previouslySent = _sentGrenadeLimits.Keys.ToHashSet();
+        _sentGrenadeLimits.Clear();
+        // GameModeRuntime restores the saved engine ConVars after the provider stops.
+        Server.NextWorldUpdate(() =>
+        {
+            if (IsRunning) return;
+            var limits = (
+                ConVar.Find("ammo_grenade_limit_total")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultTotal,
+                ConVar.Find("ammo_grenade_limit_flashbang")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultFlashbangs,
+                ConVar.Find("ammo_grenade_limit_default")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultPerType);
+            foreach (var player in Utilities.GetPlayers().Where(OnlineHuman))
+                if (previouslySent.Contains(player.EntityHandle.Raw)) SendGrenadeLimits(player, limits);
+        });
+    }
+
     private (int Total, int PerType) GrenadeCapacity(CCSPlayerController player, string weapon)
     {
         var id = Id(player);

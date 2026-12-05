@@ -162,16 +162,18 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void KnockUpAgain(CCSPlayerPawn target, CCSPlayerPawn source)
     {
-        if (target.MoveType == MoveType_t.MOVETYPE_NONE || target.AbsOrigin is not { } end || source.AbsOrigin is not { } start)
-            return;
-        var dx = end.X - start.X;
-        var dy = end.Y - start.Y;
-        var length = Math.Max(1, MathF.Sqrt(dx * dx + dy * dy));
-        var v = target.AbsVelocity;
-        target.Teleport(null, null, new Vector(
-            Math.Clamp(v.X * 0.5f + dx / length * 100, -240, 240),
-            Math.Clamp(v.Y * 0.5f + dy / length * 100, -240, 240),
-            Math.Max(v.Z, 165)));
+        var handle = new CHandle<CCSPlayerPawn>(target.EntityHandle.Raw);
+        var sourceHandle = new CHandle<CCSPlayerPawn>(source.EntityHandle.Raw);
+        var round = _match.Round;
+        // Apply after the engine's damage and tagging updates.
+        Server.NextWorldUpdate(() =>
+        {
+            if (!IsRunning || !_match.RoundOpen || _match.Round != round ||
+                handle.Value is not { IsValid: true, Health: > 0 } victim || victim.MoveType == MoveType_t.MOVETYPE_NONE ||
+                sourceHandle.Value is not { IsValid: true } attacker || Controller(attacker) is not { } owner ||
+                _match.Level(Id(owner), RandomCatalog.QuickScrape) == 0) return;
+            CaorenCupPlayerMovement.Knockback(victim, attacker, 100, 165, 0.5f, 240, retainUpward: true);
+        });
     }
 
     private void TickSecondPassive(CCSPlayerController player, CCSPlayerPawn pawn, string id, float now)

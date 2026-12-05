@@ -12,6 +12,8 @@
 
 2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。规则轮盘的抽取、预算与自定义词条见[Chaos 配置说明](game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
 
+2.7.2 调整了随机乱斗的回合经济、强化券交易和基础属性升级。玩法与操作见[随机乱斗说明](../docs/random-brawl/README.md)，工坊资源与服务端兼容要求见[发行说明](../docs/releases/v2.7.2.md)。
+
 从仓库根目录构建和测试：
 
 ```powershell

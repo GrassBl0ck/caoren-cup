@@ -6,10 +6,10 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class RandomBuffPresentationTests
 {
     [Theory]
-    [InlineData(RandomCatalog.Medkit, 1, 15, "回血")]
-    [InlineData(RandomCatalog.Medkit, 2, 20, "回复较多生命")]
-    [InlineData(RandomCatalog.Medkit, 3, 25, "回复大量生命")]
-    public void Each_level_describes_only_its_effect_without_an_upgrade_appendix(string key, int level, int amount, string simpleEffect)
+    [InlineData(RandomCatalog.Medkit, 1, 15)]
+    [InlineData(RandomCatalog.Medkit, 2, 20)]
+    [InlineData(RandomCatalog.Medkit, 3, 25)]
+    public void Each_level_keeps_the_absolute_health_trigger_and_current_level_receipt(string key, int level, int amount)
     {
         var definition = RandomCatalog.Cards.Single(card => card.Key == key);
         var view = definition.View(level);
@@ -19,8 +19,8 @@ public sealed class RandomBuffPresentationTests
         Assert.Equal(3, view.MaxLevel);
         Assert.Equal(definition.Cost, view.Cost);
         Assert.Equal("D", view.Quality);
-        Assert.Contains(simpleEffect, view.SimpleDescription);
-        Assert.Contains("每回合限1次", view.SimpleDescription);
+        Assert.Contains("回血", view.SimpleDescription);
+        Assert.Contains("每回合限一次", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.DetailedDescription);
         Assert.DoesNotContain("1/2/3", view.DetailedDescription);
@@ -28,7 +28,8 @@ public sealed class RandomBuffPresentationTests
         foreach (var otherAmount in new[] { 15, 20, 25 }.Where(value => value != amount))
             Assert.DoesNotContain($"{otherAmount}点", view.DetailedDescription);
 
-        Assert.Contains("低血量", view.SimpleDescription);
+        Assert.Contains("生命低于50点", view.SimpleDescription);
+        Assert.DoesNotContain("半血", view.SimpleDescription);
         Assert.Contains("每回合限1次", view.DetailedDescription);
         Assert.Contains("若存活且生命低于50", view.DetailedDescription);
     }
@@ -42,20 +43,22 @@ public sealed class RandomBuffPresentationTests
         Assert.Equal("幽灵快递", view.Name);
         Assert.Equal(1, view.MaxLevel);
         Assert.Equal(definition.Cost, view.Cost);
-        Assert.Contains("每回合限1次", view.SimpleDescription);
+        Assert.Contains("每回合限一次", view.SimpleDescription);
         Assert.DoesNotContain("升级", view.SimpleDescription);
         Assert.Contains("被敌人用武器或手投道具击杀", view.DetailedDescription);
         Assert.Contains("在阵亡处抛出诱饵弹", view.DetailedDescription);
     }
 
     [Theory]
-    [InlineData("grenade_refund")]
-    [InlineData("magazine_repeat")]
-    [InlineData("death_insurance")]
-    public void Self_explanatory_cards_use_the_same_text_in_the_purchase_receipt(string key)
+    [InlineData("grenade_refund", "亲手投出高爆", "补回1颗")]
+    [InlineData("magazine_repeat", "打空弹匣", "免费补满")]
+    [InlineData("death_insurance", "敌人致命伤", "无敌0.5秒")]
+    public void Card_faces_explain_the_trigger_and_receipts_keep_exact_details(string key, string trigger, string receipt)
     {
         var card = RandomCatalog.Cards.Single(card => card.Key == key).View(1);
-        Assert.Equal(card.SimpleDescription, card.DetailedDescription);
+        Assert.Contains(trigger, card.SimpleDescription);
+        Assert.Contains(receipt, card.DetailedDescription);
+        Assert.Contains("每回合限一次", card.SimpleDescription);
         Assert.Contains("每回合限1次", card.DetailedDescription);
     }
 
@@ -63,7 +66,7 @@ public sealed class RandomBuffPresentationTests
     public void Legacy_explains_which_enemy_kills_trigger_it_without_jargon()
     {
         var card = RandomCatalog.Cards.Single(card => card.Key == "legacy_double").View(1);
-        Assert.Contains("被敌人击杀", card.SimpleDescription);
+        Assert.Contains("被敌人用武器或手投道具击杀", card.SimpleDescription);
         Assert.Contains("用武器或手投道具击杀", card.DetailedDescription);
         Assert.Contains("最多2件", card.DetailedDescription);
         Assert.Contains("每回合限1次", card.DetailedDescription);
@@ -91,7 +94,8 @@ public sealed class RandomBuffPresentationTests
                 var owned = Assert.Single(before.Owned);
                 Assert.Equal(level - 1, owned.Level);
                 Assert.Contains(levelText(level - 1), owned.DetailedDescription);
-                Assert.NotEqual(owned.SimpleDescription, offer.SimpleDescription);
+                Assert.Equal(definition.View(level - 1).SimpleDescription, owned.SimpleDescription);
+                Assert.Equal(definition.View(level).SimpleDescription, offer.SimpleDescription);
             }
             Assert.True(match.Purchase("p", key, before.Revision, true).Success);
             var after = match.View("p", true)!;

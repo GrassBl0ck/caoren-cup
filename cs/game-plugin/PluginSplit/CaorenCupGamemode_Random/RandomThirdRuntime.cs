@@ -85,8 +85,12 @@ public sealed partial class CaorenCupRandomPlugin
 
     private static void RefillDuelOpponent(CCSPlayerPawn pawn)
     {
-        WriteRoundHealth(pawn, RandomThirdRules.DuelHealth, RandomThirdRules.DuelHealth);
-        _ = Armor(pawn, 100);
+        WriteRoundHealth(pawn, pawn.MaxHealth, RandomThirdRules.DuelHealth);
+        if (pawn.ArmorValue != 100)
+        {
+            pawn.ArmorValue = 100;
+            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_ArmorValue");
+        }
         if (pawn.WeaponServices is not { } services) return;
         foreach (var handle in services.MyWeapons)
         {
@@ -103,7 +107,7 @@ public sealed partial class CaorenCupRandomPlugin
         var now = Server.CurrentTime;
         if (_match.IsSealed(id))
         {
-            SetPassiveHealth(pawn, passive, RandomThirdRules.DuelHealth, false);
+            SetPassiveHealth(pawn, passive, RandomAttributes.MaxHealth(PlayerBaseHealth(id, passive), false, 0), false);
             return true;
         }
         var combat = Rules() is { WarmupPeriod: false, FreezePeriod: false };

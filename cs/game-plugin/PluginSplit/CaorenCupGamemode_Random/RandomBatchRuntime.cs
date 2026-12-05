@@ -1,10 +1,7 @@
-using System.Globalization;
 using System.Runtime.InteropServices;
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Commands;
-using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -25,6 +22,16 @@ public static class RandomBatchCombatRules
 
     public static float Damage(float baseline, float percentage) =>
         Math.Max(0, RandomAttributes.ApplyBaseModifiers(baseline, 0, percentage));
+
+    public static int ResolveHealthLoss(int nativeLoss, int nativeBefore, int before, int after, bool suppressed)
+    {
+        if (suppressed) return 0;
+        if (nativeLoss > 0 && nativeBefore > 0) return Math.Min(nativeBefore, nativeLoss);
+        return Math.Max(0, before - Math.Max(0, after));
+    }
+
+    public static bool ConfirmDeathSave(int before, int after, float effectiveDamage, bool suppressed) =>
+        !suppressed && before > 0 && after == 1 && float.IsFinite(effectiveDamage) && effectiveDamage >= before;
 }
 
 public sealed partial class CaorenCupRandomPlugin
@@ -73,7 +80,10 @@ public sealed partial class CaorenCupRandomPlugin
 
     private HookResult OnRandomGrenadeAcquire(DynamicHook hook)
     {
-        if (!IsRunning || !_match.RoundOpen) return HookResult.Continue;
+        var liveRound = IsRunning && _match.RoundOpen;
+        if (!liveRound && CaorenCupCoreAccess.TryGet()?.GameModes.State is not
+            { ModeId: "random", Lifecycle: GameModeLifecycleState.Warmup or GameModeLifecycleState.Live })
+            return HookResult.Continue;
         var native = hook.GetReturn<AcquireResult>();
         if (native is not (AcquireResult.Allowed or AcquireResult.ReachedGrenadeTypeLimit or AcquireResult.ReachedGrenadeTotalLimit))
             return HookResult.Continue;
@@ -84,68 +94,12 @@ public sealed partial class CaorenCupRandomPlugin
 
         if (!GrenadeDefinitions.TryGetValue(hook.GetParam<CEconItemView>(1).ItemDefinitionIndex, out var weapon))
             return HookResult.Continue;
-        var id = Id(player);
-        if (_match.Level(id, RandomCatalog.GrenadeReserve) == 0 && _match.Level(id, RandomCatalog.Nuke) == 0)
-            return HookResult.Continue;
-        var capacity = GrenadeCapacity(player, weapon);
+        var capacity = liveRound ? GrenadeCapacity(player, weapon) : RandomGrenadeCapacity.Get(weapon, 0, 0);
         var current = CaorenCupGrenadeSupply.CarryCounts(pawn, weapon);
-        var allowed = current.Total >= capacity.Total ? AcquireResult.ReachedGrenadeTotalLimit
-            : current.PerType >= capacity.PerType ? AcquireResult.ReachedGrenadeTypeLimit
-            : AcquireResult.Allowed;
+        var allowed = RandomGrenadeCapacity.ResolveAcquisition(native, current, capacity);
         if (allowed == native) return HookResult.Continue;
         hook.SetReturn(allowed);
         return HookResult.Handled;
-    }
-
-    private HookResult OnBuyExpandedGrenade(CCSPlayerController? player, CommandInfo command)
-    {
-        if (player is null || command.ArgCount != 2) return HookResult.Continue;
-        var argument = command.GetArg(1).ToLowerInvariant();
-        var weapon = argument.StartsWith("weapon_", StringComparison.Ordinal) ? argument : "weapon_" + argument;
-        return TryBuyExpandedGrenade(player, weapon) ? HookResult.Handled : HookResult.Continue;
-    }
-
-    private bool TryBuyExpandedGrenade(CCSPlayerController player, string weapon)
-    {
-        if (!BuyWindow(player) || player.PlayerPawn.Value is not { IsValid: true } pawn ||
-            player.InGameMoneyServices is not { } money || !CaorenCupGrenadeSupply.Types.Contains(weapon)) return false;
-        if (weapon == "weapon_molotov" && player.TeamNum != 2 || weapon == "weapon_incgrenade" && player.TeamNum != 3)
-            return false;
-        var anywhere = ConVar.Find("mp_buy_anywhere")?.GetPrimitiveValue<int>() ?? 0;
-        if (!pawn.InBuyZone && anywhere != 1 && !(anywhere == 2 && player.TeamNum == 2) && !(anywhere == 3 && player.TeamNum == 3))
-            return false;
-        if (ConVar.Find("mp_buy_allow_grenades")?.GetPrimitiveValue<bool>() == false ||
-            (ConVar.Find("sv_buy_status_override")?.GetPrimitiveValue<int>() ?? 0) != 0) return false;
-
-        var current = CaorenCupGrenadeSupply.CarryCounts(pawn, weapon);
-        var stock = CaorenCupGrenadeSupply.CarryLimits(weapon);
-        var capacity = GrenadeCapacity(player, weapon);
-        if (current.Total >= capacity.Total || current.PerType >= capacity.PerType ||
-            current.Total < stock.Total && current.PerType < stock.PerType) return false;
-
-        // Keep normal purchases native. Only complete a purchase blocked by the stock carry cap.
-        var price = GrenadePrice(pawn, weapon);
-        if (price <= 0 || money.Account < price || !TryGiveRandomGrenade(player, weapon)) return false;
-        money.Account -= price;
-        Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
-        return true;
-    }
-
-    private static int GrenadePrice(CCSPlayerPawn pawn, string weapon)
-    {
-        if (pawn.WeaponServices is { } services)
-        {
-            foreach (var handle in services.MyWeapons)
-            {
-                if (handle.Value is { IsValid: true } item && item.DesignerName == weapon &&
-                    item.As<CCSWeaponBase>().VData is { Handle: not 0, Price: > 0 } data)
-                    return data.Price;
-            }
-        }
-        var definition = GrenadeDefinitions.Single(entry => entry.Value == weapon).Key;
-        // CS2 looks up an unowned item by its decimal item-definition key in the weapon VData namespace.
-        var lookup = VirtualFunctions.GetCSWeaponDataFromKey(1, definition.ToString(CultureInfo.InvariantCulture));
-        return lookup is { Handle: not 0 } ? lookup.Price : 0;
     }
 
     private void SpawnFireFeast(CCSPlayerController owner, string weapon)
@@ -182,6 +136,7 @@ public sealed partial class CaorenCupRandomPlugin
         }
         if (pawn.MoveType == MoveType_t.MOVETYPE_NONE) return;
         _rootedPawns.Add(raw, new(new(raw), pawn.MoveType, pawn.ActualMoveType, until));
+        pawn.Teleport(null, null, new Vector(0, 0, 0));
         SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
     }
 

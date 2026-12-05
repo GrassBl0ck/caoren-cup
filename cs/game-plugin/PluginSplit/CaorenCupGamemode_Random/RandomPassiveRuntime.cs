@@ -12,6 +12,13 @@ public static class RandomAttributes
     public const float MaximumWalkingSpeed = 750f;
     public const float MinimumBodyScale = 0.25f;
     public const float MaximumBodyScale = 2f;
+    public const int SpeedPerBaseLevel = 5;
+    public const int HealthPerBaseLevel = 12;
+    public const float DamagePerBaseLevel = 1.03f;
+
+    public static int UpgradedHealth(int nativeHealth, int levels) => nativeHealth + HealthPerBaseLevel * levels;
+    public static float UpgradedSpeed(float nativeSpeed, int levels) => nativeSpeed + SpeedPerBaseLevel * levels;
+    public static float UpgradedDamage(float nativeDamage, int levels) => nativeDamage * MathF.Pow(DamagePerBaseLevel, levels);
 
     public static float ApplyBaseModifiers(float baseline, float flatChange, float percentageChange) =>
         baseline + flatChange + baseline * percentageChange;
@@ -87,6 +94,7 @@ public sealed partial class CaorenCupRandomPlugin
         var id = Id(player!);
         var controller = player!.EntityHandle.Raw;
         RestorePlayerSize(player);
+        _deaths.Remove((_match.Round, player.PlayerPawn.Raw));
         _passives.Remove(id);
         Server.NextFrame(() =>
         {
@@ -122,6 +130,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (!Participant(player) || !player.PawnIsAlive || player.PlayerPawn.Value is not { Health: > 0 } pawn) return;
         var id = Id(player);
         var state = Passive(player);
+        SyncGrenadeLimits(player, id);
         var light = _match.Level(id, RandomCatalog.Light) > 0;
         var ant = _match.Level(id, RandomCatalog.Ant) > 0;
         if (light || ant)
@@ -152,17 +161,21 @@ public sealed partial class CaorenCupRandomPlugin
         var hardy = _match.Level(id, RandomCatalog.Hardy);
         var life = _match.Level(id, RandomCatalog.InfiniteLife);
         var glass = _match.Level(id, RandomCatalog.InfiniteGlass);
-        var maximum = RandomAttributes.MaxHealth(state.BaseHealth, tank, growth, hardy, ant, life, glass, partners);
+        var baseline = PlayerBaseHealth(id, state);
+        var maximum = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, life, glass, partners);
         var grantIncrease = !_unsealing.Remove(id);
         if (partners && _partnerHealed.Add(id))
         {
-            var withoutPartners = RandomAttributes.MaxHealth(state.BaseHealth, tank, growth, hardy, ant, life, glass);
+            var withoutPartners = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, life, glass);
             var ordinaryIncrease = grantIncrease ? Math.Max(0, withoutPartners - state.AppliedMaxHealth) : 0;
             state.AppliedMaxHealth = maximum;
             WriteRoundHealth(pawn, maximum, pawn.Health + ordinaryIncrease + 50);
         }
         else SetPassiveHealth(pawn, state, maximum, grantIncrease);
     }
+
+    private int PlayerBaseHealth(string id, PassiveState state) =>
+        RandomAttributes.UpgradedHealth(state.BaseHealth, _match.BaseLevels(id).Health);
 
     private void RestorePlayerSize(CCSPlayerController player)
     {
@@ -175,16 +188,15 @@ public sealed partial class CaorenCupRandomPlugin
 
     private static void SetPawnSize(CCSPlayerPawn pawn, float scale)
     {
-        var handle = pawn.EntityHandle.Raw;
         if (pawn.CBodyComponent?.SceneNode is not { } node) return;
-        // Use the pawn's engine scale input for hitbox updates, not just its replicated visual scale.
-        pawn.AcceptInput("SetScale", null, null, scale.ToString("R", CultureInfo.InvariantCulture));
+        // Use the existing scale/input order. Keep the absolute transform in sync
+        // and re-link the same world position, without changing view or velocity.
         node.GetSkeletonInstance().Scale = scale;
-        Server.NextWorldUpdate(() =>
-        {
-            if (pawn.IsValid && pawn.EntityHandle.Raw == handle && pawn.CBodyComponent is not null)
-                Utilities.SetStateChanged(pawn, "CBaseEntity", "m_CBodyComponent");
-        });
+        pawn.AcceptInput("SetScale", null, null, scale.ToString("R", CultureInfo.InvariantCulture));
+        node.AbsScale = (node.PParent?.AbsScale ?? 1f) * scale;
+        if (pawn.AbsOrigin is { } position)
+            pawn.Teleport(new Vector(position.X, position.Y, position.Z), null, null);
+        Utilities.SetStateChanged(pawn, "CBaseEntity", "m_CBodyComponent");
     }
 
     private void TickPassives()
@@ -257,7 +269,8 @@ public sealed partial class CaorenCupRandomPlugin
         var buttons = player.Buttons;
         var diagonal = ((buttons & PlayerButtons.Forward) != 0) != ((buttons & PlayerButtons.Back) != 0) &&
             ((buttons & PlayerButtons.Moveleft) != 0) != ((buttons & PlayerButtons.Moveright) != 0);
-        var speed = RandomAttributes.Speed(baseline, _match.Level(id, RandomCatalog.Tank) > 0,
+        var upgradedBase = RandomAttributes.UpgradedSpeed(baseline, _match.BaseLevels(id).Speed);
+        var speed = RandomAttributes.Speed(upgradedBase, _match.Level(id, RandomCatalog.Tank) > 0,
             _match.Level(id, RandomCatalog.Light) > 0, _match.Growth(id, RandomCatalog.Light),
             _match.Level(id, "knife_sprint"), knife && now < state.KnifeUntil,
             _match.Level(id, "smoke_haste"), state.InSmoke || now < state.SmokeUntil,

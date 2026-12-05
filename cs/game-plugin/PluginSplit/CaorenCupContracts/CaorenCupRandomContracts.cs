@@ -8,7 +8,20 @@ public sealed record RandomBuffView(string Key, string DisplayId, string Name, s
 {
     public string Scope { get; init; } = "个人";
     public bool Active { get; init; }
+    public bool IsCopy { get; init; }
 }
+public enum RandomBaseStat { Speed, Health, Damage }
+public readonly record struct RandomBaseLevels(int Speed, int Health, int Damage)
+{
+    public int Level(RandomBaseStat stat) => stat switch
+    {
+        RandomBaseStat.Speed => Speed,
+        RandomBaseStat.Health => Health,
+        RandomBaseStat.Damage => Damage,
+        _ => throw new ArgumentOutOfRangeException(nameof(stat))
+    };
+}
+
 public sealed record RandomPlayerView(long Revision, int Round, int Coupons, bool CanPurchase,
     bool CanReroll, bool CanExchange, string Status, IReadOnlyList<RandomBuffView> Offers,
     IReadOnlyList<RandomBuffView> Owned)
@@ -17,6 +30,10 @@ public sealed record RandomPlayerView(long Revision, int Round, int Coupons, boo
     public int PerformanceCoupons { get; init; }
     public bool CanLock { get; init; }
     public bool CanSkip { get; init; }
+    public int RerollCost { get; init; } = 1;
+    public int ExchangeCost { get; init; } = 500;
+    public bool CanUpgradeBase { get; init; }
+    public RandomBaseLevels BaseLevels { get; init; }
     public RandomBuffView? PendingActiveCard { get; init; }
     public IReadOnlyList<RandomActiveBinding> ActiveBindings { get; init; } = [];
     public IReadOnlyList<RandomSkillView> Skills { get; init; } = [];
@@ -40,6 +57,8 @@ public sealed record RandomAdminPlayerView(string SteamId, string Name, int Team
     public bool IsBot { get; init; }
     public long Revision { get; init; }
     public int PerformanceCoupons { get; init; }
+    public int RerollsThisRound { get; init; } = RerolledThisRound ? 1 : 0;
+    public int ExchangesThisRound { get; init; } = ExchangedThisRound ? 1 : 0;
 }
 public sealed record RandomAdminView(int Round, bool Running, IReadOnlyList<RandomAdminPlayerView> Players)
 {
@@ -61,6 +80,7 @@ public interface ICaorenCupRandomApi
     GameModeResult SkipDraft(CCSPlayerController player, long revision);
     GameModeResult Reroll(CCSPlayerController player, long revision);
     GameModeResult Exchange(CCSPlayerController player, long revision);
+    GameModeResult UpgradeBase(CCSPlayerController player, RandomBaseStat stat, long revision);
     GameModeResult SetLock(CCSPlayerController player, string key, long revision);
     GameModeResult Activate(CCSPlayerController player, string key, long revision);
     GameModeResult Debug(CCSPlayerController administrator, RandomDebugRequest request);

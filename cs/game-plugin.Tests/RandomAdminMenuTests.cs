@@ -26,7 +26,8 @@ public sealed class RandomAdminMenuTests
             [RandomCatalog.Cards[0].View(1), RandomCatalog.Cards[0].View(2)]);
         Assert.Equal("离线 · T · 本局参赛", RandomAdminMenuPresentation.Presence(player));
         Assert.Equal("测试玩家 · 离线 · 强化券 7 · BUFF 1", RandomAdminMenuPresentation.PlayerRow(player));
-        Assert.Equal("本回合：购买已用 · 重抽未用 · 兑换已用", RandomAdminMenuPresentation.RoundUsage(player));
+        Assert.Equal("本回合：购买已用 · 重抽0次 · 兑换1次", RandomAdminMenuPresentation.RoundUsage(player));
+        Assert.Contains("兑换3次", RandomAdminMenuPresentation.RoundUsage(player with { ExchangesThisRound = 3 }));
         Assert.Equal("在线 · 旁观 / 未分队 · 未参赛", RandomAdminMenuPresentation.Presence(player with { Team = 1, Connected = true, Participating = false }));
     }
 
