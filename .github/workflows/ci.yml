@@ -79,7 +79,7 @@ jobs:
       - name: Set up .NET
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 8.0.x
+          dotnet-version: 10.0.x
 
       - name: Restore mini games plugin
         working-directory: cs/mini-games-plugin
@@ -96,9 +96,10 @@ jobs:
       - name: Verify mini games package tree
         shell: pwsh
         working-directory: cs/mini-games-plugin
-        run: >-
-          ./scripts/Verify-Package.ps1
-          -OutputPath ./src/CS2MiniGames/bin/Release/net8.0
+        run: |
+          $outputPath = dotnet msbuild ./src/CS2MiniGames/CS2MiniGames.csproj -nologo -property:Configuration=Release -getProperty:TargetDir
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./scripts/Verify-Package.ps1 -OutputPath $outputPath.Trim()
 
   mc-static-checks:
     runs-on: ubuntu-latest
