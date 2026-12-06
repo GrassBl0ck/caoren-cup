@@ -18,7 +18,7 @@ const errors = {
   game_binding_required: '请先绑定当前 Steam 账号。',
   match_steam_locked: '请切回加入本场时使用的 Steam 账号。',
   cs2_perfect_world_running: '当前开着国服 CS2，请退出游戏后再点连接。',
-  cs2_launch_changed: 'CS2 已经启动，请再点一次连接。新键位将在下次启动时加载。',
+  cs2_launch_changed: '准备期间 CS2 已启动，请再点一次进服。',
   cs2_start_timeout: 'CS2 启动还没完成。游戏打开后可以重试。',
   steam_launch_failed: '无法打开 CS2。请重试，或复制连接指令。',
   room_not_ready: '当前不能开始。请检查参赛者准备状态和模式要求。',
@@ -231,12 +231,19 @@ function render() {
   setVisible('phase', inRoom);
   setVisible('enter-room', !inRoom);
   setVisible('enter-host', !inRoom && account?.canHost === true);
+  setVisible('tutorial-start', !inRoom);
+  byId('rules').textContent = inRoom ? '赛前指引' : '使用指引';
   byId('entry-label').textContent = account?.canHost ? '玩家身份' : account ? '进入房间' : '登录 / 注册';
   renderAccountAvatar(room?.profile ?? account);
   setVisible('room-floor', inRoom);
   byId('rules').classList.toggle('is-new', !!account?.guidePending);
   byId('phase').textContent = waiting ? (modeLabel(currentMode) || '比赛') + '候场'
     : labels[state?.phase] || state?.phase || '比赛房间';
+  const activity = inRoom ? globalThis.caorenRoomTutorial?.serverActivityGuide(server, selectedModeId) : null;
+  const activityGuide = byId('server-activity-guide');
+  activityGuide.textContent = activity?.title ?? '';
+  activityGuide.dataset.modeId = activity?.modeId ?? '';
+  setVisible('server-activity-guide', !!activity);
   setVisible('roster', !!state);
   const changeMode = forHost && waiting && !!room?.modes?.length;
   setVisible('mode-edit', changeMode);
@@ -366,6 +373,17 @@ function render() {
   const items = me?.gameRole === 'Undercover' ? Object.values(me.taskGrid ?? {}) : [];
   setVisible('tasks', items.length > 0);
   byId('task-list').replaceChildren(...items.map(item => textElement('li', item.description || item.title || '未命名任务')));
+  document.dispatchEvent(new CustomEvent('caoren-tutorial-state', { detail: {
+    account: !!account,
+    inRoom,
+    steamBound: activeSteamBound && (!me || canMatch || me.role !== 'Player'),
+    canJoin: !byId('join-player').hidden,
+    canReady: !byId('ready').hidden && !me?.lobbyReady,
+    canContinue: inRoom && !byId('phase-page').hidden,
+    canConnect: !byId('connect').hidden,
+    canConfirmGameReady: !byId('game-ready').hidden,
+    connected: seat ? !!seat.connected : receivedGameConnection,
+  } }));
   publishPlayerAction();
 }
 
@@ -430,6 +448,7 @@ async function refresh() {
     }
     if (byId('feedback').dataset.source === 'refresh') feedback('');
     if (room?.state.matchId !== roomReply.body.state?.matchId) {
+      if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
       pendingJoin = false;
       receivedGameConnection = false;
       requestedConnectionAt = undefined;
@@ -495,7 +514,7 @@ async function connect() {
   const matchId = room.state.matchId;
   pendingJoin = true;
   requestedConnectionAt = undefined;
-  feedback('正在通过 Steam 连接 CS2。');
+  feedback('正在准备进服。菜单资源需要更新时，会交给 Steam 自动下载。');
   render();
   try {
     const result = await desktop.connectGameServer(server.connectUrl, room.selectedSteamId);
@@ -506,7 +525,7 @@ async function connect() {
       return;
     }
     pendingJoin = false;
-    feedback(errors[result.reason] || '连接请求失败，请重试。');
+    if (result.reason !== 'game_connect_cancelled') feedback(result.message || errors[result.reason] || '连接请求失败，请重试。');
   } catch {
     if (matchId !== room?.state.matchId) return;
     pendingJoin = false;
@@ -524,6 +543,7 @@ function selectView(view) {
 }
 
 function leaveRoomView(closeWindows = true) {
+  if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
   viewEpoch++;
   inRoom = false;
   byId('entry-message').textContent = '';
@@ -653,7 +673,8 @@ byId('about-download').onclick = async () => {
 byId('player-view').onclick = () => desktop.openRoomPage('phase');
 byId('account').onclick = () => desktop.openRoomPage(account ? 'account' : 'login');
 async function openGuide() {
-  if (!await desktop.openRoomPage('rules') || !account?.guidePending) return;
+  const mode = inRoom ? room?.state?.matchOptions?.gameModeId : undefined;
+  if (!await desktop.openRoomPage('rules', mode) || !account?.guidePending) return;
   const currentAccount = account;
   const visit = await desktop.roomRequest('visit', { readGuide: true }).catch(() => null);
   if (visit?.body.success && account?.identityId === currentAccount.identityId) {
@@ -662,6 +683,9 @@ async function openGuide() {
   }
 }
 byId('rules').onclick = openGuide;
+byId('server-activity-guide').onclick = event => {
+  if (event.currentTarget.dataset.modeId) void desktop.openRoomPage('rules', event.currentTarget.dataset.modeId);
+};
 desktop.onRoomGuide(openGuide);
 byId('skins').onclick = () => desktop.openRoomPage('skins');
 const historyMatches = byId('history-matches');

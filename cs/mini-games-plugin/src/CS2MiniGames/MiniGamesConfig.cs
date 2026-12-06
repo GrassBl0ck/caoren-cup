@@ -1,4 +1,5 @@
 using CounterStrikeSharp.API.Core;
+using CS2MiniGames.Snake;
 
 namespace CS2MiniGames;
 
@@ -17,6 +18,7 @@ public sealed class MiniGamesConfig : BasePluginConfig
     public int HorizontalRepeatIntervalMs { get; set; } = 50;
 
     public int LinesPerLevel { get; set; } = 10;
+    public SnakeSettings? Snake { get; set; }
 
     public MiniGamesConfig Normalize(Action<string> warn)
     {
@@ -54,7 +56,8 @@ public sealed class MiniGamesConfig : BasePluginConfig
                 20,
                 500,
                 warn),
-            LinesPerLevel = Clamp(nameof(LinesPerLevel), LinesPerLevel, 1, 50, warn)
+            LinesPerLevel = Clamp(nameof(LinesPerLevel), LinesPerLevel, 1, 50, warn),
+            Snake = Snake
         };
     }
 

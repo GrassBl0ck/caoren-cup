@@ -32,7 +32,7 @@ function Read-ServerPackageManifest {
     $names = @{}
     $directories = @{}
     foreach ($plugin in $manifest.plugins) {
-        if ($plugin.name -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $names.ContainsKey($plugin.name)) {
+        if ($plugin.name -notmatch '^[A-Za-z][A-Za-z0-9_-]*$' -or $names.ContainsKey($plugin.name)) {
             throw "Duplicate or invalid module: $($plugin.name)"
         }
         if ($plugin.directory -match '(^|[\\/])\.\.([\\/]|$)' -or
@@ -50,6 +50,14 @@ function Read-ServerPackageManifest {
     }
     $contractProject = Resolve-ReleasePath $RepoRoot $manifest.contracts.project
     if (-not (Test-Path -LiteralPath $contractProject -PathType Leaf)) { throw 'Missing contracts project' }
+    if ($manifest.PSObject.Properties['adminApi']) {
+        $api = $manifest.adminApi
+        $apiProject = Resolve-ReleasePath $RepoRoot $api.project
+        if ($api.name -cne 'CS2-SimpleAdminApi' -or -not (Test-Path -LiteralPath $apiProject -PathType Leaf) -or
+            [IO.Path]::GetFileNameWithoutExtension($apiProject) -cne $api.name) {
+            throw 'Missing or invalid shared administrator API project'
+        }
+    }
     return $manifest
 }
 
@@ -216,6 +224,8 @@ function Copy-ReleasePublishTree {
             $item.Name -in @('CaorenCupContracts.dll', 'CaorenCupContracts.pdb', 'CaorenCupContracts.deps.json', 'CounterStrikeSharp.API.dll', 'CounterStrikeSharp.API.pdb', 'CounterStrikeSharp.API.xml')) { continue }
         $allowed = $relative -match '\.(dll|pdb|so|dylib)$|(\.deps|\.runtimeconfig)\.json$' -or
             $relative -match '^data/(skin-rarities\.json|(en|zh-CN)/(skins|stickers|music|keychains|gloves|collectibles|agents)\.json)$' -or
+            $relative -match '^Database/Migrations/(Mysql|Sqlite)/[0-9]{3}_[A-Za-z0-9_]+\.sql$' -or
+            $relative -match '^lang/[a-z]{2,3}(?:-[a-z]{4})?(?:-(?:[a-z]{2}|[0-9]{3}))?\.json$' -or
             $item.Name -in @('LICENSE', 'LICENSE.txt', 'README.md', 'UPSTREAM.md')
         if (-not $allowed) { continue }
         $null = Resolve-ReleasePath $Source $relative

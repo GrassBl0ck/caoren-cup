@@ -10,21 +10,15 @@ public enum CaorenCupChatAudience { Private, Group, Global }
 /// <summary>所有实际输出按接收范围选择颜色；分行和长消息的每一条均带一个统一前缀。</summary>
 public static class CaorenCupChat
 {
-    public const string Tag = "[草人杯]";
+    public const string Tag = "[草台杯]";
     public const int MaxChatBytes = 240;
-    private const string HelpTag = "[草台杯]";
+    private const string LegacyTag = "[草人杯]";
 
-    private static string Body(string message, string tag = Tag)
-    {
-        var body = message.Replace(Tag, string.Empty, StringComparison.Ordinal);
-        if (tag != Tag) body = body.Replace(tag, string.Empty, StringComparison.Ordinal);
-        return body.Trim();
-    }
+    private static string Body(string message) => message
+        .Replace(Tag, string.Empty, StringComparison.Ordinal)
+        .Replace(LegacyTag, string.Empty, StringComparison.Ordinal).Trim();
 
-    public static string FormatMessage(string message, CaorenCupChatAudience audience) =>
-        FormatMessage(message, audience, Tag);
-
-    private static string FormatMessage(string message, CaorenCupChatAudience audience, string tag)
+    public static string FormatMessage(string message, CaorenCupChatAudience audience)
     {
         char color = audience switch
         {
@@ -33,7 +27,7 @@ public static class CaorenCupChat
             CaorenCupChatAudience.Global => ChatColors.Red,
             _ => throw new ArgumentOutOfRangeException(nameof(audience)),
         };
-        return $" {color}{tag}{ChatColors.Default} {Body(message, tag)}";
+        return $" {color}{Tag}{ChatColors.Default} {Body(message)}";
     }
 
     public static string FormatPrivateMessage(string message) => FormatMessage(message, CaorenCupChatAudience.Private);
@@ -49,17 +43,13 @@ public static class CaorenCupChat
     public static string FormatHelpMenuLine(string message) => FormatPrivateMessage(StripChatColors(message));
 
     // 此入口也是实际发送路径的可测试边界：测试替换传输，不替换格式化或分行规则。
-    public static void Send(string message, CaorenCupChatAudience audience, Action<string> send) =>
-        Send(message, audience, send, Tag);
-
-    // 帮助导航先使用现行名称；其他功能的既有消息不在本次改名范围内。
     public static void SendHelp(string message, Action<string> send) =>
-        Send(message, CaorenCupChatAudience.Private, send, HelpTag);
+        Send(message, CaorenCupChatAudience.Private, send);
 
-    private static void Send(string message, CaorenCupChatAudience audience, Action<string> send, string tag)
+    public static void Send(string message, CaorenCupChatAudience audience, Action<string> send)
     {
-        var capacity = MaxChatBytes - Encoding.UTF8.GetByteCount(FormatMessage(string.Empty, audience, tag));
-        foreach (var line in Body(message, tag).Replace("\r", string.Empty).Split('\n'))
+        var capacity = MaxChatBytes - Encoding.UTF8.GetByteCount(FormatMessage(string.Empty, audience));
+        foreach (var line in Body(message).Replace("\r", string.Empty).Split('\n'))
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
             var chunk = new StringBuilder();
@@ -68,14 +58,14 @@ public static class CaorenCupChat
             {
                 if (bytes + rune.Utf8SequenceLength > capacity)
                 {
-                    send(FormatMessage(chunk.ToString(), audience, tag));
+                    send(FormatMessage(chunk.ToString(), audience));
                     chunk.Clear();
                     bytes = 0;
                 }
                 chunk.Append(rune.ToString());
                 bytes += rune.Utf8SequenceLength;
             }
-            if (chunk.Length > 0) send(FormatMessage(chunk.ToString(), audience, tag));
+            if (chunk.Length > 0) send(FormatMessage(chunk.ToString(), audience));
         }
     }
 

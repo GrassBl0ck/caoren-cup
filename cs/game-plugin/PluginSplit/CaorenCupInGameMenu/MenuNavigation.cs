@@ -33,6 +33,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void RenderAdminNavigation(CCSPlayerController player)
     {
+        RenderAdminModeAvailability(player);
         var sid = player.SteamID.ToString();
         var view = _adminVoteViews.GetValueOrDefault(sid);
         const string root = "快捷指令";
@@ -41,16 +42,28 @@ public sealed partial class CaorenCupInGameMenuPlugin
         switch (view)
         {
             case AdminVoteView.Home: trail = [root]; break;
-            case AdminVoteView.Broadcast: trail = [root, "全服广播"]; tab = "admin_broadcast_open"; break;
+            case AdminVoteView.PlayerManagement: trail = [root, "玩家管理"]; break;
+            case AdminVoteView.Communications: trail = [root, "全服沟通"]; break;
+            case AdminVoteView.ServerManagement: trail = [root, "服务器管理"]; break;
+            case AdminVoteView.AdminTool when _adminToolSessions.TryGetValue(sid, out var tool):
+                var group = tool.Origin switch
+                {
+                    AdminVoteView.PlayerManagement => "玩家管理",
+                    AdminVoteView.Shortcuts => "玩家与装备",
+                    _ => "服务器管理"
+                };
+                trail = [root, group, .. tool.Path.TakeLast(AncestorSlots - 2).Select(page => page.Title)];
+                break;
+            case AdminVoteView.Broadcast: trail = [root, "全服沟通", "全服广播"]; tab = "admin_broadcast_open"; break;
             case AdminVoteView.Shortcuts when _shortcuts.TryGetValue(sid, out var shortcuts):
                 trail = [root, .. shortcuts.PathLabels];
                 tab = shortcuts.Section switch { ShortcutSection.Equipment => "shortcut_equipment",
                     ShortcutSection.HealthCap => "shortcut_cap", _ => "shortcut_match" };
                 break;
-            case AdminVoteView.Management: trail = [root, "投票"]; tab = "admin_vote_open"; break;
-            case AdminVoteView.Preview: trail = [root, "投票", "确认发起"]; tab = "admin_vote_open"; break;
-            case AdminVoteView.CancelConfirmation: trail = [root, "投票", "确认取消"]; tab = "admin_vote_open"; break;
-            case AdminVoteView.Audio: trail = [root, "音乐与音频"]; tab = "admin_audio_open"; break;
+            case AdminVoteView.Management: trail = [root, "全服沟通", "投票"]; tab = "admin_vote_open"; break;
+            case AdminVoteView.Preview: trail = [root, "全服沟通", "投票", "确认发起"]; tab = "admin_vote_open"; break;
+            case AdminVoteView.CancelConfirmation: trail = [root, "全服沟通", "投票", "确认取消"]; tab = "admin_vote_open"; break;
+            case AdminVoteView.Audio: trail = [root, "全服沟通", "音乐与音频"]; tab = "admin_audio_open"; break;
             case AdminVoteView.Ability:
                 var ability = GetAbilityMenuState(sid);
                 trail = ability.Mode == AbilityMenuMode.Players ? [root, "异能"] : [root, "异能", "为 " + ability.TargetName + " 选择职业"];
@@ -75,7 +88,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (_adminTrails.TryGetValue(sid, out var old) && old.SequenceEqual(trail)) return;
         _adminTrails[sid] = trail;
         PaintTrail(player, _surface, trail);
-        _surface.SetClass(player, "admin_categories", "Hidden", !IsQuickView(view));
+        _surface.SetClass(player, "admin_categories", "Hidden", view != AdminVoteView.Home);
         _surface.SetClass(player, "admin_categories", "Directory", view == AdminVoteView.Home);
         _shortcuts.TryGetValue(sid, out var equipment);
         bool showOperations = view == AdminVoteView.Shortcuts && equipment?.Section == ShortcutSection.Equipment;
@@ -91,12 +104,23 @@ public sealed partial class CaorenCupInGameMenuPlugin
             _surface.SetClass(player, id, "CaorenTabSelected", id == tab);
     }
 
+    private void RenderAdminModeAvailability(CCSPlayerController player)
+    {
+        _surface.SetClass(player, "admin_ability_open", "Hidden", !AbilityMenuAvailable);
+        _surface.SetClass(player, "admin_random_open", "Hidden", !RandomMenuAvailable);
+    }
+
     private bool HandleAdminTrailClick(CCSPlayerController player, string button)
     {
         var sid = player.SteamID.ToString();
         if (!_adminTrails.TryGetValue(sid, out var trail) || !TryAncestor(button, trail, out var depth)) return false;
         var view = _adminVoteViews.GetValueOrDefault(sid);
         if (depth == 0 && IsQuickView(view)) SetAdminVoteView(player, AdminVoteView.Home);
+        else if (view == AdminVoteView.AdminTool && depth == 1 && _adminToolSessions.TryGetValue(sid, out var tool))
+        {
+            if (tool.Origin == AdminVoteView.Shortcuts) OpenEquipmentCategory(player);
+            else SetAdminVoteView(player, tool.Origin);
+        }
         else if (view == AdminVoteView.Shortcuts && _shortcuts.TryGetValue(sid, out var menu))
         {
             if (menu.BackTo(depth - 1)) RenderShortcuts(player, menu);
@@ -115,9 +139,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
             PersonalView.HudEditor => ["个人设置", "HUD 位置"],
             PersonalView.Settings => ["个人设置"],
             PersonalView.Stats => ["趣味数据"],
-            PersonalView.Guide => ["打开指引"],
             PersonalView.Random when _randomMenus.TryGetValue(sid, out var random) => RandomTrail(random),
-            _ => ["玩家指令"]
+            PersonalView.Commands => ["玩家指令"],
+            _ => ["本局与常用"]
         };
         if (_playerTrails.TryGetValue(sid, out var old) && old.SequenceEqual(trail)) return;
         _playerTrails[sid] = trail;

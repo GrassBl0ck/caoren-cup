@@ -44,31 +44,17 @@ internal static class PluginHelpCatalog
         yield return "全局血量上下限｜限制模块回血和扣血｜/hpcap <最小血量> <最大血量>";
     }
 
-    internal static IEnumerable<string> RenderGameModes(IReadOnlyList<GameModeDescriptor> modes, IReadOnlyList<CaorenCupModuleDescriptor> modules)
+    internal static IEnumerable<string> RenderGameModes(IReadOnlyList<GameModeDescriptor> modes)
     {
-        yield return "=== 草台杯 比赛模式 ===";
-        yield return "/gm（/gamemode）：查看帮助；选择、开局、停止和查模式状态仅限管理员。";
+        yield return "/gm：查看模式用法。选择、启动、停止与查状态仅限管理员。";
         var available = modes.Where(mode => mode.Available).ToArray();
-        if (available.Length == 0) yield return "当前没有注册且可用的比赛模式。";
         foreach (var mode in available)
             yield return mode.Id == "duel"
                 ? "/gm duel：选择单挑（管理员）；选择后用 /gm start 开始热身。"
+                : mode.WaitingOnly ? $"/gm {mode.Id}：切到{mode.DisplayName}。"
                 : $"/gm {mode.Id}：选择{mode.DisplayName}。";
         if (available.Any(mode => mode.Id == "duel"))
             yield return "/gm duel help：所有玩家可查看单挑帮助；其他单挑子命令仅限管理员。";
-        else
-            yield return "单挑：本服当前不可用；可用时在此列出。";
-        if (available.Any(mode => mode.Id == "unbalanced"))
-            yield return "阵营技能点｜非对称竞技默认开启｜.sp 1/3/5/rand 使用；/sp buy <1～5> 购买；管理员 /sp 管理。";
-        yield return "/gm status 查状态；/gm start 启动已选模式；/gm stop 停止。";
-        yield return "正式比赛：管理员 /pause（/p）、/unpause（/up）；玩家冻结时间可用 /tac（战术）、/tech（技术）。";
-        yield return "/ccrestore <回合数>：恢复自动回合备份（管理员）。";
-        yield return "其他小游戏｜已安装小游戏插件时，用 /minigames 查看列表。";
-        var loaded = modules.Select(module => module.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        if (loaded.Contains("BombQuizFeature"))
-        {
-            yield return "=== 小玩法（不切换比赛模式） ===";
-            yield return "黑客攻防｜下包后参与答题｜管理员 /bq <题型组合> [强制秒数] [CT延迟秒数]；/bq 0 关闭。";
-        }
+        yield return "/gm status 查状态；/gm start 启动已选模式；/gm stop 停止并回无限热身。";
     }
 }

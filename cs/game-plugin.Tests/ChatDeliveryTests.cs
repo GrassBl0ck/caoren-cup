@@ -27,8 +27,8 @@ public sealed class ChatDeliveryTests
         };
         Assert.All(received, item =>
         {
-            Assert.StartsWith($" {color}[草人杯]{ChatColors.Default} ", item.Text);
-            Assert.Equal(1, item.Text.Split("[草人杯]").Length - 1);
+            Assert.StartsWith($" {color}[草台杯]{ChatColors.Default} ", item.Text);
+            Assert.Equal(1, item.Text.Split("[草台杯]").Length - 1);
             Assert.DoesNotContain('\n', item.Text);
         });
         Assert.DoesNotContain(received, item => item.Recipient == "敌方");
@@ -64,6 +64,6 @@ public sealed class ChatDeliveryTests
     public void Console_output_has_one_plain_prefix_and_no_chat_color_controls()
     {
         var result = CaorenCupChat.FormatConsoleMessage($"{ChatColors.Red}[草人杯][草人杯] 已恢复{ChatColors.Default}");
-        Assert.Equal("[草人杯] 已恢复", result);
+        Assert.Equal("[草台杯] 已恢复", result);
     }
 }

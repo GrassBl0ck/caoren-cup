@@ -6,28 +6,31 @@ namespace CS2MiniGames.Framework;
 
 public static class PlayerMovementGuard
 {
-    public static void Freeze(CCSPlayerController? controller) =>
-        SetMoveType(controller, MoveType_t.MOVETYPE_NONE, actualMoveType: 0);
-
-    public static void Restore(CCSPlayerController? controller) =>
-        SetMoveType(controller, MoveType_t.MOVETYPE_WALK, actualMoveType: 2);
-
-    private static void SetMoveType(
-        CCSPlayerController? controller,
-        MoveType_t moveType,
-        int actualMoveType)
+    public static Action? Freeze(CCSPlayerController? controller)
     {
         if (controller is null || !controller.IsValid)
-        {
-            return;
-        }
+            return null;
 
         var pawn = controller.PlayerPawn.Value;
-        if (pawn is null || !pawn.IsValid)
+        if (pawn is null || !pawn.IsValid || pawn.MoveType != MoveType_t.MOVETYPE_WALK)
+            return null;
+        var handle = controller.PlayerPawn.Raw;
+        try { SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, 0); }
+        catch
         {
-            return;
+            SetMoveType(pawn, MoveType_t.MOVETYPE_WALK, 2);
+            throw;
         }
+        return () =>
+        {
+            if (controller.IsValid && controller.PlayerPawn.Raw == handle &&
+                pawn.IsValid && pawn.MoveType == MoveType_t.MOVETYPE_NONE)
+                SetMoveType(pawn, MoveType_t.MOVETYPE_WALK, 2);
+        };
+    }
 
+    private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t moveType, int actualMoveType)
+    {
         pawn.MoveType = moveType;
         Schema.SetSchemaValue(
             pawn.Handle,

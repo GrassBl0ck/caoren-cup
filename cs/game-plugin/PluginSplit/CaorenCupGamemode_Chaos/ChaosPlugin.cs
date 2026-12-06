@@ -15,15 +15,16 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     public readonly FakeConVar<int> Interval = new("css_chaos_interval","轮盘每组持续的正式回合数",1);
     public readonly FakeConVar<int> Budget = new("css_chaos_budget","每组影响力预算",7);
     public GameModeDescriptor Descriptor { get; } = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, 15, [
+        new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
         new("css_chaos_interval",GameModeCvarType.Integer,"1","1","30"),
         new("css_chaos_budget",GameModeCvarType.Integer,"7","1") ]);
-    private readonly RoundInventory _inventory;
+    private readonly RoundInventory _inventory = new();
+    private int? _announceAfterTick;
     private readonly ChaosRevealHud _hud = new();
     private readonly ChaosReveal _reveal;
     private bool _newGroup;
     public ChaosPlugin()
     {
-        _inventory = new(AbortGroup);
         _reveal = new(_hud, AnnounceDetails, LogHudError);
     }
     private static void LogHudError(string message) => Console.Error.WriteLine("[草台杯] 轮盘 HUD：" + message);
@@ -54,14 +55,36 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         _inventory.Init(this);
         CaorenCupGameModeRegistry.Register(this);
         RegisterEventHandler<EventRoundPrestart>((_,_) => { BeginRound(); return HookResult.Continue; },HookMode.Pre);
-        RegisterEventHandler<EventRoundStart>((_,_) => { BeginRound(); if (_live) _inventory.FreezeOrSpawn(); Announce(); return HookResult.Continue; });
-        RegisterEventHandler<EventRoundFreezeEnd>((_,_) => { _reveal.EndFreeze(); _clockRunning=_live; foreach(var c in _cycles)c.Start(); return HookResult.Continue; });
+        RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            BeginRound();
+            if (_live)
+            {
+                _inventory.FreezeOrSpawn();
+                _announceAfterTick = Server.TickCount + 1;
+            }
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventRoundFreezeEnd>((_, _) =>
+        {
+            if (_announceAfterTick.HasValue) Announce(freezeEnded: true);
+            _reveal.EndFreeze();
+            _clockRunning = _live;
+            foreach (var clock in _cycles) clock.Start();
+            return HookResult.Continue;
+        });
         RegisterEventHandler<EventRoundEnd>((e,_) => {
+            _announceAfterTick = null;
             _reveal.Cancel();
             if (_live && e.Winner is 2 or 3) _rounds.Scored();
             _clockRunning=false; _inventory.EndRound(); return HookResult.Continue;
         });
-        RegisterListener<Listeners.OnTick>(() => { if (_live) _reveal.Tick(Server.CurrentTime); TickCycles(); });
+        RegisterListener<Listeners.OnTick>(() =>
+        {
+            if (_announceAfterTick is { } tick && Server.TickCount >= tick) Announce();
+            if (_live) _reveal.Tick(Server.CurrentTime);
+            TickCycles();
+        });
         RegisterListener<Listeners.OnMapEnd>(StopEffects);
         AddCommand("css_chaosinfo","查看当前规则轮盘效果",Info);
     }
@@ -228,15 +251,20 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         if(!_clockRunning || !_live || _cycles.Count==0) return;
         try { foreach(var clock in _cycles) clock.Tick(); } catch(Exception ex){ AbortGroup(ex); }
     }
-    private void Announce()
+    private void Announce(bool freezeEnded = false)
     {
+        if (!freezeEnded && CaorenCupFirstRoundGuideAccess.TryGet()?.HoldsRoundPresentation("chaos") == true) return;
+        _announceAfterTick = null;
         if (!_live || _announced || _rotation.LastRound<1) return;
         _announced=true;
         if (_active.Count == 0) { ChaosChat.Global("规则轮盘｜"+_notice); return; }
         if (!_newGroup || _pool == null) return;
         var rules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
-        var freeze = rules is {FreezePeriod:true} ? (float)NumericCvar.Read("mp_freezetime") : 0f;
-        _reveal.Start(_active, _pool.Rules, Server.CurrentTime, freeze, Random.Shared);
+        var now = Server.CurrentTime;
+        var freeze = !freezeEnded && rules is { FreezePeriod: true }
+            ? Math.Max(0f, rules.RoundStartTime - now)
+            : 0f;
+        _reveal.Start(_active, _pool.Rules, now, freeze, Random.Shared);
     }
     private void AnnounceDetails(IReadOnlyList<ChaosRule> group)
     {
@@ -263,6 +291,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         _reveal.Cancel();
         try { _hud.Remove(); } catch (Exception ex) { LogHudError(ex.Message); }
         _warmingUp = false;
+        _announceAfterTick = null;
         _newGroup=false;
         _live=false; _inventory.EndRound(); ClearGroup(); _rotation.Reset(); _rounds.Reset(); _previous.Clear(); _notice=""; _announced=false;
     }

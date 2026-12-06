@@ -37,6 +37,8 @@ public interface ICaorenCupMatchAdministration
 public interface ICaorenCupHostedMatchAdministration : ICaorenCupMatchAdministration
 {
     bool ControlsMatch { get; }
+    string? ActiveModeId => null;
+    FirstRoundGuideMatch? LiveFirstRound => null;
 }
 
 public static class CaorenCupMatchAdministration
@@ -46,6 +48,14 @@ public static class CaorenCupMatchAdministration
     public static ICaorenCupMatchAdministration? Current => CaorenCupCoreAccess.TryGet() as ICaorenCupMatchAdministration;
     public static ICaorenCupHostedMatchAdministration? Hosted =>
         Volatile.Read(ref _hosted) is { ControlsMatch: true } owner ? owner : null;
+
+    public static string? GetActiveGameModeId(ICaorenCupGameModeRuntime? runtime)
+    {
+        // A hosted match can hold control before its mode has started. Do not fall back to an old mode.
+        if (Hosted is { } hosted) return hosted.ActiveModeId;
+        return runtime?.State is { Lifecycle: GameModeLifecycleState.Warmup or GameModeLifecycleState.Live, ModeId: { } mode }
+            ? mode : runtime?.RunningWaitingMode?.Id;
+    }
 
     public static void PublishHosted(ICaorenCupHostedMatchAdministration owner)
     {

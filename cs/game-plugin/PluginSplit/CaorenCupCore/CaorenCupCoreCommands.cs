@@ -59,6 +59,7 @@ public sealed partial class CaorenCupCorePlugin
         AddCommand("gamemode", "统一切换和控制游戏模式", OnGameModeCommand);
         AddCommand("gm", "统一切换和控制游戏模式（简写）", OnGameModeCommand);
         AddCommand("css_gm", "统一切换和控制游戏模式（菜单与聊天）", OnGameModeCommand);
+        AddCommand("css_cckey", "执行当前模式的客户端共享键位", OnClientModeKey);
         AddCommand("gamemode_cvar", "设置当前游戏模式 CVar", OnGameModeCvarCommand);
         AddCommand("ccrestore", "恢复指定回合的自动备份。用法：/ccrestore <回合数>", OnRestoreRoundCommand);
         AddCommand("css_ccrestore", "恢复指定回合的自动备份。用法：/ccrestore <回合数>", OnRestoreRoundCommand);
@@ -79,7 +80,7 @@ public sealed partial class CaorenCupCorePlugin
         if (player is null) return;
         CaorenCupChat.PrintHelpToChat(player, "=== 草台杯 总指令菜单 ===");
         CaorenCupChat.PrintHelpToChat(player, "/mod（/mods、/modifications）：规则与效果指令目录");
-        CaorenCupChat.PrintHelpToChat(player, "/gm（/gamemode）：比赛模式和小游戏帮助；模式操作仅限管理员");
+        CaorenCupChat.PrintHelpToChat(player, "/gm（/gamemode）：比赛模式帮助；模式操作仅限管理员");
         CaorenCupChat.PrintHelpToChat(player, "/crhp（或 .hp）：查询本回合造成的伤害");
         CaorenCupChat.PrintHelpToChat(player, "/cm（/crcmenu）：打开玩家菜单");
         CaorenCupChat.PrintHelpToChat(player, "/status [模块名]：查看模块状态；不填列出已加载的模块");
@@ -251,7 +252,12 @@ public sealed partial class CaorenCupCorePlugin
 
     private HookResult OnNoclipCommand(CCSPlayerController? player, CommandInfo info)
     {
-        if (player is null || _allowPlayerNoclip) return HookResult.Continue;
+        if (player is null) return HookResult.Continue;
+        if (_allowPlayerNoclip)
+        {
+            if (player.IsValid) MiniGameMovementAccess.CloseForMovementChange(player.Slot);
+            return HookResult.Continue;
+        }
         // Closing the entry must never prevent a player who is already flying from exiting.
         var pawn = player.PlayerPawn.Value;
         if (pawn is { IsValid: true } && (pawn.MoveType == MoveType_t.MOVETYPE_NOCLIP || pawn.ActualMoveType == MoveType_t.MOVETYPE_NOCLIP))
@@ -263,9 +269,13 @@ public sealed partial class CaorenCupCorePlugin
 
     private void OnCommandNoclip(CCSPlayerController? player, CommandInfo info)
     {
+        var argument = info.ArgCount < 2 ? string.Empty : info.GetArg(1).Trim().ToLowerInvariant();
+        // Core owns the canonical command. Keep policy tokens and delegate player targets.
+        if (argument is not ("" or "1" or "on" or "true" or "enable" or "0" or "off" or "false" or "disable" or "status")
+            && TargetedNoclipCommand.TryInvoke(player, info)) return;
         if (!HasRoot(player)) { Reply(player, "你没有权限修改 noclip 开关。"); return; }
         if (info.ArgCount < 2) { ReplyNoclipStatus(player); return; }
-        switch (info.GetArg(1).Trim().ToLowerInvariant())
+        switch (argument)
         {
             case "1": case "on": case "true": case "enable":
                 _allowPlayerNoclip = true;
@@ -360,7 +370,7 @@ public sealed partial class CaorenCupCorePlugin
     {
         if (info.ArgCount < 2)
         {
-            foreach (var line in PluginHelpCatalog.RenderGameModes(GameModes.AvailableModes, CaorenCupModuleRegistry.Snapshot()))
+            foreach (var line in PluginHelpCatalog.RenderGameModes(GameModes.AvailableModes))
                 CaorenCupCommandHelp.ReplyLine(player, line);
             return;
         }
@@ -395,8 +405,18 @@ public sealed partial class CaorenCupCorePlugin
             "stop" => ApplyMatchAdminAction(new(MatchAdminAction.Stop)),
             _ => ApplyMatchAdminAction(new(MatchAdminAction.SelectMode, ModeId: action)),
         };
-        if (!result.Success || action == "status" || (action == "stop" && (result.Pending || before == GameModes.State.Revision || GameModes.State.ModeId is null)))
+        if (!result.Success || action == "status" ||
+            (action == "stop" && (result.Pending || before == GameModes.State.Revision ||
+                (GameModes.State.ModeId is null && GameModes.RunningWaitingMode is null))))
             Reply(player, result.Message);
+    }
+
+    private void OnClientModeKey(CCSPlayerController? player, CommandInfo info)
+    {
+        if (player is not { IsValid: true, IsBot: false, IsHLTV: false }) return;
+        var mode = CaorenCupMatchAdministration.GetActiveGameModeId(GameModes);
+        var command = GameModeKeyRouting.Resolve(mode, Enumerable.Range(1, Math.Clamp(info.ArgCount - 1, 0, 12)).Select(info.GetArg));
+        if (command is not null) player.ExecuteClientCommandFromServer(command);
     }
 
     private void OnGameModeCvarCommand(CCSPlayerController? player, CommandInfo info)

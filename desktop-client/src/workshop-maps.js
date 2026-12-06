@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
+const { setTimeout: delay } = require('node:timers/promises');
 const { findCs2Install, readVdf } = require('./cs2-key-config');
 const { inspectWindowsSteam } = require('./windows-steam');
 
@@ -23,6 +24,26 @@ const catalog = [
 ];
 const metadataUrl = 'https://api.steampowered.com/ISteamRemoteStorage/GetPublishedFileDetails/v1/';
 const slowNetwork = 'Steam 下载失败或等待超时，请检查 Steam 下载队列后重试，或启用支持 Steam 下载的加速器。';
+const officialGameAddress = /^(?:play\.caorencup\.icu|123\.206\.213\.166)(?::27015)?$/i;
+const menuResourceId = '3810054981';
+
+async function getWorkshopMetadata(request, ids, signal) {
+  const form = new URLSearchParams({ itemcount: String(ids.length) });
+  ids.forEach((id, i) => form.set('publishedfileids[' + i + ']', id));
+  const timeout = AbortSignal.timeout(4500);
+  const response = await request(metadataUrl, {
+    method: 'POST', body: form, redirect: 'error', signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+  });
+  if (!response.ok) throw Error('Workshop metadata unavailable');
+  const payload = await response.json();
+  return (payload.response?.publishedfiledetails || []).flatMap(item => {
+    const bytes = Number(item.file_size);
+    if (item.result !== 1 || Number(item.consumer_app_id) !== 730 || !Number.isSafeInteger(bytes) || bytes <= 0) return [];
+    // Preserve Steam's 64-bit content identifier without rounding it as a JavaScript number.
+    const manifest = typeof item.hcontent_file === 'string' && /^[1-9]\d*$/.test(item.hcontent_file) ? item.hcontent_file : undefined;
+    return [{ id: item.publishedfileid, bytes, manifest }];
+  });
+}
 
 async function readManifest(apps) {
   try {
@@ -57,6 +78,30 @@ async function installed(apps, manifest, map) {
   }
 }
 
+async function menuPackageOnDisk(apps, expected) {
+  const manifest = await readManifest(apps);
+  const record = manifest.workshopitemsinstalled?.[menuResourceId];
+  if (record?.manifest !== expected.manifest || Number(record.size) !== expected.bytes) return;
+  const directory = path.join(apps, 'workshop', 'content', '730', menuResourceId);
+  const entries = await fs.readdir(directory, { withFileTypes: true });
+  const names = new Set(entries.map(file => file.name));
+  const index = menuResourceId + '_dir.vpk';
+  if (!names.has(index) || !names.has(menuResourceId + '_000.vpk') || entries.some(file => !file.isFile())) return;
+  const files = await Promise.all(entries.map(entry => fs.stat(path.join(directory, entry.name))));
+  if (files.some(file => file.size <= 0) || files.reduce((sum, file) => sum + file.size, 0) !== expected.bytes) return;
+  const handle = await fs.open(path.join(directory, index), 'r');
+  try {
+    const header = Buffer.alloc(4);
+    if ((await handle.read(header)).bytesRead !== 4 || header.readUInt32LE() !== 0x55aa1234) return;
+  } finally { await handle.close(); }
+  if ((await readManifest(apps)).workshopitemsinstalled?.[menuResourceId]?.manifest !== expected.manifest) return;
+  return { changedAt: Math.max(...files.map(file => Math.max(file.mtimeMs, file.ctimeMs, file.birthtimeMs))) };
+}
+
+function workshopFailure(reason, message) {
+  return { ok: false, reason: 'workshop_' + reason, message };
+}
+
 function requestSteamDownload(exe, id) {
   return new Promise((resolve, reject) => {
     const child = spawn(exe, ['+workshop_download_item', '730', id], { windowsHide: true, stdio: 'ignore' });
@@ -88,12 +133,13 @@ async function checkSteamResult(job, id) {
 }
 
 class WorkshopMaps {
-  constructor({ inspect = inspectWindowsSteam, locate = findCs2Install, request = requestSteamDownload, fetchMetadata = fetch, now = Date.now } = {}) {
+  constructor({ inspect = inspectWindowsSteam, locate = findCs2Install, request = requestSteamDownload, fetchMetadata = fetch, now = Date.now, wait = delay } = {}) {
     this.inspect = inspect;
     this.locate = locate;
     this.request = request;
     this.fetchMetadata = fetchMetadata;
     this.now = now;
+    this.wait = wait;
     this.maps = catalog.map(map => ({ ...map }));
     this.jobs = new Map();
     this.metadataAt = -Infinity;
@@ -103,20 +149,12 @@ class WorkshopMaps {
   async refreshMetadata() {
     if (this.now() - this.metadataAt < 15 * 60_000) return;
     this.metadataAt = this.now();
-    const form = new URLSearchParams({ itemcount: String(this.maps.length) });
-    this.maps.forEach((map, i) => form.set('publishedfileids[' + i + ']', map.id));
     try {
-      const response = await this.fetchMetadata(metadataUrl, { method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(4500) });
-      if (!response.ok) return;
-      const payload = await response.json();
-      for (const item of payload.response?.publishedfiledetails || []) {
-        const map = this.maps.find(row => row.id === item.publishedfileid);
-        const bytes = Number(item.file_size);
-        if (map && item.result === 1 && Number(item.consumer_app_id) === 730 && Number.isSafeInteger(bytes) && bytes > 0) {
-          map.bytes = bytes;
-          // Steam reports the content handle as a decimal string. Never round 64-bit manifest IDs.
-          if (typeof item.hcontent_file === 'string' && /^[1-9]\d*$/.test(item.hcontent_file)) map.manifest = item.hcontent_file;
-        }
+      for (const item of await getWorkshopMetadata(this.fetchMetadata, this.maps.map(map => map.id))) {
+        const map = this.maps.find(row => row.id === item.id);
+        if (!map) continue;
+        map.bytes = item.bytes;
+        if (item.manifest) map.manifest = item.manifest;
       }
     } catch { /* The shipped catalog and Steam's own update manifest are still usable offline. */ }
   }
@@ -162,19 +200,69 @@ class WorkshopMaps {
     if (!this.maps.some(map => map.id === id)) return { error: '这张地图不在本期清单中。' };
     const context = await this.context();
     if (context.error) return { error: context.error };
-    const previous = this.jobs.get(id);
-    if (previous && !previous.failed && this.now() - previous.started < 10 * 60_000) return { ok: true };
-    const logPath = path.join(path.dirname(context.exe), 'logs', 'workshop_log.txt');
-    const job = { started: this.now(), logPath };
-    this.jobs.set(id, job);
     try {
-      job.logOffset = await fs.stat(logPath).then(stat => stat.size, () => 0);
-      await this.request(context.exe, id);
+      await this.requestDownload(context.exe, id, 10 * 60_000);
       return { ok: true };
     } catch {
-      this.jobs.delete(id);
       return { error: '无法把地图交给 Steam，请确认 Steam 已打开后重试。' };
     }
+  }
+
+  async requestDownload(exe, id, maxAge) {
+    const logPath = path.join(path.dirname(exe), 'logs', 'workshop_log.txt');
+    let job = this.jobs.get(id);
+    if (!job || job.failed || job.logPath !== logPath || this.now() - job.started >= maxAge) {
+      job = { started: this.now(), logPath };
+      const current = job;
+      current.requested = (async () => {
+        current.logOffset = await fs.stat(logPath).then(stat => stat.size, () => 0);
+        await this.request(exe, id);
+      })();
+      this.jobs.set(id, current);
+    }
+    try {
+      await job.requested;
+      return job;
+    } catch (error) {
+      if (this.jobs.get(id) === job) this.jobs.delete(id);
+      throw error;
+    }
+  }
+
+  async prepareOfficialResources(address, steam, signal) {
+    if (!officialGameAddress.test(address)) return;
+    let expected;
+    try {
+      expected = (await getWorkshopMetadata(this.fetchMetadata, [menuResourceId], signal)).find(item => item.id === menuResourceId);
+    } catch { /* The official server must not accept an old cache on a failed version lookup. */ }
+    signal?.throwIfAborted();
+    if (!expected?.manifest) return workshopFailure('version_unavailable', '暂时无法从 Steam 确认菜单资源版本，请稍后再试。');
+    let apps;
+    try { ({ apps } = await this.locate(path.dirname(steam.steamExe))); }
+    catch { return workshopFailure('library_unavailable', '找不到 CS2 的 Steam 游戏库。请确认已安装 CS2，再点进服。'); }
+    signal?.throwIfAborted();
+    const local = await menuPackageOnDisk(apps, expected).catch(() => undefined);
+    if (steam.running && (!local || (steam.gameStartedAt && local.changedAt > steam.gameStartedAt))) {
+      return workshopFailure('close_cs2', '菜单资源需要更新。请退出 CS2，保持 Steam 打开，再点一次进服。');
+    }
+    if (local) return { ok: true };
+
+    const timeout = 120_000;
+    let job;
+    try { job = await this.requestDownload(steam.steamExe, menuResourceId, timeout); }
+    catch { return workshopFailure('update_failed', '没能请求 Steam 更新菜单资源。请确认 Steam 已打开，再点进服。'); }
+    do {
+      signal?.throwIfAborted();
+      if (await menuPackageOnDisk(apps, expected).catch(() => undefined)) {
+        if (this.jobs.get(menuResourceId) === job) this.jobs.delete(menuResourceId);
+        return { ok: true };
+      }
+      await checkSteamResult(job, menuResourceId);
+      if (job.failed) break;
+      await this.wait(1000, undefined, { signal });
+    } while (this.now() - job.started < timeout);
+    if (this.jobs.get(menuResourceId) === job) this.jobs.delete(menuResourceId);
+    return workshopFailure('update_failed', 'Steam 还没装好新版菜单资源。请检查 Steam 下载队列，完成后再点进服。');
   }
 }
 

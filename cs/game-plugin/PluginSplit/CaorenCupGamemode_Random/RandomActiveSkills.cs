@@ -106,10 +106,10 @@ public sealed partial class RandomMatch
                 _players.TryGetValue(id, out var player) && player.Round == Round && (player.Bought || player.Skipped));
     }
 
-    public static float? EarlierReadyFreezeDeadline(float now, float nativeDeadline)
+    public static float? EarlierReadyFreezeDeadline(int round, float now, float nativeDeadline)
     {
-        var requested = now + 5f;
-        return float.IsFinite(nativeDeadline) && nativeDeadline > requested ? requested : null;
+        var requested = now + 10f;
+        return round > 1 && float.IsFinite(nativeDeadline) && nativeDeadline > requested ? requested : null;
     }
 
     public void CancelActiveChoices()
@@ -150,7 +150,7 @@ public sealed partial class CaorenCupRandomPlugin
                 WarmupPeriod: false, FreezePeriod: true, MatchWaitingForResume: false,
                 CTTimeOutActive: false, TerroristTimeOutActive: false, TechnicalTimeOut: false
             } rules || rules.TotalRoundsPlayed + 1 != _match.Round) return false;
-        if (RandomMatch.EarlierReadyFreezeDeadline(Server.CurrentTime, rules.RoundStartTime) is not { } deadline)
+        if (RandomMatch.EarlierReadyFreezeDeadline(_match.Round, Server.CurrentTime, rules.RoundStartTime) is not { } deadline)
             return false;
 
         // During freeze, the engine uses RoundStartTime as its unlock deadline. FreezeTime

@@ -9,9 +9,17 @@ const { inspectConfig, supported } = require('./cs2-key-config');
 const actions = new Map([
   ['inspect', ['查看战斗 HUD', '+crc_inspect', 'css_crchud_open', 'css_crchud_close']],
   ['menu', ['打开玩家菜单', 'css_cm']],
-  ['ultimate', ['释放职业主动技能', 'css_ult']],
-  ['buffs', ['打开随机乱斗强化菜单', 'css_randombuffs']],
+  ['ultimate', ['释放职业主动技能', 'css_ult', null, null, 'ability']],
+  ['buffs', ['打开随机乱斗强化菜单', 'css_randombuffs', null, null, 'random']],
+  ['rb-1', ['主动强化 1', 'css_rbcast 1', null, null, 'random']],
+  ['rb-2', ['主动强化 2', 'css_rbcast 2', null, null, 'random']],
+  ['rb-3', ['主动强化 3', 'css_rbcast 3', null, null, 'random']],
+  ['chaos-info', ['查看本轮规则', 'css_chaosinfo', null, null, 'chaos']],
+  ['duel-guns', ['查看单挑可选枪械', 'css_guns', null, null, 'duel']],
+  ['unbalanced-sp', ['查看技能点', 'css_sp', null, null, 'unbalanced']],
   ['vote', ['打开投票', 'css_crcvote']],
+  ['back', ['菜单返回', 'css_crcmenu_back']],
+  ['exit', ['关闭草台杯菜单', 'css_crcmenu_exit']],
   ['admin', ['打开管理员菜单', 'css_ca']],
   ['match', ['呼出比赛快捷菜单', '+crc_admin_menu', 'css_crcadmin_hold_open', 'css_crcadmin_hold_close']],
 ]);
@@ -24,9 +32,34 @@ const labels = new Map(Object.entries({
 }));
 for (const [name, command] of actions.values()) labels.set(command, name);
 
-const owns = (row, value) => row?.managed.some(id => actions.get(id)[1] === value);
+const modeFor = id => actions.get(id)[4] || null;
+const canShare = (a, b) => modeFor(a) && modeFor(b) && modeFor(a) !== modeFor(b);
+const modeCommandPrefix = 'css_cckey ';
+const managedCommand = ids => ids.length === 1 && !modeFor(ids[0])
+  ? actions.get(ids[0])[1] : modeCommandPrefix + [...ids].sort().join(' ');
+const retiredDeathmatchAction = 'deathmatch-guns';
+const knownActionCommands = new Set(['css_dmguns', ...[...actions.values()].map(action => action[1])]);
+const actionNames = ids => ids.map(id => actions.get(id)[0]).join('、');
+
+function modeCommandActions(command) {
+  if (typeof command !== 'string' || !command.startsWith(modeCommandPrefix)) return null;
+  const rawIds = command.slice(modeCommandPrefix.length).split(' ');
+  if (new Set(rawIds).size !== rawIds.length) return null;
+  const ids = rawIds.filter(id => id !== retiredDeathmatchAction);
+  if (ids.some(id => !actions.has(id) || !modeFor(id))) return null;
+  return ids.every((id, index) => ids.slice(0, index).every(other => canShare(id, other))) ? ids : null;
+}
+
+// Previously generated direct mode commands must still be accepted for migration and restore.
+const isManagedCommand = command => knownActionCommands.has(command) || !!modeCommandActions(command);
+const owns = (row, value) => row?.managed.includes(value) ?? false;
 const restorable = value => typeof value === 'string' && value.length <= 1024 && !/["\\\x00-\x1f\x7f]/.test(value);
-const labelFor = cmd => labels.get(cmd?.toLowerCase()) || (/^slot\d+$/.test(cmd) ? '装备栏 ' + cmd.slice(4) : cmd);
+function labelFor(cmd) {
+  const normalized = cmd?.toLowerCase();
+  const modeActions = modeCommandActions(normalized);
+  return labels.get(normalized) || (modeActions ? actionNames(modeActions)
+    : /^slot\d+$/.test(normalized) ? '装备栏 ' + normalized.slice(4) : cmd);
+}
 const header = '// CaorenCup generated key bindings';
 const cfgName = id => 'caorencup_keys_' + id + '.cfg';
 
@@ -75,35 +108,46 @@ class GameKeybinds {
     try { raw = await fs.readFile(this.file(id), 'utf8'); }
     catch (e) { if (e.code === 'ENOENT') return {}; throw e; }
     const data = JSON.parse(raw);
-    if (data.version !== 1 || !data.keys || Array.isArray(data.keys) || typeof data.keys !== 'object') throw Error('键位记录损坏。');
+    if (![1, 2].includes(data.version) || !data.keys || Array.isArray(data.keys) || typeof data.keys !== 'object') throw Error('键位记录损坏。');
+    const keys = {};
     const assigned = new Set();
     for (const [key, row] of Object.entries(data.keys)) {
-      if (!supported.has(key) || !row || !restorable(row.original) || !Array.isArray(row.managed) ||
-          row.managed.some(id => !actions.has(id)) || (row.action !== null && (!actions.has(row.action) || assigned.has(row.action)))) {
+      if (!supported.has(key) || !row || !restorable(row.original) || !Array.isArray(row.managed)) {
         throw Error('键位记录损坏。');
       }
-      if (row.action) assigned.add(row.action);
+      const isLegacy = data.version === 1;
+      const stored = isLegacy ? (row.action === null ? [] : [row.action]) : row.actions;
+      const selected = Array.isArray(stored) ? stored.filter(id => id !== retiredDeathmatchAction) : null;
+      const managed = isLegacy ? row.managed.map(id => id === retiredDeathmatchAction ? 'css_dmguns' : actions.get(id)?.[1]) : row.managed;
+      if (selected === null || managed.some(command => !isManagedCommand(command)) ||
+          selected.some(id => !actions.has(id) || assigned.has(id)) ||
+          selected.some((id, index) => selected.slice(0, index).some(other => !canShare(id, other)))) {
+        throw Error('键位记录损坏。');
+      }
+      for (const id of selected) assigned.add(id);
+      keys[key] = { actions: selected, original: row.original, managed };
     }
-    return data.keys;
+    return keys;
   }
 
   save(id, keys) {
-    return atomicWrite(this.file(id), JSON.stringify({ version: 1, keys }, null, 2));
+    return atomicWrite(this.file(id), JSON.stringify({ version: 2, keys }, null, 2));
   }
 
   async list(steam) {
     const state = await this.load(steam.steamId);
     return { steamId: steam.steamId, persona: steam.personaName, running: steam.running, actions: [...actions].map(([id, [name]]) => ({
       id, name, hold: id === 'inspect' || id === 'match', admin: id === 'admin' || id === 'match',
-      key: Object.keys(state).find(k => state[k].action === id) || null,
+      mode: modeFor(id), key: Object.keys(state).find(k => state[k].actions.includes(id)) || null,
     })) };
   }
 
   async review(steam, id, key, state) {
     if (!actions.has(id) || (key !== null && !supported.has(key))) throw Error('不支持此动作或按键。');
-    const oldKey = Object.keys(state).find(k => state[k].action === id);
+    const oldKey = Object.keys(state).find(k => state[k].actions.includes(id));
     if (!key && !oldKey) return { unchanged: true };
-    let current = '', oldAction = null;
+    let current = '';
+    let conflicts = [], shared = [];
     if (key) {
       let snapshot;
       try { snapshot = await this.inspect(steam); }
@@ -115,11 +159,15 @@ class GameKeybinds {
         throw Error('上次保存为「' + preview + '」。无法可靠恢复这条自定义绑定，请换一个键。');
       }
       if (key === oldKey && (current === state[key].original || owns(state[key], current))) return { unchanged: true };
-      oldAction = state[key]?.action || null;
+      for (const other of state[key]?.actions || []) {
+        if (other === id) continue;
+        (canShare(id, other) ? shared : conflicts).push(other);
+      }
     }
     const stamp = createHash('sha256').update(JSON.stringify([steam.steamId, id, key, current, state])).digest('hex');
-    return { stamp, current, label: labelFor(current), occupiedBy: oldAction && actions.get(oldAction)[0],
-      oldKey, restore: oldKey ? state[oldKey].original : null, restoreLabel: oldKey ? labelFor(state[oldKey].original) : null };
+    return { stamp, current, label: labelFor(current), occupiedBy: actionNames(conflicts), sharedWith: actionNames(shared),
+      oldKey, retained: oldKey ? actionNames(state[oldKey].actions.filter(item => item !== id)) : '',
+      restore: oldKey ? state[oldKey].original : null, restoreLabel: oldKey ? labelFor(state[oldKey].original) : null };
   }
 
   change(steam, request, commit) {
@@ -132,12 +180,13 @@ class GameKeybinds {
       if (request.stamp !== review.stamp) throw Error('键位或配置已变化，请重新选键并确认。');
       if (review.oldKey && review.oldKey !== key) {
         const old = state[review.oldKey];
-        old.action = null;
-        if (!old.managed.length) delete state[review.oldKey];
+        old.actions = old.actions.filter(action => action !== id);
+        if (!old.actions.length && !old.managed.length) delete state[review.oldKey];
       }
       if (key) {
         const prev = state[key];
-        state[key] = { action: id, original: owns(prev, review.current) ? prev.original : review.current,
+        const shared = (prev?.actions || []).filter(other => canShare(id, other));
+        state[key] = { actions: [...shared, id], original: owns(prev, review.current) ? prev.original : review.current,
           managed: prev?.managed || [] };
       }
       await this.save(steam.steamId, state);
@@ -155,7 +204,7 @@ class GameKeybinds {
       for (const [key, row] of Object.entries(state)) {
         const actual = keys.get(key);
         if (actual === null || actual === undefined) { skipped.push(key); continue; }
-        if (row.action === null) {
+        if (!row.actions.length) {
           if (owns(row, actual)) {
             script.push(row.original ? 'bind "' + key + '" "' + row.original + '"' : 'unbind "' + key + '"');
             // Keep the restore pending until a later cold start observes CS2 saved it.
@@ -163,13 +212,14 @@ class GameKeybinds {
           continue;
         }
         if (row.original !== actual && !owns(row, actual)) { skipped.push(key); continue; }
-        const [, command, down, up] = actions.get(row.action);
+        const command = managedCommand(row.actions);
+        const [, , down, up] = row.actions.length === 1 ? actions.get(row.actions[0]) : [];
         if (down) {
           script.push('alias "' + command + '" "' + down + '"', 'alias "-' + command.slice(1) + '" "' + up + '"');
         }
         script.push('bind "' + key + '" "' + command + '"');
         // Until CS2 saves the new binding, either the observed or newly issued action may be present.
-        row.managed = [row.action, ...row.managed.filter(id => id !== row.action && actions.get(id)[1] === actual)];
+        row.managed = [command, ...row.managed.filter(previous => previous !== command && previous === actual)];
       }
       let file;
       if (script.length > 1) {

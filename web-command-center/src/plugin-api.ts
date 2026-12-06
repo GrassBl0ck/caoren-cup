@@ -14,7 +14,7 @@ import { formalServerLifecycle } from './formal-server-lifecycle';
 import express from 'express';
 import { GamePhase, WsEvents, LiveGameData } from './types';
 import { getSession } from './session-manager';
-import type { GameModeId, GameModeLifecycle } from './types';
+import type { GameModeId, GameModeLifecycle, GameModeRuntimeState } from './types';
 import {
     getGamePlayers,
     normalizeSteamId,
@@ -45,6 +45,7 @@ import { applyMembershipToPlayer } from './identity/session-integration';
 import { validateUnbalancedRosterForTeamLock } from './unbalanced-roster';
 import { getGameModeRoundRules } from './game-mode-rounds';
 import { GAME_MODE_MANIFESTS } from './game-mode';
+import { normalizeServerActivity, applyServerHeartbeatObservation } from './server-activity';
 import { PluginHeartbeatOrder } from './plugin-heartbeat-order';
 import { saveSessionSnapshotNow, scheduleSessionSnapshotSave } from './session-persistence';
 import { profileHeartbeat } from './identity/game-profile-sync';
@@ -298,26 +299,31 @@ export function registerPluginRoutes(app: express.Express, deps: {
         } else if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'availableGameModes')) {
             session.availableGameModes = [];
         }
+        const activity = normalizeServerActivity(req.body?.serverActivity, req.body?.mapName);
         const runtime = req.body?.gameMode;
         if (runtime && typeof runtime === 'object' &&
             typeof runtime.modeId === 'string' &&
             Object.prototype.hasOwnProperty.call(GAME_MODE_MANIFESTS, runtime.modeId) &&
             ['Lobby', 'Warmup', 'Live', 'Stopped', 'Error'].includes(runtime.lifecycle) &&
             Number.isFinite(Number(runtime.warmupSeconds)) &&
-            Number.isFinite(Number(runtime.revision))) {
-            synchronizeRandomModeRuntime({
+            Number.isFinite(Number(runtime.revision)) &&
+            (activity?.phase !== 'waiting' || runtime.lifecycle === 'Lobby')) {
+            const runtimeState: GameModeRuntimeState = {
                 modeId: runtime.modeId as GameModeId,
                 lifecycle: runtime.lifecycle as GameModeLifecycle,
                 warmupSeconds: Math.max(1, Math.floor(Number(runtime.warmupSeconds))),
                 revision: Math.max(0, Math.floor(Number(runtime.revision))),
                 ...(typeof runtime.error === 'string' ? { error: runtime.error } : {}),
-            });
+            };
+            if (activity?.phase === 'waiting' && [GamePhase.Scoreboard, GamePhase.PostGameAccusation].includes(session.phase))
+                session.gameModeRuntime = runtimeState;
+            else synchronizeRandomModeRuntime(runtimeState);
+        } else if (activity?.phase === 'waiting') {
+            session.gameModeRuntime = undefined;
         }
         // A newly confirmed Live transition replaces liveGameData; apply heartbeat
         // metadata to the new object rather than the discarded pregame snapshot.
-        session.liveGameData.pluginConnected = true;
-        session.liveGameData.lastPluginHeartbeatAt = Date.now();
-        if (req.body?.mapName) session.liveGameData.mapName = String(req.body.mapName);
+        applyServerHeartbeatObservation(session.liveGameData, activity, req.body?.mapName, Date.now());
         const projection = applyMatchRuntimeHeartbeat(session, {
             matchRuntimeEnabled: req.body?.matchRuntimeEnabled === true && req.body?.matchRuntimeProtocolVersion === 1,
             matchRuntime: req.body?.matchRuntime as MatchRuntimeSnapshot | undefined,

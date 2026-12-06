@@ -11,8 +11,8 @@ public interface IMenuHostActions
     /// <summary>以指定玩家身份执行服务器命令(如 css_gm duel status),权限与输出按该玩家处理。</summary>
     void ExecAsPlayer(string steamId, string command);
 
-    /// <summary>以服务器控制台身份执行命令(无 caller 依赖的命令用)。</summary>
-    void ExecAsServer(string command);
+    /// <summary>再次核对操作人的权限，再作为全服公告发布正文。</summary>
+    void Broadcast(string steamId, string message);
 
     /// <summary>发起聊天接力输入:提示玩家在聊天框输入一句话,捕获后回调(参数为输入文本)。</summary>
     void BeginChatRelay(string steamId, string prompt, Action<string> onText);
@@ -21,7 +21,7 @@ public interface IMenuHostActions
     void Chat(string steamId, string message);
 }
 
-/// <summary>第一版管理员菜单页面目录:全局管理、单挑控制(CaorenDuel)、MatchZy(原版命令集)。</summary>
+/// <summary>管理员菜单的静态页面定义。</summary>
 public sealed class AdminMenuCatalog
 {
     private readonly IMenuHostActions _host;
@@ -40,11 +40,9 @@ public sealed class AdminMenuCatalog
         RegisterDuelPages();
         RegisterGamemodePages();
         RegisterAbilityPages();
-        RegisterMatchZyPages();
     }
 
-    /// <summary>当前验收页：只注册一个管理员按钮，按服务器身份执行固定广播命令。</summary>
-    public void RegisterMinimalAdminPage()
+    public void RegisterBroadcastPage()
     {
         _navigator.RegisterPage(new InGameMenuPage
         {
@@ -55,16 +53,13 @@ public sealed class AdminMenuCatalog
             {
                 new InGameMenuItem
                 {
-                    Title = "广播 1",
+                    Title = "输入广播内容",
                     IsVisible = isRoot => isRoot,
                     OnClick = (sid, isRoot) =>
                     {
                         if (isRoot)
-                        {
-                            _host.ExecAsServer("css_say 1");
-                            // 用户仅为本次单按钮测试批准：执行后关闭，Esc 返回仍待实现。
-                            _navigator.Close(sid);
-                        }
+                            _host.BeginChatRelay(sid, "下一条聊天将作为全服广播。输入正文并发送，或输入 cancel 取消。",
+                                message => _host.Broadcast(sid, message));
                         return false;
                     },
                 },
@@ -84,7 +79,6 @@ public sealed class AdminMenuCatalog
                 NavItem("全局管理", "global"),
                 NavItem("单挑控制", "duel"),
                 NavItem("Gamemode 模式", "gamemode"),
-                NavItem("MatchZy 比赛", "matchzy"),
             },
         });
     }
@@ -353,62 +347,6 @@ public sealed class AdminMenuCatalog
         });
 
         _navigator.RegisterDynamicPage(page);
-    }
-
-    private void RegisterMatchZyPages()
-    {
-        _navigator.RegisterPage(new InGameMenuPage
-        {
-            Id = "matchzy",
-            Title = "MatchZy 比赛",
-            ParentId = "root",
-            StaticStatus = "原版 MatchZy 管理命令",
-            Items =
-            {
-                PlayerCmdItem("强制开始比赛", "css_start"),
-                new InGameMenuItem
-                {
-                    Title = "重置比赛",
-                    ConfirmText = "确认强制重启/重置当前 MatchZy 比赛?",
-                    OnClick = (sid, _) => { _host.ExecAsPlayer(sid, "css_restart"); return true; },
-                },
-                PlayerCmdItem("强制暂停", "css_fp"),
-                PlayerCmdItem("强制恢复", "css_fup"),
-                PlayerCmdItem("刀局开关", "css_rk"),
-                PlayerCmdItem("查看比赛设置", "css_settings"),
-                NavItem("所需准备人数", "mz_ready"),
-                PlayerCmdItem("跳过地图禁选", "css_skipveto"),
-                PlayerCmdItem("打满全部回合(开关)", "css_playout"),
-                PlayerCmdItem("白名单(开关)", "css_whitelist"),
-                PlayerCmdItem("进入练习模式", "css_prac"),
-                PlayerCmdItem("退出练习模式", "css_exitprac"),
-                new InGameMenuItem
-                {
-                    Title = "管理员喊话",
-                    OnClick = (sid, _) =>
-                    {
-                        _host.BeginChatRelay(sid, "请在聊天框输入要全服广播的内容,输入 cancel 取消",
-                            text => _host.ExecAsPlayer(sid, $"css_asay {text}"));
-                        return false;
-                    },
-                },
-            },
-        });
-
-        _navigator.RegisterPage(new InGameMenuPage
-        {
-            Id = "mz_ready",
-            Title = "MatchZy · 所需准备人数",
-            ParentId = "matchzy",
-            StaticStatus = "css_readyrequired <人数>",
-            Items =
-            {
-                PlayerCmdItem("5 人", "css_readyrequired 5"),
-                PlayerCmdItem("8 人", "css_readyrequired 8"),
-                PlayerCmdItem("10 人", "css_readyrequired 10"),
-                PlayerCmdItem("12 人", "css_readyrequired 12"),
-            },
-        });
     }
 
     private InGameMenuItem NavItem(string title, string targetPageId) => new()

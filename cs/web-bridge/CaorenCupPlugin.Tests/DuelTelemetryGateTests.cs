@@ -27,11 +27,13 @@ public sealed class DuelTelemetryGateTests
         var batch = Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch");
         var webState = new PluginHeartbeatResponse { MatchId = "ordinary", CurrentRound = 7, ScoreCT = 4, ScoreT = 2 };
 
-        // Selecting (but not starting) is not a local match and must not clear ordinary stats.
+        // Selecting (but not starting) is not a local match and must not clear an existing formal batch.
+        // A new event from the staging phase itself is not a formal event.
         SetField(bridge, "_currentMatchId", webState.MatchId);
         SetField(bridge, "_currentRound", webState.CurrentRound);
         SetField(bridge, "_scoreCt", webState.ScoreCT);
         stats.Add("player", new LocalPlayerStats { Name = "Player", Kills = 3 });
+        Assert.True(batch.TryAdd("weapon_fire", new { round = 7 }));
         QueueShot(bridge);
         Assert.Equal(1, batch.Count);
         Assert.Equal(7, Field<int>(bridge, "_currentRound"));
@@ -83,7 +85,7 @@ public sealed class DuelTelemetryGateTests
         Assert.False(outbound.TryRead(out _));
 
         QueueShot(bridge);
-        Assert.Equal(1, batch.Count);
+        Assert.Equal(0, batch.Count); // A restored server has not started the next formal match.
         var reset = await WebCommandGameThreadDispatcher.ScheduleTransactionAsync(apply => apply(),
             new PluginCommand { Type = "RESET_LIVE_MATCH_STATS" }, () => core.Runtime.IsLocalMatchActive,
             _ => Task.FromResult(true));

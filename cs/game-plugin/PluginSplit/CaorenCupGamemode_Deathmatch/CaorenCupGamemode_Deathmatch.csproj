@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CaorenCupGamemode_Deathmatch</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CounterStrikeSharp.API" Version="1.0.374" />
+    <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
+    <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
+  </ItemGroup>
+</Project>

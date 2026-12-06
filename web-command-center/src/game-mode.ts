@@ -29,6 +29,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     id: 'chaos', displayName: '规则轮盘', pluginKey: 'CaorenCupGamemode_Chaos',
     availability: 'available', defaultWarmupSeconds: 15,
     cvars: [
+      { name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 15, max: 15, webEditable: false },
       { name: 'css_chaos_interval', type: 'integer', defaultValue: '1', min: 1, max: 30, webEditable: true },
       { name: 'css_chaos_budget', type: 'integer', defaultValue: '7', min: 1, webEditable: true },
     ],
@@ -53,7 +54,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     availability: 'available',
     defaultWarmupSeconds: 15,
     cvars: [
-      { name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 0, max: 60, webEditable: true },
+      { name: 'mp_freezetime', type: 'integer', defaultValue: '12', min: 0, max: 60, webEditable: true },
       { name: 'mp_roundtime_defuse', type: 'decimal', defaultValue: '1.92', min: 0.1, max: 15, webEditable: true },
       { name: 'mp_round_restart_delay', type: 'decimal', defaultValue: '7', min: 0, max: 30, webEditable: true },
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '24', min: 1, max: 100, webEditable: true },
@@ -73,7 +74,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     requiredMap: 'rush_001',
     defaultWarmupSeconds: 15,
     cvars: [
-      { name: 'mp_freezetime', type: 'integer', defaultValue: '5', min: 0, max: 60, webEditable: true },
+      { name: 'mp_freezetime', type: 'integer', defaultValue: '12', min: 0, max: 60, webEditable: true },
       { name: 'mp_roundtime_defuse', type: 'decimal', defaultValue: '1.5', min: 0.1, max: 15, webEditable: true },
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '15', min: 1, max: 100, webEditable: true },
       { name: 'mp_halftime', type: 'boolean', defaultValue: '1', webEditable: true },
@@ -98,7 +99,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     availability: 'available',
     defaultWarmupSeconds: 15,
     cvars: [
-      { name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 0, max: 60, webEditable: true },
+      { name: 'mp_freezetime', type: 'integer', defaultValue: '12', min: 0, max: 60, webEditable: true },
       { name: 'mp_roundtime_defuse', type: 'decimal', defaultValue: '1.92', min: 0.1, max: 15, webEditable: true },
       { name: 'mp_round_restart_delay', type: 'decimal', defaultValue: '7', min: 0, max: 30, webEditable: true },
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '24', min: 1, max: 100, webEditable: true },
@@ -124,7 +125,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     pluginKey: 'CaorenCupGamemode_Unbalanced',
     availability: 'available',
     defaultWarmupSeconds: 15,
-    cvars: [],
+    cvars: [{ name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 15, max: 15, webEditable: false }],
   },
 };
 

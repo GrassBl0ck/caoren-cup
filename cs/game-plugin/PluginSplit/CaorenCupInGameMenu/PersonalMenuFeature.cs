@@ -1,11 +1,13 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
+using Microsoft.Extensions.Logging;
 
 namespace CaorenCup.Features.InGameMenu;
 
 public sealed partial class CaorenCupInGameMenuPlugin
 {
-    private enum PersonalView { Commands, Detail, Stats, Settings, Guide, Random, HudEditor }
+    private enum PersonalView { Home, Commands, Detail, Stats, Settings, Random, HudEditor }
     private IMenuHudSurface _personalSurface = null!;
     private MenuPreferences _preferences = null!;
     private readonly Dictionary<(IMenuHudSurface Surface, string SteamId, string Panel), int> _menuSoundVolumes = new();
@@ -14,7 +16,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private readonly Dictionary<string, int> _personalPages = new();
     private readonly Dictionary<string, (CommandHelpEntry Entry, int Page)> _personalDetails = new();
     private readonly Dictionary<string, int> _personalStatsPages = new();
-    private readonly HashSet<string> _voteFromPersonalMenu = new();
+    private readonly Dictionary<string, PersonalView> _voteReturnViews = new();
     private readonly Dictionary<(IMenuHudSurface Surface, string SteamId, string Panel), int> _appearanceValues = new();
 
     private void RegisterPersonalMenu()
@@ -42,15 +44,16 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (IsVoteDraftAwaitingInput(sid)) { Chat(sid, "请先完成或取消投票草稿。"); return; }
         OpenPersonalMenu(player);
     }
-    private void OpenPersonalMenu(CCSPlayerController player, bool preservePage = false)
+    private void OpenPersonalMenu(CCSPlayerController player, PersonalView view = PersonalView.Home, bool preservePage = false)
     {
+        if (FirstRoundGuideOwnsInput(player)) return;
         var sid = player.SteamID.ToString();
         ForgetCombat(player);
-        if (!preservePage) { _personalPages.Remove(sid); _personalDetails.Remove(sid); _personalStatsPages.Remove(sid); }
+        if (!preservePage) ClearPersonalPageState(sid);
         ClosePlayerMenu(player); CloseVotePage(player);
         _personalSurface.EnsureEntity();
         if (!_personalSurface.IsAlive) { Chat(sid, "菜单界面不可用，投票可用 /crcvote A 提交。"); return; }
-        SetPersonalView(player, PersonalView.Commands);
+        SetPersonalView(player, view == PersonalView.Random && !RandomMenuAvailable ? PersonalView.Home : view);
         _personalSurface.SetClass(player, "dialog", "Hidden", false);
         _personalSurface.SetInputCapture(player, true);
         ApplyPersonalAppearance(player, _personalSurface, "dialog");
@@ -59,19 +62,22 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         var sid = player.SteamID.ToString(); _personalViews[sid] = view;
         if (view != PersonalView.HudEditor) _editorStates.Remove(sid);
+        _personalSurface.SetClass(player, "dialog", "StandardMenuFrame", view != PersonalView.Random);
+        _personalSurface.SetClass(player, "dialog", "ContentRichMenu", view is PersonalView.Stats
+            or PersonalView.HudEditor or PersonalView.Detail or PersonalView.Settings);
         _personalSurface.SetClass(player, "dialog", "WideMenu", view == PersonalView.Random);
         _personalSurface.SetClass(player, "dialog", "RbFloatingOffers", false);
         _personalSurface.SetClass(player, "dialog", "RbFloatingOwned", false);
         _personalSurface.SetClass(player, "dialog", "CompactDetail", view == PersonalView.Detail);
-        _personalSurface.SetClass(player, "player_back", "Hidden", view == PersonalView.Commands);
-        foreach (var pair in new[] { (PersonalView.Commands, "player_commands"),
+        _personalSurface.SetClass(player, "player_back", "Hidden", view == PersonalView.Home);
+        foreach (var pair in new[] { (PersonalView.Home, "player_home"), (PersonalView.Commands, "player_commands"),
             (PersonalView.Detail, "player_detail"), (PersonalView.Stats, "player_stats"),
-            (PersonalView.Settings, "player_settings"), (PersonalView.Guide, "player_open_guide"), (PersonalView.Random, "player_random"), (PersonalView.HudEditor, "hud_editor") })
+            (PersonalView.Settings, "player_settings"), (PersonalView.Random, "player_random"), (PersonalView.HudEditor, "hud_editor") })
             _personalSurface.SetClass(player, pair.Item2, "Hidden", view != pair.Item1);
+        _personalSurface.SetClass(player, "player_home_open", "CaorenTabSelected", view == PersonalView.Home);
         _personalSurface.SetClass(player, "player_commands_open", "CaorenTabSelected", view is PersonalView.Commands or PersonalView.Detail);
         _personalSurface.SetClass(player, "player_stats_open", "CaorenTabSelected", view == PersonalView.Stats);
         _personalSurface.SetClass(player, "player_settings_open", "CaorenTabSelected", view is PersonalView.Settings or PersonalView.HudEditor);
-        _personalSurface.SetClass(player, "player_guide_open", "CaorenTabSelected", view == PersonalView.Guide);
         _personalSurface.SetClass(player, "player_random_open", "CaorenTabSelected", view == PersonalView.Random);
         _personalSurface.SetClass(player, "player_random_open", "Hidden", !RandomMenuAvailable);
         RenderPlayerNavigation(player);
@@ -83,13 +89,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (HandlePlayerTrailClick(player, id)) return;
         if (id == "player_exit") { ExitOwnMenus(player); return; }
         if (id == "player_back") { HandlePersonalBack(player); return; }
+        if (id == "player_home_open") { SetPersonalView(player, PersonalView.Home); return; }
         if (id == "player_random_open") { OpenRandomMenu(player); return; }
         if (view == PersonalView.Random && HandleRandomClick(player, id)) return;
         if (id == "player_commands_open") { _personalDetails.Remove(sid); SetPersonalView(player, PersonalView.Commands); return; }
         if (id == "player_stats_open") { SetPersonalView(player, PersonalView.Stats); return; }
         if (id == "player_settings_open") { SetPersonalView(player, PersonalView.Settings); return; }
-        if (id == "player_guide_open") { SetPersonalView(player, PersonalView.Guide); return; }
         if (id == "player_vote_open") { OpenVotePage(player, false, true); return; }
+        if (view == PersonalView.Home && HandlePersonalHomeClick(player, id)) return;
         if (view == PersonalView.HudEditor) { HandleEditorClick(player, id); return; }
         if (view == PersonalView.Settings && id == "hud_edit_open") { OpenHudEditor(player); return; }
         if (view == PersonalView.Settings && id.StartsWith("hud_bind_", StringComparison.Ordinal))
@@ -129,6 +136,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RenderPersonalView(CCSPlayerController player)
     {
         var sid = player.SteamID.ToString(); var view = _personalViews.GetValueOrDefault(sid);
+        if (view == PersonalView.Home) { RenderPersonalHome(player); return; }
         if (view == PersonalView.HudEditor) { RenderHudEditor(player); return; }
         if (view == PersonalView.Random) { RenderRandomMenu(player); return; }
         if (view == PersonalView.Stats) { RenderPersonalStats(player); return; }
@@ -159,13 +167,40 @@ public sealed partial class CaorenCupInGameMenuPlugin
             _personalSurface.SetVariable(player, "player_detail_page", $"{detail.Page + 1}/{count} 页");
         }
     }
+
+    private void RenderPersonalHome(CCSPlayerController player)
+    {
+        var modes = CaorenCupCoreAccess.TryGet()?.GameModes;
+        var modeId = CaorenCupMatchAdministration.GetActiveGameModeId(modes);
+        var current = modes?.AvailableModes.FirstOrDefault(mode => mode.Id == modeId)?.DisplayName;
+        _personalSurface.SetVariable(player, "player_current_mode", current is null ? "当前没有进行中的模式" : $"当前模式：{current}");
+        _personalSurface.SetClass(player, "player_home_random", "Hidden", !RandomMenuAvailable);
+        _personalSurface.SetClass(player, "player_home_chaos", "Hidden", modeId != "chaos");
+    }
+
+    private bool HandlePersonalHomeClick(CCSPlayerController player, string id)
+    {
+        if (id == "player_home_random") { if (RandomMenuAvailable) OpenRandomMenu(player); return true; }
+        if (id == "player_home_vote") { OpenVotePage(player, false, true); return true; }
+        if (id == "player_home_chaos" && CaorenCupMatchAdministration.GetActiveGameModeId(CaorenCupCoreAccess.TryGet()?.GameModes) != "chaos") return true;
+        var command = id switch
+        {
+            "player_home_chaos" => "css_chaosinfo",
+            "player_home_minigames" => "css_minigames",
+            _ => null
+        };
+        if (command is null) return false;
+        ClosePersonalMenu(player);
+        ExecAsPlayer(player.SteamID.ToString(), command);
+        return true;
+    }
     private bool HandlePersonalBack(CCSPlayerController player)
     {
         var sid = player.SteamID.ToString(); if (!_personalViews.TryGetValue(sid, out var view)) return false;
         if (view == PersonalView.HudEditor) { SetPersonalView(player, PersonalView.Settings); return true; }
         if (view == PersonalView.Random && HandleRandomBack(player)) return true;
-        if (view == PersonalView.Commands) ClosePersonalMenu(player);
-        else SetPersonalView(player, PersonalView.Commands);
+        if (view == PersonalView.Home) ClosePersonalMenu(player);
+        else SetPersonalView(player, view == PersonalView.Detail ? PersonalView.Commands : PersonalView.Home);
         return true;
     }
     private void ClosePersonalMenu(CCSPlayerController player, bool preservePage = false)
@@ -174,17 +209,24 @@ public sealed partial class CaorenCupInGameMenuPlugin
         _editorStates.Remove(sid);
         _personalViews.Remove(sid);
         _playerTrails.Remove(sid);
-        _randomMenus.Remove(sid);
-        if (!preservePage) { _personalPages.Remove(sid); _personalDetails.Remove(sid); _personalStatsPages.Remove(sid); }
+        if (!preservePage) ClearPersonalPageState(sid);
         if (_personalSurface == null) return;
         _personalSurface.SetClass(player, "dialog", "Hidden", true); _personalSurface.ReleaseInput(player);
         if (_personalViews.Count == 0) { _personalSurface.RemoveEntity(); _cardPaint.Clear(); ClearHelpRenderCache(_personalSurface); }
     }
+
+    private void ClearPersonalPageState(string steamId)
+    {
+        _personalPages.Remove(steamId);
+        _personalDetails.Remove(steamId);
+        _personalStatsPages.Remove(steamId);
+        _randomMenus.Remove(steamId);
+    }
     private void ReturnFromVotePage(CCSPlayerController player)
     {
-        var fromPersonal = _voteFromPersonalMenu.Remove(player.SteamID.ToString());
+        var fromPersonal = _voteReturnViews.Remove(player.SteamID.ToString(), out var origin);
         CloseVotePage(player);
-        if (fromPersonal && _enabled) OpenPersonalMenu(player, true);
+        if (fromPersonal && _enabled) OpenPersonalMenu(player, origin, preservePage: true);
     }
     private bool HandleAdminSettingsClick(CCSPlayerController player, string id)
     {
@@ -204,7 +246,10 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if ((value == 0 && delta < 0) || (value == 100 && delta > 0)) return true;
         try { _preferences.Set(player.SteamID.ToString(), transparency: alpha ? current.Transparency + delta : null, volume: volume ? current.Volume + delta : null); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
-        { Chat(player.SteamID.ToString(), "设置未能持久保存，请通知管理员：" + ex.Message); }
+        {
+            Logger.LogWarning(ex, "Could not persist a game menu preference");
+            Chat(player.SteamID.ToString(), "设置暂时无法保存，请稍后再试。");
+        }
         RenderPersonalSettings(player, surface);
         ApplyPersonalAppearance(player, surface, "dialog");
         return true;

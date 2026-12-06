@@ -41,10 +41,11 @@ async function fixture(t) {
   return { cfg, service, steam, review, save, select, cold, options, setKeys, write };
 }
 
-test('seven unbound actions, no game file at first launch, separate Steam accounts', async t => {
+test('global and mode-specific actions start unbound and Steam accounts stay separate', async t => {
   const f = await fixture(t);
   const { actions } = await f.service.list(f.steam);
-  assert.equal(actions.length, 7);
+  assert.ok(actions.some(action => action.id === 'menu' && !action.mode));
+  assert.ok(actions.some(action => action.id === 'rb-3' && action.mode === 'random'));
   assert.equal(actions.filter(a => a.hold).length, 2);
   assert.ok(actions.every(a => a.key === null));
   assert.deepEqual(await f.service.prepare(f.steam), {});
@@ -133,7 +134,7 @@ test('bad configuration or a foreign file cannot be overwritten', async t => {
 
 test('cold launch receives the generated config; a running game does not get new bindings', async t => {
   const f = await fixture(t);
-  for (const [action, cmd] of [['menu','css_cm'],['admin','css_ca'],['ultimate','css_ult'],['buffs','css_randombuffs']]) {
+  for (const [action, cmd] of [['menu','css_cm'],['admin','css_ca'],['ultimate','css_cckey ultimate'],['menu','css_cm'],['buffs','css_cckey buffs']]) {
     await f.select(action, 'F8');
     assert.ok((await f.cold()).text.includes('bind "F8" "' + cmd + '"'));
   }
@@ -144,4 +145,64 @@ test('cold launch receives the generated config; a running game does not get new
   for (let i = 0; i < 2; i++) assert.deepEqual(await connectGameServer(shell, 'steam://connect/game.test', steam), { ok: true });
   assert.deepEqual(launches, ['caorencup_keys_' + f.steam.steamId + '.cfg']);
   assert.equal((await inspectConfig(f.steam)).cfg, f.cfg);
+});
+
+test('different modes share a key; a same-mode conflict replaces only that action', async t => {
+  const f = await fixture(t);
+  await f.select('buffs', 'MOUSE4');
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey buffs"/);
+  await f.setKeys('"MOUSE4" "css_cckey buffs"');
+  const preview = await f.review('duel-guns', 'MOUSE4');
+  assert.equal(preview.occupiedBy, '');
+  assert.equal(preview.sharedWith, '打开随机乱斗强化菜单');
+  await f.save('duel-guns', 'MOUSE4', preview.stamp);
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey buffs duel-guns"/);
+  await f.setKeys('"MOUSE4" "css_cckey buffs duel-guns"');
+
+  const conflict = await f.review('rb-1', 'MOUSE4');
+  assert.equal(conflict.label, '打开随机乱斗强化菜单、查看单挑可选枪械');
+  assert.equal(conflict.occupiedBy, '打开随机乱斗强化菜单');
+  assert.equal(conflict.sharedWith, '查看单挑可选枪械');
+  await f.save('rb-1', 'MOUSE4', conflict.stamp);
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey duel-guns rb-1"/);
+  await f.setKeys('"MOUSE4" "css_cckey duel-guns rb-1"');
+
+  await f.select('rb-1', null);
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey duel-guns"/);
+  await f.setKeys('"MOUSE4" "css_cckey duel-guns"');
+  assert.equal((await f.review('vote', 'MOUSE4')).label, '查看单挑可选枪械');
+  await f.select('duel-guns', null);
+  assert.match((await f.cold()).text, /bind "MOUSE4" "\+voicerecord"/);
+});
+
+test('retired deathmatch menu restores original keys and leaves a shared mode binding intact', async t => {
+  const f = await fixture(t);
+  await f.write(f.service.file(f.steam.steamId), JSON.stringify({
+    version: 2,
+    keys: {
+      MOUSE4: { actions: ['deathmatch-guns', 'buffs'], original: '+voicerecord', managed: ['css_cckey buffs deathmatch-guns'] },
+      F: { actions: ['deathmatch-guns'], original: '+lookatweapon', managed: ['css_cckey deathmatch-guns'] },
+    },
+  }));
+  await f.setKeys('"MOUSE4" "css_cckey buffs deathmatch-guns" "F" "css_cckey deathmatch-guns"');
+  const result = await f.cold();
+  assert.match(result.text, /bind "MOUSE4" "css_cckey buffs"/);
+  assert.match(result.text, /bind "F" "\+lookatweapon"/);
+  assert.doesNotMatch(result.text, /deathmatch-guns|dmguns/);
+  assert.ok(!(await f.service.list(f.steam)).actions.some(x => x.id === 'deathmatch-guns'));
+});
+
+test('version one bindings keep the original native action when the old profile is migrated', async t => {
+  const f = await fixture(t);
+  await f.write(f.service.file(f.steam.steamId), JSON.stringify({
+    version: 1,
+    keys: { MOUSE4: { action: 'buffs', original: '+voicerecord', managed: ['buffs'] } },
+  }));
+  await f.setKeys('"MOUSE4" "css_randombuffs"');
+  assert.equal((await f.service.list(f.steam)).actions.find(action => action.id === 'buffs').key, 'MOUSE4');
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey buffs"/);
+  await f.setKeys('"MOUSE4" "css_cckey buffs"');
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_cckey buffs"/);
+  await f.select('buffs', null);
+  assert.match((await f.cold()).text, /bind "MOUSE4" "\+voicerecord"/);
 });

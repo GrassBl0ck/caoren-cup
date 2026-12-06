@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 
 namespace CS2MiniGames;
 
-public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConfig>
+public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConfig>
 {
     private const string TetrisGameName = "tetris";
 
@@ -45,6 +45,7 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
         _repository = new LeaderboardRepository(Path.Combine(ModuleDirectory, "minigames.db"));
         _repository.Initialize();
         _manager = new MiniGameManager();
+        LoadSnake();
 
         RegisterListener<Listeners.OnTick>(OnTick);
         RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
@@ -52,12 +53,14 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
         RegisterEventHandler<EventRoundStart>(OnRoundStart);
         RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
 
+        MiniGameMovementAccess.Publish(this, CloseForMovementChange);
         _lastTick = TimeSpan.Zero;
         _clock.Restart();
     }
 
     public override void Unload(bool hotReload)
     {
+        MiniGameMovementAccess.Withdraw(this);
         _clock.Stop();
 
         RemoveListener<Listeners.OnTick>(OnTick);
@@ -76,6 +79,8 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
         _manager = null;
         _repository?.Dispose();
         _repository = null;
+        _snakeScores?.Dispose();
+        _snakeScores = null;
     }
 
     [ConsoleCommand("css_tetris", "开始俄罗斯方块")]
@@ -112,6 +117,13 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
             result => SaveTetrisResult(steamId.Value, playerName, result),
             () => ClosePlayerBinding(slot));
 
+        StartMiniGame(player, session, "俄罗斯方块", () => PrintControls(player));
+    }
+
+    private void StartMiniGame(CCSPlayerController player, IMiniGameSession session, string name, Action printControls)
+    {
+        if (_manager is null) return;
+        var slot = player.Slot;
         var binding = new RuntimeBinding(
             player,
             new PlayerInputTracker(
@@ -134,11 +146,11 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
                 _manager.Close(slot);
                 return false;
             },
-            freeze: () => PlayerMovementGuard.Freeze(player),
-            printControls: () => PrintControls(player),
+            freeze: () => binding.ReleaseMovement = PlayerMovementGuard.Freeze(player),
+            printControls: printControls,
             rollback: () => _manager.Close(slot),
             reportError: error =>
-                Logger.LogError(error, "启动玩家槽位 {Slot} 的俄罗斯方块时发生错误。", slot));
+                Logger.LogError(error, "启动玩家槽位 {Slot} 的{Game}时发生错误。", slot, name));
         if (!committed)
         {
             CaorenCupChat.Reply(player, "小游戏：当前游戏无法开始，请稍后再试。");
@@ -199,7 +211,9 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
     [ConsoleCommand("css_minigames", "查看小游戏列表")]
     public void OnMiniGamesCommand(CCSPlayerController? player, CommandInfo command) =>
         CaorenCupChat.Reply(player,
-            "小游戏：当前可用：俄罗斯方块（css_tetris）。帮助：css_tetrishelp；排行榜：css_toptetris。");
+            _snakeScores is null
+                ? "小游戏：俄罗斯方块 /tetris，排行榜 /toptetris。"
+                : "小游戏：俄罗斯方块 /tetris，贪吃蛇 /snake。排行榜：/toptetris、/topsnake。");
 
     private TetrisGameOptions CreateGameOptions() =>
         new(
@@ -225,8 +239,17 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
             return false;
         }
 
+        if (_manager?.TryGet(player.Slot, out _) != true && player.PawnIsAlive &&
+            player.PlayerPawn.Value is { IsValid: true } pawn && pawn.MoveType != MoveType_t.MOVETYPE_WALK)
+        {
+            CaorenCupChat.Reply(player, "恢复正常移动后才能打开小游戏。");
+            return false;
+        }
+
         return true;
     }
+
+    private void CloseForMovementChange(int slot) => _manager?.Close(slot);
 
     private void OnTick()
     {
@@ -322,12 +345,11 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
 
     private void ClosePlayerBinding(int slot)
     {
-        _runtimeBindings.Remove(slot);
+        if (!_runtimeBindings.Remove(slot, out var binding)) return;
 
         try
         {
-            var currentPlayer = Utilities.GetPlayers().FirstOrDefault(player => player.Slot == slot);
-            PlayerMovementGuard.Restore(currentPlayer);
+            binding.ReleaseMovement?.Invoke();
         }
         catch (Exception error)
         {
@@ -345,5 +367,8 @@ public sealed class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniGamesConf
     private sealed record RuntimeBinding(
         CCSPlayerController Controller,
         PlayerInputTracker Input,
-        FrameSendPolicy FrameSender);
+        FrameSendPolicy FrameSender)
+    {
+        internal Action? ReleaseMovement { get; set; }
+    }
 }

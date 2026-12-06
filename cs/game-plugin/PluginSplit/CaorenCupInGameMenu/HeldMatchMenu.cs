@@ -39,7 +39,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             if (player is not { IsValid: true, IsBot: false, IsHLTV: false }
                 || !_enabled || !AdminManager.PlayerHasPermissions(player, "@css/root")) return;
             var steamId = player.SteamID.ToString();
-            if (_heldMatchViews.ContainsKey(steamId) || IsVoteDraftAwaitingInput(steamId)) return;
+            if (_heldMatchViews.ContainsKey(steamId) || IsVoteDraftAwaitingInput(steamId) || FirstRoundGuideOwnsInput(player)) return;
 
             ForgetCombat(player);
             ClosePlayerMenu(player);

@@ -138,9 +138,17 @@ public sealed class RandomMenuTests
         foreach (var id in new[] { "random_reroll", "random_exchange" })
             Assert.Contains(footer, ById(id).Ancestors());
         Assert.DoesNotContain(document.Descendants("Button"), e => (string?)e.Attribute("id") == "random_toggle");
-        Assert.Contains(ById("random_reroll_group").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_reroll_hint}");
-        Assert.Contains(ById("random_reroll").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_reroll_cost}");
-        Assert.Contains(ById("random_exchange").Descendants("Label"), e => (string?)e.Attribute("text") == "{s:random_exchange_cost}");
+        foreach (var (id, title) in new[] { ("random_reroll", "重抽卡牌"), ("random_exchange", "兑换强化券") })
+        {
+            var button = ById(id);
+            Assert.Equal("Button", button.Name.LocalName);
+            Assert.Equal("CaorenMenuButton CaorenRandomAction RbTradeTile", (string?)button.Attribute("class"));
+            Assert.Equal(title, (string?)button.Element("Label")?.Attribute("text"));
+            var price = Assert.Single(button.Elements("Panel"));
+            Assert.Equal("RbTradePrice", (string?)price.Attribute("class"));
+            Assert.Equal("{s:" + id + "_cost}", (string?)price.Element("Label")?.Attribute("text"));
+            Assert.All(button.Descendants(), element => Assert.Equal("false", (string?)element.Attribute("hittest")));
+        }
         Assert.Equal(3, ById("random_base_upgrades").Elements("Button").Count());
         var owned = ById("random_owned_grid");
         Assert.True(owned.Descendants("Button").Count() >= RandomCatalog.Cards.Count);
@@ -152,6 +160,8 @@ public sealed class RandomMenuTests
             Assert.Contains(nav, ById(id).Ancestors());
         Assert.Equal("强化三选一", (string?)ById("random_offers").Element("Label")?.Attribute("text"));
         var style = File.ReadAllText(Path.Combine(root, "styles", "custom_game", "caoren_player_menu.vcss"));
+        Assert.Matches(@"\.RbBaseTile\s*\{[^}]*height:\s*fit-children;", style);
+        Assert.Matches(@"\.RbBasePrice\s*\{[^}]*height:\s*28px;", style);
         Assert.Contains(".CaorenRandomList { width: 100%; height: 520px; flow-children: right; }", style);
         Assert.Contains("overflow: squish scroll", style);
         Assert.DoesNotContain("text-overflow: ellipsis", style);

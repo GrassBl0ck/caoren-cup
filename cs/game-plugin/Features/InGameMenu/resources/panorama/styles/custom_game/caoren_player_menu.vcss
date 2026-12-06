@@ -202,7 +202,6 @@
 .RbFloatingOffers #random_collection_nav .CaorenHoverHint,
 .RbFloatingOffers #random_lock_bar .CaorenHoverHint,
 .RbFloatingOffers #random_secondary_actions .CaorenHoverHint,
-.RbFloatingOffers #random_footer .CaorenHoverHint,
 .RbFloatingOffers #player_exit_host .CaorenHoverHint { visibility: collapse; }
 .CaorenSettings.RbFloatingOffers .CaorenSettingsPage { overflow: noclip; max-height: 100%; }
 .CaorenSettings.RbFloatingOffers .CaorenSettingsContent { background-color: #00000000; background-image: none; box-shadow: none; padding: 10px 0px; }
@@ -409,27 +408,8 @@
 .RbFloatingOffers.RbControlsV2 #random_secondary_actions.RbUnlockInline { visibility: collapse; }
 .RbFloatingOffers #random_unlock { height: 28px; background-color: #12191fcc; }
 .RbFloatingOffers #random_unlock Label { font-size: 14px; }
-.RbFloatingOffers #random_lock_bar .CaorenRandomAction,
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomAction { height: 28px; background-color: #12191fcc; }
-.RbFloatingOffers #random_lock_bar .CaorenRandomAction Label,
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomAction Label { font-size: 14px; }
-.RbFloatingOffers .CaorenRandomFooter { width: 89%; height: 32px; horizontal-align: center; margin-top: 5px; }
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomFooterGroup { width: 32%; height: 30px; margin-right: 2%; }
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomFooterLast { margin-right: 0px; }
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomUnavailable { height: 28px; background-color: #10171cdd; border: 1px solid #ffffff19; }
-.RbFloatingOffers .CaorenRandomFooter .CaorenRandomUnavailable Label { color: #c6d1d7; font-size: 14px; }
-.RbFloatingOffers.RbControlsV2 .CaorenRandomFooter { width: 216px; height: 62px; overflow: noclip; }
-.RbFloatingOffers.RbControlsV2 .CaorenRandomFooter .CaorenRandomFooterGroup {
-    width: 78px; height: 28px; margin-right: 60px; overflow: noclip;
-}
-.RbFloatingOffers.RbControlsV2 .CaorenRandomFooter .CaorenRandomFooterLast { margin-right: 0px; }
-.RbFloatingOffers.RbControlsV2 .CaorenRandomFooter .CaorenRandomActionHost { height: 28px; vertical-align: top; }
-.RbFloatingOffers.RbControlsV2 #random_reroll_unavailable { opacity: 0.46; }
-.RbFloatingOffers.RbControlsV2 #random_reroll_group:hover .CaorenHoverHint,
-.RbFloatingOffers.RbControlsV2 #random_exchange_host:hover .CaorenHoverHint {
-    visibility: visible; width: 190px; height: 26px; padding: 3px 8px; position: -56px 32px 0px;
-}
-.RbFloatingOffers.RbControlsV2 .CaorenRandomFooter .CaorenHoverHintText { width: 100%; font-size: 14px; text-align: center; }
+.RbFloatingOffers #random_lock_bar .CaorenRandomAction { height: 28px; background-color: #12191fcc; }
+.RbFloatingOffers #random_lock_bar .CaorenRandomAction Label { font-size: 14px; }
 
 #dialog.CaorenSettings.RbReplacing { width: 820px; }
 .RbReplacing #player_random > .CaorenRandomHeader,
@@ -596,29 +576,41 @@
 }
 .RbTicketBalance Label { font-size: 18px; color: #fff1bd; margin-left: 6px; vertical-align: center; }
 .RbTicketIcon { width: 20px; height: 20px; vertical-align: center; margin: 0px 4px; }
-.RbRefreshIcon { width: 16px; height: 16px; vertical-align: center; margin-right: 5px; }
 .RbCardPrice, .RbTradePrice, .RbBasePrice { flow-children: right; horizontal-align: center; height: 28px; width: fit-children; }
 .RbCardPrice Label, .RbTradePrice Label, .RbBasePrice Label { color: #f7f2e5; vertical-align: center; font-size: 17px; }
 .RbCardPrice .RbCopyBadge { margin-right: 7px; color: #92f1da; font-size: 13px; }
-.RbTradePrice { vertical-align: center; }
-.RbFloatingOffers.RbControlsV2 #random_footer { width: 290px; height: 47px; }
-.RbFloatingOffers.RbControlsV2 #random_footer .CaorenRandomFooterGroup { width: 136px; height: 38px; margin-right: 18px; }
-.RbFloatingOffers.RbControlsV2 #random_footer .CaorenRandomFooterLast { margin-right: 0px; }
-.RbFloatingOffers.RbControlsV2 #random_footer .CaorenRandomActionHost { height: 38px; }
-.RbFloatingOffers.RbControlsV2 #random_footer .CaorenRandomAction,
-.RbFloatingOffers.RbControlsV2 #random_footer .CaorenRandomUnavailable { height: 36px; }
+.RbFloatingOffers #random_footer { width: 334px; height: 56px; horizontal-align: center; }
+.RbFloatingOffers #random_footer .CaorenRandomFooterGroup { width: 160px; height: 56px; margin-right: 14px; }
+.RbFloatingOffers #random_footer .CaorenRandomFooterLast { margin-right: 0px; }
+.RbFloatingOffers #random_footer .CaorenRandomActionHost { height: 100%; }
+#random_footer .RbTradeTile {
+    width: 100%; height: 100%; flow-children: down; padding: 4px 6px;
+    background-color: #12191fcc; border: 1px solid #ffffff38; border-radius: 4px;
+}
+#random_footer .RbTradeTile:hover { background-color: #263747ef; }
+#random_footer .RbTradeTitle { width: 100%; height: 21px; margin: 0px; text-align: center; color: #eaf3fa; font-size: 16px; }
+#random_footer .RbTradePrice { height: 22px; }
+#random_footer .RbTradePrice Label { height: fit-children; margin: 0px; font-size: 16px; }
+#random_footer .RbTradePrice .RbTicketIcon { width: 18px; height: 18px; }
+#random_footer .RbTradeMuted { border-color: #ffffff25; background-color: #10171cdd; }
+#random_footer .RbTradeMuted Label { color: #b1bec8; }
+.RbFloatingOffers #random_status_hint.RbTradeFeedback { color: #bbf0d4; font-weight: bold; }
+.RbFloatingOffers #random_status_hint.RbTradeRejected { color: #ffd28b; }
 .RbBaseUpgrades { x: 7%; y: 57px; width: 12%; flow-children: down; }
 .RbBaseTile {
-    width: 100%; height: 102px; padding: 7px;
+    width: 100%; height: fit-children; min-height: 102px; padding: 8px 7px 9px;
     margin-bottom: 10px; flow-children: down;
     background-color: #14232fe8; border: 1px solid #7f9eb4; border-radius: 6px;
 }
 .RbBaseTile:hover { background-color: #26465bf2; border-color: #a4d4ee; }
 .RbBaseTile.RbBaseUnavailable { opacity: 0.55; }
-.RbBaseTitle, .RbBaseEffect, .RbBaseLevel { horizontal-align: center; color: #eaf3fa; font-size: 15px; }
+.RbBaseTitle, .RbBaseEffect, .RbBaseLevel {
+    width: 100%; height: fit-children; margin: 0px; text-align: center; color: #eaf3fa; font-size: 15px;
+}
 .RbBaseEffect { color: #96dcfa; }
-.RbBaseLevel { color: #b9cad7; font-size: 12px; }
-.RbBasePrice { height: 24px; }
+.RbBaseLevel { color: #b9cad7; font-size: 12px; margin-top: 5px; }
+.RbBasePrice { margin-top: 3px; }
+.RbBasePrice Label { height: fit-children; margin: 0px; }
 
 #dialog.CaorenSettings.RbFloatingOwned {
     width: 1540px; background-color: #00000000; background-image: none; box-shadow: none;

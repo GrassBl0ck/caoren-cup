@@ -36,6 +36,7 @@ public sealed class UnbalancedModeProvider(Action enterMode, Action beginLive, A
     public GameModeDescriptor Descriptor { get; } = new(
         "unbalanced", "非对称竞技", "CaorenCupGamemode_Unbalanced", [], null, 15,
         [
+            new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
             new("mp_autoteambalance", GameModeCvarType.Boolean, "0", WebEditable: false, GameEditable: false),
             new("mp_limitteams", GameModeCvarType.Integer, "10", WebEditable: false, GameEditable: false)
         ], ConfigFileName: "default_unbalanced.cfg");

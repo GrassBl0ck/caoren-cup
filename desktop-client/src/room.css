@@ -95,6 +95,7 @@ button.caution { color: #edbd7c; }
 #account-avatar .avatar { width: 32px; height: 32px; border-radius: 50%; font-size: 22px; }
 #account-toggle:has(#account-avatar:not([hidden])) { padding: 4px; }
 .scene h1 { max-width: none; }
+.server-activity-guide { margin-top: 8px; min-height: 32px; font-size: 14px; }
 #room-menu, #account-menu {
   inset: 50px var(--gutter) auto auto;
   margin: 0;
@@ -163,6 +164,15 @@ h1 {
               linear-gradient(0deg, #10131888, transparent 40%);
 }
 .entry-actions { display: grid; gap: 10px; justify-content: start; }
+.entry-actions .tutorial-start { justify-content: center; font-weight: 700; background: #263b45; border: 1px solid #79bad3; color: #e8f7ff; }
+.desktop-tutorial { margin: 12px var(--gutter); padding: 16px; border: 1px solid #47778d; background: #17232a; border-radius: 10px; }
+.tutorial-top { display: flex; align-items: flex-start; gap: 12px; justify-content: space-between; flex-wrap: wrap; }
+.tutorial-chapters { display: flex; gap: 6px; flex-wrap: wrap; }
+.tutorial-chapters button[aria-pressed="true"] { color: #ffffff; background: #315467; }
+.desktop-tutorial h2 { margin: 12px 0 6px; }
+.desktop-tutorial p { line-height: 1.5; }
+.desktop-tutorial #tutorial-action { margin-top: 10px; }
+.tutorial-focus { outline: 3px solid #9cdbf3; outline-offset: 3px; }
 .entry-actions button {
   display: inline-flex;
   align-items: center;

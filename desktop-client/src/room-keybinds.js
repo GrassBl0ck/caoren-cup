@@ -13,6 +13,7 @@
     ControlLeft: 'CTRL', ShiftLeft: 'SHIFT', AltLeft: 'ALT',
   };
   const showKey = key => ({ MOUSE3: '鼠标中键', MOUSE4: '鼠标侧键 4', MOUSE5: '鼠标侧键 5', SPACE: '空格' })[key] || key;
+  const modeLabels = { ability: '异能', random: '随机乱斗', chaos: '规则轮盘', duel: '单挑', deathmatch: '自由死斗', unbalanced: '非对称竞技' };
   const display = (cmd, label) => !cmd ? '未绑定' : label && label !== cmd ? label + '（' + cmd + '）' : cmd;
 
   function reset(message = '') {
@@ -32,7 +33,7 @@
         const row = document.createElement('div');
         row.className = 'keybind-row';
         const name = document.createElement('span');
-        name.textContent = action.name + (action.hold ? '（按住）' : '');
+        name.textContent = (action.mode ? modeLabels[action.mode] + ' · ' : '') + action.name + (action.hold ? '（按住）' : '');
         const choose = document.createElement('button');
         choose.type = 'button';
         choose.textContent = action.key ? showKey(action.key) : '未绑定';
@@ -84,10 +85,13 @@
       if (key) {
         lines.push(showKey(key) + ' 上次保存为：' + display(result.current, result.label));
         if (result.occupiedBy && result.occupiedBy !== action.name) lines.push('此键已分配给「' + result.occupiedBy + '」，替换后会解除该分配。');
+        if (result.sharedWith) lines.push('会与「' + result.sharedWith + '」共用，按键只执行当前模式的动作。');
         lines.push('将绑定到「' + action.name + '」。');
       }
       if (result.oldKey && result.oldKey !== key) {
-        lines.push(showKey(result.oldKey) + ' 将恢复为：' + display(result.restore, result.restoreLabel) + '（若已另行改键，则保留新设置）。');
+        lines.push(result.retained
+          ? showKey(result.oldKey) + ' 继续保留「' + result.retained + '」。'
+          : showKey(result.oldKey) + ' 将恢复为：' + display(result.restore, result.restoreLabel) + '（若已另行改键，则保留新设置）。');
       }
       status.textContent = lines.join('\n');
       pending = { ...request, stamp: result.stamp };

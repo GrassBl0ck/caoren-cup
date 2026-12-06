@@ -5,7 +5,8 @@
 | 目录 | 内容 |
 |---|---|
 | `game-plugin/`、`game-plugin.Tests/` | 娱乐插件与已拆分模块、相关测试 |
-| `mini-games-plugin/` | CS2 小游戏插件及测试 |
+| `mini-games-plugin/` | 俄罗斯方块、贪吃蛇和相关测试，见[贪吃蛇来源与迁移](mini-games-plugin/UPSTREAM-CS2SNAKE.md) |
+| `admin-plugin/` | SimpleAdmin、FunCommands 及共享 API 的固定版本派生源码，见[来源与兼容说明](admin-plugin/UPSTREAM.md) |
 | `duel-plugin/`、`duel-plugin.Tests/` | 单挑模式 `CaorenCupGamemode_Duel` 及测试；保留原工程名，由 `/gm duel` 选择 |
 | `web-bridge/CaorenCupPlugin/`、对应 `.Tests/` | CS2 与网站的可信桥接、游戏身份码、比赛状态 |
 | `weaponpaints-plugin/` | 保留的既有文件；当前换肤实现仍在 `game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/` |
@@ -13,6 +14,12 @@
 2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。规则轮盘的抽取、预算与自定义词条见[Chaos 配置说明](game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
 
 2.7.2 调整了随机乱斗的回合经济、强化券交易和基础属性升级。玩法与操作见[随机乱斗说明](../docs/random-brawl/README.md)，工坊资源与服务端兼容要求见[发行说明](../docs/releases/v2.7.2.md)。
+
+2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理入口为 `/ca`，玩家 `/cm` 默认打开「本局与常用」。独立开发中的异能新版本不在本轮范围内，2.7 已有的异能模式继续提供。
+
+自由死斗不等待热身、不计时，用 CS2 的购买菜单选本阵营武器。出生和重生发全甲与头盔、补足 $160000；击杀回 25 血，并补满护甲和当前弹匣。管理员可通过 `/gm stop` 切回无限热身。
+
+2.8 不要求额外安装第三方功能插件；旧 SimpleAdmin、FunCommands、CS2Snake 与新版不可同时加载。现有功能开关和数据应留用，不应直接以仓库示例覆盖生产配置。维护窗口及回滚见[安装说明](../docs/release-installation.md#v280-安装与升级)。
 
 从仓库根目录构建和测试：
 

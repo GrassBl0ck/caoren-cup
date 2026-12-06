@@ -14,10 +14,7 @@ internal sealed class RoundInventory
     private readonly Dictionary<string,State> _states=[];
     private readonly Dictionary<uint,(int Primary,int Secondary)> _locked=[];
     private readonly Dictionary<(uint Life,string Type),float> _waiting=[];
-    private readonly Dictionary<uint,(int User,float Original,float Sent,float At)> _sizes=[];
-    private readonly Action<Exception> _onFailure;
-    public RoundInventory(Action<Exception> onFailure) => _onFailure=onFailure;
-    private string? _resizeCommand;
+    private readonly Dictionary<uint,(float Original,float Applied)> _sizes=[];
     private bool _canRestrict;
     private bool _installed;
     private bool _roundActive;
@@ -65,15 +62,6 @@ internal sealed class RoundInventory
     public void Init(BasePlugin plugin) {
         try { VirtualFunctions.CCSPlayer_ItemServices_CanAcquireFunc.Hook(CanAcquire,HookMode.Pre); _canRestrict=true; }
         catch(Exception ex){Console.Error.WriteLine("[草台杯] 轮盘无法限制买/捡物："+ex.Message);}
-        var settings=Path.Combine(Server.GameDirectory,"csgo/addons/counterstrikesharp/configs/plugins/CS2-SimpleAdmin_FunCommands/CS2-SimpleAdmin_FunCommands.json");
-        if(File.Exists(settings)) {
-            try {
-                using var config=System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings),new System.Text.Json.JsonDocumentOptions {
-                    CommentHandling=System.Text.Json.JsonCommentHandling.Skip, AllowTrailingCommas=true });
-                _resizeCommand=config.RootElement.GetProperty("ResizeCommands").EnumerateArray().Select(x=>x.GetString())
-                    .FirstOrDefault(x=>x is "css_size" or "css_resize");
-            } catch(Exception ex) { Console.WriteLine("[草台杯] 未启用 SimpleAdmin 体型接入："+ex.Message); }
-        }
         _installed=true;
         plugin.RegisterEventHandler<EventPlayerSpawn>((e,_)=>{
             if(e.Userid is {IsValid:true} p){var raw=p.EntityHandle.Raw; var gen=_roundGeneration;
@@ -99,8 +87,7 @@ internal sealed class RoundInventory
         if(_canRestrict){VirtualFunctions.CCSPlayer_ItemServices_CanAcquireFunc.Unhook(CanAcquire,HookMode.Pre);_canRestrict=false;}
     }
     public bool Handles(string k)=>k is "restrict" or "belt" or "weapon" or "vest" or "refund" or "size";
-    public bool Available(string k)=>_installed && (k!="restrict" || _canRestrict) && (k!="size" || _resizeCommand!=null &&
-        AppDomain.CurrentDomain.GetAssemblies().Any(a=>a.GetName().Name=="CS2-SimpleAdmin_FunCommands"));
+    public bool Available(string k)=>_installed && (k!="restrict" || _canRestrict);
     public Action Apply(string kind,int value) {
         if(!Available(kind) || _states.ContainsKey(kind))throw new InvalidOperationException("装备规则不可同时生效："+kind);
         var state=new State(kind,value);_states.Add(kind,state);
@@ -158,11 +145,11 @@ internal sealed class RoundInventory
     private void Issue(CCSPlayerController p){
         if(!p.IsValid || !p.PawnIsAlive || p.TeamNum is not (2 or 3) || p.PlayerPawn.Value is not {IsValid:true} pawn)return;
         foreach(var s in _states.Values){
-            if(s.Kind=="size" && p.UserId is int user && !_sizes.ContainsKey(pawn.EntityHandle.Raw) && pawn.CBodyComponent?.SceneNode!=null){
-                float original=pawn.CBodyComponent.SceneNode.GetSkeletonInstance().Scale;
+            if(s.Kind=="size" && !_sizes.ContainsKey(pawn.EntityHandle.Raw) && pawn.CBodyComponent?.SceneNode is {} node){
+                float original=node.GetSkeletonInstance().Scale;
                 float wanted=original*s.Value/100f;
-                _sizes.Add(pawn.EntityHandle.Raw,(user,original,wanted,Server.CurrentTime));
-                Resize(user,wanted);
+                if(CaorenCupBodyScale.TryApplyTemporary(pawn,s,wanted))
+                    _sizes.Add(pawn.EntityHandle.Raw,(original,wanted));
             }
             if(!s.Issued.Add(p.EntityHandle.Raw))continue;
             if(s.Kind=="belt"){Give(s,p,pawn,"weapon_smokegrenade");Give(s,p,pawn,"weapon_hegrenade");}
@@ -174,8 +161,6 @@ internal sealed class RoundInventory
             }
         }
     }
-    private void Resize(int user,float scale) => Server.ExecuteCommand(
-        FormattableString.Invariant($"{_resizeCommand} #{user} {scale:R}"));
     private void Release(State s){
         if(!_states.ContainsKey(s.Kind))return;
         foreach(var (id,loan) in s.Grenades)ReleaseGrenade(id,loan.Units);
@@ -191,12 +176,8 @@ internal sealed class RoundInventory
             ArmorChanged(p);
         }
         if(s.Kind=="size") {
-            foreach(var (id,snap) in _sizes) {
-                if(new CHandle<CCSPlayerPawn>(id).Value is {} pawn && pawn.IsValid &&
-                   pawn.Controller.Value?.As<CCSPlayerController>()?.UserId==snap.User &&
-                   pawn.CBodyComponent?.SceneNode is {} node && Math.Abs(node.GetSkeletonInstance().Scale-snap.Sent)<.005f)
-                    Resize(snap.User,snap.Original);
-            }
+            foreach(var (id,snap) in _sizes)
+                CaorenCupBodyScale.ReleaseTemporary(id,s,snap.Original,snap.Applied);
             _sizes.Clear();
         }
         if(s.Kind=="refund"){_waiting.Clear();_projectiles.Clear();}
@@ -238,13 +219,6 @@ internal sealed class RoundInventory
     }
     private void Tick(){
         if(!_installed || !_roundActive || (_states.Count==0 && _locked.Count==0))return;
-        if(_sizes.Count>0 && Server.TickCount%32==0){
-            foreach(var (id,snapshot) in _sizes)
-                if(Server.CurrentTime-snapshot.At>.5f && new CHandle<CCSPlayerPawn>(id).Value is {IsValid:true,Health:>0} sized &&
-                   sized.CBodyComponent?.SceneNode is {} node && Math.Abs(node.GetSkeletonInstance().Scale-snapshot.Sent)>.005f){
-                    _onFailure(new InvalidOperationException("SimpleAdmin 未应用预定体型，本组已撤销。")); return;
-                }
-        }
         // While weapons are forbidden check held items on EVERY game tick, including newly granted items.
         _states.TryGetValue("restrict",out var restriction);
         _states.TryGetValue("refund",out var refund);

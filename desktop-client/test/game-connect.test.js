@@ -69,3 +69,39 @@ test('connection is not dispatched for the wrong account or if the game never fi
   assert.deepEqual(await connectGameServer(shell, url, steam, '76561198000000002'), { ok: false, reason: 'match_steam_locked' });
   assert.deepEqual(await connectGameServer(shell, url, steam, '76561198000000001'), { ok: false, reason: 'cs2_start_timeout' });
 });
+
+test('resource preparation blocks launching before verification or after a canceled join', async () => {
+  const url = 'steam://connect/play.caorencup.icu:27015';
+  const shell = { openExternal: () => assert.fail('unexpected connection') };
+  const controller = new AbortController();
+  const steam = {
+    inspect: async () => ({ ok: true, steamId: '76561198000000001', running: false }),
+    launchWorldwide: () => assert.fail('unexpected game launch'),
+    prepareWorkshop: async () => ({ ok: false, reason: 'workshop_update_failed' }),
+  };
+  assert.deepEqual(await connectGameServer(shell, url, steam), { ok: false, reason: 'workshop_update_failed' });
+  steam.prepareWorkshop = async (_state, address, signal) => {
+    assert.equal(address, 'play.caorencup.icu:27015');
+    assert.equal(signal, controller.signal);
+    controller.abort();
+    return { ok: true };
+  };
+  assert.deepEqual(await connectGameServer(shell, url, steam, undefined, controller.signal),
+    { ok: false, reason: 'game_connect_cancelled' });
+});
+
+test('after preparing official resources, the client checks the Steam account again before connecting', async () => {
+  const url = 'steam://connect/play.caorencup.icu:27015';
+  const calls = [];
+  let account = '76561198000000001';
+  const shell = { openExternal: async address => calls.push(['connect', address]) };
+  const steam = {
+    inspect: async () => ({ ok: true, steamId: account, steamExe: 'D:/Steam/steam.exe', running: true }),
+    prepareWorkshop: async () => { calls.push(['verified']); return { ok: true }; },
+  };
+  assert.deepEqual(await connectGameServer(shell, url, steam, account), { ok: true });
+  assert.deepEqual(calls, [['verified'], ['connect', url]]);
+  steam.prepareWorkshop = async () => { account = '76561198000000002'; return { ok: true }; };
+  assert.deepEqual(await connectGameServer(shell, url, steam, account), { ok: false, reason: 'match_steam_locked' });
+  assert.equal(calls.length, 2);
+});

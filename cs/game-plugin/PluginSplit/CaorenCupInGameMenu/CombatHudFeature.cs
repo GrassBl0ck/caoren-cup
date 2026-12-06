@@ -96,7 +96,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         var id = p.SteamID.ToString();
         return _personalViews.ContainsKey(id) || _navigator.HasSession(id) || _votePages.ContainsKey(id)
-            || _heldMatchViews.ContainsKey(id) || IsVoteDraftAwaitingInput(id) || _chatRelays.ContainsKey(id);
+            || _heldMatchViews.ContainsKey(id) || IsVoteDraftAwaitingInput(id) || _chatRelays.ContainsKey(id)
+            || FirstRoundGuideOwnsInput(p);
     }
 
     private static CombatHudContent? ReadCombat(CCSPlayerController player)

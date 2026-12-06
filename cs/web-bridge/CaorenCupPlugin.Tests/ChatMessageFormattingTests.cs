@@ -11,8 +11,8 @@ public sealed class ChatMessageFormattingTests
     {
         string message = BridgePlugin.FormatPrivateChatMessage("[草人杯] [草人杯] 正在生成登录码");
 
-        Assert.StartsWith($" {ChatColors.Green}[草人杯]{ChatColors.Default} ", message);
-        Assert.Equal(1, message.Split("[草人杯]").Length - 1);
+        Assert.StartsWith($" {ChatColors.Green}[草台杯]{ChatColors.Default} ", message);
+        Assert.Equal(1, message.Split("[草台杯]").Length - 1);
         Assert.EndsWith("正在生成登录码", message);
     }
 
@@ -21,7 +21,7 @@ public sealed class ChatMessageFormattingTests
     {
         string message = BridgePlugin.FormatGlobalChatMessage("[草人杯] 全员公告");
 
-        Assert.StartsWith($" {ChatColors.Red}[草人杯]{ChatColors.Default} ", message);
-        Assert.Equal(1, message.Split("[草人杯]").Length - 1);
+        Assert.StartsWith($" {ChatColors.Red}[草台杯]{ChatColors.Default} ", message);
+        Assert.Equal(1, message.Split("[草台杯]").Length - 1);
     }
 }

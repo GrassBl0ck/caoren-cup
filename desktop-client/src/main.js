@@ -1,4 +1,4 @@
-const { app, BrowserWindow, clipboard, shell, ipcMain, safeStorage, protocol, session, screen } = require('electron');
+const { app, BrowserWindow, clipboard, dialog, shell, ipcMain, safeStorage, protocol, session, screen } = require('electron');
 const { installLocalImages } = require('./local-images');
 protocol.registerSchemesAsPrivileged([{ scheme: 'caoren-image', privileges: { standard: true, secure: true } }]);
 const fs = require('node:fs');
@@ -18,7 +18,7 @@ const { WorkshopMaps } = require('./workshop-maps');
 const { DemoDownloads } = require('./demo-downloads');
 const { MatchAttention } = require('./match-attention');
 
-const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/2.7.0';
+const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/' + app.getVersion();
 const clientDir = app.isPackaged
   ? process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))
   : path.resolve(__dirname, '..');
@@ -151,11 +151,29 @@ function registerDesktopIpc() {
     if (!isLocalRoomEvent(event)) return;
     roleWindows.get('player')?.webContents.send('caoren:popup:player-action', action);
   });
+  const gameConnections = new Map();
+  ipcMain.on('caoren:game:cancel-connect', event => {
+    if (isLocalRoomEvent(event)) gameConnections.get(event.sender)?.abort();
+  });
   ipcMain.handle('caoren:game:connect', async (event, payload) => {
     requireTrustedIpc(event);
-    return connectGameServer(shell, payload?.connectUrl, {
-      inspect: inspectWindowsSteam, prepareKeys: state => keybinds.prepare(state), launchWorldwide, waitForGame: waitForCs2Window,
-    }, isLocalRoomEvent(event) ? payload?.expectedSteamId : undefined);
+    const sender = event.sender;
+    if (gameConnections.has(sender)) {
+      return { ok: false, reason: 'game_connect_in_progress', message: '进服准备正在进行，请稍等。' };
+    }
+    const controller = new AbortController();
+    const cancel = () => controller.abort();
+    gameConnections.set(sender, controller);
+    sender.once('destroyed', cancel);
+    try {
+      return await connectGameServer(shell, payload?.connectUrl, {
+        inspect: inspectWindowsSteam, prepareKeys: state => keybinds.prepare(state), launchWorldwide, waitForGame: waitForCs2Window,
+        prepareWorkshop: (state, address, signal) => workshop.prepareOfficialResources(address, state, signal),
+      }, isLocalRoomEvent(event) ? payload?.expectedSteamId : undefined, controller.signal);
+    } finally {
+      if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel);
+      gameConnections.delete(sender);
+    }
   });
   ipcMain.handle('caoren:steam:status', async (event, avatarSteamIds) => {
     requireTrustedIpc(event);
@@ -175,7 +193,8 @@ function registerDesktopIpc() {
     const session = event.sender.session;
     const options = {
       method, credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(8000),
-      ...(method === 'POST' && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload ?? {}) }),
+      headers: { 'X-Caoren-Desktop-Version': app.getVersion(), ...(method === 'POST' && { 'content-type': 'application/json' }) },
+      ...(method === 'POST' && { body: JSON.stringify(payload ?? {}) }),
     };
     const response = await session.fetch(url.href, options);
     if (!response.headers.get('content-type')?.includes('application/json')) {
@@ -195,7 +214,7 @@ function registerDesktopIpc() {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     if (page === 'login') openCommandCenterSubwindow('/');
     else if (page === 'account') openCommandCenterSubwindow('/profile');
-    else if (page === 'rules') return openCommandCenterSubwindow('/rules.html');
+    else if (page === 'rules') return openCommandCenterSubwindow(require('./room-tutorial').guidePath(section));
     else if (page === 'skins') openCommandCenterSubwindow('/cs?desktopView=skins');
     else if (page === 'phase') openRoleWindow('player');
     else if (page === 'close-player' || page === 'close-host') {
@@ -427,7 +446,47 @@ async function openCommandCenterSubwindow(route) {
   return win.loadURL(target.href).then(() => true, () => false);
 }
 
-app.whenReady().then(() => {
+async function allowClientStartup() {
+  if (!commandCenterUrl) return true;
+  const origin = new URL(commandCenterUrl);
+  const official = ['caorencup.icu', 'www.caorencup.icu'].includes(origin.hostname);
+  let version;
+  try {
+    const response = await fetch(new URL('/api/public/desktop-installer', origin), {
+      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) throw Error('Update check failed');
+    version = await response.json();
+  } catch {
+    if (!official) return true;
+    await dialog.showMessageBox({ type: 'warning', title: '草台杯客户端', message: '暂时无法检查客户端版本',
+      detail: '请检查网络后重新打开客户端。', buttons: ['退出客户端'] });
+    return false;
+  }
+
+  const current = app.getVersion().split('.').map(Number);
+  if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version.minimumVersion || '')) return true;
+  const comparison = version.minimumVersion.split('.').map((part, index) => Number(part) - current[index])
+    .find(value => value !== 0) ?? 0;
+  if (comparison <= 0) return true;
+
+  const { response } = await dialog.showMessageBox({
+    type: 'warning', title: '草台杯客户端需要更新', message: '必须更新后才能进入应用',
+    detail: '当前版本 ' + app.getVersion() + '，最低版本 ' + version.minimumVersion + '。',
+    buttons: ['下载更新', '退出客户端'], cancelId: 1, defaultId: 0, noLink: true,
+  });
+  if (response === 0) {
+    await shell.openExternal(new URL(version.incrementalAvailable ? '/downloads/caotai-cup-update.exe' : '/', origin).href)
+      .catch(() => {});
+  }
+  return false;
+}
+
+app.whenReady().then(async () => {
+  if (!await allowClientStartup()) {
+    app.quit();
+    return;
+  }
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   if (process.platform === 'win32') {

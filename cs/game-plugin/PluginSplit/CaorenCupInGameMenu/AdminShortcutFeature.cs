@@ -64,10 +64,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             };
             if (section.HasValue)
             {
-                var menu = new AdminShortcutMenu(new ShortcutHost(player), section.Value);
-                _shortcuts[sid] = menu;
-                SetAdminVoteView(player, AdminVoteView.Shortcuts);
-                RenderShortcuts(player, menu);
+                OpenAdminShortcut(player, section.Value);
                 return true;
             }
         }
@@ -86,6 +83,16 @@ public sealed partial class CaorenCupInGameMenuPlugin
         // Reset can synchronously close menus through the module registry.
         if (_shortcuts.ContainsKey(sid)) RenderShortcuts(player, current);
         return true;
+    }
+
+    private void OpenEquipmentCategory(CCSPlayerController player) => OpenAdminShortcut(player, ShortcutSection.Equipment);
+
+    private void OpenAdminShortcut(CCSPlayerController player, ShortcutSection section)
+    {
+        var menu = new AdminShortcutMenu(new ShortcutHost(player), section);
+        _shortcuts[player.SteamID.ToString()] = menu;
+        SetAdminVoteView(player, AdminVoteView.Shortcuts);
+        RenderShortcuts(player, menu);
     }
 
     private void RenderShortcuts(CCSPlayerController player, AdminShortcutMenu menu)

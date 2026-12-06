@@ -1,6 +1,9 @@
 using CaorenCup.Contracts;
+using CaorenCup.Contracts.MatchRuntime;
 
 namespace CaorenCupPlugin;
+
+public sealed record ServerActivityHeartbeat(string ModeId, string Phase);
 
 public static class GameModeBridgePolicy
 {
@@ -8,6 +11,41 @@ public static class GameModeBridgePolicy
     {
         state.ModeId, Lifecycle = state.Lifecycle.ToString(), state.WarmupSeconds, state.Revision, state.Error,
     };
+    public static ServerActivityHeartbeat? ToServerActivity(ActiveGameModeState? coreState, string? waitingMode,
+        string? hostedMode = null, MatchStage? hostedStage = null)
+    {
+        if (waitingMode is "deathmatch" or "warmup") return new(waitingMode, "waiting");
+        if (CaorenCupFirstRoundGuideAccess.SupportsMode(hostedMode ?? "") && hostedStage is { } stage)
+        {
+            return stage switch
+            {
+                MatchStage.Staging or MatchStage.Warmup or MatchStage.ReadyCheck or MatchStage.GoingLive => new(hostedMode!, "warmup"),
+                MatchStage.FirstHalf or MatchStage.Halftime or MatchStage.SecondHalf or
+                    MatchStage.OvertimeHalftime or MatchStage.Overtime or MatchStage.Recovering => new(hostedMode!, "live"),
+                MatchStage.Completed or MatchStage.Aborted => new(hostedMode!, "stopping"),
+                _ => null,
+            };
+        }
+        if (coreState is not { ModeId: { } id } || !CaorenCupFirstRoundGuideAccess.SupportsMode(id)) return null;
+        return coreState.Lifecycle switch
+        {
+            GameModeLifecycleState.Warmup => new(id, "warmup"),
+            GameModeLifecycleState.Live => new(id, "live"),
+            GameModeLifecycleState.Stopping => new(id, "stopping"),
+            _ => null,
+        };
+    }
+
+    public static bool HasPlayableHostedMode(MatchStage stage) =>
+        stage is MatchStage.Warmup or MatchStage.ReadyCheck or MatchStage.GoingLive or MatchStage.FirstHalf
+            or MatchStage.Halftime or MatchStage.SecondHalf or MatchStage.OvertimeHalftime
+            or MatchStage.Overtime or MatchStage.Recovering;
+
+    public static bool CanPublishMatchTelemetry(bool localMatchActive, string? waitingMode,
+        GameModeLifecycleState? coreLifecycle = null, bool hostedMatchActive = false) =>
+        !localMatchActive && waitingMode is not ("deathmatch" or "warmup") &&
+        (hostedMatchActive || coreLifecycle is null or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping);
+
     public static GameModeResult Apply(ICaorenCupGameModeRuntime? runtime, string type, string modeId,
         IReadOnlyDictionary<string, string> overrides, int? warmupSeconds = null, string? mapName = null)
     {
@@ -38,8 +76,10 @@ public static class GameModeBridgePolicy
         return type == "GAME_MODE_START" ? runtime.Start(mapName, warmupSeconds) : selected;
     }
 
-    public static bool MatchesRandomHeartbeat(PluginHeartbeatResponse? response, ActiveGameModeState? current)
+    public static bool MatchesRandomHeartbeat(PluginHeartbeatResponse? response, ActiveGameModeState? current, bool waitingActive = false)
     {
+        // A fresh heartbeat from a waiting activity need not agree with the room's selected formal mode.
+        if (waitingActive && current?.Lifecycle is not (GameModeLifecycleState.Warmup or GameModeLifecycleState.Live)) return true;
         if (current?.ModeId != "random" && response?.GameModeId != "random") return true;
         return current is not null && response is not null && response.GameModeId == current.ModeId && response.GameModeRevision == current.Revision;
     }

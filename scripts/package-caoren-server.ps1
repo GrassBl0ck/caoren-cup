@@ -16,6 +16,8 @@ $plugins = @(Select-ReleaseModules $manifest $Modules)
 Copy-DeploymentGuide -RepoRoot $repoRoot -Version $Version -ValidateOnly
 $hasAudio = 'CaorenCupQOL_PlaySound' -in @($plugins.name)
 $hasFunCommands = 'CaorenCupFunCommands' -in @($plugins.name)
+$adminPlugins = @('CS2-SimpleAdmin', 'CS2-SimpleAdmin_FunCommands')
+$needsAdminApi = @($plugins | Where-Object { $_.name -in $adminPlugins }).Count -gt 0
 $needsContracts = $false
 foreach ($plugin in $plugins) {
     [xml]$project = Get-Content -LiteralPath (Resolve-ReleasePath $repoRoot $plugin.project) -Raw -Encoding UTF8
@@ -30,6 +32,7 @@ if ($ValidateOnly) {
         PluginCount = $plugins.Count
         Plugins = @($plugins.name)
         NeedsContracts = $needsContracts
+        NeedsAdminApi = $needsAdminApi
         RequiresExplicitAudioCatalogs = $hasAudio
         RequiresPerformanceCallApproval = $hasFunCommands
         ExternalComponents = $manifest.externalComponents
@@ -81,13 +84,31 @@ foreach ($plugin in $plugins) {
     }
     if ($plugin.name -eq 'CS2MiniGames') {
         Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'cs/mini-games-plugin/LICENSE') -Destination (Join-Path $destination 'LICENSE')
+        Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md') -Destination (Join-Path $destination 'UPSTREAM-CS2SNAKE.md')
         & (Resolve-ReleasePath $repoRoot 'cs/mini-games-plugin/scripts/Verify-Package.ps1') -OutputPath $destination
         if (-not $?) { throw 'Existing mini-games package verification failed' }
-        $required += "$relative/LICENSE", "$relative/Microsoft.Data.Sqlite.dll", "$relative/runtimes/linux-x64/native/libe_sqlite3.so"
+        $required += "$relative/LICENSE", "$relative/UPSTREAM-CS2SNAKE.md", "$relative/Microsoft.Data.Sqlite.dll", "$relative/runtimes/linux-x64/native/libe_sqlite3.so"
+    }
+    if ($plugin.name -eq 'CS2-SimpleAdmin') {
+        foreach ($item in @(Get-ChildItem -LiteralPath (Join-Path $publish 'Database/Migrations') -Recurse -File -Filter '*.sql')) {
+            $migration = $item.FullName.Substring($publish.Length).TrimStart('\', '/').Replace('\', '/')
+            $required += "$relative/$migration"
+        }
+        $required += "$relative/Database/Migrations/Mysql/001_CreateTables.sql",
+            "$relative/Database/Migrations/Sqlite/001_CreateTables.sql",
+            "$relative/runtimes/linux-x64/native/libe_sqlite3.so"
+    }
+    if ($plugin.name -in $adminPlugins) {
+        $required += "$relative/lang/en.json", "$relative/lang/zh-Hans.json"
+        foreach ($file in 'LICENSE', 'UPSTREAM.md') {
+            Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot "cs/admin-plugin/$file") -Destination (Join-Path $destination $file)
+            $required += "$relative/$file"
+        }
     }
 }
 $modeConfigs = @($plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig })
 if (@($plugins | Where-Object { $_.name -like 'CaorenCupGamemode_*' }).Count) { $modeConfigs += 'default_common.cfg' }
+if ('CaorenCupCore' -in @($plugins.name)) { $modeConfigs += 'waiting_humans_only.cfg' }
 if ($modeConfigs.Count) {
     $cfgRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs'
     $target = Resolve-ReleasePath $stage 'cfg/grass'
@@ -105,6 +126,16 @@ if ($needsContracts) {
     $destination = Resolve-ReleasePath $stage $relative
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
     Copy-Item -LiteralPath (Join-Path $publish 'CaorenCupContracts.dll') -Destination $destination
+    $required += $relative
+}
+if ($needsAdminApi) {
+    $adminPublish = Join-Path $buildRoot 'admin-api-publish'
+    & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.adminApi.project) -c Release --no-restore -warnaserror -o $adminPublish
+    if ($LASTEXITCODE -ne 0) { throw 'Administrator API publish failed' }
+    $relative = 'addons/counterstrikesharp/shared/CS2-SimpleAdminApi/CS2-SimpleAdminApi.dll'
+    $destination = Resolve-ReleasePath $stage $relative
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
+    Copy-Item -LiteralPath (Join-Path $adminPublish 'CS2-SimpleAdminApi.dll') -Destination $destination
     $required += $relative
 }
 if ($hasAudio) {
@@ -138,11 +169,13 @@ Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (J
 Copy-DeploymentGuide -RepoRoot $repoRoot -Stage $stage -Version $Version
 $sourceText = "Source repository: https://github.com/GrassBl0ck/caoren-cup" + [Environment]::NewLine +
     "Release tag: $Version (verify the published tag before distribution)." + [Environment]::NewLine +
-    "GPL-3.0 components, when included: cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
+    "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
     "Corresponding source must be available at the release tag; each component retains its own license."
 [IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), $sourceText, (New-Object Text.UTF8Encoding($false)))
 $contracts = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CaorenCupContracts.dll')
 if ($contracts.Count -ne [int]$needsContracts) { throw 'Contracts must be shared exactly once when required' }
+$adminApis = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CS2-SimpleAdminApi.dll')
+if ($adminApis.Count -ne [int]$needsAdminApi) { throw 'Administrator API must be shared exactly once when required' }
 $oldDll = Join-Path $stage 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCup.dll'
 if (Test-Path -LiteralPath $oldDll) { throw 'Old umbrella DLL would block nested plugin discovery' }
 Assert-ReleaseTree $stage $required
@@ -150,5 +183,5 @@ Write-ReleaseFileManifest $stage $Version @($plugins.name) $manifest.externalCom
 $result = New-PortableReleaseZip $repoRoot $stage $zipRelative
 Write-Output "Created: $($result.Path)"
 Write-Output "SHA256: $($result.SHA256)"
-Write-Output "Primary plugin count: $($plugins.Count); external CS2Snake is not bundled."
+Write-Output "Primary plugin count: $($plugins.Count); Snake is provided by CS2MiniGames when selected."
 Write-Output 'No upload, deployment, Git operation or Workshop submission was performed.'

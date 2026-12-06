@@ -1,0 +1,27 @@
+<root>
+    <styles>
+        <include src="s2r://panorama/styles/csgostyles.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_admin_menu.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_compact_menus.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_first_round_guide.vcss_c" />
+    </styles>
+    <Panel class="CaorenAdminRoot" hittest="false">
+        <Panel id="dialog" class="CaorenSettings StandardMenuFrame FirstRoundGuide Hidden" hittest="true">
+            <Panel class="GuideBody">
+                <Label class="GuideTitle" text="{s:guide_mode_title}" />
+                <Panel class="GuideScroll">
+                    <Label class="GuideHeading" text="这局怎么打" />
+                    <Label class="GuideText" text="{s:guide_mode_flow}" />
+                    <Label class="GuideHeading" text="你的目标和注意事项" />
+                    <Label class="GuideText" text="{s:guide_mode_goals}" />
+                    <Label class="GuideHeading" text="按键和指令" />
+                    <Label class="GuideText" text="{s:guide_mode_controls}" />
+                </Panel>
+                <Panel class="GuideActions">
+                    <Button id="first_guide_skip" class="CaorenMenuButton GuideAction"><Label text="跳过" /></Button>
+                    <Button id="first_guide_done" class="CaorenMenuButton GuideAction GuideConfirm"><Label text="看完" /></Button>
+                </Panel>
+            </Panel>
+        </Panel>
+    </Panel>
+</root>

@@ -30,6 +30,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false });
     private bool _observedLocalMatchActive;
+    private string? _observedWaitingMode;
     private readonly HeartbeatResponseOrder _heartbeatResponseOrder = new();
     private readonly string _heartbeatInstanceId = Guid.NewGuid().ToString("N");
     private readonly string _heartbeatStartedAtTicks = DateTime.UtcNow.Ticks.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -494,7 +495,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     {
         if (!ShouldPublishMatchTelemetry())
         {
-            const string disabledMessage = "[草人杯] 游戏内独立比赛期间，网页比赛快照已禁用。";
+            const string disabledMessage = "[草台杯] 等人或游戏内独立比赛期间不发送正式赛快照。";
             if (player == null) CaorenCupChat.PrintToConsole(StripChatTag(disabledMessage));
             else ReplyToPlayer(player, disabledMessage);
             return;
@@ -934,6 +935,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
         var localMatchActive = ObserveLocalMatchOnGameThread();
+        var waitingMode = ObserveWaitingModeOnGameThread();
         var heartbeatRequest = _heartbeatResponseOrder.NextRequest();
         var gameModes = CaorenCupCoreAccess.TryGet()?.GameModes;
         var matchRuntimeEnabled = !localMatchActive && RuntimeOwnsMatch;
@@ -960,6 +962,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 demoSegments = formalMatch?.DemoSegments.ToArray(),
                 matchRestorePoints = formalMatch?.RestorePoints.ToArray(),
                 gameMode = localMatchActive ? null : GameModeBridgePolicy.ToHeartbeatState(gameModes?.State),
+                serverActivity = GameModeBridgePolicy.ToServerActivity(gameModes?.State, waitingMode,
+                    formalMatch?.ModeId ?? (formalMatch is null ? null : _runtimeModeId),
+                    formalMatch?.RequiresAuthority == true ? formalMatch.Snapshot.Stage : null),
                 availableGameModes = gameModes?.AvailableModes
                     .Where(mode => mode.Available && GameModeCommandPolicy.IsAllowedMode(mode.Id))
                     .Select(mode => mode.Id).ToArray(),
@@ -1033,6 +1038,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
 
         var localMatchActive = ObserveLocalMatchOnGameThread();
+        var waitingActive = ObserveWaitingModeOnGameThread() is "deathmatch" or "warmup";
         if (!_heartbeatResponseOrder.TryAccept(heartbeatRequestSequence))
         {
             return HeartbeatResponseDisposition.Expired;
@@ -1044,7 +1050,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return HeartbeatResponseDisposition.Stale;
         }
 
-        if (!GameModeBridgePolicy.MatchesRandomHeartbeat(state, CaorenCupCoreAccess.TryGet()?.GameModes.State))
+        if (!GameModeBridgePolicy.MatchesRandomHeartbeat(state, CaorenCupCoreAccess.TryGet()?.GameModes.State, waitingActive))
             return HeartbeatResponseDisposition.Stale;
 
         ApplyAcceptedHeartbeatStateOnGameThread(state);
@@ -1444,7 +1450,19 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         (attackerTeam == "CT" || attackerTeam == "T") &&
         attackerTeam == victimTeam;
 
-    private bool ShouldPublishMatchTelemetry() => !ObserveLocalMatchOnGameThread();
+    private bool ShouldPublishMatchTelemetry() =>
+        GameModeBridgePolicy.CanPublishMatchTelemetry(ObserveLocalMatchOnGameThread(), ObserveWaitingModeOnGameThread(),
+            CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle, _matchRuntimeBridge?.RequiresAuthority == true);
+
+    private string? ObserveWaitingModeOnGameThread()
+    {
+        var waiting = CaorenCupCoreAccess.TryGet()?.GameModes.RunningWaitingMode?.Id;
+        if (waiting == _observedWaitingMode) return waiting;
+        _observedWaitingMode = waiting;
+        _heartbeatResponseOrder.BeginBarrier();
+        _previousButtonsBySteamId.Clear();
+        return waiting;
+    }
 
     private bool ObserveLocalMatchOnGameThread()
     {
@@ -2168,6 +2186,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private bool IsHeartbeatCommandSourceCurrent(HeartbeatPluginCommand heartbeatCommand)
     {
         ObserveLocalMatchOnGameThread();
+        ObserveWaitingModeOnGameThread();
         return _heartbeatResponseOrder.IsCurrentGeneration(heartbeatCommand.BarrierGeneration);
     }
 

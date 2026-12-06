@@ -128,16 +128,16 @@ Panel.Hidden, Label.Hidden, Button.Hidden { visibility: collapse; }
 .CaorenGuideMeta { width: 100%; color: #ccccccff; font-size: 16px; margin-bottom: 16px; }
 .CaorenGuideDetail { width: 100%; color: #ccccccff; font-size: 18px; line-height: 24px; }
 
-/* 生产个人设置：背景透明度和本插件提示音音量。 */
-.CaorenPreferencesRow { width: 100%; height: 112px; flow-children: none; border-bottom: 1px solid #ffffff19; }
-.CaorenPreferenceDescription { width: 55%; vertical-align: center; flow-children: down; }
-.CaorenPreferencesRow .CaorenSettingScope { color: #bbbbbbff; font-size: 14px; }
+/* The description and stepper have separate rows, including at narrow HUD widths. */
+.CaorenPreferencesRow { width: 100%; height: fit-children; flow-children: down; padding: 10px 0px; border-bottom: 1px solid #ffffff19; }
+.CaorenPreferenceDescription { width: 100%; height: fit-children; flow-children: down; }
+.CaorenPreferencesRow .CaorenSettingScope { width: 100%; height: fit-children; white-space: normal; color: #bbbbbbff; font-size: 14px; }
 /* 数值按钮和固定导航。边界按钮仍由服务器 clamp，CSS 不拦截整体菜单输入。 */
-.CaorenNumberSteps { width: 360px; height: 48px; horizontal-align: right; vertical-align: center; flow-children: none; }
-.CaorenNumberStep { width: 56px; height: 48px; margin: 0px; padding: 0px; border: 1px solid #ffffff33; }
+.CaorenNumberSteps { width: 320px; max-width: 100%; height: 44px; margin-top: 8px; flow-children: right; horizontal-align: left; }
+.CaorenNumberStep { width: 100%; height: 100%; margin: 0px; padding: 0px; border: 1px solid #ffffff33; }
 .CaorenNumberStep Label { horizontal-align: center; vertical-align: center; font-size: 18px; }
-.CaorenNumberStep.AtBoundary { opacity: 0.35; }
-.CaorenPreferenceValue { width: 96px; height: 48px; vertical-align: center; text-align: center; font-size: 20px; color: #ccccccff; padding-top: 10px; }
+.CaorenNumberStep.AtBoundary { opacity: 0.55; }
+.CaorenPreferenceValue { vertical-align: center; text-align: center; font-size: 20px; color: #f0f3f4ff; }
 .CaorenNavTab { min-width: 120px; height: 64px; }
 .CaorenNavTab Label { vertical-align: center; horizontal-align: center; }
 .CaorenGuideDetail { margin-top: 8px; line-height: 28px; }
@@ -276,7 +276,7 @@ Panel.Hidden, Label.Hidden, Button.Hidden { visibility: collapse; }
 .CaorenNavigationOverlay { width: 100%; height: 100%; position: 0px 0px 0px; flow-children: none; z-index: 20; }
 .CaorenBottomBrand { horizontal-align: left; vertical-align: bottom; margin: 24px 32px; font-size: 22px; font-weight: bold; color: #ccccccff; }
 .CaorenButtonHost { width: 200px; height: 56px; margin: 4px; horizontal-align: right; vertical-align: center; flow-children: none; overflow: noclip; }
-.CaorenNumberHost { width: 56px; height: 48px; margin: 0px; horizontal-align: left; }
+.CaorenNumberSteps .CaorenNumberHost { width: 54px; height: 44px; margin: 0px 2px; horizontal-align: left; vertical-align: center; }
 .CaorenNavHost { width: 120px; height: 64px; margin: 0px; }
 .CaorenGuideHost { width: 100%; height: 54px; margin: 0px; }
 .CaorenVoteHost { width: 100%; height: 80px; margin: 0px; }
@@ -292,7 +292,7 @@ Panel.Hidden, Label.Hidden, Button.Hidden { visibility: collapse; }
 .CaorenNavTab Label { font-size: 16px; }
 .CaorenTabSelected Label { color: #82D8FF; }
 .CaorenNumberStep Label { width: fit-children; height: fit-children; padding: 0px; font-size: 18px; }
-.CaorenPreferenceValue { width: 96px; height: 48px; margin: 0px; padding-top: 10px; }
+.CaorenNumberSteps .CaorenPreferenceValue { width: 88px; height: fit-children; margin: 0px; }
 .CaorenMenuButton.Negative { background-color: #a83c3c66; }
 .CaorenMenuButton.Negative:hover { background-color: #bd444499; }
 .CaorenBackArrow, .CaorenExitButton { background-color: #ffffff18; border: 1px solid #ffffff55; }
@@ -321,13 +321,6 @@ Panel.Hidden, Label.Hidden, Button.Hidden { visibility: collapse; }
 
 /* 内容区域不沿用原生 SettingsBackground 的内边距，避免百分比子项越过可用区域。 */
 .CaorenSettingsContent { width: 946px; padding: 0px; margin-top: 74px; }
-/* 五个槽位均相对自己的固定面板定位，右端另留 16px，不依赖流式裁剪边界。 */
-.CaorenNumberHost { horizontal-align: left; vertical-align: top; }
-.CaorenNumberSlotMinus5 { position: 0px 0px 0px; }
-.CaorenNumberSlotMinus1 { position: 62px 0px 0px; }
-.CaorenNumberCurrent { position: 124px 0px 0px; horizontal-align: left; vertical-align: top; }
-.CaorenNumberSlotPlus1 { position: 226px 0px 0px; }
-.CaorenNumberSlotPlus5 { position: 288px 0px 0px; }
 
 /* 音频管理沿用已验收的静态按钮，悬停不修改文字或尺寸。 */
 .CaorenAudioControls { flow-children: right; width: 100%; height: 50px; margin: 6px 0px 12px 0px; overflow: noclip; }

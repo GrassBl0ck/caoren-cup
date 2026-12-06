@@ -26,6 +26,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private readonly Dictionary<string, AbilityMenuState> _abilityMenuStates = new();
     private double _nextAbilityRefresh;
+    private static bool AbilityMenuAvailable =>
+        CaorenCupMatchAdministration.GetActiveGameModeId(CaorenCupCoreAccess.TryGet()?.GameModes) == "ability" &&
+        CaorenCupAbilityAccess.TryGet() is not null;
 
     private AbilityMenuState GetAbilityMenuState(string steamId)
     {
@@ -51,7 +54,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var view = _adminVoteViews.GetValueOrDefault(sid);
         if (buttonId == "admin_ability_open")
         {
-            if (IsQuickView(view))
+            if (IsQuickView(view) && AbilityMenuAvailable)
             {
                 ResetAbilityMenuState(GetAbilityMenuState(sid));
                 SetAdminVoteView(player, AdminVoteView.Ability);
@@ -60,6 +63,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         if (view != AdminVoteView.Ability) return false;
         if (!IsVoteAdministrator(player)) return true;
+        if (!AbilityMenuAvailable) { SetAdminVoteView(player, AdminVoteView.Home); return true; }
 
         var state = GetAbilityMenuState(sid);
         switch (buttonId)

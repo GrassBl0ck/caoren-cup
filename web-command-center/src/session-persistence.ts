@@ -75,7 +75,7 @@ export const buildSessionSnapshotPayload = (
         abilityAssignments: session.abilityAssignments,
         abilitySyncRevision: session.abilitySyncRevision,
         abilitySyncState: session.abilitySyncState,
-        liveGameData: session.liveGameData,
+        liveGameData: session.liveGameData && { ...session.liveGameData, serverActivity: undefined },
         formalServer: session.formalServer,
         matchRuntime: session.matchRuntime,
         matchRuntimeRevision: session.matchRuntimeRevision,

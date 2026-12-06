@@ -37,6 +37,7 @@
                     <a href="#rules-join">进入房间</a>
                     <a href="#rules-modes">对局模式</a>
                     <a href="#rules-cs2">进入 CS2</a>
+                    <a href="#rules-client-use">键位、换肤、战绩与 Demo</a>
                     <a href="#rules-conduct">通用规则</a>
                     <a href="#rules-help" data-room-icon="keybinds">常用指令与帮助</a>
                 </aside>
@@ -45,7 +46,7 @@
                     <section id="rules-join" class="rules-section" aria-labelledby="rules-join-title">
                         <span class="rules-eyebrow">第一步</span>
                         <h2 id="rules-join-title">进入比赛房间</h2>
-                        <p>推荐使用 Windows 客户端。在首页选择「登录 / 注册」，登录后点「进入房间」。管理员参赛请选择「玩家身份」。</p>
+                        <p>首次使用，请在官网下载安装包。已安装官网旧版时，按提示下载适用的增量更新。打开新版后可以点「开始教程」，跟着真实页面操作；也可以直接登录或打开「使用指引」。管理员参赛时请选择「玩家身份」。</p>
                         <div class="rules-card-grid">
                             <div class="rules-card">
                                 <h3>邮箱注册与登录</h3>
@@ -67,8 +68,8 @@
                         </div>
                         <div class="rules-card">
                             <h3>使用网页版参赛</h3>
-                            <p>官网点「使用网页版参赛」。登录后选择本场 Steam 账号，首次可点「通过 Steam 验证新账号」，然后点「加入比赛」和「准备」。换设备时使用同一草台杯账号和本场 Steam 账号，就能接回原席位。</p>
-                            <p>比赛名单、地图投票、异能选择与客户端同步。主持人统一在客户端管理比赛。网页版也可换肤和下载个人比赛 Demo。</p>
+                            <p>官网点「使用网页端」，阅读功能差异警告，15 秒后可确认进入。登录后选择本场 Steam 账号，首次可点「通过 Steam 验证新账号」，然后点「加入比赛」和「准备」。换设备时使用同一草台杯账号和本场 Steam 账号，就能接回原席位。</p>
+                            <p>比赛名单和地图投票与客户端同步。主持比赛、管理本地录像和进服前自动检查工坊资源请使用客户端。</p>
                             <p>请自己核对本机 Steam 账号，并启动国际服 CS2。网页可以请求 Steam 连接或复制控制台指令。收到比赛服回报后才显示「已进服」。</p>
                         </div>
                         <div class="rules-warning-note">
@@ -80,23 +81,31 @@
                     <section id="rules-modes" class="rules-section" aria-labelledby="rules-modes-title">
                         <span class="rules-eyebrow">第二步</span>
                         <h2 id="rules-modes-title">先了解这局怎么玩</h2>
-                        <p>先看房间标出的模式。官方正式房间开放竞技和异能；游戏服还可运行其他玩法，入口不都在网页上。</p>
+                        <p>先看房间或游戏内菜单标出的模式。房间只显示实际可用的选项；有些模式只在游戏内由管理员开启。</p>
                         <div class="rules-mode-grid">
                             <div class="rules-mode-card">
-                                <h3>竞技与异能</h3>
-                                <p>竞技按本场比分决胜。异能还有职业禁选与分配：留意房间提示，确认自己的职业再进场。</p>
+                                <h3><a href="#guide-competitive">竞技</a>、<a href="#guide-undercover">卧底模式</a>与<a href="#guide-ability">异能</a></h3>
+                                <p>竞技按本场比分决胜。卧底还包含私密身份、任务、问答与终局指认。</p>
                             </div>
                             <div class="rules-mode-card">
-                                <h3>规则轮盘</h3>
+                                <h3><a href="#guide-chaos">规则轮盘</a></h3>
                                 <p>全场共用一组规则，默认每个正式回合换组，合计 7 点影响力。冻结期看揭晓，聊天看数值；错过了就输入 <code>/chaosinfo</code>。</p>
                             </div>
                             <div class="rules-mode-card">
-                                <h3>随机乱斗</h3>
+                                <h3><a href="#guide-random">随机乱斗</a></h3>
                                 <p>每位玩家选自己的强化。冻结期有牌可选时会弹出菜单，用强化券购买或升级；在游戏内输入 <code>/randombuffs</code> 可查看。</p>
                             </div>
                             <div class="rules-mode-card">
-                                <h3>非对称竞技与单挑</h3>
+                                <h3><a href="#guide-unbalanced">非对称竞技</a>与<a href="#guide-duel">单挑</a></h3>
                                 <p>非对称竞技也叫不平衡竞技，双方可人数不同，技能点只在此模式启用时生效。单挑由管理员在游戏内用 <code>/gm duel</code> 选择，网页只保留历史记录。</p>
+                            </div>
+                            <div class="rules-mode-card">
+                                <h3><a href="#guide-rush">RUSH</a></h3>
+                                <p>在配套地图争夺目标点，按攻守、换边和决胜规则结束比赛。</p>
+                            </div>
+                            <div class="rules-mode-card">
+                                <h3><a href="#guide-deathmatch">自由死斗</a>与<a href="#guide-warmup">无限热身</a></h3>
+                                <p>等人时直接玩，正式比赛由管理员切换。服务器启动默认自由死斗。</p>
                             </div>
                         </div>
                         <p>规则轮盘、随机乱斗、非对称竞技的网页选项只在对应插件加载后显示。卧底模式的任务、指认和计分见完整规则。</p>
@@ -108,6 +117,65 @@
                             <li>进行地图 BP 与 CT/T 选边</li>
                             <li>进入对局，按本局模式规则进行</li>
                         </ol>
+                    </section>
+
+                    <section class="rules-section" aria-labelledby="mode-handbook">
+                        <h2 id="mode-handbook">各模式完整玩法</h2>
+                        <div class="rules-card" id="guide-competitive">
+                            <h3>竞技</h3>
+                            <p>加入候场并准备，按当局安排完成队长、分队、地图 BP 和选边。正式开始后，进攻方尝试安包，防守方守点或拆包；以每个回合的爆破目标或交战结果记分，换边和加时按当局赛制进行。</p>
+                            <p>沿用 CS2 原有按键，没有额外的职业技能键。用 <code>/cm</code> 查本局操作。需要暂停可用 <code>/tac</code> 或 <code>/tech</code>，以服务器回执为准。</p>
+                        </div>
+                        <div class="rules-card" id="guide-undercover">
+                            <h3>卧底模式</h3>
+                            <p>完成分队、选图和选边后，私下查看自己的身份。正式回合仍按竞技流程打，第 12 回合后有侦探问答；比赛结束后查看战绩，指认两边卧底，再按角色结算。</p>
+                            <ul class="rules-list">
+                                <li><strong>如果你是士兵</strong>：帮本队争取获胜，观察异常行为，终局分别指认己方和敌方卧底。不能为了指认而随意击杀队友。</li>
+                                <li><strong>如果你是卧底</strong>：你有一个私密九宫格任务表。按任务图上的条件完成并确认，连续完成一条线有额外分数。隐藏身份，别把任务或提示公开给其他人。</li>
+                                <li><strong>如果你是侦探</strong>：平时帮助本队，记下线索。中场可在 45 秒内向管理员提问；第一题答「是」或「部分是」时不答第二题。若回答了第二题，你的最终分扣 12；终局指认票权是士兵的两倍。</li>
+                            </ul>
+                            <p>任务、问答和指认使用房间实际出现的入口，不需要统一键位。秘密身份以本场私密提示为准。</p>
+                        </div>
+                        <div class="rules-card" id="guide-ability">
+                            <h3>异能模式</h3>
+                            <p>按房间提示完成职业禁选和分配，确认自己的职业后开赛。回合仍按地图目标和交战结果记分；职业各有被动和主动效果，开局前先看自己的技能。</p>
+                            <p>用 <code>/ability_me</code> 查看职业，按个人设定的「释放职业主动技能」键或输入 <code>/ult</code> 发动技能。在战斗 HUD 查看充能，按提示用 <code>/charge buy</code> 购买。</p>
+                        </div>
+                        <div class="rules-card" id="guide-unbalanced">
+                            <h3>非对称竞技（不平衡竞技）</h3>
+                            <p>双方人数可以不同，正式回合的目标仍是守点或安拆炸弹。人数少的一边可能获得技能点补偿；先核对本队技能点，再商量增益、分配与购买。技能点和效果按服务器回执生效。</p>
+                            <p>输入 <code>/sp</code> 看余额和项目；用 <code>.sp 1</code>、<code>.sp 3</code>、<code>.sp 5</code> 或 <code>.sp r</code> 申请。要全队付费购买，可用 <code>/sp buy 1-5</code>（把 1-5 换成数量），队友按提示投票。没有额外的默认技能键。</p>
+                        </div>
+                        <div class="rules-card" id="guide-chaos">
+                            <h3>规则轮盘</h3>
+                            <p>服务器抽取全场共用的一组规则，默认每个正式回合更新，预算合计 7 点影响力。冻结期看轮盘，聊天会报告实际数值及效果。看清本轮是改移动、装备、投掷物还是其他规则，再决定打法，胜负照当局赛制。</p>
+                            <p>不用按键替自己选牌。输入 <code>/chaosinfo</code> 或从 <code>/cm</code> 看本轮效果；普通手动主动键以该回合规则提示为准。</p>
+                        </div>
+                        <div class="rules-card" id="guide-random">
+                            <h3>随机乱斗</h3>
+                            <p>每个人用自己的强化券在候选中购买或升级。首回合关掉玩法指引后才弹出选牌；之后有牌可选时在冻结期自动打开。买好或明确点跳过才算完成，关菜单不算。常规冻结 25 秒，从第二回合起全员完成选牌后最多剩 10 秒；首回合不会用这条规则缩短。</p>
+                            <p>在购买时间内能打开 <code>/randombuffs</code> 查看已拥有强化、可买项目和换牌选项。主动强化最多占三个技能位；如果选到第四个按提示替换，未确认不扣券。本模式不使用游戏语音，仍可文字聊天。</p>
+                            <p>主动键看客户端「游戏键位」、游戏内战斗 HUD 或 <code>/rbkeys</code>。也可输入 <code>/rbskill</code> 加主动技能名发动。每个技能的能用时机和次数以卡面及回执为准。</p>
+                        </div>
+                        <div class="rules-card" id="guide-duel">
+                            <h3>单挑</h3>
+                            <p>管理员用 <code>/gm duel</code> 选择、<code>/gm start</code> 开始。比赛依次按本局设定的手枪、步枪、狙击阶段打回合，打满后结算；新增单挑不能从网页发起。</p>
+                            <p>用 <code>/gm duel help</code> 看玩法、<code>/guns</code> 看当前阶段可选的枪。申请 AWP 时按提示由对方确认，武器选择通常从下回合生效。交战沿用 CS2 键位。</p>
+                        </div>
+                        <div class="rules-card" id="guide-rush">
+                            <h3>RUSH</h3>
+                            <p>进入配套地图，在当前阵营争夺目标点：进攻方推进占点，防守方守住并回夺。先看地图内目标和对局提示，再根据赛制换边、结算。启用了中立塔资源的 7:7 决胜局，击杀淘汰对手后仍要在 14 秒内抢塔；无人占住时该轮重打。</p>
+                            <p>用 CS2 原有按键移动、射击并操作地图目标。资源和地图以本场房间提示为准。</p>
+                        </div>
+                        <div class="rules-card" id="guide-deathmatch">
+                            <h3>自由死斗</h3>
+                            <p>服务器启动后的等人模式。真人自由混战，选边后直接开打，不等热身，不显示回合钟，不会自动结束，也不补对战机器人。死亡后约 1 秒随机重生；击杀回 25 点生命并补满护甲和当前枪的弹匣。</p>
+                            <p>打开 CS2 购买菜单（默认 <kbd>B</kbd>），直接买当前阵营的枪，重生继续沿用。出生时有全甲加头盔和 $160000。等人回合不计正式赛战绩。</p>
+                        </div>
+                        <div class="rules-card" id="guide-warmup">
+                            <h3>无限热身</h3>
+                            <p>按原生热身方式等待，使用原生按键和本图常规玩法，不补机器人，不会自动开始比赛。管理员可用 <code>/gm warmup</code> 切入；<code>/gm stop</code> 和正式比赛结算完成后也回这里。</p>
+                        </div>
                     </section>
 
                     <section id="rules-cs2" class="rules-section" aria-labelledby="rules-cs2-title">
@@ -122,7 +190,24 @@
                             <li>建议输入 <code>snd_toolvolume 0.3</code>，推荐范围为 0.3 至 0.5，用于降低自定义音效音量。</li>
                             <li>管理员参赛时，在首页选「玩家身份」，进入房间后点击「加入比赛」。</li>
                             <li>若弹出创意工坊地图下载请求，请选择允许或下载。</li>
+                            <li>正式比赛首回合前有本局玩法指引，先冻结 120 秒；在线真人参赛者都点「看完」或「跳过」后，直接将剩余时间设为 20 秒。不看也可跳过，超时会自动开打。等人模式不弹这份指引。</li>
                         </ul>
+                    </section>
+
+                    <section id="rules-client-use" class="rules-section" aria-labelledby="rules-client-use-title">
+                        <h2 id="rules-client-use-title">游戏键位、换肤、战绩与 Demo</h2>
+                        <div class="rules-card-grid">
+                            <div class="rules-card">
+                                <h3>独立安排游戏键位</h3>
+                                <p>从房间账户菜单打开「游戏键位」，核对 Steam 账号，选动作后按想用的键。按住式和按一下式动作分开标出。有冲突时先看原用途，确定才替换。不同模式的专属动作可以共用同一个键，同一模式或通用操作重复会提示。</p>
+                                <p>键位从草台杯客户端下次启动 CS2 时加载。游戏内常用入口：<code>/cm</code> 本局与常用、<code>/cv</code> 投票、<code>/ws</code> 换肤。</p>
+                            </div>
+                            <div class="rules-card">
+                                <h3>换肤、战绩与录像</h3>
+                                <p>登录后从账户菜单进「换肤中心」，挑选武器和外观后保存。服务器掉线或未启用换肤时按游戏内实际回执处理。</p>
+                                <p>从「更多 → 战绩与 Demo」选择要查看的比赛。成绩和比分在比赛详情中，录像如已公开，可选择文件下载。下载完点「打开位置」找到录像。</p>
+                            </div>
+                        </div>
                     </section>
 
                     <section id="rules-conduct" class="rules-section" aria-labelledby="rules-conduct-title">

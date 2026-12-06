@@ -14,7 +14,7 @@ namespace CaorenCup.Features.InGameMenu;
 /// CS2 风格管理员菜单、普通玩家投票页与左侧通知。
 /// 管理入口 /crcmenu_admin（root），玩家入口 /crcmenu，公共返回/退出命令仅操作自己的界面。
 /// </summary>
-public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostActions, ICombatHudRenderer
+public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostActions, ICombatHudRenderer, ICaorenCupAdminToolMenu
 {
     private const float ChatRelayTimeoutSeconds = 60f;
 
@@ -57,9 +57,11 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         _surface = new CustomHudMenuSurface();
         _navigator = new MenuNavigator();
         _commandHelp = CommandHelpCatalog.Load();
-        new AdminMenuCatalog(this, _navigator).RegisterMinimalAdminPage();
+        new AdminMenuCatalog(this, _navigator).RegisterBroadcastPage();
         RegisterHeldMatchMenu();
         RegisterCombatHud();
+        RegisterFirstRoundGuideMenu();
+        CaorenCupAdminToolMenuAccess.Publish(this);
 
         AddCommand("css_crcmenu_admin", "打开管理员游戏内菜单", OnMenuCommand);
         AddCommand("css_ca", "打开管理员游戏内菜单", OnMenuCommand);
@@ -68,7 +70,8 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         RegisterListener<Listeners.OnCustomHudClicked>(OnHudClicked);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
-        RegisterEventHandler<EventPlayerChat>(OnPlayerChat);
+        AddCommandListener("say", OnChatRelayInput, HookMode.Pre);
+        AddCommandListener("say_team", OnChatRelayInput, HookMode.Pre);
         CaorenCupModuleRegistry.Register(new CaorenCupModuleDescriptor(
             this, "ingamemenu", "管理员游戏内菜单 (InGameMenu)", "InGameMenuFeature",
             GetHelpEntry, GetStatusInfo, GetFeatureDescription, GetPublicConfigInfo,
@@ -78,6 +81,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     public override void Unload(bool hotReload)
     {
         FinishPlayerStatsSession("plugin-unload");
+        CaorenCupAdminToolMenuAccess.Withdraw(this);
         CloseAllMenus(VoteEndReason.PluginUnloaded);
         CaorenCupModuleRegistry.Unregister(this);
     }
@@ -117,6 +121,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
     private void OpenMenu(CCSPlayerController player)
     {
+        if (FirstRoundGuideOwnsInput(player)) return;
         ForgetCombat(player);
         ClosePersonalMenu(player);
         CloseVotePage(player);
@@ -143,6 +148,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     private void OnHudClicked(CCSPlayerController player, CCSCustomHudLayout layout, string buttonId)
     {
         if (!player.IsValid) return;
+        if (HandleFirstGuideClick(player, layout, buttonId) || FirstRoundGuideOwnsInput(player)) return;
         if (HandleCombatClick(player, layout, buttonId)) return;
         if (HandleHeldMatchClick(player, layout, buttonId)) return;
         if (CustomHudMenuSurface.IsBusinessButton(buttonId) &&
@@ -167,6 +173,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
             return;
         }
         if (_navigator.HasSession(steamId) && HandleAdminTrailClick(player, buttonId)) return;
+        if (_navigator.HasSession(steamId) && HandleAdminToolClick(player, buttonId)) return;
         if (_navigator.HasSession(steamId) && HandleShortcutClick(player, buttonId)) return;
         if (_navigator.HasSession(steamId) && HandleAdminVotingClick(player, buttonId)) return;
         if (_navigator.HasSession(steamId) && HandleAdminAudioClick(player, buttonId)) return;
@@ -213,6 +220,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     {
         _navigator.Close(player.SteamID.ToString());
         _adminVoteViews.Remove(player.SteamID.ToString());
+        _adminToolSessions.Remove(player.SteamID.ToString());
         _abilityMenuStates.Remove(player.SteamID.ToString());
         _randomAdminMenus.Remove(player.SteamID.ToString());
         _shortcuts.Remove(player.SteamID.ToString());
@@ -229,6 +237,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
     private void CloseAllMenus(VoteEndReason reason = VoteEndReason.MapChanged)
     {
+        ClearFirstGuides();
         ClearCombatHud();
         ResetVoting(reason);
         CloseAllHeldMatchMenus();
@@ -247,7 +256,11 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
             : player?.IsValid == true ? player.SteamID.ToString() : string.Empty;
         if (steamId.Length == 0) return HookResult.Continue;
         if (player is { IsValid: true }) ForgetCombat(player);
-        if (ulong.TryParse(steamId, out var departed)) _combatViews.Remove(departed);
+        if (ulong.TryParse(steamId, out var departed))
+        {
+            _combatViews.Remove(departed);
+            CloseFirstGuide(departed, player);
+        }
         _editorStates.Remove(steamId);
         _cardPaint.Remove(steamId);
         _randomMenus.Remove(steamId);
@@ -287,20 +300,18 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
     // === 聊天接力输入 ===
 
-    private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
+    private HookResult OnChatRelayInput(CCSPlayerController? speaker, CommandInfo info)
     {
         if (_chatRelays.Count == 0) return HookResult.Continue;
 
-        var speaker = Utilities.GetPlayerFromUserid(@event.Userid);
         if (speaker == null || !speaker.IsValid) return HookResult.Continue;
 
+        var text = info.GetArg(1).Trim();
+        if (text.Length == 0 || text.StartsWith('/') || text.StartsWith('!')) return HookResult.Continue;
         var steamId = speaker.SteamID.ToString();
         if (!_chatRelays.Remove(steamId, out var relay)) return HookResult.Continue;
 
         relay.Timer.Kill();
-        var text = (@event.Text ?? string.Empty).Trim();
-        if (text.Length == 0) return HookResult.Continue;
-
         if (text.Equals("cancel", System.StringComparison.OrdinalIgnoreCase))
         {
             CaorenCupChat.PrintToChat(speaker, "已取消输入。");
@@ -320,7 +331,15 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         player.ExecuteClientCommandFromServer(command);
     }
 
-    public void ExecAsServer(string command) => Server.ExecuteCommand(command);
+    public void Broadcast(string steamId, string message)
+    {
+        if (FindPlayer(steamId) is not { } player || !IsVoteAdministrator(player)) return;
+        var body = CaorenCupChat.StripChatColors(message).Trim();
+        if (body.Length == 0) return;
+        CaorenCupChat.PrintToChatAll("全服广播：" + body);
+        OpenMenu(player);
+        SetAdminVoteView(player, AdminVoteView.Broadcast);
+    }
 
     public void BeginChatRelay(string steamId, string prompt, System.Action<string> onText)
     {

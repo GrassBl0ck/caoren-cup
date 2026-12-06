@@ -17,6 +17,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         public readonly int[] OfferPageIndices = new int[3];
         public string DetailKey = "";
         public RandomPlayerView? Displayed;
+        public (int Round, GameModeResult Result)? TradeFeedback;
         public string Signature = "";
     }
     private readonly Dictionary<string, RandomMenuState> _randomMenus = new();
@@ -36,20 +37,22 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         // 等随机乱斗处理完本回合的发券和抽牌，避免依赖两个插件的事件顺序。
         if (_enabled && RandomMenuAvailable)
-            Server.NextFrame(OpenRoundRandomMenus);
+            Server.NextFrame(() => OpenRoundRandomMenus());
         return HookResult.Continue;
     }
 
-    private void OpenRoundRandomMenus()
+    private void OpenRoundRandomMenus(CCSPlayerController? justAcknowledged = null)
     {
         if (!_enabled || CaorenCupRandomAccess.TryGet() is not { IsRunning: true } api) return;
         var rules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
         if (rules is not { WarmupPeriod: false, FreezePeriod: true }) return;
 
         var round = rules.TotalRoundsPlayed + 1;
-        foreach (var player in VoteHumans())
+        var players = justAcknowledged is null ? VoteHumans() : [justAcknowledged];
+        foreach (var player in players)
         {
             var sid = player.SteamID.ToString();
+            if (round == 1 && FirstRoundGuidePending(player)) continue;
             if (IsVoteDraftAwaitingInput(sid) || _votePages.ContainsKey(sid) || _navigator.HasSession(sid)) continue;
             if (api.GetView(player) is not { CanSkip: true } view || view.Round != round) continue;
 
@@ -96,6 +99,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var api = CaorenCupRandomAccess.TryGet();
         if (api?.IsRunning != true) { ClosePersonalMenu(player); return true; }
         if (!_randomMenus.TryGetValue(sid, out var menu) || menu.Displayed is not { } shown) return true;
+        if (id is not ("random_reroll" or "random_exchange")) menu.TradeFeedback = null;
         if (shown.PendingActiveCard is { } candidate)
         {
             const string prefix = "random_discard_";
@@ -140,17 +144,23 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 if (menu.Page == RandomMenuPage.Detail) menu.DescriptionPage++;
                 break;
             case "random_reroll":
-                if (menu.Page == RandomMenuPage.Offers && shown.CanReroll)
+                if (menu.Page == RandomMenuPage.Offers)
                 {
                     var result = api.Reroll(player, shown.Revision);
                     if (result.Success && api.GetView(player) is { } after)
                         for (var index = 0; index < Math.Min(shown.Offers.Count, after.Offers.Count); index++)
                             if (shown.Offers[index].Key != after.Offers[index].Key) menu.OfferPageIndices[index] = 0;
+                    menu.TradeFeedback = (shown.Round, result);
                     Chat(sid, result.Message);
                 }
                 break;
             case "random_exchange":
-                if (menu.Page == RandomMenuPage.Offers && shown.CanExchange) Chat(sid, api.Exchange(player, shown.Revision).Message);
+                if (menu.Page == RandomMenuPage.Offers)
+                {
+                    var result = api.Exchange(player, shown.Revision);
+                    menu.TradeFeedback = (shown.Round, result);
+                    Chat(sid, result.Message);
+                }
                 break;
             case "random_unlock":
                 Chat(sid, api.SetLock(player, "", shown.Revision).Message);
@@ -275,8 +285,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
             return;
         }
         Text("random_balance", data.Coupons.ToString());
-        Text("random_status", data.Status);
-        Hide("random_status_hint", menu.Page == RandomMenuPage.Offers && data.CanLock && data.Offers.Count > 0);
+        var tradeFeedback = floating && menu.TradeFeedback is { } notice && notice.Round == data.Round
+            ? notice.Result : null;
+        Text("random_status", tradeFeedback?.Message ?? (floating && data.CanLock && data.Offers.Count > 0 ? "" : data.Status));
+        Hide("random_status_hint", false);
+        _personalSurface.SetClass(player, "random_status_hint", "RbTradeFeedback", tradeFeedback is not null);
+        _personalSurface.SetClass(player, "random_status_hint", "RbTradeRejected", tradeFeedback is { Success: false });
         Selected("random_offers", menu.Page == RandomMenuPage.Offers || menu.Page == RandomMenuPage.Detail && menu.DetailFrom == RandomMenuPage.Offers);
         Selected("random_owned", menu.Page == RandomMenuPage.Owned || menu.Page == RandomMenuPage.Detail && menu.DetailFrom == RandomMenuPage.Owned);
         Selected("random_overview", menu.Page == RandomMenuPage.Overview);
@@ -285,14 +299,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         Hide("random_owned_grid", menu.Page != RandomMenuPage.Owned);
         Hide("random_overview_panel", menu.Page != RandomMenuPage.Overview);
         Hide("random_detail_panel", menu.Page != RandomMenuPage.Detail);
-        Hide("random_reroll", menu.Page != RandomMenuPage.Offers || !data.CanReroll);
-        Hide("random_reroll_unavailable", menu.Page != RandomMenuPage.Offers || data.CanReroll);
+        Hide("random_reroll", !floating);
+        Hide("random_reroll_unavailable", true);
+        _personalSurface.SetClass(player, "random_reroll", "RbTradeMuted", !data.CanReroll);
         Text("random_reroll_cost", data.RerollCost.ToString());
-        Text("random_reroll_hint", $"本次重抽花费 {data.RerollCost} 张强化券，锁定和复制牌保留。");
         Text("random_exchange_cost", $"${data.ExchangeCost} → 1");
-        Text("random_exchange_hint", $"本次用 ${data.ExchangeCost} 兑换 1 张强化券。");
-        Hide("random_exchange", menu.Page != RandomMenuPage.Offers || !data.CanExchange);
-        Hide("random_exchange_unavailable", menu.Page != RandomMenuPage.Offers || data.CanExchange);
+        Hide("random_exchange", !floating);
+        Hide("random_exchange_unavailable", true);
+        _personalSurface.SetClass(player, "random_exchange", "RbTradeMuted", !data.CanExchange);
         Hide("random_footer", menu.Page != RandomMenuPage.Offers);
         // Hide the obsolete control on clients that still have an older Workshop layout.
         Hide("random_toggle", true);
@@ -441,9 +455,19 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var available = RandomMenuAvailable;
         foreach (var player in VoteHumans())
         {
-            if (!_personalViews.TryGetValue(player.SteamID.ToString(), out var view)) continue;
+            var sid = player.SteamID.ToString();
+            if (_voteReturnViews.ContainsKey(sid))
+                _voteSurface.SetClass(player, "player_random_open", "Hidden", !available);
+            if (!_personalViews.TryGetValue(sid, out var view)) continue;
             _personalSurface.SetClass(player, "player_random_open", "Hidden", !available);
-            if (view == PersonalView.Random) RenderRandomMenu(player, onlyIfChanged: true);
+            if (view == PersonalView.Home) RenderPersonalHome(player);
+            if (view != PersonalView.Random) continue;
+            if (available) RenderRandomMenu(player, onlyIfChanged: true);
+            else
+            {
+                _randomMenus.Remove(sid);
+                SetPersonalView(player, PersonalView.Home);
+            }
         }
     }
 

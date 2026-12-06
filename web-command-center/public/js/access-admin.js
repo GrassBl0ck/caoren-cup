@@ -55,7 +55,9 @@
     if (!latestServerStatus?.joinAllowed || !/^steam:\/\/connect\/[a-zA-Z0-9.:\[\]_-]+\/?$/.test(latestServerStatus.connectUrl || '')) return connectMessage('连接地址暂不可用，请联系服主。');
     try {
       if (window.caorenDesktop?.connectGameServer) {
+        connectMessage('正在准备进服。菜单资源需要更新时，会交给 Steam 自动下载。');
         var result = await window.caorenDesktop.connectGameServer(latestServerStatus.connectUrl);
+        if (!result?.ok && result?.message) return connectMessage(result.message);
         if (!result?.ok) throw new Error('steam_launch_failed');
         connectMessage('已交给 Steam 启动。如没有进入游戏，请使用控制台连接命令。');
       } else {

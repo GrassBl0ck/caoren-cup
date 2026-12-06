@@ -1,4 +1,4 @@
-# 草人杯 v1.10 玩法说明
+# 草人杯 CS 玩法说明
 
 本页介绍网页比赛与服务器娱乐功能；具体比赛判定和分值见[完整规则](rules/caoren-cup-full-rules.md)。
 
@@ -38,14 +38,14 @@ Lobby → CaptainSelection → Roll → PlayerDraft → MapBan → SidePick
 
 | 入口 | 用途 |
 | --- | --- |
-| `/ca` | 管理员菜单 |
-| `/cm` | 玩家设置，支持保存个人音量、透明度等 |
+| `/ca` | 管理员快捷指令，按用途管理玩家、装备、规则、通信及服务器工具 |
+| `/cm` | 默认打开「本局与常用」，也能查命令及改个人设置 |
 | `/cv` | 投票入口 |
-| `/competitive` | 重置玩法、退出练习并应用默认竞技配置 |
-| `/rush start` | 管理员启动 RUSH |
-| `/prac` | MatchZy 练习模式 |
+| `/gm deathmatch` | 管理员切入真人自由死斗，亦为开机默认模式 |
+| `/gm warmup`、`/gm stop` | 管理员回无限热身；正式完赛结算后也自动返回 |
+| `/gm rush`、`/gm start` | 在配套地图选中并启动 RUSH |
 
-菜单还提供玩家正常对局的 MatchZy 指令入口。RUSH 的决胜局中立塔和击杀后 14 秒抢塔规则需要匹配的资源补丁，详见[安装说明](release-installation.md)。
+RUSH 的决胜局中立塔和击杀后 14 秒抢塔规则需要匹配的资源补丁，详见[安装说明](release-installation.md)。
 
 单挑由独立 CaorenDuel 插件提供，开玩前按[单挑测试流程](duel-mode-test-flow.md)验收。CS2MiniGames 按独立插件保留配置、数据库和排行榜。
 

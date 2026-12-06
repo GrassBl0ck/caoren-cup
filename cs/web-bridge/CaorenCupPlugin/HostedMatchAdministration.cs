@@ -9,6 +9,24 @@ public sealed partial class CaorenCupPlugin
     bool ICaorenCupHostedMatchAdministration.ControlsMatch =>
         _matchRuntimeBridge?.RequiresAuthority == true;
 
+    string? ICaorenCupHostedMatchAdministration.ActiveModeId =>
+        _matchRuntimeBridge is { RequiresAuthority: true } adapter &&
+        GameModeBridgePolicy.HasPlayableHostedMode(adapter.Snapshot.Stage) ? adapter.ModeId ?? _runtimeModeId : null;
+
+    FirstRoundGuideMatch? ICaorenCupHostedMatchAdministration.LiveFirstRound
+    {
+        get
+        {
+            var adapter = _matchRuntimeBridge;
+            if (adapter?.Snapshot is not { Stage: MatchStage.FirstHalf, CompletedRounds: 0, MatchId: { } matchId })
+                return null;
+            var roster = new HashSet<ulong>();
+            foreach (var seat in adapter.CurrentRosterAssignments)
+                if (ulong.TryParse(seat.SteamId, out var steamId) && steamId != 0) roster.Add(steamId);
+            return new(matchId, adapter.ModeId ?? _runtimeModeId) { ParticipantRoster = roster };
+        }
+    }
+
     MatchAdminState ICaorenCupMatchAdministration.ReadMatchAdminState() => ReadHostedMatchAdminState();
 
     private MatchAdminState ReadHostedMatchAdminState()
@@ -55,6 +73,13 @@ public sealed partial class CaorenCupPlugin
             && (request.Round is not { } round || !current.RestorableRounds.Contains(round)))
             return GameModeResult.Fail("本场没有可用的目标回合备份。");
 
+        if (request.Action == MatchAdminAction.Stop)
+        {
+            var stopped = StopHostedMatch();
+            return stopped.Ok ? GameModeResult.Ok(stopped.Message ?? string.Empty)
+                : GameModeResult.Fail(stopped.Message ?? stopped.Code);
+        }
+
         const string reason = "administrator";
         var seconds = _matchRuntimeBridge!.ConfiguredWarmupSeconds;
         var result = request.Action switch
@@ -64,13 +89,27 @@ public sealed partial class CaorenCupPlugin
             MatchAdminAction.Pause => ApplyLocalRuntimeAction("force_pause", new Dictionary<string, object?> { ["reason"] = reason }),
             MatchAdminAction.Resume => ApplyLocalRuntimeAction("force_unpause", new Dictionary<string, object?>()),
             MatchAdminAction.RestoreRound => ApplyLocalRuntimeAction("restore", new Dictionary<string, object?> { ["targetRound"] = request.Round }),
-            MatchAdminAction.Stop => ApplyLocalRuntimeAction("abort", new Dictionary<string, object?> { ["reason"] = reason }),
             _ => new(false, "UNKNOWN_ACTION", "无效的比赛操作。"),
         };
         if (!result.Ok) return GameModeResult.Fail(result.Message ?? result.Code);
         DispatchPendingAbilityRestore();
-        if (request.Action == MatchAdminAction.Stop) DispatchCaorenAbilityStop("aborted");
         RequestMatchStateHeartbeat();
         return GameModeResult.Ok(result.Message ?? string.Empty);
+    }
+
+    private MatchCommandResult StopHostedMatch()
+    {
+        if (_matchRuntimeBridge is not { RequiresAuthority: true } runtime)
+            return new(false, "CONTROLLER_CONFLICT", "当前没有由正式比赛控制器管理的比赛。");
+
+        // An operator can stop the current owner even if the web controller setting has changed.
+        var result = runtime.Cleanup("administrator");
+        if (!result.Ok) return result;
+        ClearTeamAssignments();
+        FinishFormalBindingAdmission();
+        DispatchCaorenAbilityStop("aborted");
+        RequestMatchStateHeartbeat();
+        CaorenCupChat.PrintToChatAll("管理员已停止正式比赛。");
+        return result;
     }
 }

@@ -24,13 +24,18 @@ function Put([string]$Relative, [string]$Text) {
 }
 
 $manifest = Read-ServerPackageManifest $repo
-Check (@($manifest.plugins).Count -eq 15) '15 buildable plugin projects and destinations'
+Check (@($manifest.plugins).Count -eq 19) '19 buildable plugin projects and destinations'
 $cfgs = @($manifest.plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig } | Sort-Object -Unique)
 Check (($cfgs -join ',') -eq 'default_ability.cfg,default_common.cfg,default_competitive.cfg,default_duel.cfg,default_rush.cfg,default_unbalanced.cfg') 'full server package includes every registered mode configuration'
 foreach ($cfg in $cfgs) {
     Check (Test-Path -LiteralPath (Join-Path $repo "cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/$cfg") -PathType Leaf) "mode CFG exists: $cfg"
 }
-Check (@($manifest.externalComponents.name) -contains 'CS2Snake') 'Snake is an explicit external component'
+$earlyWaitingCfg = Join-Path $repo 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/waiting_humans_only.cfg'
+Check ((@(Get-Content -LiteralPath $earlyWaitingCfg -Encoding UTF8 | Where-Object { $_ -and $_ -notmatch '^//' }) -join ',') -eq 'bot_quota 0,mp_autokick 0') 'early waiting config prevents native bot fill and inactivity kicks'
+Check (@($manifest.externalComponents.name) -notcontains 'CS2Snake') 'Snake is maintained and distributed inside CS2MiniGames'
+Check (@($manifest.plugins.name) -contains 'CS2-SimpleAdmin') 'The pinned SimpleAdmin fork is built from source'
+Check (@($manifest.plugins.name) -contains 'CS2-SimpleAdmin_FunCommands') 'The installed FunCommands module is built from source'
+Check (@($manifest.plugins.name) -contains 'CaorenCupGamemode_Ability') 'The existing Ability mode remains in the server package'
 $duelName = 'CaorenCupGamemode_Duel'
 $selected = @(Select-ReleaseModules $manifest @($duelName, 'CS2MiniGames'))
 Check ($selected.Count -eq 2 -and $selected[0].name -ceq $duelName -and
@@ -83,10 +88,31 @@ $null = Put 'publish/module-configs/presets.grass.json' '{}'
 $null = Put 'publish/data/player-preferences.json' '{"private":true}'
 $null = Put 'publish/data/en/skins.json' '[]'
 $null = Put 'publish/runtimes/linux-x64/native/libe_sqlite3.so' 'native fixture'
+$null = Put 'publish/Database/Migrations/Sqlite/001_CreateTables.sql' 'CREATE TABLE example (id INTEGER);'
+$null = Put 'publish/Database/Migrations/Mysql/001_CreateTables.sql' 'CREATE TABLE example (id INT);'
+$null = Put 'publish/Database/production-dump.sql' 'not part of the migrations'
+$null = Put 'publish/lang/zh-cn.json' '{}'
+$null = Put 'publish/lang/zh-Hans.json' '{"sa_title":"管理工具"}'
+$null = Put 'publish/lang/zh-Hant-TW.json' '{}'
+$null = Put 'publish/lang/credentials.json' '{"private":true}'
 $publish = Resolve-ReleasePath $fixture 'publish'
 $copy = Resolve-ReleasePath $fixture 'stage/addons/counterstrikesharp/plugins/CaorenCup/Demo'
 Copy-ReleasePublishTree $publish $copy
 Check (Test-Path -LiteralPath (Join-Path $copy 'Demo.dll')) 'primary DLL copied'
+Check (Test-Path -LiteralPath (Join-Path $copy 'Database/Migrations/Sqlite/001_CreateTables.sql')) 'SQLite migration copied'
+Check (Test-Path -LiteralPath (Join-Path $copy 'Database/Migrations/Mysql/001_CreateTables.sql')) 'MySQL migration copied'
+Check (-not (Test-Path -LiteralPath (Join-Path $copy 'Database/production-dump.sql'))) 'database export not copied'
+Check (Test-Path -LiteralPath (Join-Path $copy 'lang/zh-cn.json')) 'supported localization copied'
+Check (Test-Path -LiteralPath (Join-Path $copy 'lang/zh-Hans.json')) 'Simplified Chinese script locale copied'
+Check (Test-Path -LiteralPath (Join-Path $copy 'lang/zh-Hant-TW.json')) 'language, script and region locale copied'
+Check (-not (Test-Path -LiteralPath (Join-Path $copy 'lang/credentials.json'))) 'non-locale JSON not copied'
+foreach ($module in @('CS2-SimpleAdmin', 'CS2-SimpleAdmin_FunCommands')) {
+    $lang = Resolve-ReleasePath $repo "cs/admin-plugin/$module/lang"
+    $english = Get-Content -LiteralPath (Join-Path $lang 'en.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    $chinese = Get-Content -LiteralPath (Join-Path $lang 'zh-Hans.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+    $missing = @($english.Keys | Where-Object { -not $chinese.Contains($_) -or [string]::IsNullOrWhiteSpace($chinese[$_]) })
+    Check ($missing.Count -eq 0) "$module Simplified Chinese covers every default message"
+}
 Check (-not (Test-Path -LiteralPath (Join-Path $copy 'CounterStrikeSharp.API.dll'))) 'framework API omitted'
 Check (-not (Test-Path -LiteralPath (Join-Path $copy 'CaorenCupContracts.dll'))) 'shared contract not duplicated'
 Check (-not (Test-Path -LiteralPath (Join-Path $copy 'module-configs'))) 'default config not installed over runtime data'

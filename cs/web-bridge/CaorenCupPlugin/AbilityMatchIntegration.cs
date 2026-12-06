@@ -423,7 +423,7 @@ public sealed partial class CaorenCupPlugin
         }
         if (subcommand == "abort")
         {
-            var result = ApplyLocalRuntimeAction("abort", new Dictionary<string, object?> { ["reason"] = "administrator" });
+            var result = StopHostedMatch();
             ReplyToPlayer(player, $"[草人杯] {result.Code}");
             return;
         }
@@ -432,14 +432,8 @@ public sealed partial class CaorenCupPlugin
 
     private MatchCommandResult ApplyLocalRuntimeAction(string action, IReadOnlyDictionary<string, object?> values)
     {
-        if (action == "abort" && _matchRuntimeBridge?.PendingCleanup == true)
-        {
-            var cleanup = _matchRuntimeBridge.Cleanup("administrator cleanup retry");
-            if (cleanup.Ok) PrintToAllPlayers("[草人杯] 比赛运行时待恢复状态已清理。");
-            return cleanup;
-        }
         if (!RuntimeOwnsMatch || _matchRuntimeBridge is null) return new(false, "FEATURE_DISABLED", "当前未启用草人杯自有比赛运行时，该命令不能控制当前比赛。");
-        if (action != "abort" && !MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,
+        if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,
             CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive,
             ConVar.Find("matchzy_autostart_mode")?.StringValue,MatchRuntimeOwnership.IsMatchZyLoaded))
             return new(false,"CONTROLLER_CONFLICT");
@@ -459,13 +453,8 @@ public sealed partial class CaorenCupPlugin
             _currentMatchController);
         if (result.Ok && result.Code == "RESTORE_REQUESTED")
             CaorenCupChat.PrintToChatAll(result.Message);
-        else if (result.Ok && action is "begin_going_live" or "force_pause" or "force_unpause" or "restore" or "abort" or "substitute")
+        else if (result.Ok && action is "begin_going_live" or "force_pause" or "force_unpause" or "restore" or "substitute")
             PrintToAllPlayers($"[草人杯] 比赛运行时操作已生效：{action}。");
-        if (result.Ok && action == "abort")
-        {
-            ClearTeamAssignments();
-            FinishFormalBindingAdmission();
-        }
         if (result.Ok && action == "substitute")
         {
             SyncRuntimeRosterAssignmentsFromAdapter();

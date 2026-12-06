@@ -17,6 +17,7 @@ $game = Get-CimInstance Win32_Process -Filter "Name = 'cs2.exe'" -ErrorAction St
   steamExe = $steam.SteamExe
   accountId = if ($steamProcess.ProcessName -ieq 'steam') { [uint32]$active.ActiveUser } else { 0 }
   gameRunning = [bool]$game
+  gameStartedAt = if ($game.CreationDate) { ([DateTimeOffset]$game.CreationDate).ToUnixTimeMilliseconds() }
   perfectWorld = [bool]($game.CommandLine -match '(?i)(?:^|\s|")-perfectworld(?:\s|"|$)')
 } | ConvertTo-Json -Compress
 `;
@@ -53,7 +54,8 @@ async function inspectWindowsSteam() {
       const usersFile = path.join(path.dirname(steamExe), 'config', 'loginusers.vdf');
       if ((await stat(usersFile)).size <= 1024 * 1024) personaName = readPersonaName(await readFile(usersFile, 'utf8'), steamId);
     } catch { /* Show the Steam ID if the local profile name cannot be read. */ }
-    return { ok: true, steamId, personaName, steamExe, running: state.gameRunning === true, perfectWorld: state.perfectWorld === true };
+    return { ok: true, steamId, personaName, steamExe, running: state.gameRunning === true,
+      gameStartedAt: state.gameStartedAt, perfectWorld: state.perfectWorld === true };
   } catch (error) {
     return { ok: false, reason: error?.code === 'ENOENT' ? 'steam_not_installed' : 'steam_detection_failed' };
   }

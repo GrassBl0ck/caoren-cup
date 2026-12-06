@@ -9,9 +9,10 @@ namespace CaorenCup.GamePlugin.Tests;
 [Collection("Game mode state")]
 public sealed class ChaosWarmupStartupTests
 {
-    private sealed class Mode : ICaorenCupGameModeProvider
+    private sealed class Mode(string id) : ICaorenCupGameModeProvider
     {
-        public GameModeDescriptor Descriptor { get; } = new("chaos", "Chaos", "test", [], null, 15, []);
+        public GameModeDescriptor Descriptor { get; } = new(id, id, "test", [], null, 15, [],
+            ConfigFileName: id == "random" ? "default_competitive.cfg" : null);
         public int Validations, Warmups;
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
         {
@@ -29,13 +30,14 @@ public sealed class ChaosWarmupStartupTests
 
     private sealed class Harness : IDisposable
     {
-        public readonly Mode Mode = new();
+        public readonly Mode Mode;
         public readonly Queue<(float Delay, Action Callback)> Timers = new();
         public readonly List<string> Commands = [];
         public readonly Dictionary<string, string> Values = new() { ["a"]="0", ["b"]="false", ["c"]="3", ["d"]="0" };
         public readonly GameModeRuntime Runtime;
-        public Harness()
+        public Harness(string id = "chaos")
         {
+            Mode = new(id);
             CaorenCupPracticeState.EnterSleep();
             CaorenCupGameModeRegistry.Register(Mode);
             Runtime = new GameModeRuntime(new ManagedCvarScope(), (delay, callback) => Timers.Enqueue((delay, callback)),
@@ -43,7 +45,7 @@ public sealed class ChaosWarmupStartupTests
             Runtime.LoadChaosBaseline = () => ChaosWarmupBaseline.Parse(["a 1", "b true", "c 3.0", "d 4"], name =>
                 new ChaosWarmupBaseline.Variable(name == "b" ? ConVarType.Bool : ConVarType.Float32,
                     () => Values[name], value => Values[name] = value));
-            Assert.True(Runtime.SelectMode("chaos").Success);
+            Assert.True(Runtime.SelectMode(id).Success);
         }
         public void Step() => Timers.Dequeue().Callback();
         public void Dispose()
@@ -73,13 +75,34 @@ public sealed class ChaosWarmupStartupTests
         Assert.Equal(GameModeLifecycleState.Live, h.Runtime.State.Lifecycle);
     }
 
-    [Theory] [InlineData(false)] [InlineData(true)]
-    public void Interrupted_setup_restores_its_own_partial_changes_and_old_timer_cannot_start_another_game(bool mapEnd)
+    [Fact] public void Random_leaves_the_player_command_before_running_the_preset_and_starts_the_full_countdown_after_setup()
     {
-        using var h = new Harness();
+        using var h = new Harness("random");
+        Assert.True(h.Runtime.Start().Success);
+        Assert.Empty(h.Commands);
+        Assert.Equal(0, h.Mode.Validations);
+        Assert.Equal(0, h.Mode.Warmups);
+        Assert.False(h.Runtime.Start().Success);
+
+        h.Step();
+        h.Step();
+        Assert.Equal("4", h.Values["d"]);
+        Assert.Empty(h.Commands);
+        h.Step();
+        Assert.Equal(new[] { "exec grass/default_competitive.cfg", "mp_warmup_start" }, h.Commands);
+        Assert.Equal(1, h.Mode.Warmups);
+        Assert.Equal(15f, h.Timers.Peek().Delay);
+    }
+
+    [Theory]
+    [InlineData("chaos", false)] [InlineData("chaos", true)]
+    [InlineData("random", false)] [InlineData("random", true)]
+    public void Interrupted_setup_restores_its_own_partial_changes_and_old_timer_cannot_start_another_game(string modeId, bool mapEnd)
+    {
+        using var h = new Harness(modeId);
         h.Runtime.Start(); h.Step();
         h.Values["a"] = "9";
-        if (mapEnd) h.Runtime.CancelChaosWarmupOnMapEnd(); else Assert.True(h.Runtime.Stop().Success);
+        if (mapEnd) h.Runtime.CancelPacedWarmupOnMapEnd(); else Assert.True(h.Runtime.Stop().Success);
         Assert.Equal("9",h.Values["a"]); Assert.Equal("false",h.Values["b"]);
         h.Runtime.Start();
         h.Step(); // pending callback from the first game

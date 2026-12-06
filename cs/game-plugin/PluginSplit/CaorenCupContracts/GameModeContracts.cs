@@ -40,6 +40,8 @@ public sealed record GameModeDescriptor(
     bool Available = true,
     string? ConfigFileName = null)
 {
+    public bool WaitingOnly { get; init; }
+
     public bool SupportsMap(string? mapName) =>
         string.IsNullOrWhiteSpace(mapName) ||
         SupportedMaps.Count == 0 ||
@@ -84,9 +86,15 @@ public interface ICaorenCupLocalGameModeProvider : ICaorenCupGameModeProvider
     void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply);
 }
 
+// A waiting activity is always playable; it has no formal warmup timer, match id or score history.
+public interface ICaorenCupWaitingModeProvider : ICaorenCupGameModeProvider;
+
 public interface ICaorenCupGameModeRuntime
 {
     ActiveGameModeState State { get; }
+    GameModeDescriptor? RunningWaitingMode => null;
+    GameModeResult SuspendWaitingForHostedMatch() => GameModeResult.Ok(string.Empty);
+    void ResumeWaitingAfterHostedMatch(string? previousWaitingMode) { }
     bool IsLocalMatchActive => false;
     IReadOnlyList<GameModeDescriptor> AvailableModes { get; }
     GameModeResult SelectMode(string modeId);

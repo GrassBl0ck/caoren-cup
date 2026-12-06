@@ -4,6 +4,17 @@
 
 首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。Windows 服务端路线未验证，Linux 新环境及玩法验收范围见指南。
 
+## v2.8.0 安装与升级
+
+2.8 的服务器合集自身提供管理员功能及贪吃蛇。只需另备匹配的 MetaMod、CounterStrikeSharp、MultiAddonManager 和同版工坊资源。既有异能模式随包保留，独立开发中的异能更新不包含在本次改动内。
+
+- 备份原 SimpleAdmin 主插件和 FunCommands 配置、处置数据库、小游戏数据库及旧 CS2Snake 排行。MySQL 沿用原连接和库；SQLite 服先停旧插件，再把已备份的库放到新版主插件目录下配置的相对路径（默认 `CaorenCup/CaorenCupAdmin/CS2-SimpleAdmin/cs2-simpleadmin.sqlite`）。保留原库作回滚，不用示例配置覆盖现服开关。
+- 在隔离实例先更新 Core、共享合约、菜单、桥接、模式以及小游戏和管理员模块。保持 `shared/CS2-SimpleAdminApi/` 中只有一份该接口程序集。沿用原主 DLL 名称与配置识别名，发布包不会附带现服凭据或数据库。
+- 维护窗口内移走旧 SimpleAdmin/FunCommands 和独立 CS2Snake 的活动 DLL，保留可回滚副本。保留 CS2Snake 旧成绩库在小游戏迁移路径；新版在自己的 `snake.db` 不存在时读取旧库生成独立副本。按[贪吃蛇迁移说明](../cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)核对自定义旧目录。新旧组件不要同时加载。
+- 如果 MenuManagerCore 或 PlayerSettings 仍被其他现服功能使用，先盘点用途；草台杯 2.8 的管理员组件自身不需要它们。逐项核对管理员命令、权限、日志/处置历史和小游戏排行榜，再决定是否停用无其他用途的旧配套。
+- 合并包内 `cfg/grass/`。用草台杯默认的原生竞技模式（`+game_type 0 +game_mode 1`）启动时，在 `game/csgo/cfg/gamemode_competitive_server.cfg` 最后加入 `exec grass/waiting_humans_only.cfg`；文件不存在就新建，已有的原样保留其他内容。它让 CS2 在生成首批玩家之前关闭自动补机器人和挂机踢出。核对启动参数或其他 CFG 不再把这两项重新开启。
+- 完整重启隔离实例，核验开机默认真人自由死斗、`/gm stop` 回无限热身，正式比赛结束先保存统计和 Demo 再回热身，并测试旧插件未加载时的首回合指引和菜单。回滚用保存的同版插件、共享文件、资源和数据库快照。
+
 ## v2.4.1 安装与升级
 
 玩家安装本版 Windows MSI，在账户菜单的“昵称与头像”中选择 Steam 头像、草台杯 Logo 或上传图片。已有的上传头像继续保留。
@@ -34,7 +45,7 @@
 - CaorenCupWeb：网页程序、静态页面与网页换肤数据。
 - CaorenCupMC：MC 自研插件、数据包、小游戏固定资源下载工具、实验内容和完整收录源码。内部分玩法目录，安装步骤见 MC 包的 INSTALL.md。
 
-服务器包从当前仓库项目构建，按 scripts/server-package-manifest.json 明确列出组件。2.0.0 清单包含 14 个主插件；服务器上另装的 CS2Snake 未核对公开分发来源和许可，暂不随包分发。不要用生产插件目录补齐它。
+服务器包从当前仓库项目构建，按 scripts/server-package-manifest.json 明确列出组件。当前清单从已固定版本的派生源码构建管理员插件及 FunCommands；贪吃蛇属于 CS2MiniGames，不再分发独立插件。不要用生产插件目录补齐构建产物。
 
 局部更新包以 CaorenCupUpdate 开头，仅安装包内清单列出的模块。共享契约发生变化时，应同时更新使用该接口的模块并验证兼容，不将局部包描述为完整安装。
 
@@ -61,7 +72,7 @@ examples/ 中的预设仅用于新安装，不自动覆盖现有 module-configs/
 
 ## 框架与资源
 
-MetaMod、CounterStrikeSharp、MatchZy、MultiAddonManager 为独立前置组件，不在服务器合集内自动安装或替换。当前菜单分发验收组合为 MetaMod 2.0 build 1410、CounterStrikeSharp 1.0.374、MAM 1.5.4 SteamRT4；不同组合应单独验证。
+MetaMod、CounterStrikeSharp、MultiAddonManager 为独立前置组件，不在服务器合集内自动安装或替换。当前菜单分发验收组合为 MetaMod 2.0 build 1410、CounterStrikeSharp 1.0.374、MAM 1.5.4 SteamRT4；不同组合应单独验证。
 
 菜单与音频工坊项目：https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981 。必须先核对资源版本与插件匹配，并验证 MAM 下载及客户端自动分发。GitHub ZIP 不包含生成 VPK、原版 Valve 脚本或完整 OGG 源素材；工坊维护见源码中的 docs/workshop-resource-update-guide.md。
 

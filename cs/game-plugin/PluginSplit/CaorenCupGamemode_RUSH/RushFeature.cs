@@ -121,7 +121,7 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
         15,
         new[]
         {
-            new GameModeCvarDefinition("mp_freezetime", GameModeCvarType.Integer, "5", "0", "60"),
+            new GameModeCvarDefinition("mp_freezetime", GameModeCvarType.Integer, "12", "0", "60"),
             new GameModeCvarDefinition("mp_roundtime_defuse", GameModeCvarType.Decimal, "1.5", "0.1", "15"),
             new GameModeCvarDefinition("mp_maxrounds", GameModeCvarType.Integer, "15", "1", "100"),
             new GameModeCvarDefinition("mp_halftime", GameModeCvarType.Boolean, "1"),

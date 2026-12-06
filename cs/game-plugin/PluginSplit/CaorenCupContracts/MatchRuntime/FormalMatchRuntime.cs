@@ -89,6 +89,9 @@ public sealed class FormalMatchRuntime
     public bool PendingCleanup => !IsActive && (_formalConfigApplied || _demoStarted);
 
     public bool RequiresAuthority => IsActive || PendingCleanup;
+    private ICaorenCupGameModeRuntime? _waitingRoomOwner;
+    private string? _previousWaitingMode;
+    private bool _hostedMatchStarted;
 
     public MatchCommandResult ApplyWebCommand(JsonElement payload, bool featureEnabled, string? matchController)
     {
@@ -97,8 +100,7 @@ public sealed class FormalMatchRuntime
             return Failure("CONTROLLER_CONFLICT", "当前标准竞技仍由 MatchZy 控制。");
         if (payload.ValueKind != JsonValueKind.Object)
             return Failure("INVALID_PAYLOAD", "比赛运行时命令必须是对象。");
-        if (_useServerAuthority && !CaorenCupMatchAuthority.TryAcquire(this))
-            return Failure("CONTROLLER_CONFLICT", "其他模式正在控制比赛。");
+        if (AcquireServerAuthority() is { } conflict) return conflict;
 
         try { return ApplyCommand(payload); }
         finally { ReleaseServerAuthorityIfIdle(); }
@@ -157,8 +159,7 @@ public sealed class FormalMatchRuntime
                 && (timestamp < 0 || timestamp > DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())))
             return Failure("IDENTITY_MISMATCH", "恢复快照不属于当前正式比赛。");
 
-        if (_useServerAuthority && !CaorenCupMatchAuthority.TryAcquire(this))
-            return Failure("CONTROLLER_CONFLICT", "其他模式正在控制比赛。");
+        if (AcquireServerAuthority() is { } conflict) return conflict;
 
         try { return RestoreWebState(definitionPayload, snapshot, restorePoints); }
         finally { ReleaseServerAuthorityIfIdle(); }
@@ -269,9 +270,40 @@ public sealed class FormalMatchRuntime
         return abort;
     }
 
+    private MatchCommandResult? AcquireServerAuthority()
+    {
+        if (!_useServerAuthority || CaorenCupMatchAuthority.IsOwnedBy(this)) return null;
+        if (!CaorenCupMatchAuthority.TryAcquire(this))
+            return Failure("CONTROLLER_CONFLICT", "其他模式正在控制比赛。");
+
+        var modes = CaorenCupCoreAccess.TryGet()?.GameModes;
+        var previous = modes?.RunningWaitingMode?.Id;
+        if (modes?.SuspendWaitingForHostedMatch() is { } suspended && (!suspended.Success || suspended.Pending))
+        {
+            CaorenCupMatchAuthority.Release(this);
+            return Failure("WAITING_MODE_STOP_FAILED", suspended.Message);
+        }
+        _waitingRoomOwner = modes;
+        _previousWaitingMode = previous;
+        _hostedMatchStarted = false;
+        return null;
+    }
+
     private void ReleaseServerAuthorityIfIdle()
     {
-        if (_useServerAuthority && !RequiresAuthority) CaorenCupMatchAuthority.Release(this);
+        if (!_useServerAuthority || !CaorenCupMatchAuthority.IsOwnedBy(this)) return;
+        if (RequiresAuthority)
+        {
+            _hostedMatchStarted = true;
+            return;
+        }
+        CaorenCupMatchAuthority.Release(this);
+        var modes = _waitingRoomOwner;
+        var fallback = _hostedMatchStarted ? null : _previousWaitingMode;
+        _waitingRoomOwner = null;
+        _previousWaitingMode = null;
+        _hostedMatchStarted = false;
+        modes?.ResumeWaitingAfterHostedMatch(fallback);
     }
 
     private MatchCommandResult Load(JsonElement payload)

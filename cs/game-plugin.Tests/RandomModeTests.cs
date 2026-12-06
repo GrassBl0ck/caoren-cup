@@ -95,14 +95,17 @@ public sealed class RandomModeTests
     }
 
     [Theory]
-    [InlineData(10f, 30f, 15f)]
-    [InlineData(10f, 15.01f, 15f)]
-    [InlineData(10f, 15f, null)]
-    [InlineData(10f, 14f, null)]
-    public void Ready_draft_deadline_only_shortens_a_freeze_with_over_five_seconds_left(
-        float now, float originalDeadline, float? expected)
+    [InlineData(1, 10f, 100f, null)]
+    [InlineData(1, 10f, 30f, null)]
+    [InlineData(2, 10f, 30f, 20f)]
+    [InlineData(2, 10f, 20.01f, 20f)]
+    [InlineData(3, 10f, 20f, null)]
+    [InlineData(3, 10f, 19f, null)]
+    [InlineData(3, 10f, 14f, null)]
+    public void Ready_draft_deadline_preserves_the_first_round_and_only_shortens_to_ten_seconds(
+        int round, float now, float originalDeadline, float? expected)
     {
-        Assert.Equal(expected, RandomMatch.EarlierReadyFreezeDeadline(now, originalDeadline));
+        Assert.Equal(expected, RandomMatch.EarlierReadyFreezeDeadline(round, now, originalDeadline));
     }
 
     private static RandomMatch Match()
@@ -141,7 +144,11 @@ public sealed class RandomModeTests
         var m = Match(); int money=499;
         bool Debit(int n) { if(money<n)return false; money-=n; return true; }
         var rev=m.View("p", true)!.Revision;
-        Assert.False(m.Exchange("p", rev, true, Debit).Success); Assert.Equal(1,m.View("p",true)!.Coupons);
+        var denied = m.Exchange("p", rev, true, Debit);
+        Assert.False(denied.Success);
+        Assert.Contains("需要 $500", denied.Message);
+        Assert.Equal(499, money);
+        Assert.Equal(1,m.View("p",true)!.Coupons);
         money=3000; Assert.True(m.Exchange("p",rev,true,Debit).Success);
         Assert.Equal(2500,money);
         Assert.False(m.Exchange("p",rev,true,Debit).Success);
@@ -160,7 +167,10 @@ public sealed class RandomModeTests
         m=new RandomMatch(cards, roundCoupons: 1);m.Start();m.BeginRound(1,["p"]);var before=m.View("p",true)!;
         Assert.True(m.Reroll("p",before.Revision,true).Success);var after=m.View("p",true)!;
         Assert.Empty(before.Offers.Select(x=>x.Key).Intersect(after.Offers.Select(x=>x.Key)));Assert.Equal(0,after.Coupons);
-        Assert.False(m.Reroll("p",after.Revision,true).Success);
+        var denied = m.Reroll("p", after.Revision, true);
+        Assert.False(denied.Success);
+        Assert.Contains("强化券不足：需要 2 张", denied.Message);
+        Assert.Equal(after.Revision, m.View("p", true)!.Revision);
     }
     [Fact] public void Unique_and_max_level_leave_pool_and_overview_counts_distinct_cards()
     {

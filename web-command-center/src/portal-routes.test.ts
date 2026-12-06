@@ -98,5 +98,38 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.deepEqual(await (await get('/api/public/desktop-installer')).json(), { version: null, downloadAvailable: false });
     const fallback = await (await get('/')).text();
     assert.match(fallback, /客户端安装包暂不可用/);
-    assert.match(fallback, /href="\/room"/);
+    assert.match(fallback, /id="web-entry"/);
+});
+
+test('minimum client version blocks old desktop requests but keeps browser access and the small installer', async (t) => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'caotai-required-update-'));
+    const patch = path.join(folder, 'patch.exe');
+    await writeFile(patch, 'delta test');
+    const app = express();
+    registerBoardPages(app, {
+        service: {} as any, sessions: { use: async () => null } as any,
+        pagesDirectory: path.resolve(__dirname, '..', 'pages'),
+        installerPath: path.join(folder, 'missing.msi'), minimumDesktopVersion: '2.8.0', incrementalUpdatePath: patch,
+    });
+    app.get('/api/player-center/desktop-room/account', (_req, res) => { res.json({ success: true }); });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(folder, { recursive: true }); });
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const old = { 'User-Agent': 'Mozilla/5.0 caoren-cup-desktop-client/2.7.0 Electron/45.4.1' };
+    const newClient = { 'X-Caoren-Desktop-Version': '2.8.0' };
+    const get = (route: string, headers: Record<string, string> = {}) => fetch(base + route, { headers, redirect: 'manual' });
+    assert.equal((await get('/api/player-center/desktop-room/account', old)).status, 426);
+    assert.equal((await get('/api/player-center/desktop-room/account', newClient)).status, 200);
+    const notice = await (await get('/api/lobby-announcement', old)).json();
+    assert.match(notice.announcement.title, /需要更新/);
+    for (const login of ['/', '/cs']) {
+        const blocked = await get(login, old);
+        assert.equal(blocked.status, 426);
+        assert.match(await blocked.text(), /草台杯客户端需要更新/);
+    }
+    assert.equal((await fetch(base + '/api/player-center/desktop-room/visit', { headers: old, method: 'POST' })).status, 401);
+    assert.equal((await get('/room')).headers.get('location'), '/login?next=room');
+    assert.equal(await (await get('/downloads/caotai-cup-update.exe', old)).text(), 'delta test');
+    assert.equal((await (await get('/api/public/desktop-installer')).json()).incrementalAvailable, true);
 });

@@ -242,7 +242,7 @@ internal static class DuelRuntimePolicy
             new("mp_roundtime", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
             new("mp_roundtime_defuse", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
             new("mp_roundtime_hostage", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
-            new("mp_freezetime", "0", "15"),
+            new("mp_freezetime", "12", "15"),
             new("mp_round_restart_delay", "2", "7"),
             new("mp_free_armor", "0", "0"),
             new("mp_halftime", "0", "1"),

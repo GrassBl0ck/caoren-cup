@@ -9,6 +9,7 @@
   <script defer src="room.js"></script>
   <script defer src="room-keybinds.js"></script>
   <script defer src="room-resources.js"></script>
+  <script defer src="room-tutorial.js"></script>
 </head>
 <body class="at-home">
   <nav class="bar" aria-label="客户端">
@@ -17,7 +18,7 @@
     </button>
     <div class="bar-actions">
       <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">资源</button>
-      <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">赛前指引</button>
+      <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
       <button id="account-toggle" class="bar-icon" type="button" aria-label="账户" title="账户" popovertarget="account-menu">
         <span id="guest-icon" data-room-icon="account" aria-hidden="true"></span>
         <span id="account-avatar" hidden></span>
@@ -43,6 +44,7 @@
       <img src="room-banner.jpg" class="art" alt="">
       <div>
         <h1 id="phase" hidden></h1>
+        <button id="server-activity-guide" class="server-activity-guide" type="button" title="查看服务器当前玩法" hidden></button>
         <div class="match-action" id="match-action" hidden>
           <button id="join-player" class="primary" type="button" hidden>加入比赛</button>
           <button id="ready" class="primary" type="button" aria-pressed="false" hidden>准备</button>
@@ -52,10 +54,26 @@
         <div class="entry-actions">
           <button id="enter-room" class="primary" type="button"><span id="entry-label">登录 / 注册</span><span class="entry-arrow" aria-hidden="true">→</span></button>
           <button id="enter-host" type="button" hidden>管理员身份<span class="entry-arrow" aria-hidden="true">→</span></button>
+          <button id="tutorial-start" class="tutorial-start icon-text" data-room-icon="guide" type="button">开始教程</button>
         </div>
         <p id="entry-message" role="status"></p>
       </div>
     </header>
+    <section id="desktop-tutorial" class="desktop-tutorial" aria-labelledby="tutorial-step-title" hidden>
+      <div class="tutorial-top">
+        <div class="tutorial-chapters" aria-label="教程章节">
+          <button type="button" data-tutorial-topic="match">首次参赛</button>
+          <button type="button" data-tutorial-topic="keys">游戏键位</button>
+          <button type="button" data-tutorial-topic="modes">模式玩法</button>
+          <button type="button" data-tutorial-topic="skins">换肤</button>
+          <button type="button" data-tutorial-topic="history">战绩与 Demo</button>
+        </div>
+        <button type="button" id="tutorial-close">结束教程</button>
+      </div>
+      <h2 id="tutorial-step-title" tabindex="-1"></h2>
+      <p id="tutorial-step-text" aria-live="polite"></p>
+      <button type="button" id="tutorial-action" class="primary" hidden></button>
+    </section>
     <section id="room-announcement" class="room-strip" aria-labelledby="announcement-title" hidden>
       <h2 id="announcement-title">大厅公告</h2>
       <div id="announcement-body"></div>

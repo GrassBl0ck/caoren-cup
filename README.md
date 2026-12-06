@@ -2,9 +2,9 @@
 
 草台杯是一个面向自定义比赛和朋友间娱乐对局的社区项目，包含 **Counter-Strike 2（CS）** 与 **Minecraft Java（MC）** 两个板块。
 
-CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间开放竞技和异能；下表另列游戏服可运行的模式，单挑等模式有独立入口。MC 服务器内容独立安装。
+CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.7.0/CaotaiCupClient-Setup-v2.7.0.msi) · [v2.7.2 发行与安装说明](https://github.com/GrassBl0ck/caoren-cup/releases/tag/v2.7.2)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.0/CaotaiCupClient-Setup-v2.8.0.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.0 发行说明](https://github.com/GrassBl0ck/caoren-cup/releases/tag/v2.8.0)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
@@ -32,7 +32,8 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 异能模式 | 网页职业 Ban/Pick、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
 | 随机乱斗 | 每回合选择、购买和升级强化，卡池含 73 项 Buff，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
-| CS2 小游戏 | 独立的俄罗斯方块小游戏，包含计分、等级和排行榜，详见[组件说明](cs/mini-games-plugin/README.md)。 |
+| 自由死斗与无限热身 | 开机进入不限时的真人自由死斗，用原生购买菜单选本阵营武器。管理员可用 `/gm warmup` 切到无限热身，`/gm stop` 或正式赛结算后也回热身。 |
+| CS2 小游戏 | `/snake` 玩贪吃蛇，`/tetris` 玩俄罗斯方块；成绩和排行榜由同一组件维护。详见[组件说明](cs/mini-games-plugin/README.md)。 |
 
 规则轮盘、非对称竞技和随机乱斗的网页选项仅在服务器报告对应插件已加载后显示。轮盘没有配套画面资源时，仍可在聊天里看结果。
 
@@ -40,11 +41,11 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ### 菜单与玩家工具
 
-- **游戏内帮助**：`/helpall` 打开总导航，`/mod` 查规则与效果指令，`/cm` 打开玩家菜单。管理员调整战斗参数用 `/combat`。
+- **游戏内帮助**：`/helpall` 打开总导航，`/mod` 查规则与效果指令，`/cm` 默认打开「本局与常用」，只显示当前模式可用的操作。管理员用 `/ca` 的「快捷指令」按用途管理服务器，用 `/combat` 调整战斗参数。
 - **换肤**：游戏内及网站换肤入口，武器、手套、探员等配置由换肤组件管理。
 - **音频与显示**：全服音效、个人音量、雷达颜色与血量显示等工具。
 - **赛事网站**：玩家登录、比赛大厅、身份与任务面板、战绩和积分展示。
-- **Windows 桌面客户端**：打开已部署的玩家中心，详见[客户端说明](desktop-client/README.md)。
+- **Windows 桌面客户端**：首页可点「开始教程」，跟着真实页面完成登录、绑定、进房等操作；房间可直接打开本局玩法手册。详见[客户端说明](desktop-client/README.md)。
 
 源码、组件划分与测试入口见 [CS README](cs/README.md)；功能与常用指令见[玩法说明](docs/gameplay.md)和[命令清单](docs/caoren-game-commands.csv)。
 
@@ -71,7 +72,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 共用网站 | `CaorenCupWeb-网页端-vX.Y.Z.zip` | [网站部署](docs/deployment/03-web.md) |
 | MC 服务器内容 | `CaorenCupMC-服务器内容-vX.Y.Z.zip` | [MC 开服](docs/deployment/05-mc.md) · [组件安装范围](mc/INSTALL.md) |
 
-CS 服务器、插件框架与 MC 服务端本体按指南单独准备。选择同一版本的配套组件，升级前备份配置、数据库和玩家存档。
+CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端本体按指南单独准备。2.8 的管理员功能和贪吃蛇随仓库构建，不必单独安装 SimpleAdmin、其配套菜单组件或 CS2Snake。选择同版配套组件，升级前备份配置、数据库和玩家存档。
 
 - [准备环境](docs/deployment/02-environment.md)：运行依赖与操作系统准备。
 - [账户与邮箱](web-command-center/ACCOUNT-SETUP.md)：网站注册、账号恢复和 SMTP 配置。
@@ -109,7 +110,8 @@ Windows 服务端路线尚未验证，Ubuntu 从空机器部署的完整流程�
 
 草人杯自研部分采用 [MIT License](LICENSE)。第三方组件保留各自许可：
 
-- CS2MiniGames 使用 [GPL-3.0](cs/mini-games-plugin/LICENSE)。
+- CS2MiniGames（含 CS2Snake 派生功能）使用 [GPL-3.0](cs/mini-games-plugin/LICENSE)，见[贪吃蛇来源](cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)。
+- SimpleAdmin 与 FunCommands 派生组件使用 [GPL-3.0](cs/admin-plugin/LICENSE)，见[管理员组件来源](cs/admin-plugin/UPSTREAM.md)。
 - CaorenWeaponPaints 及本项目对它的修改使用 [GPL-3.0](cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/LICENSE)。
 - OldCombatMechanics 使用 [MPL-2.0](mc/third-party/old-combat-mechanics/LICENCE)。
 

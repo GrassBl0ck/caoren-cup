@@ -34,18 +34,15 @@ public sealed class PluginHelpCatalogTests
     }
 
     [Fact]
-    public void Gm_only_names_available_mode_commands_and_keeps_real_minigame_commands()
+    public void Gm_only_lists_its_own_available_commands()
     {
-        var owner = new object();
-        var modules = new[] { Module(owner, "BombQuizFeature", "黑客攻防", "BombQuizFeature"),
-            Module(owner, "EcoGuessFeature", "经济谛听", "EcoGuessFeature") };
         var duel = new GameModeDescriptor("duel", "单挑", "duel", [], null, 0, []);
         var competitive = new GameModeDescriptor("competitive", "竞技", "competitive", [], null, 0, []);
-        var lines = PluginHelpCatalog.RenderGameModes([competitive, duel with { Available = false }], modules).ToArray();
+        var lines = PluginHelpCatalog.RenderGameModes([competitive, duel with { Available = false }]).ToArray();
         Assert.Contains(lines, line => line.Contains("/gm competitive"));
         Assert.DoesNotContain(lines, line => line.Contains("/gm duel"));
-        Assert.DoesNotContain(PluginHelpCatalog.RenderGameModes([], []), line => line.Contains("/gm duel"));
-        var duelLines = PluginHelpCatalog.RenderGameModes([duel], modules).ToArray();
+        Assert.DoesNotContain(PluginHelpCatalog.RenderGameModes([]), line => line.Contains("/gm duel"));
+        var duelLines = PluginHelpCatalog.RenderGameModes([duel]).ToArray();
         Assert.Contains(duelLines, line => line.StartsWith("/gm duel：选择单挑（管理员）", StringComparison.Ordinal));
         Assert.Contains(duelLines, line => line.Contains("/gm start"));
         Assert.Contains(duelLines, line => line.Contains("/gm stop"));
@@ -53,11 +50,11 @@ public sealed class PluginHelpCatalogTests
             line.Contains("其他单挑子命令仅限管理员"));
         Assert.All(duelLines, line =>
             Assert.DoesNotMatch(@"(?i)/(?:duel(?:_maps?)?|dp|dr)\b|/gm duel (?:start|stop)\b", line));
-        Assert.Contains(lines, line => line.Contains("/bq <题型组合>"));
-        Assert.DoesNotContain(lines, line => line.Contains("/eco"));
-        Assert.DoesNotContain(PluginHelpCatalog.RenderGameModes([competitive], [modules[1]]),
-            line => line.Contains("=== 小玩法") || line.Contains("/eco"));
-        Assert.DoesNotContain(lines, line => line.Contains("/gm bomb") || line.Contains("/gm eco"));
+        Assert.All(lines.Concat(duelLines), line =>
+        {
+            Assert.StartsWith("/gm", line);
+            Assert.DoesNotMatch(@"/(?!gm(?:\b|：))[a-z]", line);
+        });
     }
 
     [Fact]

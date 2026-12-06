@@ -48,6 +48,7 @@ internal interface IRevealSurface
     bool Prepare(RevealDraw draw, bool compact);
     bool AdvancePreparation(float now);
     void Show(bool compact);
+    void RefreshAudience(float now);
     void StartFirst();
     void PinFirst();
     void StartSecond();
@@ -62,9 +63,10 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
 {
     internal const float LeadIn = .40f, FirstSpin = 4.35f, BetweenSpins = .50f, SecondSpin = 3.40f;
     private const float ChatDelay = .20f, MinimumHold = .45f;
-    // Both stops have the same alignment. Tick on alternate edges during the rush,
-    // then on each edge during braking without sending an audio burst.
-    private static readonly float[] CueFractions = [.0267f, .0560f, .0811f, .1098f, .1451f, .1897f, .2471f, .3234f, .4307f, .5047f, .6050f, .7724f];
+    // Both passes move twenty cards past the same pointer. Match the positions and
+    // cubic-bezier easing in caoren_chaos_reveal.vcss, not just the animation duration.
+    internal const int CardsPassedPerSpin = RevealDraw.CardCount - 5;
+    internal static IReadOnlyList<float> CueFractions { get; } = CalculateCueFractions();
     private IReadOnlyList<ChaosRule>? _group;
     private float _nextPhase, _spinStart, _freezeEnd, _detailsAt, _hideAt;
     private bool _preparing, _compact;
@@ -99,15 +101,49 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
         _preparing = false;
         _compact |= _freezeEnd - now < FullDuration + MinimumHold;
         surface.Show(_compact);
-        if (_compact) Settle(now, cue: false);
+        if (_compact) Settle(now);
         else _nextPhase = now + LeadIn;
     }
 
-    private void Settle(float now, bool cue)
+    private static float[] CalculateCueFractions()
+    {
+        const float pitch = 228f;
+        const float firstEdge = 3 * pitch - 1104f / 2;
+        var fractions = new float[CardsPassedPerSpin];
+        for (var card = 0; card < fractions.Length; card++)
+        {
+            float distance = (firstEdge + card * pitch) / (CardsPassedPerSpin * pitch);
+            // Solve the easing curve's y coordinate for distance, then read its x coordinate as time.
+            float low = 0, high = 1;
+            for (var iteration = 0; iteration < 20; iteration++)
+            {
+                float t = (low + high) / 2;
+                float y = t * t * (3 - 2 * t);
+                if (y < distance) low = t;
+                else high = t;
+            }
+            float parameter = (low + high) / 2;
+            float remaining = 1 - parameter;
+            fractions[card] = 3 * remaining * remaining * parameter * .10f
+                + 3 * remaining * parameter * parameter * .035f + parameter * parameter * parameter;
+        }
+        return fractions;
+    }
+
+    private void PlayPassedCards(float now)
+    {
+        float progress = (now - _spinStart) / (_phase == 1 ? FirstSpin : SecondSpin);
+        while (_cue < CueFractions.Count && progress >= CueFractions[_cue])
+        {
+            _cue++;
+            surface.Cue();
+        }
+    }
+
+    private void Settle(float now)
     {
         _phase = 4;
         surface.ShowResults();
-        if (cue) surface.Cue();
         _detailsAt = now + ChatDelay;
         _hideAt = Math.Min(_freezeEnd, now + (_group!.Count > 2 ? 2.6f : 1.65f));
     }
@@ -119,25 +155,15 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
         {
             if (now >= _freezeEnd) { EndFreeze(); return; }
             if (_preparing) { AdvancePreparation(now); return; }
+            surface.RefreshAudience(now);
             if (_phase == 4)
             {
                 if (now >= _hideAt) EndFreeze();
                 else if (now >= _detailsAt) Details();
                 return;
             }
-            if (now < _nextPhase)
-            {
-                if (_phase is 1 or 3)
-                {
-                    float progress = (now - _spinStart) / (_phase == 1 ? FirstSpin : SecondSpin);
-                    if (_cue < CueFractions.Length && progress >= CueFractions[_cue])
-                    {
-                        while (_cue < CueFractions.Length && progress >= CueFractions[_cue]) _cue++;
-                        surface.Cue();
-                    }
-                }
-                return;
-            }
+            if (_phase is 1 or 3) PlayPassedCards(now);
+            if (now < _nextPhase) return;
             // Start each duration when its command is sent, not at a deadline inherited
             // from preparation. A late server tick must never fast-forward a client spin.
             switch (_phase)
@@ -147,7 +173,7 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
                     _spinStart = now; _nextPhase = now + FirstSpin; _cue = 0; _phase = 1;
                     break;
                 case 1 when _group.Count == 2:
-                    surface.PinFirst(); surface.Cue();
+                    surface.PinFirst();
                     _nextPhase = now + BetweenSpins; _phase = 2;
                     break;
                 case 2:
@@ -155,7 +181,7 @@ internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<C
                     _spinStart = now; _nextPhase = now + SecondSpin; _cue = 0; _phase = 3;
                     break;
                 default:
-                    Settle(now, cue: true);
+                    Settle(now);
                     break;
             }
         }

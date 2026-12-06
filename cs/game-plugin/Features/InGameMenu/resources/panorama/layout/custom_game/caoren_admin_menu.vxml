@@ -7,7 +7,7 @@
         <include src="s2r://panorama/styles/custom_game/caoren_compact_menus.vcss_c" />
     </styles>
     <Panel class="CaorenAdminRoot" hittest="false">
-        <Panel id="dialog" class="CaorenSettings UserAlpha10 Hidden" hittest="true">
+        <Panel id="dialog" class="CaorenSettings UserAlpha10 StandardMenuFrame Hidden" hittest="true">
             <Panel class="CaorenMenuBody">
                 <Panel class="content-navbar__tabs CaorenPrimaryNav">
                     <Panel class="content-navbar__tabs__center-container">
@@ -16,7 +16,7 @@
                                 <Label text="快捷指令" />
                             </Button>
                             <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                <Label class="CaorenHoverHintText" text="打开快捷指令" />
+                                <Label hittest="false" class="CaorenHoverHintText" text="打开快捷指令" />
                             </Panel>
                         </Panel>
                         <Panel id="admin_help_open_tab_host" class="CaorenButtonHost CaorenNavHost">
@@ -24,7 +24,7 @@
                                 <Label text="指令帮助" />
                             </Button>
                             <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                <Label class="CaorenHoverHintText" text="查看管理员指令" />
+                                <Label hittest="false" class="CaorenHoverHintText" text="查看管理员指令" />
                             </Panel>
                         </Panel>
                         <Panel id="admin_settings_open_host" class="CaorenButtonHost CaorenNavHost">
@@ -32,94 +32,115 @@
                                 <Label text="个人设置" />
                             </Button>
                             <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                <Label class="CaorenHoverHintText" text="调整自己的菜单和音量" />
+                                <Label hittest="false" class="CaorenHoverHintText" text="调整自己的菜单和音量" />
                             </Panel>
                         </Panel>
                     </Panel>
                 </Panel>
-                <Panel id="admin_categories" class="MenuCategories">
-                    <Panel id="shortcut_equipment_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="shortcut_equipment" class="CaorenMenuButton CategoryTab"><Label text="玩家与装备" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开玩家与装备" /></Panel>
+                <Panel id="admin_categories" class="MenuCategories Directory Hidden">
+                    <Panel class="DirectoryRow">
+                        <Panel id="admin_players_open_host" class="CaorenButtonHost CategoryTabHost">
+                            <Button id="admin_players_open" class="CaorenMenuButton CategoryTab"><Label text="玩家管理" /></Button>
+                        </Panel>
+                        <Panel id="shortcut_equipment_host" class="CaorenButtonHost CategoryTabHost">
+                            <Button id="shortcut_equipment" class="CaorenMenuButton CategoryTab"><Label text="玩家与装备" /></Button>
+                        </Panel>
+                        <Panel id="shortcut_match_host" class="CaorenButtonHost CategoryTabHost">
+                            <Button id="shortcut_match" class="CaorenMenuButton CategoryTab"><Label text="比赛与规则" /></Button>
+                        </Panel>
+                        <Panel id="admin_communications_open_host" class="CaorenButtonHost CategoryTabHost">
+                            <Button id="admin_communications_open" class="CaorenMenuButton CategoryTab"><Label text="全服沟通" /></Button>
+                        </Panel>
                     </Panel>
-                    <Panel id="shortcut_cap_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="shortcut_cap" class="CaorenMenuButton CategoryTab"><Label text="血量上下限" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开血量上下限" /></Panel>
-                    </Panel>
-                    <Panel id="shortcut_match_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="shortcut_match" class="CaorenMenuButton CategoryTab"><Label text="比赛与规则" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开比赛与规则" /></Panel>
-                    </Panel>
-                    <Panel id="admin_broadcast_open_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="admin_broadcast_open" class="CaorenMenuButton CategoryTab"><Label text="广播" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开广播" /></Panel>
-                    </Panel>
-                    <Panel id="admin_vote_open_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="admin_vote_open" class="CaorenMenuButton CategoryTab"><Label text="投票" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开投票" /></Panel>
-                    </Panel>
-                    <Panel id="admin_audio_open_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="admin_audio_open" class="CaorenMenuButton CategoryTab"><Label text="音频" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开音频" /></Panel>
-                    </Panel>
-                    <Panel id="admin_ability_open_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="admin_ability_open" class="CaorenMenuButton CategoryTab"><Label text="异能" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开异能" /></Panel>
-                    </Panel>
-                    <Panel id="admin_random_open_host" class="CaorenButtonHost CategoryTabHost">
-                        <Button id="admin_random_open" class="CaorenMenuButton CategoryTab"><Label text="随机乱斗" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开随机乱斗" /></Panel>
+                    <Panel class="DirectoryRow">
+                        <Panel id="admin_server_open_host" class="CaorenButtonHost CategoryTabHost">
+                            <Button id="admin_server_open" class="CaorenMenuButton CategoryTab"><Label text="服务器管理" /></Button>
+                        </Panel>
+                        <Panel id="admin_ability_open_host" class="CaorenButtonHost CategoryTabHost Hidden">
+                            <Button id="admin_ability_open" class="CaorenMenuButton CategoryTab Hidden"><Label text="异能" /></Button>
+                        </Panel>
+                        <Panel id="admin_random_open_host" class="CaorenButtonHost CategoryTabHost Hidden">
+                            <Button id="admin_random_open" class="CaorenMenuButton CategoryTab Hidden"><Label text="随机乱斗" /></Button>
+                        </Panel>
                     </Panel>
                 </Panel>
                 <Panel id="equipment_operations" class="MenuCategories EquipmentOperations Hidden">
                     <Panel id="shortcut_give_host" class="CaorenButtonHost CategoryTabHost">
                         <Button id="shortcut_give" class="CaorenMenuButton CategoryTab"><Label text="立即发放物品" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开立即发放物品" /></Panel>
                     </Panel>
                     <Panel id="shortcut_health_host" class="CaorenButtonHost CategoryTabHost">
                         <Button id="shortcut_health" class="CaorenMenuButton CategoryTab"><Label text="修改当前血量" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开修改当前血量" /></Panel>
                     </Panel>
                     <Panel id="shortcut_loadout_host" class="CaorenButtonHost CategoryTabHost">
                         <Button id="shortcut_loadout" class="CaorenMenuButton CategoryTab"><Label text="设置出生装备" /></Button>
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="打开设置出生装备" /></Panel>
+                    </Panel>
+                    <Panel id="shortcut_cap_host" class="CaorenButtonHost CategoryTabHost">
+                        <Button id="shortcut_cap" class="CaorenMenuButton CategoryTab"><Label text="血量上下限" /></Button>
+                    </Panel>
+                    <Panel id="admin_manage_equipment_host" class="CaorenButtonHost CategoryTabHost EquipmentToolHost">
+                        <Button id="admin_manage_equipment" class="CaorenMenuButton CategoryTab"><Label text="体型、重力与其他效果" /></Button>
                     </Panel>
                 </Panel>
                 <Panel class="MenuTrail">
                     <Panel id="trail_up_0_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_0" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label0}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label0}" /></Panel>
                     </Panel>
                     <Panel id="trail_up_1_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_1" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label1}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label1}" /></Panel>
                     </Panel>
                     <Panel id="trail_up_2_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_2" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label2}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label2}" /></Panel>
                     </Panel>
                     <Panel id="trail_up_3_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_3" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label3}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label3}" /></Panel>
                     </Panel>
                     <Panel id="trail_up_4_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_4" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label4}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label4}" /></Panel>
                     </Panel>
                     <Panel id="trail_up_5_host" class="CaorenButtonHost TrailLinkHost Hidden">
                         <Button id="trail_up_5" class="CaorenMenuButton TrailLink"><Label text="{s:trail_label5}" /></Button>
                         <Label text="/" class="TrailDivider" hittest="false" />
-                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="{s:trail_label5}" /></Panel>
                     </Panel>
-                    <Label text="{s:trail_current}" class="TrailCurrent" />
+                    <Label text="{s:trail_current}" class="TrailCurrent" hittest="false" />
                 </Panel>
                 <Panel class="SettingsMenuTab Active CaorenSettingsPage">
                     <Panel class="SettingsBackground CaorenSettingsContent">
+                        <Panel id="admin_group_players" class="CaorenMenuSection Hidden">
+                            <Label class="SettingsSectionTitleLabel" text="玩家管理" />
+                            <Button id="admin_select_player" class="CaorenMenuButton AdminTaskButton"><Label text="选择在线玩家" /></Button>
+                            <Button id="admin_view_penalties" class="CaorenMenuButton AdminTaskButton"><Label text="查看处罚记录" /></Button>
+                        </Panel>
+                        <Panel id="admin_group_communications" class="CaorenMenuSection Hidden">
+                            <Label class="SettingsSectionTitleLabel" text="全服沟通" />
+                            <Button id="admin_broadcast_open" class="CaorenMenuButton AdminTaskButton"><Label text="广播" /></Button>
+                            <Button id="admin_vote_open" class="CaorenMenuButton AdminTaskButton"><Label text="投票" /></Button>
+                            <Button id="admin_audio_open" class="CaorenMenuButton AdminTaskButton"><Label text="音乐与音频" /></Button>
+                        </Panel>
+                        <Panel id="admin_group_server" class="CaorenMenuSection Hidden">
+                            <Label class="SettingsSectionTitleLabel" text="服务器管理" />
+                            <Button id="admin_manage_server" class="CaorenMenuButton AdminTaskButton"><Label text="管理员、服务器及其他工具" /></Button>
+                        </Panel>
+                        <Panel id="admin_tool" class="CaorenMenuSection Hidden">
+                            <Label text="{s:admin_tool_title}" class="SettingsSectionTitleLabel" />
+                            <Label text="{s:admin_tool_page}" class="CaorenGuidePage" />
+                            <Button id="admin_tool_row_0" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_0}" /></Button>
+                            <Button id="admin_tool_row_1" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_1}" /></Button>
+                            <Button id="admin_tool_row_2" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_2}" /></Button>
+                            <Button id="admin_tool_row_3" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_3}" /></Button>
+                            <Button id="admin_tool_row_4" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_4}" /></Button>
+                            <Button id="admin_tool_row_5" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_5}" /></Button>
+                            <Button id="admin_tool_row_6" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_6}" /></Button>
+                            <Button id="admin_tool_row_7" class="CaorenMenuButton AdminTaskButton Hidden"><Label text="{s:admin_tool_label_7}" /></Button>
+                            <Panel class="AdminToolFooter">
+                                <Button id="admin_tool_prev" class="CaorenMenuButton AdminTaskButton"><Label text="上一页" /></Button>
+                                <Button id="admin_tool_next" class="CaorenMenuButton AdminTaskButton"><Label text="下一页" /></Button>
+                            </Panel>
+                        </Panel>
                         <Panel id="admin_home" class="CaorenMenuSection Hidden">
                             <Panel class="SettingsMenuDropdownContainer CaorenSettingsRow">
                                 <Panel class="CaorenSettingDescription">
@@ -131,7 +152,7 @@
                                         <Label text="{s:btn0}" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="向全服发送广播" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="向全服发送广播" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -145,19 +166,19 @@
 <Panel class="CaorenAudioControls">
 <Panel id="audio_music_pause_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_music_pause" class="CaorenMenuButton"><Label text="暂停" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="暂停当前通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="暂停当前通道" /></Panel>
 </Panel>
 <Panel id="audio_music_resume_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_music_resume" class="CaorenMenuButton"><Label text="恢复" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="从原进度恢复" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="从原进度恢复" /></Panel>
 </Panel>
 <Panel id="audio_music_stop_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_music_stop" class="CaorenMenuButton"><Label text="停止" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="停止当前通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="停止当前通道" /></Panel>
 </Panel>
 <Panel id="audio_music_loop_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_music_loop" class="CaorenMenuButton"><Label text="{s:audio_music_loop_label}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="切换循环，关闭后本轮播完停止" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="切换循环，关闭后本轮播完停止" /></Panel>
 </Panel>
 </Panel>
 <Label class="CaorenSettingName" text="广播" />
@@ -166,54 +187,54 @@
 <Panel class="CaorenAudioControls">
 <Panel id="audio_broadcast_pause_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_broadcast_pause" class="CaorenMenuButton"><Label text="暂停" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="暂停当前通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="暂停当前通道" /></Panel>
 </Panel>
 <Panel id="audio_broadcast_resume_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_broadcast_resume" class="CaorenMenuButton"><Label text="恢复" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="从原进度恢复" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="从原进度恢复" /></Panel>
 </Panel>
 <Panel id="audio_broadcast_stop_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_broadcast_stop" class="CaorenMenuButton"><Label text="停止" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="停止当前通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="停止当前通道" /></Panel>
 </Panel>
 <Panel id="audio_broadcast_loop_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_broadcast_loop" class="CaorenMenuButton"><Label text="{s:audio_broadcast_loop_label}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="切换循环，关闭后本轮播完停止" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="切换循环，关闭后本轮播完停止" /></Panel>
 </Panel>
 </Panel>
 <Label class="CaorenSettingScope" text="{s:audio_library_page}" />
 <Panel id="audio_item_0_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_0" class="CaorenMenuButton"><Label text="{s:audio_name0}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel id="audio_item_1_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_1" class="CaorenMenuButton"><Label text="{s:audio_name1}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel id="audio_item_2_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_2" class="CaorenMenuButton"><Label text="{s:audio_name2}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel id="audio_item_3_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_3" class="CaorenMenuButton"><Label text="{s:audio_name3}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel id="audio_item_4_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_4" class="CaorenMenuButton"><Label text="{s:audio_name4}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel id="audio_item_5_host" class="CaorenButtonHost CaorenAudioItem">
 <Button id="audio_item_5" class="CaorenMenuButton"><Label text="{s:audio_name5}" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="播放到该素材登记的通道" /></Panel>
 </Panel>
 <Panel class="CaorenAudioControls">
 <Panel id="audio_prev_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_prev" class="CaorenMenuButton"><Label text="上一页" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看上一页素材" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看上一页素材" /></Panel>
 </Panel>
 <Panel id="audio_next_host" class="CaorenButtonHost CaorenAudioButton">
 <Button id="audio_next" class="CaorenMenuButton"><Label text="下一页" /></Button>
-<Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看下一页素材" /></Panel>
+<Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看下一页素材" /></Panel>
 </Panel>
 </Panel>
 </Panel>
@@ -225,46 +246,46 @@
                             <Label class="CaorenSettingScope" text="{s:ability_page}" />
                             <Panel id="ability_row_0_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_0" class="CaorenMenuButton"><Label text="{s:ability_row0}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint0}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint0}" /></Panel>
                             </Panel>
                             <Panel id="ability_row_1_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_1" class="CaorenMenuButton"><Label text="{s:ability_row1}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint1}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint1}" /></Panel>
                             </Panel>
                             <Panel id="ability_row_2_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_2" class="CaorenMenuButton"><Label text="{s:ability_row2}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint2}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint2}" /></Panel>
                             </Panel>
                             <Panel id="ability_row_3_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_3" class="CaorenMenuButton"><Label text="{s:ability_row3}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint3}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint3}" /></Panel>
                             </Panel>
                             <Panel id="ability_row_4_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_4" class="CaorenMenuButton"><Label text="{s:ability_row4}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint4}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint4}" /></Panel>
                             </Panel>
                             <Panel id="ability_row_5_host" class="CaorenButtonHost CaorenAudioItem">
                                 <Button id="ability_row_5" class="CaorenMenuButton"><Label text="{s:ability_row5}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:ability_hint5}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:ability_hint5}" /></Panel>
                             </Panel>
                             <Panel class="CaorenAudioControls">
                                 <Panel id="ability_prev_host" class="CaorenButtonHost CaorenAudioButton">
                                     <Button id="ability_prev" class="CaorenMenuButton"><Label text="上一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看上一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看上一页" /></Panel>
                                 </Panel>
                                 <Panel id="ability_next_host" class="CaorenButtonHost CaorenAudioButton">
                                     <Button id="ability_next" class="CaorenMenuButton"><Label text="下一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看下一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看下一页" /></Panel>
                                 </Panel>
                             </Panel>
                             <Panel class="CaorenAudioControls">
                                 <Panel id="ability_clear_host" class="CaorenButtonHost CaorenAudioButton">
                                     <Button id="ability_clear" class="CaorenMenuButton"><Label text="清空全部分配" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="清除所有玩家的异能职业" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="清除所有玩家的异能职业" /></Panel>
                                 </Panel>
                                 <Panel id="ability_back_host" class="CaorenButtonHost CaorenAudioButton">
                                     <Button id="ability_back" class="CaorenMenuButton"><Label text="{s:ability_back_label}" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="回到上一级" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="回到上一级" /></Panel>
                                 </Panel>
                             </Panel>
                         </Panel>
@@ -273,98 +294,98 @@
                             <Label class="CaorenSettingScope" text="{s:shortcut_page}" />
                             <Panel id="shortcut_row_0_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_0" class="CaorenMenuButton"><Label text="{s:shortcut_label0}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint0}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint0}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_row_1_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_1" class="CaorenMenuButton"><Label text="{s:shortcut_label1}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint1}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint1}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_row_2_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_2" class="CaorenMenuButton"><Label text="{s:shortcut_label2}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint2}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint2}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_row_3_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_3" class="CaorenMenuButton"><Label text="{s:shortcut_label3}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint3}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint3}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_row_4_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_4" class="CaorenMenuButton"><Label text="{s:shortcut_label4}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint4}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint4}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_row_5_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="shortcut_row_5" class="CaorenMenuButton"><Label text="{s:shortcut_label5}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:shortcut_hint5}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:shortcut_hint5}" /></Panel>
                             </Panel>
                             <Panel id="shortcut_keypad" class="CaorenMenuSection Hidden">
                                 <Panel class="CaorenAudioControls">
                                     <Panel id="shortcut_key_1_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_1" class="CaorenMenuButton"><Label text="1" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 1" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 1" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_2_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_2" class="CaorenMenuButton"><Label text="2" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 2" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 2" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_3_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_3" class="CaorenMenuButton"><Label text="3" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 3" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 3" /></Panel>
                                     </Panel>
                                 </Panel>
                                 <Panel class="CaorenAudioControls">
                                     <Panel id="shortcut_key_4_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_4" class="CaorenMenuButton"><Label text="4" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 4" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 4" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_5_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_5" class="CaorenMenuButton"><Label text="5" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 5" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 5" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_6_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_6" class="CaorenMenuButton"><Label text="6" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 6" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 6" /></Panel>
                                     </Panel>
                                 </Panel>
                                 <Panel class="CaorenAudioControls">
                                     <Panel id="shortcut_key_7_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_7" class="CaorenMenuButton"><Label text="7" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 7" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 7" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_8_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_8" class="CaorenMenuButton"><Label text="8" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 8" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 8" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_9_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_9" class="CaorenMenuButton"><Label text="9" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 9" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 9" /></Panel>
                                     </Panel>
                                 </Panel>
                                 <Panel class="CaorenAudioControls">
                                     <Panel id="shortcut_key_erase_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_erase" class="CaorenMenuButton"><Label text="退格" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="删除最后一位" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="删除最后一位" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_0_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_0" class="CaorenMenuButton"><Label text="0" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="输入 0" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="输入 0" /></Panel>
                                     </Panel>
                                     <Panel id="shortcut_key_apply_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                         <Button id="shortcut_key_apply" class="CaorenMenuButton"><Label text="确定" /></Button>
-                                        <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="确认当前数值" /></Panel>
+                                        <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="确认当前数值" /></Panel>
                                     </Panel>
                                 </Panel>
                             </Panel>
                             <Panel class="CaorenAudioControls">
                                 <Panel id="shortcut_prev_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="shortcut_prev" class="CaorenMenuButton"><Label text="上一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="上一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="上一页" /></Panel>
                                 </Panel>
                                 <Panel id="shortcut_next_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="shortcut_next" class="CaorenMenuButton"><Label text="下一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="下一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="下一页" /></Panel>
                                 </Panel>
                                 <Panel id="shortcut_refresh_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="shortcut_refresh" class="CaorenMenuButton"><Label text="刷新" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="刷新" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="刷新" /></Panel>
                                 </Panel>
                             </Panel>
                         </Panel>
@@ -376,27 +397,27 @@
                             <Label class="CaorenSettingScope" text="{s:admin_random_page}" />
                             <Panel id="admin_random_row_0_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_0" class="CaorenMenuButton"><Label text="{s:admin_random_row0}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint0}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint0}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_row_1_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_1" class="CaorenMenuButton"><Label text="{s:admin_random_row1}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint1}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint1}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_row_2_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_2" class="CaorenMenuButton"><Label text="{s:admin_random_row2}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint2}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint2}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_row_3_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_3" class="CaorenMenuButton"><Label text="{s:admin_random_row3}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint3}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint3}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_row_4_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_4" class="CaorenMenuButton"><Label text="{s:admin_random_row4}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint4}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint4}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_row_5_host" class="CaorenButtonHost CaorenRandomAdminRow">
                                 <Button id="admin_random_row_5" class="CaorenMenuButton"><Label text="{s:admin_random_row5}" /></Button>
-                                <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="{s:admin_random_hint5}" /></Panel>
+                                <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:admin_random_hint5}" /></Panel>
                             </Panel>
                             <Panel id="admin_random_detail" class="CaorenRandomAdminDetail Hidden">
                                 <Label class="CaorenRandomAdminSummary" text="{s:admin_random_buff}" />
@@ -405,19 +426,19 @@
                             <Panel class="CaorenAudioControls">
                                 <Panel id="admin_random_prev_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="admin_random_prev" class="CaorenMenuButton"><Label text="上一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看上一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看上一页" /></Panel>
                                 </Panel>
                                 <Panel id="admin_random_next_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="admin_random_next" class="CaorenMenuButton"><Label text="下一页" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="查看下一页" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看下一页" /></Panel>
                                 </Panel>
                                 <Panel id="admin_random_back_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="admin_random_back" class="CaorenMenuButton"><Label text="{s:admin_random_back_label}" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="返回上一级" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="返回上一级" /></Panel>
                                 </Panel>
                                 <Panel id="admin_random_refresh_host" class="CaorenButtonHost CaorenRandomAdminNav">
                                     <Button id="admin_random_refresh" class="CaorenMenuButton"><Label text="刷新列表" /></Button>
-                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" text="更新加入的玩家与新增 BUFF" /></Panel>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="更新加入的玩家与新增 BUFF" /></Panel>
                                 </Panel>
                             </Panel>
                         </Panel>
@@ -432,7 +453,7 @@
                                         <Label class="" text="{s:vote_create_label}" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="填写投票问题和选项" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="填写投票问题和选项" />
                                     </Panel>
                                 </Panel>
                                 <Panel id="vote_cancel_host" class="CaorenButtonHost CaorenActionHost">
@@ -440,7 +461,7 @@
                                         <Label class="" text="取消当前投票" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="取消正在进行的投票" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="取消正在进行的投票" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -459,7 +480,7 @@
                                         <Label class="" text="确认发起" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="向全服发起投票" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="向全服发起投票" />
                                     </Panel>
                                 </Panel>
                                 <Panel id="vote_discard_host" class="CaorenButtonHost CaorenActionHost">
@@ -467,7 +488,7 @@
                                         <Label class="" text="丢弃草稿" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="丢弃这份投票草稿" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="丢弃这份投票草稿" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -482,7 +503,7 @@
                                         <Label class="" text="确认取消" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="确认取消当前投票" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="确认取消当前投票" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -496,7 +517,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary0}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_1_host" class="CaorenButtonHost CaorenGuideHost">
@@ -505,7 +526,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary1}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_2_host" class="CaorenButtonHost CaorenGuideHost">
@@ -514,7 +535,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary2}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_3_host" class="CaorenButtonHost CaorenGuideHost">
@@ -523,7 +544,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary3}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_4_host" class="CaorenButtonHost CaorenGuideHost">
@@ -532,7 +553,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary4}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_5_host" class="CaorenButtonHost CaorenGuideHost">
@@ -541,7 +562,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary5}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_6_host" class="CaorenButtonHost CaorenGuideHost">
@@ -550,7 +571,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary6}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel id="guide_item_7_host" class="CaorenButtonHost CaorenGuideHost">
@@ -559,7 +580,7 @@
                                     <Label class="CaorenGuideSummary" text="{s:guide_summary7}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看指令用法和示例" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看指令用法和示例" />
                                 </Panel>
                             </Panel>
                             <Panel class="CaorenVoteActions">
@@ -568,7 +589,7 @@
                                         <Label class="" text="上一页" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="查看上一页" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="查看上一页" />
                                     </Panel>
                                 </Panel>
                                 <Panel id="guide_next_host" class="CaorenButtonHost CaorenPageHost">
@@ -576,7 +597,7 @@
                                         <Label class="" text="下一页" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="查看下一页" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="查看下一页" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -906,7 +927,7 @@
                                         <Label class="" text="上一页" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="查看上一页" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="查看上一页" />
                                     </Panel>
                                 </Panel>
                                 <Panel id="guide_detail_next_host" class="CaorenButtonHost CaorenPageHost">
@@ -914,7 +935,7 @@
                                         <Label class="" text="下一页" />
                                     </Button>
                                     <Panel class="CaorenHoverHint" hittest="false">
-                                        <Label class="CaorenHoverHintText" text="查看下一页" />
+                                        <Label hittest="false" class="CaorenHoverHintText" text="查看下一页" />
                                     </Panel>
                                 </Panel>
                             </Panel>
@@ -928,37 +949,37 @@
                                     <Label text="0% 完全不透明，100% 完全透明；文字不受影响。" class="CaorenSettingScope" />
                                 </Panel>
                                 <Panel class="CaorenNumberSteps">
-                                    <Panel id="settings_alpha_minus5_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotMinus5">
+                                    <Panel id="settings_alpha_minus5_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_alpha_minus5">
                                             <Label text="−5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="减少透明度5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少透明度5%" />
                                         </Panel>
                                     </Panel>
-                                    <Panel id="settings_alpha_minus1_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotMinus1">
+                                    <Panel id="settings_alpha_minus1_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_alpha_minus1">
                                             <Label text="−1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="减少透明度1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少透明度1%" />
                                         </Panel>
                                     </Panel>
-                                    <Label class="CaorenPreferenceValue CaorenNumberCurrent" text="{s:settings_alpha}" />
-                                    <Panel id="settings_alpha_plus1_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotPlus1">
+                                    <Label class="CaorenPreferenceValue" text="{s:settings_alpha}" hittest="false" />
+                                    <Panel id="settings_alpha_plus1_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_alpha_plus1">
                                             <Label text="+1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="增加透明度1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加透明度1%" />
                                         </Panel>
                                     </Panel>
-                                    <Panel id="settings_alpha_plus5_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotPlus5">
+                                    <Panel id="settings_alpha_plus5_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_alpha_plus5">
                                             <Label text="+5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="增加透明度5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加透明度5%" />
                                         </Panel>
                                     </Panel>
                                 </Panel>
@@ -969,37 +990,37 @@
                                     <Label text="控制已接入统一音频服务的草人杯声音。" class="CaorenSettingScope" />
                                 </Panel>
                                 <Panel class="CaorenNumberSteps">
-                                    <Panel id="settings_volume_minus5_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotMinus5">
+                                    <Panel id="settings_volume_minus5_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_volume_minus5">
                                             <Label text="−5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="减少草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量5%" />
                                         </Panel>
                                     </Panel>
-                                    <Panel id="settings_volume_minus1_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotMinus1">
+                                    <Panel id="settings_volume_minus1_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_volume_minus1">
                                             <Label text="−1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="减少草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量1%" />
                                         </Panel>
                                     </Panel>
-                                    <Label class="CaorenPreferenceValue CaorenNumberCurrent" text="{s:settings_volume}" />
-                                    <Panel id="settings_volume_plus1_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotPlus1">
+                                    <Label class="CaorenPreferenceValue" text="{s:settings_volume}" hittest="false" />
+                                    <Panel id="settings_volume_plus1_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_volume_plus1">
                                             <Label text="+1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="增加草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量1%" />
                                         </Panel>
                                     </Panel>
-                                    <Panel id="settings_volume_plus5_host" class="CaorenButtonHost CaorenNumberHost CaorenNumberSlotPlus5">
+                                    <Panel id="settings_volume_plus5_host" class="CaorenButtonHost CaorenNumberHost">
                                         <Button class="CaorenNumberStep CaorenMenuButton" id="settings_volume_plus5">
                                             <Label text="+5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label class="CaorenHoverHintText" text="增加草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量5%" />
                                         </Panel>
                                     </Panel>
                                 </Panel>
@@ -1017,7 +1038,7 @@
                         </Panel>
                     </Button>
                     <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                        <Label class="CaorenHoverHintText" text="返回上一级" />
+                        <Label hittest="false" class="CaorenHoverHintText" text="返回上一级" />
                     </Panel>
                 </Panel>
                 <Panel id="admin_exit_host" class="CaorenButtonHost CaorenExitHost">
@@ -1025,7 +1046,7 @@
                         <Label text="X" class="CaorenExitGlyph" />
                     </Button>
                     <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                        <Label class="CaorenHoverHintText" text="退出菜单，返回游戏" />
+                        <Label hittest="false" class="CaorenHoverHintText" text="退出菜单，返回游戏" />
                     </Panel>
                 </Panel>
                 <Label class="CaorenBottomBrand" text="CAORENCUP · 管理员" />

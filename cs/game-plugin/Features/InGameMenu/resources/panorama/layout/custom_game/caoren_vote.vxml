@@ -5,6 +5,7 @@
         <include src="s2r://panorama/styles/settings/settings.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_admin_menu.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_vote.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_compact_menus.vcss_c" />
     </styles>
     <Panel class="CaorenVoteRoot" hittest="false">
         <Panel class="CaorenVoteRoot" id="dialog" hittest="false">
@@ -16,16 +17,19 @@
                 <Label class="CaorenNoticeDetail" text="{s:notice_counts}" />
                 <Label class="CaorenNoticeDetail" text="{s:notice_participation}" />
             </Panel>
-            <Panel class="CaorenSettings UserAlpha10 Hidden" id="vote_page" hittest="true">
+            <Panel class="CaorenSettings UserAlpha10 StandardMenuFrame Hidden" id="vote_page" hittest="true">
                 <Panel class="CaorenMenuBody">
                     <Panel class="content-navbar__tabs CaorenPrimaryNav Hidden" id="vote_player_tabs">
                         <Panel class="content-navbar__tabs__center-container">
+                            <Panel id="player_home_open_host" class="CaorenButtonHost CaorenNavHost PlayerHomeTab">
+                                <Button class="CaorenNavTab CaorenMenuButton" id="player_home_open"><Label text="本局与常用" /></Button>
+                            </Panel>
                             <Panel id="player_commands_open_host" class="CaorenButtonHost CaorenNavHost">
                                 <Button class="CaorenNavTab CaorenMenuButton" id="player_commands_open">
-                                    <Label text="玩家指令" />
+                                    <Label text="指令帮助" />
                                 </Button>
                                 <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看玩家指令" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看玩家指令" />
                                 </Panel>
                             </Panel>
                             <Panel id="player_stats_open_host" class="CaorenButtonHost CaorenNavHost">
@@ -33,7 +37,7 @@
                                     <Label text="趣味数据" />
                                 </Button>
                                 <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看当前地图趣味数据" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="查看当前地图趣味数据" />
                                 </Panel>
                             </Panel>
                             <Panel id="player_vote_open_host" class="CaorenButtonHost CaorenNavHost">
@@ -41,26 +45,18 @@
                                     <Label text="投票" />
                                 </Button>
                                 <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="打开当前投票" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="打开当前投票" />
                                 </Panel>
                             </Panel>
                             <Panel id="player_random_open_host" class="CaorenButtonHost CaorenNavHost Hidden">
-                            <Button class="CaorenNavTab CaorenMenuButton" id="player_random_open"><Label text="随机乱斗" /></Button><Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="查看强化与概览" /></Panel>
+                            <Button class="CaorenNavTab CaorenMenuButton" id="player_random_open"><Label text="随机乱斗" /></Button><Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看强化与概览" /></Panel>
                         </Panel>
                             <Panel id="player_settings_open_host" class="CaorenButtonHost CaorenNavHost">
                                 <Button class="CaorenNavTab CaorenMenuButton" id="player_settings_open">
                                     <Label text="个人设置" />
                                 </Button>
                                 <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="调整自己的菜单和音量" />
-                                </Panel>
-                            </Panel>
-                            <Panel id="player_guide_open_host" class="CaorenButtonHost CaorenNavHost">
-                                <Button class="CaorenNavTab CaorenMenuButton" id="player_guide_open">
-                                    <Label text="打开指引" />
-                                </Button>
-                                <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="查看打开方式和键位设置" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="调整自己的菜单和音量" />
                                 </Panel>
                             </Panel>
                         </Panel>
@@ -82,7 +78,7 @@
                                     <Label class="CaorenVoteOption" text="{s:vote_option0}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="{s:vote_hint0}" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="{s:vote_hint0}" />
                                 </Panel>
                             </Panel>
                             <Panel id="vote_option_1_host" class="CaorenButtonHost CaorenVoteHost">
@@ -90,7 +86,7 @@
                                     <Label class="CaorenVoteOption" text="{s:vote_option1}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="{s:vote_hint1}" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="{s:vote_hint1}" />
                                 </Panel>
                             </Panel>
                             <Panel id="vote_option_2_host" class="CaorenButtonHost CaorenVoteHost">
@@ -98,7 +94,7 @@
                                     <Label class="CaorenVoteOption" text="{s:vote_option2}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="{s:vote_hint2}" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="{s:vote_hint2}" />
                                 </Panel>
                             </Panel>
                             <Panel id="vote_option_3_host" class="CaorenButtonHost CaorenVoteHost">
@@ -106,7 +102,7 @@
                                     <Label class="CaorenVoteOption" text="{s:vote_option3}" />
                                 </Button>
                                 <Panel class="CaorenHoverHint" hittest="false">
-                                    <Label class="CaorenHoverHintText" text="{s:vote_hint3}" />
+                                    <Label hittest="false" class="CaorenHoverHintText" text="{s:vote_hint3}" />
                                 </Panel>
                             </Panel>
                         </Panel>
@@ -121,7 +117,7 @@
                             </Panel>
                         </Button>
                         <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                            <Label class="CaorenHoverHintText" text="返回上一级" />
+                            <Label hittest="false" class="CaorenHoverHintText" text="返回上一级" />
                         </Panel>
                     </Panel>
                     <Panel id="vote_exit_host" class="CaorenButtonHost CaorenExitHost">
@@ -129,7 +125,7 @@
                             <Label text="X" class="CaorenExitGlyph" />
                         </Button>
                         <Panel class="CaorenHoverHint HintBelow" hittest="false">
-                            <Label class="CaorenHoverHintText" text="退出菜单，返回游戏" />
+                            <Label hittest="false" class="CaorenHoverHintText" text="退出菜单，返回游戏" />
                         </Panel>
                     </Panel>
                     <Label class="CaorenBottomBrand" text="CAORENCUP · 玩家" />

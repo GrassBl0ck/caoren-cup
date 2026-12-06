@@ -34,6 +34,10 @@ for (const obsolete of ['邀请码', '!cccode', '!ccbind 绑定码', '/cclogin',
 }
 
 assert.match(html, /href="\/downloads\/caoren-cup-full-rules\.pdf"/);
+for (const mode of ['competitive', 'undercover', 'ability', 'rush', 'duel', 'unbalanced', 'chaos', 'random', 'deathmatch', 'warmup']) {
+  assert.ok(html.includes(`id="guide-${mode}"`), `缺少桌面客户端直达的模式指引：${mode}`);
+}
+assert.ok(html.includes('id="rules-client-use"'), '缺少游戏键位、换肤和录像操作');
 assert.ok(!html.includes('/socket.io/socket.io.js'), '公开规则页不应连接 Socket');
 assert.ok(!html.includes('管理员工作区'), '快速指引不应展示管理员内容');
 
@@ -46,4 +50,7 @@ assert.ok(
   indexHtml.indexOf('id="rules-guide-link"') < indexHtml.indexOf('id="login-area"'),
   '赛前指引入口应位于登录区之前的持久顶栏'
 );
+const download = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
+assert.ok(download.includes('下载后运行 MSI'), '客户端下载页缺少安装步骤');
+assert.ok(download.includes('href="/rules.html#rules-join"'), '客户端下载页应直达赛前指引');
 console.log('rules guide contract checks passed');

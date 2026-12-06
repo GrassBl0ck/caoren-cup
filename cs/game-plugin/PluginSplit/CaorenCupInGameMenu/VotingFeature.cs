@@ -11,7 +11,8 @@ namespace CaorenCup.Features.InGameMenu;
 
 public sealed partial class CaorenCupInGameMenuPlugin
 {
-    private enum AdminVoteView { Home, Broadcast, Management, Preview, CancelConfirmation, HelpList, HelpDetail, Settings, Audio, Ability, Random, Shortcuts }
+    private enum AdminVoteView { Home, PlayerManagement, Communications, ServerManagement, AdminTool,
+        Broadcast, Management, Preview, CancelConfirmation, HelpList, HelpDetail, Settings, Audio, Ability, Random, Shortcuts }
     private sealed record VotePageSession(Guid? VoteId, bool ResultOnly);
     private readonly VoteSystem _votes = new();
     private IMenuHudSurface _voteSurface = null!;
@@ -100,10 +101,10 @@ public sealed partial class CaorenCupInGameMenuPlugin
             case "admin_back": GoMenuBack(player); return true;
             case "admin_home_tab": SetAdminVoteView(player, AdminVoteView.Home); return true;
             case "admin_broadcast_open":
-                if (IsQuickView(view)) SetAdminVoteView(player, AdminVoteView.Broadcast);
+                if (view == AdminVoteView.Communications) SetAdminVoteView(player, AdminVoteView.Broadcast);
                 return true;
             case "admin_vote_open":
-                if (IsQuickView(view)) SetAdminVoteView(player, AdminVoteView.Management);
+                if (view == AdminVoteView.Communications) SetAdminVoteView(player, AdminVoteView.Management);
                 return true;
             case "vote_create":
                 if (view == AdminVoteView.Management) BeginVoteDraft(player);
@@ -137,7 +138,15 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var sid = player.SteamID.ToString();
         if (!_navigator.HasSession(sid) || !IsVoteAdministrator(player)) return;
         _adminVoteViews[sid] = view;
+        _surface.SetClass(player, "dialog", "ContentRichMenu", view is AdminVoteView.AdminTool
+            or AdminVoteView.Shortcuts or AdminVoteView.HelpDetail or AdminVoteView.Audio or AdminVoteView.Random
+            or AdminVoteView.Settings);
         if (view != AdminVoteView.Shortcuts) _shortcuts.Remove(sid);
+        if (view != AdminVoteView.AdminTool) _adminToolSessions.Remove(sid);
+        _surface.SetClass(player, "admin_group_players", "Hidden", view != AdminVoteView.PlayerManagement);
+        _surface.SetClass(player, "admin_group_communications", "Hidden", view != AdminVoteView.Communications);
+        _surface.SetClass(player, "admin_group_server", "Hidden", view != AdminVoteView.ServerManagement);
+        _surface.SetClass(player, "admin_tool", "Hidden", view != AdminVoteView.AdminTool);
         _surface.SetClass(player, "admin_shortcuts", "Hidden", view != AdminVoteView.Shortcuts);
         _surface.SetClass(player, "admin_home", "Hidden", view != AdminVoteView.Broadcast);
         _surface.SetClass(player, "admin_vote_management", "Hidden", view != AdminVoteView.Management);
@@ -294,18 +303,26 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void OpenVotePage(CCSPlayerController player, bool resultOnly, bool fromPersonal = false)
     {
+        if (FirstRoundGuideOwnsInput(player)) return;
         if (IsVoteDraftAwaitingInput(player.SteamID.ToString()))
         {
             Chat(player.SteamID.ToString(), "正在填写草稿，请先完成，或输入 cancel／/crcmenu_back 取消创建。");
             return;
         }
         ForgetCombat(player);
+        var sid = player.SteamID.ToString();
+        var origin = _personalViews.GetValueOrDefault(sid);
         ClosePersonalMenu(player, fromPersonal);
         ClosePlayerMenu(player);
-        var sid = player.SteamID.ToString();
-        if (fromPersonal) _voteFromPersonalMenu.Add(sid); else _voteFromPersonalMenu.Remove(sid);
         _voteSurface.EnsureEntity();
-        if (!_voteSurface.IsAlive) { Chat(sid, "投票界面不可用，可用 /crcvote A（B/C/D）提交投票。"); return; }
+        if (!_voteSurface.IsAlive)
+        {
+            if (fromPersonal) OpenPersonalMenu(player, origin, preservePage: true);
+            Chat(sid, "投票界面不可用，可用 /crcvote A（B/C/D）提交投票。");
+            return;
+        }
+        if (fromPersonal) _voteReturnViews[sid] = origin;
+        else _voteReturnViews.Remove(sid);
         _votePages[sid] = new VotePageSession(resultOnly ? null : _votes.Active?.Id, resultOnly);
         _voteSurface.SetClass(player, "vote_player_tabs", "Hidden", !fromPersonal);
         _voteSurface.SetClass(player, "player_random_open", "Hidden", !RandomMenuAvailable);
@@ -351,7 +368,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (!_votePages.TryGetValue(sid, out var session)) return;
         if (buttonId == "vote_exit") { ExitOwnMenus(player); return; }
         if (buttonId == "vote_back") { ReturnFromVotePage(player); return; }
-        if (_voteFromPersonalMenu.Contains(sid) && buttonId is ("player_commands_open" or "player_stats_open" or "player_settings_open" or "player_random_open" or "player_guide_open"))
+        if (_voteReturnViews.ContainsKey(sid) && buttonId is ("player_home_open" or "player_commands_open" or "player_stats_open" or "player_settings_open" or "player_random_open"))
         {
             ReturnFromVotePage(player);
             HandlePersonalClick(player, buttonId);
@@ -468,7 +485,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void CloseVotePage(CCSPlayerController player)
     {
-        _votePages.Remove(player.SteamID.ToString());
+        var sid = player.SteamID.ToString();
+        _votePages.Remove(sid);
+        _voteReturnViews.Remove(sid);
         if (_voteSurface == null) return;
         _voteSurface.SetClass(player, "vote_page", "Hidden", true);
         _voteSurface.ReleaseInput(player);
@@ -506,7 +525,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
             case AdminVoteView.HelpDetail: SetAdminVoteView(player, AdminVoteView.HelpList); break;
             case AdminVoteView.HelpList: SetAdminVoteView(player, AdminVoteView.Home); break;
             case AdminVoteView.Settings: SetAdminVoteView(player, AdminVoteView.Home); break;
-            case AdminVoteView.Audio: SetAdminVoteView(player, AdminVoteView.Home); break;
+            case AdminVoteView.AdminTool: BackFromAdminTool(player); break;
+            case AdminVoteView.Audio: SetAdminVoteView(player, AdminVoteView.Communications); break;
             case AdminVoteView.Shortcuts:
                 if (_shortcuts.TryGetValue(sid, out var shortcuts) && shortcuts.Back()) RenderShortcuts(player, shortcuts);
                 else SetAdminVoteView(player, AdminVoteView.Home);
@@ -523,7 +543,10 @@ public sealed partial class CaorenCupInGameMenuPlugin
             case AdminVoteView.Preview:
             case AdminVoteView.CancelConfirmation: SetAdminVoteView(player, AdminVoteView.Management); break;
             case AdminVoteView.Broadcast:
-            case AdminVoteView.Management: SetAdminVoteView(player, AdminVoteView.Home); break;
+            case AdminVoteView.Management: SetAdminVoteView(player, AdminVoteView.Communications); break;
+            case AdminVoteView.PlayerManagement:
+            case AdminVoteView.Communications:
+            case AdminVoteView.ServerManagement: SetAdminVoteView(player, AdminVoteView.Home); break;
             default: ClosePlayerMenu(player); break;
         }
     }
@@ -531,7 +554,6 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         _voteDrafts.Remove(player.SteamID.ToString());
         _cancelVoteIds.Remove(player.SteamID.ToString());
-        _voteFromPersonalMenu.Remove(player.SteamID.ToString());
         ClosePlayerMenu(player); CloseVotePage(player);
         ClosePersonalMenu(player);
     }
@@ -544,7 +566,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         _voteDrafts.Remove(steamId); _votePages.Remove(steamId);
         ForgetCommandHelp(steamId);
         _personalViews.Remove(steamId);
-        _personalPages.Remove(steamId); _personalDetails.Remove(steamId); _voteFromPersonalMenu.Remove(steamId);
+        ClearPersonalPageState(steamId); _voteReturnViews.Remove(steamId);
+        _adminToolSessions.Remove(steamId);
         _adminVoteViews.Remove(steamId); _cancelVoteIds.Remove(steamId); _noticeSignatures.Remove(steamId);
         _abilityMenuStates.Remove(steamId);
         _randomAdminMenus.Remove(steamId);
@@ -557,8 +580,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
         CloseAllVotePages();
         _voteSurface?.RemoveEntity();
         _voteDrafts.Clear(); _adminVoteViews.Clear(); _cancelVoteIds.Clear(); _noticeSignatures.Clear();
+        _adminToolSessions.Clear();
         _helpListPages.Clear(); _helpDetails.Clear();
-        _personalViews.Clear(); _personalPages.Clear(); _personalDetails.Clear(); _voteFromPersonalMenu.Clear(); _personalSurface?.RemoveEntity();
+        _personalViews.Clear(); _personalPages.Clear(); _personalDetails.Clear(); _voteReturnViews.Clear(); _personalSurface?.RemoveEntity();
         _randomMenus.Clear();
         _randomAdminMenus.Clear();
         _publishedVoteResult = null;

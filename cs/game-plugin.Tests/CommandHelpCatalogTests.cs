@@ -43,24 +43,20 @@ public sealed class CommandHelpCatalogTests
     }
 
     [Fact]
-    public void Player_catalog_contains_only_normal_match_commands()
+    public void Player_catalog_uses_current_commands_and_permissions()
     {
         var player = CommandHelpCatalog.LoadPlayer();
-        Assert.Equal(new[] { ".ready", ".tac", ".tech", ".unpause", ".unready" }, player.Entries.Select(entry => entry.Name));
-        Assert.Equal(1, player.ListPageCount);
-        Assert.Equal(player.Entries.OrderBy(e => e.Name.TrimStart('/'), StringComparer.OrdinalIgnoreCase), player.Entries);
+        Assert.Equal(new[] { "/cm", "/cv", "/tac", "/tech", "/unpause" }, player.Entries.Select(entry => entry.Name));
         Assert.All(player.Entries, entry =>
         {
-            Assert.Equal("MatchZy · 对局", entry.Module);
             Assert.StartsWith("css_", entry.Console);
             Assert.NotEmpty(entry.Usage);
             Assert.NotEmpty(entry.WorkedExamples);
-            Assert.All(entry.Sources, source => Assert.Contains("/MatchZy/blob/0.8.15/", source));
         });
-        Assert.Contains("/tech", player.Entries.Single(entry => entry.Name == ".tech").Usage);
-        Assert.DoesNotContain(".pause", player.Entries.Single(entry => entry.Name == ".tech").Usage);
+        Assert.Equal("管理员", player.Entries.Single(entry => entry.Name == "/unpause").Permission);
+        Assert.Contains(player.Entries.Single(entry => entry.Name == "/tech").Notes, note => note.Contains("回合冻结时间"));
+        Assert.DoesNotContain("MatchZy", System.Text.Json.JsonSerializer.Serialize(player.Entries));
         Assert.Contains(CommandHelpCatalog.Load().Entries, entry => entry.Name == "/noclip" && entry.Console == "css_noclip");
-        Assert.Contains(player.Entries.Single(entry => entry.Name == ".unpause").Notes, note => note.Contains("双方"));
         Assert.DoesNotContain(CommandHelpCatalog.Load().Entries, e => e.Name == "/status");
     }
 

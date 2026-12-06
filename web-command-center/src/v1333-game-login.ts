@@ -5,6 +5,7 @@ import { Server as SocketIOServer } from 'socket.io';
 import { v4 as uuidv4 } from 'uuid';
 import { Player, WsEvents } from './types';
 import { getSession } from './session-manager';
+import { currentServerActivity } from './server-activity';
 import { formalServerLifecycle } from './formal-server-lifecycle';
 import { normalizeSteamId, normalizeLoginText, generateBindCode } from './player-utils';
 import { LobbyIdentityService } from './identity/identity-service';
@@ -80,8 +81,10 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
         const session = getSession();
         const live = session.liveGameData;
         const lastHeartbeatAt = live?.lastPluginHeartbeatAt || null;
-        const heartbeatFresh = !!lastHeartbeatAt && Date.now() - Number(lastHeartbeatAt) < V1333_PLUGIN_ONLINE_TTL_MS;
+        const now = Date.now();
+        const heartbeatFresh = !!lastHeartbeatAt && now - Number(lastHeartbeatAt) < V1333_PLUGIN_ONLINE_TTL_MS;
         const pluginReady = live?.pluginConnected === true && heartbeatFresh;
+        const serverActivity = currentServerActivity(live, now);
         res.json({
             success: true,
             online: pluginReady,
@@ -91,7 +94,8 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
             pluginConnected: live?.pluginConnected === true,
             heartbeatFresh,
             lastHeartbeatAt,
-            mapName: live?.mapName || '',
+            mapName: serverActivity?.mapName || live?.mapName || '',
+            serverActivity: serverActivity ?? null,
             connectUrl: V1333_GAME_SERVER_CONNECT_URL,
             connectUrlConfigured: !!V1333_GAME_SERVER_CONNECT_URL,
         });

@@ -12,19 +12,34 @@ public class ChaosRevealTests
     private sealed class Surface(List<string> events, bool ready = true) : IRevealSurface
     {
         public RevealDraw? Draw;
+        public int Cues;
+        public int CuesAtFirstStop;
         public bool Prepare(RevealDraw draw, bool compact) {
             Draw=draw; events.Add(compact ? "compact" : "strip"); return ready;
         }
         public bool Prepared = true;
         public bool AdvancePreparation(float now) => Prepared;
         public void Show(bool compact) { }
+        public void RefreshAudience(float now) { }
         public void StartFirst() => events.Add("spin");
-        public void PinFirst() => events.Add("pin");
+        public void PinFirst()
+        {
+            CuesAtFirstStop = Cues;
+            events.Add("pin");
+        }
         public void StartSecond() => events.Add("again");
         public void ShowResults() => events.Add("results");
         public void Hide() => events.Add("hide");
-        public void Cue() { }
+        public void Cue() => Cues++;
     }
+    [Fact]
+    public void A_spectator_still_reading_the_chaos_guide_does_not_receive_wheel_presentation()
+    {
+        Assert.True(ChaosRevealHud.HideFor(new(1, "chaos")));
+        Assert.False(ChaosRevealHud.HideFor(null));
+        Assert.False(ChaosRevealHud.HideFor(new(2, "random")));
+    }
+
     [Fact] public void Both_cards_settle_before_detailed_chat_then_no_second_announcement()
     {
         var events = new List<string>();
@@ -64,6 +79,29 @@ public class ChaosRevealTests
     }
 
     [Theory]
+    [InlineData(1, 0.015625f)]
+    [InlineData(2, 0.015625f)]
+    [InlineData(2, 0.20f)]
+    public void Every_card_entering_the_pointer_gets_one_cue_per_spin(int cards, float tickInterval)
+    {
+        var events = new List<string>();
+        var surface = new Surface(events);
+        var group = Enumerable.Range(0, cards).Select(i => Rule(i.ToString())).ToArray();
+        var reveal = new ChaosReveal(surface, _ => { }, _ => { });
+        reveal.Start(group, group, 0, 15, new(4));
+        for (var tick = 1; tick * tickInterval < 12; tick++)
+        {
+            var now = tick * tickInterval;
+            reveal.Tick(now);
+            reveal.Tick(now);
+        }
+
+        Assert.Equal(20 * cards, surface.Cues);
+        if (cards == 2) Assert.Equal(20, surface.CuesAtFirstStop);
+        Assert.Contains("results", events);
+    }
+
+    [Theory]
     [InlineData(1,1.1f)] [InlineData(8,15f)]
     public void Compact_view_shows_every_selection_without_spinning(int count,float seconds)
     {
@@ -72,6 +110,7 @@ public class ChaosRevealTests
         var reveal=new ChaosReveal(surface,g=>events.Add("chat:"+g.Count),_=>{});
         reveal.Start(group,group,50,seconds,new(3)); reveal.Tick(50.25f); reveal.EndFreeze();
         Assert.Equal(count,surface.Draw!.Results.Length);
+        Assert.Equal(0, surface.Cues);
         Assert.Equal(new[]{"compact","results","chat:"+count,"hide"},events);
     }
     [Fact] public void Cancel_drops_stale_result_and_early_unfreeze_flushes_only_the_current_one()
@@ -145,6 +184,23 @@ public class ChaosRevealTests
         const int bankSize = 5;
         double travel = (RevealDraw.CardCount - bankSize) * pitch;
         Assert.Equal(20 * pitch, travel);
+        var cueDistances = ChaosReveal.CueFractions.Select(time =>
+        {
+            double left = 0, right = 1;
+            for (var iteration = 0; iteration < 24; iteration++)
+            {
+                double t = (left + right) / 2;
+                double u = 1 - t;
+                double x = .30 * u * u * t + .105 * u * t * t + t * t * t;
+                if (x < time) left = t;
+                else right = t;
+            }
+            double parameter = (left + right) / 2;
+            return travel * parameter * parameter * (3 - 2 * parameter);
+        }).ToArray();
+        Assert.Equal(20, cueDistances.Length);
+        for (var i = 0; i < cueDistances.Length; i++)
+            Assert.InRange(Math.Abs(cueDistances[i] - (pitch * (i + 3) - marker)), 0, 0.02);
         foreach (var (phase, stop, seconds) in new[] {
             ("First", RevealDraw.FirstStop, ChaosReveal.FirstSpin), ("Second", RevealDraw.SecondStop, ChaosReveal.SecondSpin) })
         {

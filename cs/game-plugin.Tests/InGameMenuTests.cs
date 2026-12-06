@@ -15,7 +15,7 @@ internal sealed class FakeMenuHost : IMenuHostActions
     public List<System.Action<string>> RelayCallbacks = new();
 
     public void ExecAsPlayer(string steamId, string command) => PlayerCommands.Add(command);
-    public void ExecAsServer(string command) => ServerCommands.Add(command);
+    public void Broadcast(string steamId, string message) => ServerCommands.Add($"{steamId}:{message}");
 
     public void BeginChatRelay(string steamId, string prompt, System.Action<string> onText)
     {
@@ -279,20 +279,25 @@ public sealed class InGameMenuTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void Minimal_admin_page_executes_fixed_command_as_server_only_with_permission(bool isRoot)
+    public void Broadcast_requires_permission_and_explicit_message_input(bool isRoot)
     {
         var host = new FakeMenuHost();
         var nav = new MenuNavigator();
-        new AdminMenuCatalog(host, nav).RegisterMinimalAdminPage();
+        new AdminMenuCatalog(host, nav).RegisterBroadcastPage();
         nav.Open(Sid, "root");
 
         // 模拟打开后点击；权限撤销时不可执行，即使仍有会话。
         nav.HandleClick(Sid, "menu_btn_0", isRoot);
 
         Assert.Empty(host.PlayerCommands);
-        if (isRoot) Assert.Single(host.ServerCommands, "css_say 1");
-        else Assert.Empty(host.ServerCommands);
-        Assert.Equal(!isRoot, nav.HasSession(Sid));
+        Assert.Empty(host.ServerCommands);
+        if (isRoot)
+        {
+            var submit = Assert.Single(host.RelayCallbacks);
+            submit("比赛即将开始");
+            Assert.Equal(Sid + ":比赛即将开始", Assert.Single(host.ServerCommands));
+        }
+        else Assert.Empty(host.RelayCallbacks);
     }
 
     [Fact]
@@ -300,7 +305,7 @@ public sealed class InGameMenuTests
     {
         var nav = BuildCatalogNavigator(new FakeMenuHost());
         var pages = nav.RegisteredPageIds.ToHashSet();
-        foreach (var id in new[] { "root", "global", "duel", "duel_nades", "duel_time", "gamemode", "matchzy", "mz_ready" })
+        foreach (var id in new[] { "root", "global", "duel", "duel_nades", "duel_time", "gamemode" })
         {
             Assert.Contains(id, pages);
         }
@@ -320,8 +325,8 @@ public sealed class InGameMenuTests
         Assert.Equal("Gamemode 模式", nav.BuildRender(Sid, true)!.Title);
 
         nav.HandleClick(Sid, "nav_back", true);
-        nav.HandleClick(Sid, "menu_btn_3", true); // MatchZy
-        Assert.Equal("MatchZy 比赛", nav.BuildRender(Sid, true)!.Title);
+        Assert.False(nav.Open(Sid, "matchzy"));
+        Assert.False(nav.Open(Sid, "mz_ready"));
     }
 
     [Fact]
@@ -431,23 +436,6 @@ public sealed class InGameMenuTests
         nav.HandleClick(Sid, "menu_btn_2", true);
         Assert.Contains("css_pause", host.PlayerCommands);
         Assert.Contains("css_unpause", host.PlayerCommands);
-    }
-
-    [Fact]
-    public void Catalog_matchzy_asay_uses_chat_relay()
-    {
-        var host = new FakeMenuHost();
-        var nav = BuildCatalogNavigator(host);
-        nav.Open(Sid, "matchzy");
-
-        // 13 项,asay 是最后一页第 1 项(index 12):翻两页
-        nav.HandleClick(Sid, "nav_next", true);
-        nav.HandleClick(Sid, "nav_next", true);
-        nav.HandleClick(Sid, "menu_btn_0", true);
-
-        Assert.Single(host.Prompts);
-        host.RelayCallbacks[0]("全体注意 最后一把");
-        Assert.Contains("css_asay 全体注意 最后一把", host.PlayerCommands);
     }
 
     [Fact]

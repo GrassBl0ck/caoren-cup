@@ -286,6 +286,13 @@ export interface PluginLivePlayer {
     isAlive?: boolean;
 }
 
+export type ServerActivityMode = GameModeId | 'deathmatch' | 'warmup';
+export interface ServerActivity {
+    modeId: ServerActivityMode;
+    phase: 'waiting' | 'warmup' | 'live' | 'stopping';
+    mapName?: string;
+}
+
 export interface LiveGameData {
     scoreCT: number;
     scoreT: number;
@@ -294,6 +301,7 @@ export interface LiveGameData {
     currentRound: number;
     pluginConnected: boolean;
     lastPluginHeartbeatAt?: number;
+    serverActivity?: ServerActivity;
     winnerTeam: RosterTeam | null;
     matchFinished: boolean;
     winTarget: number;

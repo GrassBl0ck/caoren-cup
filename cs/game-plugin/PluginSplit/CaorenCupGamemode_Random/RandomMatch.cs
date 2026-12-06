@@ -268,8 +268,10 @@ public sealed partial class RandomMatch
         {
             if (!Running) return GameModeResult.Fail("随机乱斗未运行。");
             var p = Get(id); if (revision != p.Revision) return Stale();
-            if (!CanRoll(p, window)) return GameModeResult.Fail("当前无法重抽：需要足够的新候选和强化券。");
+            if (!CanDraft(p, window)) return GameModeResult.Fail("当前不能重抽。");
             var price = RerollPrice(p);
+            if (p.Coupons < price) return GameModeResult.Fail($"强化券不足：需要 {price} 张，目前有 {p.Coupons} 张。");
+            if (!CanRoll(p, window)) return GameModeResult.Fail("没有足够的新候选，未扣除强化券。");
             var freeCount = p.Offers.Count(key => !IsReservedOffer(p, key));
             var fresh = Draw(Eligible(p).Where(c => !p.Offers.Contains(c.Key)), freeCount);
             if (fresh.Length != freeCount) return GameModeResult.Fail("新候选不足，未扣除强化券。");
@@ -287,7 +289,7 @@ public sealed partial class RandomMatch
             var p = Get(id); if (revision != p.Revision) return Stale();
             if (!CanTrade(window) || p.PendingActiveKey is not null) return GameModeResult.Fail("当前不能兑换。");
             var price = ExchangePrice(p);
-            if (!debit(price)) return GameModeResult.Fail("金钱不足，未兑换。");
+            if (!debit(price)) return GameModeResult.Fail($"金钱不足：兑换需要 ${price}，未扣款。");
             p.Coupons++; p.Exchanges++; p.Revision = ++_revision;
             return GameModeResult.Ok($"已花费${price}兑换1张强化券。");
         }

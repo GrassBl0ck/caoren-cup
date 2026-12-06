@@ -35,10 +35,19 @@ public sealed class PluginMetadataTests
             "css_tetris",
             "css_toptetris",
             "css_tetrishelp",
-            "css_minigames"
+            "css_minigames",
+            "css_snake",
+            "css_topsnake",
+            "css_snaketop",
+            "css_snakehighscore",
+            "css_snakescore",
+            "css_resetsnake",
+            "css_snakereset",
+            "css_nextsnakereset",
+            "css_snakeresetnext"
         };
 
-        Assert.Equal(4, commandNames.Length);
+        Assert.Equal(expectedCommands.Count, commandNames.Length);
         Assert.True(commandNames.ToHashSet(StringComparer.Ordinal).SetEquals(expectedCommands));
     }
 }

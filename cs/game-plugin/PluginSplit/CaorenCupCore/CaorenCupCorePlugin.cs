@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging;
 namespace CaorenCup.Core;
 
 /// <summary>拆分第一阶段的最小核心插件；玩法及旧命令仍在原插件中。</summary>
-public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch
+public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
     public override string ModuleName => "CaorenCup Core";
     public override string ModuleVersion => "2.3.0";
@@ -60,18 +60,35 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         {
             LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
             ApplySharedIntro = ApplySharedIntro,
-            ApplyTeamDamagePolicy = ApplyTeamDamagePolicy
+            ApplyTeamDamagePolicy = ApplyTeamDamagePolicy,
+            AfterHostedMatch = Server.NextWorldUpdate
         };
-        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelChaosWarmupOnMapEnd());
+        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelPacedWarmupOnMapEnd());
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);
-        RegisterListener<Listeners.OnMapStart>(_ => ScheduleMapSetup());
+        RegisterListener<Listeners.OnMapStart>(_ =>
+        {
+            ApplyWaitingBotPolicy();
+            ScheduleMapSetup();
+            Server.NextWorldUpdate(() => (GameModes as GameModeRuntime)?.ReapplyWaitingModeAfterMapChange());
+        });
         RegisterListener<Listeners.OnServerHibernationUpdate>(_ => Server.NextWorldUpdate(ApplySharedIntro));
         RegisterMatchZyPracticeStateListeners();
         ScheduleMapSetup();
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
+        RegisterFirstRoundGuide();
+        AddTimer(1f, () =>
+        {
+            ApplyTeamDamagePolicy();
+            (GameModes as GameModeRuntime)?.RepairWaitingModeRegistration();
+        }, TimerFlags.REPEAT);
+        RegisterEventHandler<EventRoundPrestart>((_, _) =>
+        {
+            ApplyWaitingBotPolicy();
+            return HookResult.Continue;
+        }, HookMode.Pre);
         RegisterEventHandler<EventRoundStart>(ConfirmEngineRoundRestore, HookMode.Pre);
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
@@ -79,6 +96,20 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterRadarTeammateColors();
+    }
+
+    public override void OnAllPluginsLoaded(bool hotReload)
+    {
+        ApplyWaitingBotPolicy();
+        Server.NextWorldUpdate(() => (GameModes as GameModeRuntime)?.StartDefaultWaitingMode());
+    }
+
+    private void ApplyWaitingBotPolicy()
+    {
+        if (GameModes is not GameModeRuntime { SuppressAutomaticBots: true }) return;
+        // The stock game type config can set a positive quota before waiting mode is reapplied.
+        var quota = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find("bot_quota");
+        if (quota?.GetPrimitiveValue<int>() > 0) quota.SetValue(0);
     }
 
 
@@ -96,9 +127,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         Server.NextWorldUpdate(ApplyTeamDamagePolicy);
         AddTimer(0.25f, () =>
         {
-            // MatchZy remains installed for /prac, but must not auto-enter match mode.
-            // The guard runs after plugin loading and before MatchZy's delayed AutoStart.
-            Server.ExecuteCommand("matchzy_autostart_mode 0");
+            // Only suppress the old auto-start on servers that still load the legacy plugin.
+            if (CaorenCupPracticeState.IsLegacyMatchZyLoaded) Server.ExecuteCommand("matchzy_autostart_mode 0");
         }, TimerFlags.STOP_ON_MAPCHANGE);
     }
 

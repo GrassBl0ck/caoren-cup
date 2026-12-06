@@ -143,7 +143,7 @@ public sealed class InGameMenuUiAudioTests
             Assert.DoesNotContain(doc.Descendants().Attributes(), attribute => attribute.Name.LocalName == "html");
             var ids = doc.Descendants().Attributes("id").Select(a => a.Value).ToArray();
             Assert.Equal(ids.Length, ids.Distinct().Count());
-            Assert.DoesNotContain(ids, id => id == "settings_preview" || id == "player_home");
+            Assert.DoesNotContain(ids, id => id is "settings_preview" or "player_guide_open" or "player_open_guide");
             var prefix = name == "caoren_admin_menu" ? "admin" : name == "caoren_player_menu" ? "player" : "vote";
             Assert.Contains(prefix + "_exit", ids);
             Assert.Contains(prefix + "_back", ids);
@@ -165,6 +165,18 @@ public sealed class InGameMenuUiAudioTests
                 }
                 var buttonId = (string)button.Attribute("id")!;
                 var host = button.Parent!;
+                if (buttonClasses.Contains("PlayerHomeAction"))
+                {
+                    Assert.Equal("player_home", (string?)host.Attribute("id"));
+                    Assert.NotEmpty((string?)button.Element("Label")?.Attribute("text") ?? "");
+                    continue;
+                }
+                if (buttonClasses.Contains("AdminTaskButton"))
+                {
+                    Assert.NotNull(button.Element("Label")?.Attribute("text"));
+                    Assert.Equal("caoren_admin_menu", name);
+                    continue;
+                }
                 if (name == "caoren_player_menu" && buttonClasses.Contains("RbPageStep"))
                 {
                     Assert.Matches(@"^random_offer_(?:prev|next)_[0-2]$", buttonId);
@@ -189,12 +201,18 @@ public sealed class InGameMenuUiAudioTests
                     continue;
                 }
                 Assert.Equal(buttonId + "_host", (string?)host.Attribute("id"));
-                // The reroll tooltip belongs to the group so it also covers the disabled icon.
-                var hintOwner = name == "caoren_player_menu" && buttonId == "random_reroll" ? host.Parent! : host;
-                if (hintOwner != host) Assert.Equal("random_reroll_group", (string?)hintOwner.Attribute("id"));
-                var hint = Assert.Single(hintOwner.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.StartsWith("CaorenHoverHint") == true);
+                if (buttonId == "player_home_open" ||
+                    host.Ancestors().Any(panel => (string?)panel.Attribute("id") is "admin_categories" or "equipment_operations" or "random_footer")
+                    || buttonId.StartsWith("trail_up_", StringComparison.Ordinal))
+                {
+                    Assert.DoesNotContain(host.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.StartsWith("CaorenHoverHint") == true);
+                    continue;
+                }
+                var hint = Assert.Single(host.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.StartsWith("CaorenHoverHint") == true);
                 Assert.Equal("false", (string?)hint.Attribute("hittest"));
-                Assert.NotEmpty((string?)hint.Element("Label")?.Attribute("text") ?? "");
+                var label = Assert.Single(hint.Elements("Label"));
+                Assert.Equal("false", (string?)label.Attribute("hittest"));
+                Assert.NotEmpty((string?)label.Attribute("text") ?? "");
             }
             if (name == "caoren_vote")
             {
@@ -222,10 +240,46 @@ public sealed class InGameMenuUiAudioTests
         Assert.Contains("position: 0px 0px 0px", style);
         Assert.DoesNotContain("Button:hover > .CaorenHoverHint", style);
         Assert.Contains("font-weight: bold; color: #ff6262ff", style);
-        Assert.Contains(".CaorenNumberSteps { width: 360px;", style);
+        Assert.Contains(".CaorenNumberSteps { width: 320px; max-width: 100%;", style);
+        Assert.Contains(".CaorenPreferencesRow { width: 100%; height: fit-children; flow-children: down;", style);
+        Assert.Contains(".CaorenNumberSteps .CaorenNumberHost { width: 54px;", style);
+        Assert.Contains(".CaorenNumberSteps .CaorenPreferenceValue { width: 88px;", style);
         Assert.Contains(".CaorenSettingsContent { width: 946px; padding: 0px;", style);
-        Assert.Contains(".CaorenNumberSlotPlus5 { position: 288px 0px 0px; }", style);
+        Assert.DoesNotContain(".CaorenNumberSlot", style);
         Assert.DoesNotContain(" > ", style);
+    }
+
+    [Fact]
+    public void Shipped_layouts_only_use_elements_and_attributes_accepted_by_CustomHud()
+    {
+        var layouts = Path.Combine(FindRepository(), "game-plugin", "Features", "InGameMenu",
+            "resources", "panorama", "layout", "custom_game");
+        var allowed = new Dictionary<string, string[]>(StringComparer.Ordinal)
+        {
+            ["root"] = [],
+            ["styles"] = [],
+            ["include"] = ["src"],
+            ["Panel"] = ["id", "class", "hittest"],
+            ["Label"] = ["id", "class", "hittest", "text"],
+            ["Image"] = ["id", "class", "hittest", "src"],
+            ["Button"] = ["id", "class"],
+        };
+        var files = Directory.GetFiles(layouts, "*.vxml");
+        Assert.NotEmpty(files);
+        var invalid = new List<string>();
+        foreach (var file in files)
+        foreach (var element in XDocument.Load(file).Descendants())
+        {
+            if (!allowed.TryGetValue(element.Name.ToString(), out var attributes))
+            {
+                invalid.Add($"{Path.GetFileName(file)}: unsupported element {element.Name}");
+                continue;
+            }
+            invalid.AddRange(element.Attributes()
+                .Where(attribute => !attributes.Contains(attribute.Name.ToString(), StringComparer.Ordinal))
+                .Select(attribute => $"{Path.GetFileName(file)}: {element.Name}.{attribute.Name}"));
+        }
+        Assert.Empty(invalid.Distinct());
     }
 
     [Fact]
@@ -265,6 +319,53 @@ public sealed class InGameMenuUiAudioTests
         Assert.Equal($"playvol \"sounds/ui/panorama/submenu_select_01.vsnd_c\" {expected}", command);
     }
     [Fact]
+    public void Directory_and_trail_use_stable_rows_without_renaming_click_targets()
+    {
+        var assets = Path.Combine(FindRepository(), "game-plugin", "Features", "InGameMenu", "resources", "panorama");
+        XDocument Layout(string name) => XDocument.Load(Path.Combine(assets, "layout", "custom_game", name + ".vxml"));
+        var admin = Layout("caoren_admin_menu");
+        var directory = admin.Descendants().Single(e => (string?)e.Attribute("id") == "admin_categories");
+        var rows = directory.Elements("Panel").ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.All(rows, row => Assert.Equal("DirectoryRow", (string?)row.Attribute("class")));
+        Assert.Equal(new[] { "admin_players_open", "shortcut_equipment", "shortcut_match", "admin_communications_open" },
+            rows[0].Descendants("Button").Select(e => (string?)e.Attribute("id")));
+        Assert.Equal(new[] { "admin_server_open", "admin_ability_open", "admin_random_open" },
+            rows[1].Descendants("Button").Select(e => (string?)e.Attribute("id")));
+
+        foreach (var layout in new[] { admin, Layout("caoren_player_menu") })
+        {
+            var trail = layout.Descendants("Panel").Single(e => (string?)e.Attribute("class") == "MenuTrail");
+            Assert.DoesNotContain(trail.Descendants("Panel"), e => ((string?)e.Attribute("class"))?.Contains("CaorenHoverHint") == true);
+            Assert.Equal(Enumerable.Range(0, 6).Select(i => "trail_up_" + i),
+                trail.Descendants("Button").Select(e => (string?)e.Attribute("id")));
+            Assert.Equal("TrailCurrent", (string?)trail.Elements().Last().Attribute("class"));
+            Assert.Equal("false", (string?)trail.Elements().Last().Attribute("hittest"));
+            Assert.All(layout.Descendants("Panel").Where(e => (string?)e.Attribute("class") == "CaorenNumberSteps"), stepper =>
+            {
+                Assert.Equal(new[] { "Panel", "Panel", "Label", "Panel", "Panel" }, stepper.Elements().Select(e => e.Name.LocalName));
+                Assert.Equal("false", (string?)stepper.Element("Label")?.Attribute("hittest"));
+            });
+        }
+        var styles = File.ReadAllText(Path.Combine(assets, "styles", "custom_game", "caoren_compact_menus.vcss"));
+        Assert.Contains(".MenuCategories.Directory { flow-children: down;", styles);
+        Assert.Contains(".DirectoryRow { width: 100%; height: 46px; flow-children: right;", styles);
+        var equipment = admin.Descendants("Panel").Single(e => (string?)e.Attribute("id") == "equipment_operations");
+        Assert.Equal(5, equipment.Elements("Panel").Count());
+        Assert.All(equipment.Elements("Panel"), host =>
+            Assert.Equal("CaorenMenuButton CategoryTab", (string?)Assert.Single(host.Elements()).Attribute("class")));
+        Assert.Equal(new[] { "shortcut_give", "shortcut_health", "shortcut_loadout", "shortcut_cap", "admin_manage_equipment" },
+            equipment.Descendants("Button").Select(e => (string?)e.Attribute("id")));
+        Assert.Contains(".EquipmentOperations .CategoryTabHost { width: 17%;", styles);
+        Assert.Contains(".EquipmentOperations .EquipmentToolHost { width: 30%;", styles);
+        Assert.Contains(".MenuTrail { width: 100%; height: 38px; flow-children: right;", styles);
+        Assert.Contains(".CaorenSettings .TrailLinkHost { width: 106px;", styles);
+        Assert.Contains(".CaorenSettings .TrailCurrent { width: fill-parent-flow(1);", styles);
+        Assert.Contains(".CaorenSettings.StandardMenuFrame.ContentRichMenu { width: 930px; height: 680px;", styles);
+        Assert.DoesNotContain(".TrailLinkHost .CaorenHoverHint", styles);
+    }
+
+    [Fact]
     public void Sibling_navigation_is_outside_page_content_on_admin_player_and_vote_layouts()
     {
         var layouts = Path.Combine(FindRepository(), "game-plugin", "Features", "InGameMenu", "resources", "panorama", "layout", "custom_game");
@@ -274,16 +375,23 @@ public sealed class InGameMenuUiAudioTests
         foreach (var id in new[] { "admin_categories", "equipment_operations", "trail_up_0" })
             Assert.DoesNotContain(ById(admin, id).Ancestors(), e => ((string?)e.Attribute("class"))?.Contains("CaorenMenuSection") == true);
         var categories = ById(admin, "admin_categories");
-        foreach (var id in new[] { "shortcut_equipment", "shortcut_cap", "shortcut_match", "admin_broadcast_open",
-                     "admin_vote_open", "admin_audio_open", "admin_ability_open", "admin_random_open" })
+        foreach (var id in new[] { "shortcut_equipment", "shortcut_match", "admin_players_open",
+                     "admin_communications_open", "admin_server_open", "admin_ability_open", "admin_random_open" })
             Assert.Contains(categories, ById(admin, id).Ancestors());
+        foreach (var id in new[] { "admin_broadcast_open", "admin_vote_open", "admin_audio_open" })
+            Assert.Contains(ById(admin, "admin_group_communications"), ById(admin, id).Ancestors());
         var player = Layout("player_menu");
         var vote = Layout("vote");
-        foreach (var id in new[] { "player_commands_open", "player_stats_open", "player_random_open", "player_settings_open", "player_guide_open" })
+        foreach (var id in new[] { "player_home_open", "player_commands_open", "player_stats_open", "player_random_open", "player_settings_open" })
         {
             Assert.DoesNotContain(ById(player, id).Ancestors(), e => ((string?)e.Attribute("class"))?.Contains("CaorenMenuSection") == true);
             Assert.Contains(ById(vote, "vote_player_tabs"), ById(vote, id).Ancestors());
         }
+        foreach (var layout in new[] { player, vote })
+            Assert.DoesNotContain(layout.Descendants(), e => (string?)e.Attribute("id") is "player_guide_open" or "player_open_guide");
+        var home = ById(player, "player_home");
+        foreach (var quickAction in new[] { "player_home_random", "player_home_chaos", "player_home_vote", "player_home_minigames" })
+            Assert.Contains(home, ById(player, quickAction).Ancestors());
     }
 
     private static string FindRepository()

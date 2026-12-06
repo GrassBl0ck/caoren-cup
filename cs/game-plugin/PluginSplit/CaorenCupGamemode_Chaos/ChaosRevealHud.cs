@@ -20,6 +20,8 @@ internal sealed class ChaosRevealHud : IRevealSurface
     private int _card, _selected;
     private float _nextCard;
     private readonly HashSet<(string Panel, string Class)> _enabled = [];
+    private readonly HashSet<uint> _guideReaders = [];
+    private float _nextAudienceUpdate;
 
     public bool Prepare(RevealDraw draw, bool compact)
     {
@@ -61,6 +63,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
         _withStrip &= !compact;
         if (_selected > 2) Class("chaos", "Many");
         if (compact) Class("chaos", "Compact");
+        RefreshAudience(Server.CurrentTime);
         Class("chaos", "Visible");
     }
     public void StartFirst() => Class("track", "First");
@@ -75,7 +78,31 @@ internal sealed class ChaosRevealHud : IRevealSurface
         if (_withStrip) Class("slot" + (_selected == 2 ? RevealDraw.SecondStop : RevealDraw.FirstStop), "Picked");
         for (int i = 0; i < _selected; i++) Class("result" + i, "Revealed");
     }
-    public void Cue() => CaorenCupAudioAccess.Play("menu.click");
+    public void RefreshAudience(float now)
+    {
+        if (_hud is not { IsValid: true } hud || now < _nextAudienceUpdate) return;
+        _nextAudienceUpdate = now + .1f;
+        var guide = CaorenCupFirstRoundGuideAccess.TryGet();
+        foreach (var player in HumanViewers())
+        {
+            var id = player.EntityHandle.Raw;
+            var reading = HideFor(guide?.ViewFor(player.SteamID));
+            if (reading ? _guideReaders.Add(id) : _guideReaders.Remove(id))
+                hud.SetHasClassForPlayer(player, "chaos", "GuideReading", reading);
+        }
+    }
+
+    public void Cue()
+    {
+        var guide = CaorenCupFirstRoundGuideAccess.TryGet();
+        var recipients = HumanViewers().Where(p => !HideFor(guide?.ViewFor(p.SteamID))).ToArray();
+        if (recipients.Length > 0) CaorenCupAudioAccess.Play("menu.click", recipients);
+    }
+
+    internal static bool HideFor(FirstRoundGuideView? guide) => guide?.ModeId == "chaos";
+
+    private static IEnumerable<CCSPlayerController> HumanViewers() => Utilities.GetPlayers()
+        .Where(player => player.IsValid && !player.IsBot && !player.IsHLTV && player.SteamID != 0);
 
     public void Hide() => Remove();
     public void Remove()
@@ -84,6 +111,8 @@ internal sealed class ChaosRevealHud : IRevealSurface
         _hud = null;
         _pending = null;
         _enabled.Clear();
+        _guideReaders.Clear();
+        _nextAudienceUpdate = 0;
         if (old is { IsValid: true }) old.Remove();
     }
 

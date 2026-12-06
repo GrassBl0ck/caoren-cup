@@ -4,31 +4,89 @@ import { readFile, stat } from 'node:fs/promises';
 import { LobbyIdentityService } from './identity/identity-service';
 import { PlayerCenterSessionStore } from './identity/player-center-session-store';
 
+const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
+
+function olderThan(current: string, required: string) {
+    const installed = current.split('.').map(Number);
+    return (required.split('.').map((part, index) => Number(part) - installed[index]).find(value => value !== 0) ?? 0) > 0;
+}
+
 export function registerBoardPages(app: express.Express, options: {
     service: LobbyIdentityService;
     sessions: PlayerCenterSessionStore;
     pagesDirectory: string;
     installerPath?: string;
     installerVersion?: string;
+    minimumDesktopVersion?: string;
+    incrementalUpdatePath?: string;
 }) {
     const publicDirectory = path.resolve(options.pagesDirectory, '..', 'public');
     const installerRoute = '/downloads/caotai-cup-setup.msi';
     const installer = options.installerPath || process.env.CAOTAI_INSTALLER_PATH ||
         path.join(publicDirectory, installerRoute.slice(1));
     const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
-    const installerVersion = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(configuredVersion) ? configuredVersion : null;
+    const installerVersion = versionPattern.test(configuredVersion) ? configuredVersion : null;
+    const updatePath = options.incrementalUpdatePath ?? process.env.CAOTAI_DESKTOP_PATCH_PATH;
+    const configuredMinimum = (options.minimumDesktopVersion ?? process.env.CAOTAI_DESKTOP_MIN_VERSION ?? '').trim();
+    const minimumVersion = versionPattern.test(configuredMinimum) ? configuredMinimum : null;
+    const showRequiredUpdate = (res: express.Response) => res.status(426).set('Cache-Control', 'no-store')
+        .sendFile(path.join(publicDirectory, 'desktop-update.html'));
+    const isDesktopView = (req: express.Request) => /(?:^|\s)CaorenCupDesktopClient\/\d+\.\d+\.\d+(?:\s|$)/.test(req.get('User-Agent') || '');
+    const clientVersion = (req: express.Request) => {
+        const header = req.get('X-Caoren-Desktop-Version');
+        const agent = req.get('User-Agent') || '';
+        return header && versionPattern.test(header) ? header
+            : /(?:^|\s)(?:CaorenCupDesktopClient|caoren-cup-desktop-client)\/(\d{1,5}\.\d{1,5}\.\d{1,5})(?:\s|$)/i.exec(agent)?.[1];
+    };
+    if (minimumVersion) app.use((req, res, next) => {
+        const version = clientVersion(req);
+        const stale = !!version && olderThan(version, minimumVersion);
+        const desktopRoom = /^\/api\/player-center\/desktop-room(?:\/|$)/i.test(req.path);
+        if (desktopRoom && (!version || stale)) {
+            // The shipped 2.7 client uses 401 on /visit to reopen its login window.
+            const legacyVisit = stale && req.method === 'POST' && /^\/api\/player-center\/desktop-room\/visit\/?$/i.test(req.path);
+            return res.status(legacyVisit ? 401 : 426).set('Cache-Control', 'no-store')
+                .json({ success: false, error: 'desktop_update_required', minimumVersion });
+        }
+        if (!stale) return next();
+        if (req.path === '/api/lobby-announcement') {
+            const host = req.hostname.toLowerCase();
+            const link = host === 'caorencup.icu' ? 'https://www.caorencup.icu/desktop-update'
+                : host === 'www.caorencup.icu' ? 'https://caorencup.icu/desktop-update' : '/desktop-update';
+            return res.set('Cache-Control', 'no-store').json({ success: true, announcement: {
+                enabled: true, title: '草台杯客户端需要更新',
+                html: '<p>旧版客户端已停止进入大厅，请先运行小更新包，再重新打开客户端。</p><p><a href="' + link + '">下载增量更新</a></p>',
+            } });
+        }
+        if (req.path === '/' || req.path.toLowerCase() === '/index.html') return showRequiredUpdate(res);
+        if (/^\/(?:api\/player-center(?:\/|$)|login(?:\/|$)|profile(?:[/.]|$)|cs(?:[/.]|$)|admin(?:[/.]|$)|room(?:[/.]|$)|phase(?:[/.]|$)|skins(?:[/.]|$))/i.test(req.path)) {
+            res.set('Cache-Control', 'no-store');
+            if (req.path.toLowerCase().startsWith('/api/')) return res.status(426).json({ success: false, error: 'desktop_update_required', minimumVersion });
+            return showRequiredUpdate(res);
+        }
+        next();
+    });
     app.get('/api/public/desktop-installer', async (_req, res) => {
         const file = await stat(installer).catch(() => null);
         const downloadAvailable = !!file?.isFile() && file.size > 0;
+        const update = updatePath ? await stat(updatePath).catch(() => null) : null;
         res.setHeader('Cache-Control', 'no-store');
-        res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable });
+        res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable,
+            ...(minimumVersion && { minimumVersion }),
+            ...(updatePath && { incrementalAvailable: !!update?.isFile() && update.size > 0 }) });
     });
     app.get(installerRoute, (_req, res) => {
         res.set('Cache-Control', 'no-cache');
         res.download(installer, '草台杯客户端-安装程序.msi');
     });
 
-    const isDesktopView = (req: express.Request) => /(?:^|\s)CaorenCupDesktopClient\/\d+\.\d+\.\d+(?:\s|$)/.test(req.get('User-Agent') || '');
+    app.get('/desktop-update', (_req, res) => {
+        res.set('Cache-Control', 'no-store').sendFile(path.join(publicDirectory, 'desktop-update.html'));
+    });
+    app.get('/downloads/caotai-cup-update.exe', (_req, res) => {
+        if (!updatePath) return res.sendStatus(404);
+        res.set('Cache-Control', 'no-cache').download(updatePath, '草台杯客户端-增量更新.exe');
+    });
     // The shipped client uses the same page URLs. This marker selects the UI only.
     const home = ['/', '/index.html'];
     const features = ['cs', 'profile', 'admin', 'rules', 'mc'].flatMap(name => ['/' + name, '/' + name + '.html']);

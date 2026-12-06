@@ -35,7 +35,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var sid = player.SteamID.ToString();
         if (button == "admin_random_open")
         {
-            if (IsVoteAdministrator(player) && IsQuickView(_adminVoteViews.GetValueOrDefault(sid)))
+            if (IsVoteAdministrator(player) && RandomMenuAvailable && IsQuickView(_adminVoteViews.GetValueOrDefault(sid)))
             {
                 _randomAdminMenus[sid] = new();
                 SetAdminVoteView(player, AdminVoteView.Random);
@@ -44,6 +44,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         if (_adminVoteViews.GetValueOrDefault(sid) != AdminVoteView.Random) return false;
         if (!IsVoteAdministrator(player)) { ClosePlayerMenu(player); return true; }
+        if (!RandomMenuAvailable) { SetAdminVoteView(player, AdminVoteView.Home); return true; }
         var state = RandomAdminState(sid);
         switch (button)
         {
@@ -194,7 +195,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (VoteNow < _nextRandomAdminRefresh) return;
         _nextRandomAdminRefresh = VoteNow + 1;
         foreach (var player in VoteHumans())
-            if (_navigator.HasSession(player.SteamID.ToString()) && _adminVoteViews.GetValueOrDefault(player.SteamID.ToString()) == AdminVoteView.Random)
-                RenderAdminRandomMenu(player, preserveSlots: true);
+        {
+            var sid = player.SteamID.ToString();
+            if (!_navigator.HasSession(sid) || !_adminVoteViews.TryGetValue(sid, out var view)) continue;
+            if (view == AdminVoteView.Home) RenderAdminModeAvailability(player);
+            if (view == AdminVoteView.Ability && !AbilityMenuAvailable) SetAdminVoteView(player, AdminVoteView.Home);
+            if (view != AdminVoteView.Random) continue;
+            if (RandomMenuAvailable) RenderAdminRandomMenu(player, preserveSlots: true);
+            else SetAdminVoteView(player, AdminVoteView.Home);
+        }
     }
 }
