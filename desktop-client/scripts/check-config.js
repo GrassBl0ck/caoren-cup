@@ -45,8 +45,9 @@ if (!mainJs.includes('steam|steamlink')) {
   throw new Error('desktop-client must handle Steam external protocols.');
 }
 
-if (!mainJs.includes(`CaorenCupDesktopClient/${packageJson.version}`)) {
-  throw new Error('desktop-client must mark its user agent so the web page can hide the client download button.');
+if (!/'CaorenCupDesktopClient\/'\s*\+\s*app\.getVersion\(\)/.test(mainJs) ||
+    !mainJs.includes('${DESKTOP_CLIENT_USER_AGENT_TOKEN}')) {
+  throw new Error('desktop-client must mark its user agent with the actual application version.');
 }
 
 const releaseFiles = packageJson.build.files;
