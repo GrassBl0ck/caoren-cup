@@ -9,6 +9,7 @@ public static class GameModeCommandPolicy
         "competitive",
         "random",
         "chaos",
+        "infection",
         "rush",
         "ability",
         "undercover",

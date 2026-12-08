@@ -74,10 +74,12 @@ try {
     Copy-Item -LiteralPath (Join-Path $resources 'addoninfo.txt') -Destination $content
     $compilerArgs = @('-game',(Join-Path $Cs2Root 'game\csgo'))
     $expected = @()
-    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_chaos_reveal','caoren_first_round_guide')) {
+    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_chaos_reveal','caoren_first_round_guide','caoren_infection_hud')) {
         foreach ($part in @(@{Dir='layout';Ext='vxml'},@{Dir='styles';Ext='vcss'})) {
             $relative = "panorama\$($part.Dir)\custom_game\$name.$($part.Ext)"
-            $compilerArgs += @('-i',(Join-Path $content $relative))
+            $sourcePath = Join-Path $content $relative
+            if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) { throw "Panorama 源文件缺失：$relative" }
+            $compilerArgs += @('-i',$sourcePath)
             $expected += ($relative + '_c')
         }
     }
@@ -139,7 +141,9 @@ try {
         $destination = Join-Path $stage $relative
         New-Item -ItemType Directory -Force -Path (Split-Path -Parent $destination) | Out-Null
         Copy-Item -LiteralPath $file -Destination $destination
+        if (-not (Test-Path -LiteralPath $destination -PathType Leaf)) { throw "待分发产物缺失：$relative" }
     }
+    Copy-Item -LiteralPath (Join-Path $resources 'addoninfo.txt') -Destination $compiled
     Copy-Item -LiteralPath (Join-Path $resources 'addoninfo.txt') -Destination $stage
     Copy-Item -LiteralPath (Join-Path $resources 'panorama\preprocessor_config.txt') -Destination (Join-Path $stage 'panorama')
     & $VpkEditCli --output $vpk --type vpk --version 2 --single-file $stage

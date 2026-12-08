@@ -8,6 +8,7 @@ using CaorenCup.Contracts;
 using CaorenCup.Core;
 using CaorenCup.Features;
 using CounterStrikeSharp.API.Core;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 using BridgePlugin = CaorenCupPlugin.CaorenCupPlugin;
 
@@ -90,6 +91,113 @@ public sealed class DuelTelemetryGateTests
             new PluginCommand { Type = "RESET_LIVE_MATCH_STATS" }, () => core.Runtime.IsLocalMatchActive,
             _ => Task.FromResult(true));
         Assert.Equal(PluginCommandTransactionDisposition.Applied, reset);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Web_started_infection_can_be_stopped_through_both_local_guards(bool finishWarmup)
+    {
+        using var core = new CoreFixture(infection: true);
+        var bridge = CreateBridgeWithoutEngine();
+        var order = Field<HeartbeatResponseOrder>(bridge, "_heartbeatResponseOrder");
+        var beforeStart = order.NextRequest();
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_START"));
+        Assert.True(core.Runtime.IsLocalMatchActive);
+        Assert.Equal(GameModeLifecycleState.Warmup, core.Runtime.State.Lifecycle);
+        var matchId = Assert.IsType<string>(core.Runtime.State.MatchId);
+        if (finishWarmup)
+        {
+            core.FinishWarmup();
+            Assert.Equal(GameModeLifecycleState.Live, core.Runtime.State.Lifecycle);
+            Assert.Equal(matchId, core.Runtime.State.MatchId);
+        }
+
+        // A stale generation can be finalized, but it must not reach Core.Stop().
+        await ApplyWebCommand(bridge, "GAME_MODE_STOP", beforeStart.BarrierGeneration);
+        Assert.Equal(0, core.Provider.StopCalls);
+
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_STOP"));
+        Assert.Equal(1, core.Provider.StopCalls);
+        Assert.Equal(GameModeLifecycleState.Stopping, core.Runtime.State.Lifecycle);
+        Assert.Equal(matchId, core.Runtime.State.MatchId);
+        Assert.True(core.Runtime.IsLocalMatchActive);
+        AssertIsolated(bridge, Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch"));
+
+        core.Provider.StopResult = GameModeResult.Ok("restored");
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_STOP"));
+        Assert.Equal(2, core.Provider.StopCalls);
+        Assert.Equal(GameModeLifecycleState.Stopped, core.Runtime.State.Lifecycle);
+        Assert.False(core.Runtime.IsLocalMatchActive);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Manual_infection_start_cannot_be_stopped_by_web_even_after_a_web_started_match(bool firstStartFromWeb)
+    {
+        using var core = new CoreFixture(infection: true);
+        var bridge = CreateBridgeWithoutEngine();
+        string? previousWebMatchId = null;
+        if (firstStartFromWeb)
+        {
+            Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_START"));
+            previousWebMatchId = Assert.IsType<string>(core.Runtime.State.MatchId);
+            QueueShot(bridge); // Observe the first start, but not the gap before the manual restart.
+            core.Provider.StopResult = GameModeResult.Ok("restored");
+            Assert.True(core.Runtime.Stop().Success);
+        }
+
+        Assert.True(core.Runtime.Start().Success);
+        Assert.True(core.Runtime.IsLocalMatchActive);
+        Assert.NotEqual(previousWebMatchId, core.Runtime.State.MatchId);
+        var state = core.Runtime.State;
+        var stopCalls = core.Provider.StopCalls;
+        Assert.Equal(PluginCommandTransactionDisposition.Rejected, await ApplyWebCommand(bridge, "GAME_MODE_STOP"));
+        Assert.Equal(stopCalls, core.Provider.StopCalls);
+        Assert.Equal(state, core.Runtime.State);
+    }
+
+    [Theory]
+    [InlineData("GAME_MODE_START")]
+    [InlineData("GAME_MODE_SELECT")]
+    [InlineData("RESET_LIVE_MATCH_STATS")]
+    [InlineData("MATCH_RUNTIME_COMMAND")]
+    [InlineData("EXECUTE_SERVER_COMMAND")]
+    public async Task Web_started_infection_does_not_unlock_other_web_commands(string type)
+    {
+        using var core = new CoreFixture(infection: true);
+        var bridge = CreateBridgeWithoutEngine();
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_START"));
+        var state = core.Runtime.State;
+        Assert.Equal(GameModeLifecycleState.Warmup, state.Lifecycle);
+        Assert.Equal(PluginCommandTransactionDisposition.Rejected, await ApplyWebCommand(bridge, type));
+        Assert.Equal(state, core.Runtime.State);
+        Assert.Equal(0, core.Provider.StopCalls);
+    }
+
+    [Fact]
+    public async Task Web_infection_stop_privilege_does_not_transfer_to_another_bridge_instance()
+    {
+        using var core = new CoreFixture(infection: true);
+        var bridge = CreateBridgeWithoutEngine();
+        Assert.Equal(PluginCommandTransactionDisposition.Applied, await ApplyWebCommand(bridge, "GAME_MODE_START"));
+        Assert.True(core.Runtime.IsLocalMatchActive);
+        Assert.Equal(PluginCommandTransactionDisposition.Rejected,
+            await ApplyWebCommand(CreateBridgeWithoutEngine(), "GAME_MODE_STOP"));
+        Assert.Equal(0, core.Provider.StopCalls);
+    }
+
+    private static Task<PluginCommandTransactionDisposition> ApplyWebCommand(BridgePlugin bridge, string type, long? generation = null)
+    {
+        Call(bridge, "ObserveLocalMatchOnGameThread"); // In production the heartbeat observes ownership before it is sent.
+        var command = new PluginCommand
+        {
+            Type = type,
+            Payload = JsonSerializer.SerializeToElement(new { modeId = "infection", mapName = "de_dust2", command = "mp_restartgame 1" }),
+        };
+        generation ??= Field<HeartbeatResponseOrder>(bridge, "_heartbeatResponseOrder").NextRequest().BarrierGeneration;
+        return bridge.SchedulePluginCommandOnGameThreadAsync(new(command, null, generation.Value), apply => apply(), () => "de_dust2");
     }
 
     [Fact]
@@ -179,8 +287,9 @@ public sealed class DuelTelemetryGateTests
     private static BridgePlugin CreateBridgeWithoutEngine()
     {
         // BasePlugin registers native listeners in its constructor. Only initialize the
-        // managed fields used by telemetry and heartbeat isolation.
+        // managed fields used by command handling, telemetry and heartbeat isolation.
         var bridge = (BridgePlugin)RuntimeHelpers.GetUninitializedObject(typeof(BridgePlugin));
+        bridge.Logger = NullLogger.Instance;
         SetField(bridge, "_heartbeatResponseOrder", new HeartbeatResponseOrder());
         SetField(bridge, "_telemetryBatch", new PluginTelemetryBatchBuffer(16));
         SetField(bridge, "_outboundQueue", Channel.CreateUnbounded<PluginOutboundMessage>());
@@ -228,11 +337,11 @@ public sealed class DuelTelemetryGateTests
         public TestProvider Provider { get; }
         public GameModeRuntime Runtime { get; }
 
-        public CoreFixture(bool local = true)
+        public CoreFixture(bool local = true, bool infection = false)
         {
-            Provider = local ? new LocalProvider() : new TestProvider("competitive");
+            Provider = local ? new LocalProvider(infection ? "infection" : "duel") : new TestProvider("competitive");
             Runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => _warmupElapsed = callback,
-                _ => { }, () => "de_mirage", _ => { });
+                _ => { }, () => infection ? "de_dust2" : "de_mirage", _ => { });
             _api = new CoreApi(Runtime);
             CaorenCupGameModeRegistry.Register(Provider);
             CaorenCupCoreAccess.Publish(_api);
@@ -261,7 +370,7 @@ public sealed class DuelTelemetryGateTests
         public GameModeResult OnStopped(GameModeRuntimeContext context) { StopCalls++; return StopResult; }
     }
 
-    private sealed class LocalProvider() : TestProvider("duel"), ICaorenCupLocalGameModeProvider
+    private sealed class LocalProvider(string modeId) : TestProvider(modeId), ICaorenCupLocalGameModeProvider
     {
         public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) { }
     }

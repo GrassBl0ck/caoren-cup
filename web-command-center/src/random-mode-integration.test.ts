@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInitialSession, setSession } from './session-manager';
 import { GamePhase } from './types';
-import { synchronizeRandomModeRuntime, updateMatchFinishState, resolveRosterTeamByInitialSide } from './game-flow-manager';
+import { synchronizeGameModeRuntime, updateMatchFinishState, resolveRosterTeamByInitialSide } from './game-flow-manager';
 import { registerGameModeRoutes } from './routes/game-mode-routes';
+import { registerMatchOptionsRoutes } from './routes/match-options-routes';
 import { registerPluginRoutes } from './plugin-api';
 import { enqueuePluginCommand, cancelPluginCommands } from './plugin-command-queue';
 
@@ -15,11 +16,11 @@ test('game-side Random selection replaces old competitive flow and enters formal
   session.players.b = { playerId: 'b', name: 'B', role: 'Player', isReady: true, rosterTeam: 'B', steamId: '76561198000000002' };
   session.gameModeRuntime = { modeId: 'competitive', lifecycle: 'Live', revision: 1, warmupSeconds: 15 };
   setSession(session);
-  synchronizeRandomModeRuntime({ modeId: 'random', lifecycle: 'Warmup', revision: 2, warmupSeconds: 15 });
+  synchronizeGameModeRuntime({ modeId: 'random', lifecycle: 'Warmup', revision: 2, warmupSeconds: 15 });
   assert.equal(session.matchOptions.gameModeId, 'random');
   assert.equal(session.phase, GamePhase.PreGameSetup);
   const live = { modeId: 'random' as const, lifecycle: 'Live' as const, revision: 3, warmupSeconds: 15 };
-  synchronizeRandomModeRuntime(live);
+  synchronizeGameModeRuntime(live);
   assert.equal(session.phase, GamePhase.LiveGame);
   assert.equal(session.liveGameData?.formalStatsStarted, true);
   assert.equal(session.liveGameData?.roundBaseOffset, 0);
@@ -27,7 +28,7 @@ test('game-side Random selection replaces old competitive flow and enters formal
   Object.assign(session.liveGameData!, { scoreA: 13, scoreB: 0, lastScoredRound: 13 });
   updateMatchFinishState();
   assert.equal(session.liveGameData!.matchFinished, false);
-  synchronizeRandomModeRuntime(live);
+  synchronizeGameModeRuntime(live);
   assert.equal(session.matchId, matchId);
   assert.equal(session.liveGameData!.scoreA, 13);
   assert.equal(resolveRosterTeamByInitialSide('CT', 12), 'A');
@@ -36,7 +37,7 @@ test('game-side Random selection replaces old competitive flow and enters formal
   updateMatchFinishState();
   assert.equal(session.liveGameData!.matchFinished, true);
   assert.equal(session.liveGameData!.winnerTeam, null);
-  synchronizeRandomModeRuntime({ ...live, lifecycle: 'Stopped', revision: 4 });
+  synchronizeGameModeRuntime({ ...live, lifecycle: 'Stopped', revision: 4 });
   assert.equal(session.phase, GamePhase.Lobby);
 });
 
@@ -45,7 +46,7 @@ test('missing web roster mirrors live mode without inventing a winner or blockin
   session.phase = GamePhase.LiveGame;
   session.gameModeRuntime = { modeId: 'competitive', lifecycle: 'Live', revision: 1, warmupSeconds: 15 };
   setSession(session);
-  synchronizeRandomModeRuntime({ modeId: 'random', lifecycle: 'Live', revision: 3, warmupSeconds: 15 });
+  synchronizeGameModeRuntime({ modeId: 'random', lifecycle: 'Live', revision: 3, warmupSeconds: 15 });
   assert.equal(session.phase, GamePhase.LiveGame);
   assert.equal(session.matchOptions.gameModeId, 'random');
   assert.equal(session.liveGameData!.formalStatsStarted, false);
@@ -110,7 +111,7 @@ for (const tied of [false, true]) test(`real round-event handler plays through 2
   session.players.a = { playerId: 'a', name: 'A', role: 'Player', isReady: true, rosterTeam: 'A', steamId: '76561198000000001' };
   session.players.b = { playerId: 'b', name: 'B', role: 'Player', isReady: true, rosterTeam: 'B', steamId: '76561198000000002' };
   setSession(session);
-  synchronizeRandomModeRuntime({ modeId: 'random', lifecycle: 'Live', revision: 1, warmupSeconds: 15 });
+  synchronizeGameModeRuntime({ modeId: 'random', lifecycle: 'Live', revision: 1, warmupSeconds: 15 });
   const handlers = new Map<string, (req: any, res: any) => void>();
   const app = { get() {}, post(path: string, ...chain: any[]) { handlers.set(path, chain[chain.length - 1]); } };
   const notifications: string[] = [];
@@ -133,7 +134,7 @@ for (const tied of [false, true]) test(`real round-event handler plays through 2
 });
 
 
-test('actual lobby menu gates Random on provider availability and disables Warmup for a saved duel', async () => {
+test('actual lobby menu gates optional modes on provider availability and disables Warmup for a saved duel', async () => {
   const fs = await import('node:fs');
   const vm = await import('node:vm');
   const source = fs.readFileSync('public/js/lobby-app.js', 'utf8');
@@ -143,9 +144,11 @@ test('actual lobby menu gates Random on provider availability and disables Warmu
   const panel = { style: { display: '' } };
   const option = { hidden: false, disabled: false };
   const chaosOption = { hidden: false, disabled: false };
+  const infectionOption = { hidden: false, disabled: false };
   const unbalanced = { hidden: false, disabled: false };
   const select = { value: '', disabled: false, querySelector: (selector: string) =>
-    ({ 'option[value="chaos"]': chaosOption, 'option[value="random"]': option, 'option[value="unbalanced"]': unbalanced })[selector] };
+    ({ 'option[value="chaos"]': chaosOption, 'option[value="random"]': option,
+      'option[value="infection"]': infectionOption, 'option[value="unbalanced"]': unbalanced })[selector] };
   const startButton = { disabled: false };
   const elements = { 'match-options-panel': panel, 'game-mode-id': select, 'start-game-mode-btn': startButton };
   const context = vm.createContext({
@@ -168,6 +171,13 @@ test('actual lobby menu gates Random on provider availability and disables Warmu
   assert.deepEqual(option, { hidden: true, disabled: true });
   assert.equal(select.value, 'unbalanced');
   assert.equal(startButton.disabled, false);
+  context.syncMatchOptionsPanel({ phase: 'Lobby', availableGameModes: [], matchOptions: { gameModeId: 'infection' } }, true);
+  assert.deepEqual(infectionOption, { hidden: true, disabled: true });
+  assert.equal(startButton.disabled, true);
+  context.syncMatchOptionsPanel({ phase: 'Lobby', availableGameModes: ['infection'], matchOptions: { gameModeId: 'infection' } }, true);
+  assert.deepEqual(infectionOption, { hidden: false, disabled: false });
+  assert.equal(select.value, 'infection');
+  assert.equal(startButton.disabled, false);
   for (const matchOptions of [{ gameModeId: 'duel' }, { matchMode: 'duel' }]) {
     context.syncMatchOptionsPanel({ phase: 'Lobby', matchOptions }, true);
     assert.equal(select.value, 'competitive');
@@ -175,6 +185,79 @@ test('actual lobby menu gates Random on provider availability and disables Warmu
   }
   context.syncMatchOptionsPanel({ phase: 'LiveGame', availableGameModes: ['random'], matchOptions: { gameModeId: 'random' } }, true);
   assert.equal(select.disabled, true);
+});
+
+test('infection web routes reject missing provider and wrong map, and make no local Live transition', () => {
+  const handlers = new Map<string, (req: any, res: any) => void>();
+  const app = { get() {}, post(path: string, handler: any) { handlers.set(path, handler); } };
+  const session = createInitialSession();
+  const commands: { type: string; payload: any }[] = [];
+  const deps = {
+    isMatchAdmin: () => true, getPhase: () => session.phase, getAvailableGameModes: () => session.availableGameModes,
+    getMatchOptions: () => session.matchOptions, ensureMatchOptions: () => session.matchOptions,
+    applyMatchOptions: (options: unknown) => Object.assign(session.matchOptions, options),
+    enqueuePluginCommand: (type: string, payload: any) => commands.push({ type, payload }),
+    notify() {}, broadcastState() {},
+  };
+  registerGameModeRoutes(app as any, deps);
+  registerMatchOptionsRoutes(app as any, deps);
+  function post(path: string, body: any = {}) {
+    const res = { code: 200, status(code: number) { this.code = code; return this; }, json() {} };
+    handlers.get(path)!({ body }, res);
+    return res.code;
+  }
+  assert.equal(post('/api/admin/match-options', { matchOptions: { gameModeId: 'infection' } }), 400);
+  assert.equal(post('/api/admin/game-mode', { gameModeId: 'infection' }), 400);
+  session.matchOptions.gameModeId = 'infection';
+  assert.equal(post('/api/admin/game-mode/start'), 400);
+  assert.deepEqual(commands, []);
+  session.availableGameModes = ['infection'];
+  assert.equal(post('/api/admin/game-mode', { gameModeId: 'infection', cvarOverrides: { mp_roundtime_defuse: '1' } }), 200);
+  assert.equal(post('/api/admin/game-mode/start', { mapName: 'de_mirage' }), 400);
+  assert.equal(post('/api/admin/game-mode/start'), 200);
+  assert.deepEqual(commands.map(({ type }) => type), ['GAME_MODE_SELECT', 'GAME_MODE_START']);
+  assert.deepEqual(commands[1].payload.cvarOverrides, {});
+  assert.equal(commands[1].payload.mapName, 'de_dust2');
+  assert.equal(session.phase, GamePhase.Lobby);
+});
+
+test('infection tracks real bridge heartbeats and returns to lobby when the server switches to warmup', () => {
+  const session = createInitialSession();
+  session.matchOptions.matchRuntimeEnabled = true;
+  setSession(session);
+  const handlers = new Map<string, (req: any, res: any) => void>();
+  const app = { get() {}, post(path: string, ...chain: any[]) { handlers.set(path, chain[chain.length - 1]); } };
+  registerPluginRoutes(app as any, { broadcastState() {}, requestStateBroadcast() {}, flushStateBroadcast() {}, notifyMessage() {} });
+  let sequence = 0;
+  function heartbeat(gameMode: unknown, modeId: string, phase: string) {
+    const response = { code: 200, body: undefined as any, status(code: number) { this.code = code; return this; }, json(body: any) { this.body = body; } };
+    handlers.get('/api/plugin/heartbeat')!({ body: {
+      heartbeatInstanceId: 'infection-bridge', heartbeatStartedAtTicks: '1010', heartbeatSequence: ++sequence,
+      availableGameModes: ['infection'], mapName: 'de_dust2', gameMode, serverActivity: { modeId, phase },
+    } }, response);
+    assert.equal(response.code, 200);
+    return response.body;
+  }
+  const warmup = { modeId: 'infection', lifecycle: 'Warmup', revision: 10, warmupSeconds: 15 };
+  assert.equal(heartbeat(warmup, 'infection', 'warmup').gameModeRevision, 10);
+  assert.equal(session.phase, GamePhase.PreGameSetup);
+  assert.equal(session.matchOptions.matchRuntimeEnabled, false);
+  const live = { ...warmup, lifecycle: 'Live', revision: 11 };
+  assert.equal(heartbeat(live, 'infection', 'live').gameModeId, 'infection');
+  assert.equal(session.phase, GamePhase.LiveGame);
+  assert.equal(session.matchOptions.gameModeId, 'infection');
+  assert.equal(session.liveGameData.formalStatsStarted === true, false);
+  const data = session.liveGameData;
+  heartbeat(live, 'infection', 'live');
+  assert.equal(session.liveGameData, data);
+  const response = { status() { return this; }, json() {} };
+  handlers.get('/api/plugin/event')!({ body: { matchId: session.matchId, type: 'round_end', payload: { winner: 'CT', round: 1 } } }, response);
+  assert.equal(session.liveGameData.scoreCT, 0);
+  assert.equal(session.liveGameData.matchFinished, false);
+  heartbeat(null, 'warmup', 'waiting');
+  assert.equal(session.phase, GamePhase.Lobby);
+  assert.equal(session.gameModeRuntime, undefined);
+  assert.equal(session.liveGameData.serverActivity?.modeId, 'warmup');
 });
 
 test('heartbeat route rejects late requests before state mutation or command dequeue and accepts restarts', () => {

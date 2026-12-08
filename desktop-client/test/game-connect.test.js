@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { connectGameServer } = require('../src/game-connect');
-const { readPersonaName, steamIdFromAccountId } = require('../src/windows-steam');
+const { inspectWindowsSteam, readPersonaName, steamIdFromAccountId } = require('../src/windows-steam');
 
 test('game connection waits for the OS launch request and surfaces failure', async () => {
   const url = 'steam://connect/play.cup.example.org:27015';
@@ -47,6 +47,12 @@ test('cold start uses the worldwide launch route and a running game receives the
     ['existing', url],
   ]);
 });
+
+test('Steam detection executes under Windows PowerShell even if CS2 is not running',
+  { skip: process.platform !== 'win32' }, async () => {
+    const state = await inspectWindowsSteam();
+    assert.notEqual(state.reason, 'steam_detection_failed');
+  });
 
 test('the active account selects its own persona independent of most recent flags', () => {
   const steamId = steamIdFromAccountId(1);

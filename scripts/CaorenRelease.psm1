@@ -76,8 +76,8 @@ function Test-ReleaseEntry {
     $name = $Path.Replace('\', '/')
     if ($name -match '(^|/)\.\.(/|$)' -or $name -match '^/|^[A-Za-z]:' -or
         $name -match '(^|/)(\.git|\.vs|node_modules|bin|obj|runtime|TestResults|release-build|release-output|tests?|backup[^/]*|Diagnostics|ParticleMenu|friberg-game|development)(/|$)' -or
-        $name -match '(?i)\.(bak|backup|log|zip|rar|7z|vpk|pem|key|pfx)(-|$|\.)' -or
-        $name -match '(?i)(^|/)(playerdata|player-stats|[^/]+\.erasures|private|prod-config)(/|$)' -or
+        $name -match '(?i)\.(bak|backup|log|zip|rar|7z|vpk|nav|pem|key|pfx)(-|$|\.)' -or
+        $name -match '(?i)(^|/)(CaorenCup[^/]*Diagnostics[^/]*|CaorenCupInterfaceProbe[^/]*|playerdata|player-stats|[^/]+\.erasures|private|prod-config)(/|$)' -or
         $name -match '(?i)\.previous\.(json|cjs|ya?ml|toml|conf)$' -or
         $name -match '(?i)\.(db|sqlite|sqlite3)($|-(wal|shm|journal)$)' -or
         $name -match '(?i)(^|/)(\.env(?:\.(?!example$)[^/]+)?|caoren_config\.json|ecosystem\.config\.cjs|player-preferences\.json|menu-user-preferences\.json|identity-store\.json|player-center-sessions\.json|live-session-snapshot\.json|id_rsa|server_io\.py)$') {
@@ -235,6 +235,75 @@ function Copy-ReleasePublishTree {
     }
 }
 
+function Get-InfectionReleaseFiles {
+    param([string]$RepoRoot, [string]$Project, [switch]$RequireTracked)
+    # Read only the two explicit project-side content files, never the game installation or a maps tree.
+    $sourceRoot = (Split-Path -Parent $Project).Replace('\', '/')
+    foreach ($relative in @('maps/de_dust2.territory.json', 'LICENSE.SimpleZombieMode.txt')) {
+        $sourceRelative = "$sourceRoot/$relative"
+        $source = Resolve-ReleasePath $RepoRoot $sourceRelative
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or (Get-Item -LiteralPath $source).Length -eq 0) {
+            throw "Missing or empty Infection release input: $sourceRelative"
+        }
+        if ($RequireTracked -and $sourceRelative -cnotin @(Get-ReleaseTrackedPaths $RepoRoot $sourceRelative)) {
+            throw "Infection release input must be tracked: $sourceRelative"
+        }
+        [pscustomobject]@{ Relative = $relative; Source = $source }
+    }
+}
+
+function Copy-InfectionReleaseFiles {
+    param($Files, [string]$Stage, [string]$PluginDirectory)
+    foreach ($file in $Files) {
+        $relative = "$PluginDirectory/$($file.Relative)"
+        $target = Resolve-ReleasePath $Stage $relative
+        $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+        Copy-Item -LiteralPath $file.Source -Destination $target
+        $relative
+    }
+}
+
+function Read-InfectionSelectorAsset {
+    param([string]$AssetPath, [string]$SourcePath, [string]$ReceiptPath)
+    if (-not $AssetPath -or -not $SourcePath -or -not $ReceiptPath) {
+        throw 'Infection requires -InfectionSelectorAssetPath, -InfectionSelectorSourcePath and -InfectionSelectorReceiptPath from the same reviewed Valve resource build.'
+    }
+    $asset, $source, $receipt = foreach ($path in @($AssetPath, $SourcePath, $ReceiptPath)) {
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing Infection selector input: $path" }
+        $item = Get-Item -LiteralPath $path -Force
+        if ($item -isnot [IO.FileInfo] -or $item.Length -eq 0 -or
+            ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "Invalid Infection selector input (must be a non-empty regular file): $path"
+        }
+        $item
+    }
+    if ($asset.Name -cne 'caoren_infection_select_rifle.vjs_c' -or $source.Name -cne 'caoren_infection_select_rifle.js') {
+        throw 'Infection selector input filenames must be caoren_infection_select_rifle.vjs_c and caoren_infection_select_rifle.js.'
+    }
+    try {
+        $proof = Get-Content -LiteralPath $receipt.FullName -Raw -Encoding UTF8 | ConvertFrom-Json -NoEnumerate
+    } catch {
+        throw 'Invalid Infection selector compile receipt JSON.'
+    }
+    if ($proof -isnot [pscustomobject] -or -not $proof.PSObject.Properties['input_sha256'] -or
+        -not $proof.PSObject.Properties['output_sha256'] -or $proof.input_sha256 -isnot [string] -or
+        $proof.output_sha256 -isnot [string] -or $proof.input_sha256 -notmatch '\A[0-9a-f]{64}\z' -or
+        $proof.output_sha256 -notmatch '\A[0-9a-f]{64}\z') {
+        throw 'Infection selector compile receipt must provide input_sha256 (JS) and output_sha256 (.vjs_c) as 64-digit hexadecimal strings.'
+    }
+    if ((Get-FileHash -LiteralPath $source.FullName -Algorithm SHA256).Hash -ne $proof.input_sha256) {
+        throw 'Infection selector source SHA256 does not match the compile receipt.'
+    }
+    if ((Get-FileHash -LiteralPath $asset.FullName -Algorithm SHA256).Hash -ne $proof.output_sha256) {
+        throw 'Infection selector compiled asset SHA256 does not match the compile receipt.'
+    }
+    return @{
+        AssetPath = $asset.FullName
+        SourceSha256 = $proof.input_sha256.ToLowerInvariant()
+        CompiledSha256 = $proof.output_sha256.ToLowerInvariant()
+    }
+}
+
 function Assert-ReleaseTree {
     param([string]$Root, [string[]]$RequiredEntries)
     foreach ($required in $RequiredEntries) {
@@ -250,7 +319,7 @@ function Assert-ReleaseTree {
 }
 
 function Write-ReleaseFileManifest {
-    param([string]$Root, [string]$Version, [string[]]$Modules, $ExternalComponents)
+    param([string]$Root, [string]$Version, [string[]]$Modules, $ExternalComponents, $InfectionSelector)
     $files = @(Get-ChildItem -LiteralPath $Root -File -Recurse | Sort-Object FullName | ForEach-Object {
         @{
             path = $_.FullName.Substring($Root.Length).TrimStart('\', '/').Replace('\', '/')
@@ -259,6 +328,13 @@ function Write-ReleaseFileManifest {
         }
     })
     $manifest = @{ version = $Version; modules = @($Modules); externalComponents = @($ExternalComponents); files = $files }
+    if ($InfectionSelector) {
+        $entry = @($files | Where-Object { $_.path -ceq $InfectionSelector.path })
+        if ($entry.Count -ne 1 -or $entry[0].sha256 -ne $InfectionSelector.compiledSha256) {
+            throw 'Staged Infection selector does not match the verified compile receipt.'
+        }
+        $manifest.infectionSelector = $InfectionSelector
+    }
     [IO.File]::WriteAllText((Join-Path $Root 'package-manifest.json'), ($manifest | ConvertTo-Json -Depth 12), (New-Object Text.UTF8Encoding($false)))
 }
 
@@ -387,4 +463,4 @@ function Copy-DeploymentGuide {
     }
 }
 
-Export-ModuleMember -Function Resolve-ReleasePath, Read-ServerPackageManifest, Select-ReleaseModules, Test-ReleaseEntry, Assert-ServerReleaseSource, Read-ReleaseAudioCatalog, Assert-WebReleaseBoundary, Copy-ReleaseWebTree, Copy-ReleasePublishTree, Assert-ReleaseTree, Write-ReleaseFileManifest, New-PortableReleaseZip, Copy-DeploymentGuide
+Export-ModuleMember -Function Resolve-ReleasePath, Read-ServerPackageManifest, Select-ReleaseModules, Test-ReleaseEntry, Assert-ServerReleaseSource, Read-ReleaseAudioCatalog, Assert-WebReleaseBoundary, Copy-ReleaseWebTree, Copy-ReleasePublishTree, Get-InfectionReleaseFiles, Copy-InfectionReleaseFiles, Read-InfectionSelectorAsset, Assert-ReleaseTree, Write-ReleaseFileManifest, New-PortableReleaseZip, Copy-DeploymentGuide

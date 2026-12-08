@@ -27,9 +27,9 @@ public class GameModeBridgePolicyTests
         Assert.True(GameModeBridgePolicy.CanPublishMatchTelemetry(localMatchActive: false, null));
 
         var room = new PluginHeartbeatResponse { GameModeId = "random", GameModeRevision = 5 };
-        Assert.True(GameModeBridgePolicy.MatchesRandomHeartbeat(room, staged, waitingActive: true));
-        Assert.True(GameModeBridgePolicy.MatchesRandomHeartbeat(room, null, waitingActive: true));
-        Assert.False(GameModeBridgePolicy.MatchesRandomHeartbeat(room, staged with { Lifecycle = GameModeLifecycleState.Live }, waitingActive: true));
+        Assert.True(GameModeBridgePolicy.MatchesProviderHeartbeat(room, staged, waitingActive: true));
+        Assert.True(GameModeBridgePolicy.MatchesProviderHeartbeat(room, null, waitingActive: true));
+        Assert.False(GameModeBridgePolicy.MatchesProviderHeartbeat(room, staged with { Lifecycle = GameModeLifecycleState.Live }, waitingActive: true));
     }
 
     [Fact]
@@ -101,11 +101,46 @@ public class GameModeBridgePolicyTests
     public void RandomRejectsOlderModeOrRevisionHeartbeat()
     {
         var current = new ActiveGameModeState("random", GameModeLifecycleState.Live, 15, 4);
-        Assert.False(GameModeBridgePolicy.MatchesRandomHeartbeat(new() { GameModeId = "competitive", GameModeRevision = 4 }, current));
-        Assert.False(GameModeBridgePolicy.MatchesRandomHeartbeat(new() { GameModeId = "random", GameModeRevision = 3 }, current));
-        Assert.False(GameModeBridgePolicy.MatchesRandomHeartbeat(new(), current));
-        Assert.True(GameModeBridgePolicy.MatchesRandomHeartbeat(new() { GameModeId = "random", GameModeRevision = 4 }, current));
-        Assert.True(GameModeBridgePolicy.MatchesRandomHeartbeat(new(), new("competitive", GameModeLifecycleState.Live, 15, 4)));
+        Assert.False(GameModeBridgePolicy.MatchesProviderHeartbeat(new() { GameModeId = "competitive", GameModeRevision = 4 }, current));
+        Assert.False(GameModeBridgePolicy.MatchesProviderHeartbeat(new() { GameModeId = "random", GameModeRevision = 3 }, current));
+        Assert.False(GameModeBridgePolicy.MatchesProviderHeartbeat(new(), current));
+        Assert.True(GameModeBridgePolicy.MatchesProviderHeartbeat(new() { GameModeId = "random", GameModeRevision = 4 }, current));
+        Assert.True(GameModeBridgePolicy.MatchesProviderHeartbeat(new(), new("competitive", GameModeLifecycleState.Live, 15, 4)));
+    }
+
+    [Fact]
+    public void Infection_advertises_sand_two_only_and_never_starts_a_missing_provider_or_wrong_map()
+    {
+        var runtime = new FakeRuntime();
+        var none = new Dictionary<string, string>();
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, currentMap: "de_dust2").Success);
+        runtime.Loaded = true;
+        var descriptor = Assert.Single(runtime.AvailableModes, mode => mode.Id == "infection");
+        Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor with { Available = false }, "de_dust2"));
+        Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor, null));
+        Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor, "de_mirage"));
+        Assert.True(GameModeBridgePolicy.IsAdvertised(descriptor, "de_dust2"));
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "infection", none, currentMap: "de_mirage").Success);
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, mapName: "de_mirage", currentMap: "de_dust2").Success);
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", new Dictionary<string, string> { ["mp_roundtime_defuse"] = "1" }, currentMap: "de_dust2").Success);
+        Assert.Equal(0, runtime.Selections);
+        Assert.Equal(0, runtime.Starts);
+        Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, 15, "de_dust2", "de_dust2").Success);
+        Assert.Equal(1, runtime.Starts);
+        Assert.Equal("de_dust2", runtime.Map);
+    }
+
+    [Fact]
+    public void Infection_runtime_uses_the_heartbeat_revision_but_not_formal_match_statistics()
+    {
+        var active = new ActiveGameModeState("infection", GameModeLifecycleState.Live, 15, 11);
+        Assert.NotNull(GameModeBridgePolicy.ToHeartbeatState(active));
+        Assert.Equal(new ServerActivityHeartbeat("infection", "live"), GameModeBridgePolicy.ToServerActivity(active, null));
+        Assert.Equal(new ServerActivityHeartbeat("infection", "warmup"), GameModeBridgePolicy.ToServerActivity(active with { Lifecycle = GameModeLifecycleState.Warmup }, null));
+        Assert.Equal(new ServerActivityHeartbeat("warmup", "waiting"), GameModeBridgePolicy.ToServerActivity(active, "warmup"));
+        Assert.False(GameModeBridgePolicy.MatchesProviderHeartbeat(new() { GameModeId = "infection", GameModeRevision = 10 }, active));
+        Assert.True(GameModeBridgePolicy.MatchesProviderHeartbeat(new() { GameModeId = "infection", GameModeRevision = 11 }, active));
+        Assert.False(GameModeBridgePolicy.CanPublishMatchTelemetry(false, null, active.Lifecycle, coreModeId: active.ModeId));
     }
 
     [Theory]
@@ -147,6 +182,7 @@ public class GameModeBridgePolicyTests
         public ActiveGameModeState State => new(SelectedMode, GameModeLifecycleState.Lobby, 15, 1);
         public IReadOnlyList<GameModeDescriptor> AvailableModes => Loaded ? [
             new("duel", "Duel", "Duel", [], null, 15, [new("mp_freezetime", GameModeCvarType.Integer, "3")]),
+            new("infection", "生化模式", "CaorenCupGamemode_Infection", ["de_dust2"], "de_dust2", 15, []),
             new("random", "随机乱斗", "Random", [], null, 15,
             [new("mp_maxrounds", GameModeCvarType.Integer, "24", "24", "24", WebEditable: false, GameEditable: false)])] : [];
         public GameModeResult SelectMode(string modeId) { Selections++; return RejectSelection ? GameModeResult.Fail("blocked") : GameModeResult.Ok("selected"); }

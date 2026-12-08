@@ -8,139 +8,271 @@
       <Panel id="chaos" class="Wheel" hittest="false">
         <Panel class="BrandRow"><Label class="Brand" text="CHAOS  /  规则轮盘"/></Panel>
         <Label class="Heading" text="本轮修改"/>
-        <Panel class="Rail">
+        <Panel class="Rail" hittest="false">
           <Panel class="Window">
-            <Panel id="track" class="Track" hittest="false">
-            <Panel id="slot0" class="Tile Lane0 Run0" hittest="false">
+            <Panel class="Track" hittest="false">
+            <Panel id="slot0_0" class="Tile Lane0 Run0" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot0_type}"/>
-              <Label class="Title" text="{s:slot0_title}"/>
+              <Label class="Type" text="{s:slot0_0_type}"/>
+              <Label class="Title" text="{s:slot0_0_title}"/>
             </Panel>
-            <Panel id="slot1" class="Tile Lane1 Run0" hittest="false">
+            <Panel id="slot0_1" class="Tile Lane1 Run0" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot1_type}"/>
-              <Label class="Title" text="{s:slot1_title}"/>
+              <Label class="Type" text="{s:slot0_1_type}"/>
+              <Label class="Title" text="{s:slot0_1_title}"/>
             </Panel>
-            <Panel id="slot2" class="Tile Lane2 Run0" hittest="false">
+            <Panel id="slot0_2" class="Tile Lane2 Run0" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot2_type}"/>
-              <Label class="Title" text="{s:slot2_title}"/>
+              <Label class="Type" text="{s:slot0_2_type}"/>
+              <Label class="Title" text="{s:slot0_2_title}"/>
             </Panel>
-            <Panel id="slot3" class="Tile Lane3 Run0" hittest="false">
+            <Panel id="slot0_3" class="Tile Lane3 Run0" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot3_type}"/>
-              <Label class="Title" text="{s:slot3_title}"/>
+              <Label class="Type" text="{s:slot0_3_type}"/>
+              <Label class="Title" text="{s:slot0_3_title}"/>
             </Panel>
-            <Panel id="slot4" class="Tile Lane4 Run0" hittest="false">
+            <Panel id="slot0_4" class="Tile Lane4 Run0" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot4_type}"/>
-              <Label class="Title" text="{s:slot4_title}"/>
+              <Label class="Type" text="{s:slot0_4_type}"/>
+              <Label class="Title" text="{s:slot0_4_title}"/>
             </Panel>
-            <Panel id="slot5" class="Tile Lane0 Run1" hittest="false">
+            <Panel id="slot0_5" class="Tile Lane0 Run1" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot5_type}"/>
-              <Label class="Title" text="{s:slot5_title}"/>
+              <Label class="Type" text="{s:slot0_5_type}"/>
+              <Label class="Title" text="{s:slot0_5_title}"/>
             </Panel>
-            <Panel id="slot6" class="Tile Lane1 Run1" hittest="false">
+            <Panel id="slot0_6" class="Tile Lane1 Run1" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot6_type}"/>
-              <Label class="Title" text="{s:slot6_title}"/>
+              <Label class="Type" text="{s:slot0_6_type}"/>
+              <Label class="Title" text="{s:slot0_6_title}"/>
             </Panel>
-            <Panel id="slot7" class="Tile Lane2 Run1" hittest="false">
+            <Panel id="slot0_7" class="Tile Lane2 Run1" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot7_type}"/>
-              <Label class="Title" text="{s:slot7_title}"/>
+              <Label class="Type" text="{s:slot0_7_type}"/>
+              <Label class="Title" text="{s:slot0_7_title}"/>
             </Panel>
-            <Panel id="slot8" class="Tile Lane3 Run1" hittest="false">
+            <Panel id="slot0_8" class="Tile Lane3 Run1" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot8_type}"/>
-              <Label class="Title" text="{s:slot8_title}"/>
+              <Label class="Type" text="{s:slot0_8_type}"/>
+              <Label class="Title" text="{s:slot0_8_title}"/>
             </Panel>
-            <Panel id="slot9" class="Tile Lane4 Run1" hittest="false">
+            <Panel id="slot0_9" class="Tile Lane4 Run1" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot9_type}"/>
-              <Label class="Title" text="{s:slot9_title}"/>
+              <Label class="Type" text="{s:slot0_9_type}"/>
+              <Label class="Title" text="{s:slot0_9_title}"/>
             </Panel>
-            <Panel id="slot10" class="Tile Lane0 Run2" hittest="false">
+            <Panel id="slot0_10" class="Tile Lane0 Run2" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot10_type}"/>
-              <Label class="Title" text="{s:slot10_title}"/>
+              <Label class="Type" text="{s:slot0_10_type}"/>
+              <Label class="Title" text="{s:slot0_10_title}"/>
             </Panel>
-            <Panel id="slot11" class="Tile Lane1 Run2" hittest="false">
+            <Panel id="slot0_11" class="Tile Lane1 Run2" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot11_type}"/>
-              <Label class="Title" text="{s:slot11_title}"/>
+              <Label class="Type" text="{s:slot0_11_type}"/>
+              <Label class="Title" text="{s:slot0_11_title}"/>
             </Panel>
-            <Panel id="slot12" class="Tile Lane2 Run2" hittest="false">
+            <Panel id="slot0_12" class="Tile Lane2 Run2" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot12_type}"/>
-              <Label class="Title" text="{s:slot12_title}"/>
+              <Label class="Type" text="{s:slot0_12_type}"/>
+              <Label class="Title" text="{s:slot0_12_title}"/>
             </Panel>
-            <Panel id="slot13" class="Tile Lane3 Run2" hittest="false">
+            <Panel id="slot0_13" class="Tile Lane3 Run2" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot13_type}"/>
-              <Label class="Title" text="{s:slot13_title}"/>
+              <Label class="Type" text="{s:slot0_13_type}"/>
+              <Label class="Title" text="{s:slot0_13_title}"/>
             </Panel>
-            <Panel id="slot14" class="Tile Lane4 Run2" hittest="false">
+            <Panel id="slot0_14" class="Tile Lane4 Run2" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot14_type}"/>
-              <Label class="Title" text="{s:slot14_title}"/>
+              <Label class="Type" text="{s:slot0_14_type}"/>
+              <Label class="Title" text="{s:slot0_14_title}"/>
             </Panel>
-            <Panel id="slot15" class="Tile Lane0 Run3" hittest="false">
+            <Panel id="slot0_15" class="Tile Lane0 Run3" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot15_type}"/>
-              <Label class="Title" text="{s:slot15_title}"/>
+              <Label class="Type" text="{s:slot0_15_type}"/>
+              <Label class="Title" text="{s:slot0_15_title}"/>
             </Panel>
-            <Panel id="slot16" class="Tile Lane1 Run3" hittest="false">
+            <Panel id="slot0_16" class="Tile Lane1 Run3" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot16_type}"/>
-              <Label class="Title" text="{s:slot16_title}"/>
+              <Label class="Type" text="{s:slot0_16_type}"/>
+              <Label class="Title" text="{s:slot0_16_title}"/>
             </Panel>
-            <Panel id="slot17" class="Tile Lane2 Run3" hittest="false">
+            <Panel id="slot0_17" class="Tile Lane2 Run3" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot17_type}"/>
-              <Label class="Title" text="{s:slot17_title}"/>
+              <Label class="Type" text="{s:slot0_17_type}"/>
+              <Label class="Title" text="{s:slot0_17_title}"/>
             </Panel>
-            <Panel id="slot18" class="Tile Lane3 Run3" hittest="false">
+            <Panel id="slot0_18" class="Tile Lane3 Run3" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot18_type}"/>
-              <Label class="Title" text="{s:slot18_title}"/>
+              <Label class="Type" text="{s:slot0_18_type}"/>
+              <Label class="Title" text="{s:slot0_18_title}"/>
             </Panel>
-            <Panel id="slot19" class="Tile Lane4 Run3" hittest="false">
+            <Panel id="slot0_19" class="Tile Lane4 Run3" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot19_type}"/>
-              <Label class="Title" text="{s:slot19_title}"/>
+              <Label class="Type" text="{s:slot0_19_type}"/>
+              <Label class="Title" text="{s:slot0_19_title}"/>
             </Panel>
-            <Panel id="slot20" class="Tile Lane0 Run4" hittest="false">
+            <Panel id="slot0_20" class="Tile Lane0 Run4" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot20_type}"/>
-              <Label class="Title" text="{s:slot20_title}"/>
+              <Label class="Type" text="{s:slot0_20_type}"/>
+              <Label class="Title" text="{s:slot0_20_title}"/>
             </Panel>
-            <Panel id="slot21" class="Tile Lane1 Run4" hittest="false">
+            <Panel id="slot0_21" class="Tile Lane1 Run4" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot21_type}"/>
-              <Label class="Title" text="{s:slot21_title}"/>
+              <Label class="Type" text="{s:slot0_21_type}"/>
+              <Label class="Title" text="{s:slot0_21_title}"/>
             </Panel>
-            <Panel id="slot22" class="Tile Lane2 Run4" hittest="false">
+            <Panel id="slot0_22" class="Tile Lane2 Run4 Stop" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot22_type}"/>
-              <Label class="Title" text="{s:slot22_title}"/>
+              <Label class="Type" text="{s:slot0_22_type}"/>
+              <Label class="Title" text="{s:slot0_22_title}"/>
             </Panel>
-            <Panel id="slot23" class="Tile Lane3 Run4" hittest="false">
+            <Panel id="slot0_23" class="Tile Lane3 Run4" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot23_type}"/>
-              <Label class="Title" text="{s:slot23_title}"/>
+              <Label class="Type" text="{s:slot0_23_type}"/>
+              <Label class="Title" text="{s:slot0_23_title}"/>
             </Panel>
-            <Panel id="slot24" class="Tile Lane4 Run4" hittest="false">
+            <Panel id="slot0_24" class="Tile Lane4 Run4" hittest="false">
               <Panel class="Stamp" hittest="false"/>
-              <Label class="Type" text="{s:slot24_type}"/>
-              <Label class="Title" text="{s:slot24_title}"/>
+              <Label class="Type" text="{s:slot0_24_type}"/>
+              <Label class="Title" text="{s:slot0_24_title}"/>
             </Panel>
             </Panel>
           </Panel>
           <Panel class="MarkerUpper"/><Panel class="MarkerLower"/>
         </Panel>
-        <Panel class="Results">
+        <Panel class="Rail Lower" hittest="false">
+          <Panel class="Window">
+            <Panel class="Track" hittest="false">
+            <Panel id="slot1_0" class="Tile Lane0 Run0" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_0_type}"/>
+              <Label class="Title" text="{s:slot1_0_title}"/>
+            </Panel>
+            <Panel id="slot1_1" class="Tile Lane1 Run0" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_1_type}"/>
+              <Label class="Title" text="{s:slot1_1_title}"/>
+            </Panel>
+            <Panel id="slot1_2" class="Tile Lane2 Run0" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_2_type}"/>
+              <Label class="Title" text="{s:slot1_2_title}"/>
+            </Panel>
+            <Panel id="slot1_3" class="Tile Lane3 Run0" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_3_type}"/>
+              <Label class="Title" text="{s:slot1_3_title}"/>
+            </Panel>
+            <Panel id="slot1_4" class="Tile Lane4 Run0" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_4_type}"/>
+              <Label class="Title" text="{s:slot1_4_title}"/>
+            </Panel>
+            <Panel id="slot1_5" class="Tile Lane0 Run1" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_5_type}"/>
+              <Label class="Title" text="{s:slot1_5_title}"/>
+            </Panel>
+            <Panel id="slot1_6" class="Tile Lane1 Run1" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_6_type}"/>
+              <Label class="Title" text="{s:slot1_6_title}"/>
+            </Panel>
+            <Panel id="slot1_7" class="Tile Lane2 Run1" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_7_type}"/>
+              <Label class="Title" text="{s:slot1_7_title}"/>
+            </Panel>
+            <Panel id="slot1_8" class="Tile Lane3 Run1" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_8_type}"/>
+              <Label class="Title" text="{s:slot1_8_title}"/>
+            </Panel>
+            <Panel id="slot1_9" class="Tile Lane4 Run1" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_9_type}"/>
+              <Label class="Title" text="{s:slot1_9_title}"/>
+            </Panel>
+            <Panel id="slot1_10" class="Tile Lane0 Run2" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_10_type}"/>
+              <Label class="Title" text="{s:slot1_10_title}"/>
+            </Panel>
+            <Panel id="slot1_11" class="Tile Lane1 Run2" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_11_type}"/>
+              <Label class="Title" text="{s:slot1_11_title}"/>
+            </Panel>
+            <Panel id="slot1_12" class="Tile Lane2 Run2" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_12_type}"/>
+              <Label class="Title" text="{s:slot1_12_title}"/>
+            </Panel>
+            <Panel id="slot1_13" class="Tile Lane3 Run2" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_13_type}"/>
+              <Label class="Title" text="{s:slot1_13_title}"/>
+            </Panel>
+            <Panel id="slot1_14" class="Tile Lane4 Run2" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_14_type}"/>
+              <Label class="Title" text="{s:slot1_14_title}"/>
+            </Panel>
+            <Panel id="slot1_15" class="Tile Lane0 Run3" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_15_type}"/>
+              <Label class="Title" text="{s:slot1_15_title}"/>
+            </Panel>
+            <Panel id="slot1_16" class="Tile Lane1 Run3" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_16_type}"/>
+              <Label class="Title" text="{s:slot1_16_title}"/>
+            </Panel>
+            <Panel id="slot1_17" class="Tile Lane2 Run3" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_17_type}"/>
+              <Label class="Title" text="{s:slot1_17_title}"/>
+            </Panel>
+            <Panel id="slot1_18" class="Tile Lane3 Run3" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_18_type}"/>
+              <Label class="Title" text="{s:slot1_18_title}"/>
+            </Panel>
+            <Panel id="slot1_19" class="Tile Lane4 Run3" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_19_type}"/>
+              <Label class="Title" text="{s:slot1_19_title}"/>
+            </Panel>
+            <Panel id="slot1_20" class="Tile Lane0 Run4" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_20_type}"/>
+              <Label class="Title" text="{s:slot1_20_title}"/>
+            </Panel>
+            <Panel id="slot1_21" class="Tile Lane1 Run4" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_21_type}"/>
+              <Label class="Title" text="{s:slot1_21_title}"/>
+            </Panel>
+            <Panel id="slot1_22" class="Tile Lane2 Run4 Stop" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_22_type}"/>
+              <Label class="Title" text="{s:slot1_22_title}"/>
+            </Panel>
+            <Panel id="slot1_23" class="Tile Lane3 Run4" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_23_type}"/>
+              <Label class="Title" text="{s:slot1_23_title}"/>
+            </Panel>
+            <Panel id="slot1_24" class="Tile Lane4 Run4" hittest="false">
+              <Panel class="Stamp" hittest="false"/>
+              <Label class="Type" text="{s:slot1_24_type}"/>
+              <Label class="Title" text="{s:slot1_24_title}"/>
+            </Panel>
+            </Panel>
+          </Panel>
+          <Panel class="MarkerUpper"/><Panel class="MarkerLower"/>
+        </Panel>
+        <Panel class="Results" hittest="false">
           <Panel id="result0" class="Result" hittest="false">
             <Panel class="Stamp" hittest="false"/>
             <Panel class="ResultCopy" hittest="false">
@@ -153,48 +285,6 @@
             <Panel class="ResultCopy" hittest="false">
               <Label class="ResultTitle" text="{s:result1_title}"/>
               <Label class="Summary" text="{s:result1_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result2" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result2_title}"/>
-              <Label class="Summary" text="{s:result2_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result3" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result3_title}"/>
-              <Label class="Summary" text="{s:result3_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result4" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result4_title}"/>
-              <Label class="Summary" text="{s:result4_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result5" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result5_title}"/>
-              <Label class="Summary" text="{s:result5_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result6" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result6_title}"/>
-              <Label class="Summary" text="{s:result6_summary}"/>
-            </Panel>
-          </Panel>
-          <Panel id="result7" class="Result" hittest="false">
-            <Panel class="Stamp" hittest="false"/>
-            <Panel class="ResultCopy" hittest="false">
-              <Label class="ResultTitle" text="{s:result7_title}"/>
-              <Label class="Summary" text="{s:result7_summary}"/>
             </Panel>
           </Panel>
         </Panel>

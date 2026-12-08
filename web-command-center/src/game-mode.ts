@@ -34,6 +34,10 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
       { name: 'css_chaos_budget', type: 'integer', defaultValue: '7', min: 1, webEditable: true },
     ],
   },
+  infection: {
+    id: 'infection', displayName: '生化模式', pluginKey: 'CaorenCupGamemode_Infection',
+    availability: 'available', requiredMap: 'de_dust2', defaultWarmupSeconds: 15, cvars: [],
+  },
   random: {
     id: 'random', displayName: '随机乱斗', pluginKey: 'CaorenCupGamemode_Random',
     availability: 'available', defaultWarmupSeconds: 15,
@@ -137,8 +141,9 @@ export const isAvailableGameMode = (modeId: GameModeId): boolean =>
   GAME_MODE_MANIFESTS[modeId].availability === 'available';
 
 // Optional modes require a heartbeat from their installed game provider.
+const modesRequiringHeartbeat = new Set<GameModeId>(['random', 'unbalanced', 'chaos', 'infection']);
 export const isLoadedGameMode = (modeId: GameModeId, loaded?: readonly GameModeId[]): boolean =>
-  isAvailableGameMode(modeId) && ((modeId !== 'random' && modeId !== 'unbalanced' && modeId !== 'chaos') || loaded?.includes(modeId) === true);
+  isAvailableGameMode(modeId) && (!modesRequiringHeartbeat.has(modeId) || loaded?.includes(modeId) === true);
 
 export const normalizeGameModeId = (raw: unknown, legacy?: Partial<MatchOptions>): GameModeId => {
   if (typeof raw === 'string' && raw in GAME_MODE_MANIFESTS) return raw as GameModeId;

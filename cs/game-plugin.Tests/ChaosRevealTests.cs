@@ -9,29 +9,33 @@ public class ChaosRevealTests
         Id=id, Name="修改"+id, Family=id, Category="生命", Enabled=true,
         HudTitle="临别礼花", Summary="阵亡时对贴身敌人造成伤害。", Description="造成 85 点伤害。" };
 
-    private sealed class Surface(List<string> events, bool ready = true) : IRevealSurface
+    private sealed class Surface(List<string> events, bool supported = true) : IRevealSurface
     {
-        public RevealDraw? Draw;
-        public int Cues;
-        public int CuesAtFirstStop;
-        public bool Prepare(RevealDraw draw, bool compact) {
-            Draw=draw; events.Add(compact ? "compact" : "strip"); return ready;
-        }
+        public RevealDraw Draw = null!;
+        public readonly List<RevealCard[]> Loaded = [];
         public bool Prepared = true;
+        public int Cues;
+        public bool Prepare(RevealDraw draw) { Draw = draw; events.Add("prepare"); return supported; }
         public bool AdvancePreparation(float now) => Prepared;
-        public void Show(bool compact) { }
+        public void Show(bool compact) => events.Add(compact ? "compact" : "full");
         public void RefreshAudience(float now) { }
-        public void StartFirst() => events.Add("spin");
-        public void PinFirst()
-        {
-            CuesAtFirstStop = Cues;
-            events.Add("pin");
-        }
-        public void StartSecond() => events.Add("again");
-        public void ShowResults() => events.Add("results");
+        public void LoadBatch(int batch) { Loaded.Add(Draw.Batch(batch).ToArray()); events.Add("load"); }
+        public void Spin(bool fast) => events.Add(fast ? "fast" : "spin");
+        public void PinBatch() => events.Add("pin");
         public void Hide() => events.Add("hide");
         public void Cue() => Cues++;
     }
+
+    private static void Run(ChaosReveal reveal, float end, float interval = 0.0625f)
+    {
+        for (var tick = 0; tick * interval <= end; tick++)
+        {
+            var now = tick * interval;
+            reveal.Tick(now);
+            reveal.Tick(now);
+        }
+    }
+
     [Fact]
     public void A_spectator_still_reading_the_chaos_guide_does_not_receive_wheel_presentation()
     {
@@ -40,109 +44,88 @@ public class ChaosRevealTests
         Assert.False(ChaosRevealHud.HideFor(new(2, "random")));
     }
 
-    [Fact] public void Both_cards_settle_before_detailed_chat_then_no_second_announcement()
-    {
-        var events = new List<string>();
-        var surface = new Surface(events);
-        var rules = new[]{Rule("A"), new ChaosRule { Id="B", Name="磁铁子弹", Family="B", Category="移动", Enabled=true, Summary="命中会把敌人拉向你。", Description="水平推力 −220。" }};
-        ChaosReveal reveal = new(surface,g=>events.Add(g[0].Description),_=>{});
-        reveal.Start(rules,rules,20,15,new(4));
-        Assert.Equal(RevealCard.From(rules[0]),surface.Draw!.Strip[RevealDraw.FirstStop]);
-        Assert.Equal(RevealCard.From(rules[1]),surface.Draw.Strip[RevealDraw.SecondStop]);
-        reveal.Tick(20.3f);
-        Assert.Equal(new[]{"strip"}, events);
-        reveal.Tick(20.5f);
-        reveal.Tick(24.8f);
-        Assert.Equal(new[]{"strip","spin"}, events);
-        reveal.Tick(24.9f);
-        reveal.Tick(25.45f);
-        reveal.Tick(28.8f);
-        Assert.Equal(new[]{"strip","spin","pin","again"},events);
-        reveal.Tick(28.95f);
-        Assert.Equal(new[]{"strip","spin","pin","again","results"},events);
-        reveal.Tick(29.2f); reveal.Tick(29.5f); reveal.EndFreeze(); reveal.Tick(40);
-        Assert.Equal(new[]{"strip","spin","pin","again","results","造成 85 点伤害。","hide"}, events);
-    }
-    [Fact] public void A_late_tick_starts_the_first_spin_instead_of_skipping_it()
-    {
-        var events = new List<string>();
-        var group = new[] { Rule("A"), Rule("B") };
-        var reveal = new ChaosReveal(new Surface(events), _ => events.Add("details"), _ => { });
-        reveal.Start(group, group, 0, 18, new(6));
-        reveal.Tick(5.5f);
-        reveal.Tick(6f);
-        Assert.Equal(new[] { "strip", "spin" }, events);
-        reveal.Tick(10.4f);
-        Assert.Equal("pin", events[^1]);
-        reveal.EndFreeze();
-        Assert.Equal(new[] { "strip", "spin", "pin", "details", "hide" }, events);
-    }
-
     [Theory]
-    [InlineData(1, 0.015625f)]
-    [InlineData(2, 0.015625f)]
-    [InlineData(2, 0.20f)]
-    public void Every_card_entering_the_pointer_gets_one_cue_per_spin(int cards, float tickInterval)
+    [InlineData(1, new[] { 1 })]
+    [InlineData(2, new[] { 2 })]
+    [InlineData(3, new[] { 2, 1 })]
+    [InlineData(4, new[] { 2, 2 })]
+    [InlineData(5, new[] { 2, 2, 1 })]
+    [InlineData(11, new[] { 2, 2, 2, 2, 2, 1 })]
+    public void Every_selected_card_rolls_once_in_order_and_chat_waits_for_last_stop(int count, int[] batches)
     {
         var events = new List<string>();
         var surface = new Surface(events);
-        var group = Enumerable.Range(0, cards).Select(i => Rule(i.ToString())).ToArray();
-        var reveal = new ChaosReveal(surface, _ => { }, _ => { });
-        reveal.Start(group, group, 0, 15, new(4));
-        for (var tick = 1; tick * tickInterval < 12; tick++)
+        var group = Enumerable.Range(0, count).Select(i => new ChaosRule
         {
-            var now = tick * tickInterval;
-            reveal.Tick(now);
-            reveal.Tick(now);
-        }
-
-        Assert.Equal(20 * cards, surface.Cues);
-        if (cards == 2) Assert.Equal(20, surface.CuesAtFirstStop);
-        Assert.Contains("results", events);
+            Id = i.ToString(), Name = "修改", Family = i.ToString(), Category = RevealCard.Categories[i % 7],
+            Enabled = true, Description = i.ToString(), HudTitle = "规则" + (char)('甲' + i)
+        }).ToArray();
+        var reveal = new ChaosReveal(surface, rules => { Assert.Equal(group, rules); events.Add("chat"); }, _ => {});
+        reveal.Start(group, group, 0, 15, new(4));
+        Run(reveal, 25);
+        Assert.Equal(batches, surface.Loaded.Select(cards => cards.Length));
+        Assert.Equal(group.Select(RevealCard.From), surface.Loaded.SelectMany(cards => cards));
+        Assert.Equal(batches.Length, events.Count(e => e is "spin" or "fast"));
+        Assert.Equal(batches.Length, events.Count(e => e == "pin"));
+        Assert.Equal(20 * batches.Length, surface.Cues);
+        Assert.Equal(new[] { "pin", "chat", "hide" }, events.Where(e => e != "compact").TakeLast(3));
+        Assert.Single(events, e => e == "chat");
+        Assert.False(reveal.Waiting);
     }
 
-    [Theory]
-    [InlineData(1,1.1f)] [InlineData(8,15f)]
-    public void Compact_view_shows_every_selection_without_spinning(int count,float seconds)
+    [Fact]
+    public void Early_unfreeze_moves_the_current_spin_without_restarting_and_finishes_the_remaining_batch()
     {
-        var events=new List<string>(); var surface=new Surface(events);
-        var group=Enumerable.Range(0,count).Select(i=>Rule(i.ToString())).ToArray();
-        var reveal=new ChaosReveal(surface,g=>events.Add("chat:"+g.Count),_=>{});
-        reveal.Start(group,group,50,seconds,new(3)); reveal.Tick(50.25f); reveal.EndFreeze();
-        Assert.Equal(count,surface.Draw!.Results.Length);
-        Assert.Equal(0, surface.Cues);
-        Assert.Equal(new[]{"compact","results","chat:"+count,"hide"},events);
+        var events = new List<string>();
+        var surface = new Surface(events);
+        var group = new[] { Rule("A"), Rule("B"), Rule("C") };
+        var reveal = new ChaosReveal(surface, _ => events.Add("chat"), _ => {});
+        reveal.Start(group, group, 0, 15, new(4));
+        reveal.Tick(0);
+        reveal.Tick(.5f);
+        reveal.Tick(1);
+        reveal.EndFreeze();
+        reveal.EndFreeze();
+        Assert.Equal(new[] { "prepare", "load", "full", "spin", "compact" }, events);
+        for (var now = 1.25f; now < 10; now += .25f) reveal.Tick(now);
+        Assert.Equal(new[] { "pin", "load", "fast", "pin", "chat", "hide" }, events.Skip(5));
     }
-    [Fact] public void Cancel_drops_stale_result_and_early_unfreeze_flushes_only_the_current_one()
-    {
-        var events=new List<string>();var surface=new Surface(events);
-        var reveal=new ChaosReveal(surface,g=>events.Add("sent:"+g[0].Id),_=>{});
-        var a=new[]{Rule("A")};var b=new[]{Rule("B")};
-        reveal.Start(a,a,0,10,new(1));reveal.Cancel();reveal.Tick(5);
-        reveal.Start(b,b,12,8,new(2));reveal.EndFreeze();reveal.EndFreeze();
-        Assert.DoesNotContain("sent:A",events);
-        Assert.Single(events,x=>x=="sent:B");
-    }
-    [Theory] [InlineData(false,10)] [InlineData(true,0)]
-    public void Missing_hud_or_no_freeze_still_delivers_details(bool ready,int freeze)
-    {
-        var events=new List<string>();var group=new[]{Rule("A")};
-        var reveal=new ChaosReveal(new Surface(events,ready),g=>events.Add("detail"),_=>{});
-        reveal.Start(group,group,0,freeze,new(1));reveal.Tick(100);
-        Assert.False(reveal.Waiting); Assert.Single(events,x=>x=="detail");
-    }
-    [Fact] public void Freeze_ending_during_preparation_sends_details_once_without_opening_the_strip()
+
+    [Fact]
+    public void Preparation_that_outlasts_freeze_still_starts_a_real_spin()
     {
         var events = new List<string>();
         var surface = new Surface(events) { Prepared = false };
-        var reveal = new ChaosReveal(surface, _ => events.Add("chat"), _ => { });
         var group = new[] { Rule("A") };
-        reveal.Start(group, group, 10, 6, new(1));
-        reveal.Tick(10.5f);
-        reveal.EndFreeze();
+        var reveal = new ChaosReveal(surface, _ => events.Add("chat"), _ => {});
+        reveal.Start(group, group, 0, 1, new(4));
+        reveal.Tick(1.5f);
+        Assert.Equal(new[] { "prepare" }, events);
         surface.Prepared = true;
-        reveal.Tick(20);
-        Assert.Equal(new[] { "strip", "chat", "hide" }, events);
+        reveal.Tick(2);
+        reveal.Tick(2.5f);
+        Assert.Equal(new[] { "prepare", "load", "compact", "fast" }, events);
+    }
+
+    [Fact]
+    public void Missing_hud_or_round_end_flushes_details_once_but_cancel_leaks_no_previous_group()
+    {
+        var events = new List<string>();
+        var a = new[] { Rule("A") };
+        var b = new[] { Rule("B") };
+        var reveal = new ChaosReveal(new Surface(events), g => events.Add("sent:" + g[0].Id), _ => {});
+        reveal.Start(a,a,0,15,new(1));
+        reveal.Cancel();
+        reveal.Start(b,b,1,15,new(2));
+        reveal.FinishWithoutHud();
+        reveal.FinishWithoutHud();
+        Assert.DoesNotContain("sent:A",events);
+        Assert.Single(events,x=>x=="sent:B");
+
+        var missing = new ChaosReveal(new Surface(events, false), _ => events.Add("missing"), _ => {});
+        missing.Start(a,a,0,15,new(1));
+        missing.Tick(20);
+        Assert.Single(events,x=>x=="missing");
     }
 
     [Fact] public void Legacy_or_numeric_display_copy_never_falls_back_to_chat_parameters()
@@ -164,7 +147,8 @@ public class ChaosRevealTests
         var reveal = System.Xml.Linq.XDocument.Load(Path.Combine(layouts, "caoren_chaos_reveal.vxml"));
         var slots = reveal.Descendants().Select(el => (string?)el.Attribute("id"))
             .Where(id => id?.StartsWith("slot") == true).ToArray();
-        Assert.Equal(Enumerable.Range(0, RevealDraw.CardCount).Select(i => "slot" + i), slots);
+        Assert.Equal(Enumerable.Range(0, 2).SelectMany(lane =>
+            Enumerable.Range(0, RevealDraw.CardCount).Select(i => $"slot{lane}_{i}")), slots);
         var css = File.ReadAllText(Path.GetFullPath(Path.Combine(layouts, "../../styles/custom_game/caoren_chaos_reveal.vcss")));
         double LengthOf(string expression, string? source = null)
         {
@@ -176,64 +160,48 @@ public class ChaosRevealTests
         double pitch = LengthOf(@"\.Lane1 \{ x: (\d+)px");
         double marker = LengthOf(@"\.Window \{ width: (\d+)px") / 2;
         Assert.Contains(".MarkerUpper, .MarkerLower { horizontal-align: center;", css);
-        Assert.Equal(2 * marker, LengthOf(@"\.Track \{ width: (\d+)px"));
+        Assert.Contains(".Paired .Rail.Lower { visibility: visible; }", css);
         Assert.InRange(pitch - tile, 0, 10);
-        // Horizontal endpoint tangents start and stop at rest; no intermediate key restarts the brake.
-        Assert.Contains("animation-timing-function: cubic-bezier(0.10, 0, 0.035, 1);", css);
-        Assert.Contains(".Tile.Run0, .Track.First .Tile { opacity: 1; }", css);
-        const int bankSize = 5;
-        double travel = (RevealDraw.CardCount - bankSize) * pitch;
-        Assert.Equal(20 * pitch, travel);
-        var cueDistances = ChaosReveal.CueFractions.Select(time =>
+        Assert.Contains("animation-timing-function: linear;", css);
+        Assert.Contains("animation-fill-mode: forwards;", css);
+        Assert.Equal(2 * ChaosReveal.NormalSpin, LengthOf(@"\.Spinning \.Track \.Tile \{ animation-duration: ([\d.]+)s"));
+        Assert.Equal(2 * ChaosReveal.FastSpin, LengthOf(@"\.Fast\.Spinning \.Track \.Tile \{ animation-duration: ([\d.]+)s"));
+        var gaps = ChaosReveal.CueFractions.Zip(ChaosReveal.CueFractions.Skip(1), (a,b) => b - a).ToArray();
+        Assert.All(gaps.Zip(gaps.Skip(1)), pair => Assert.True(pair.Second > pair.First));
+        for (var i = 0; i < RevealDraw.CardCount; i++)
         {
-            double left = 0, right = 1;
-            for (var iteration = 0; iteration < 24; iteration++)
+            double lane = LengthOf(@"\.Lane" + i % 5 + @" \{ x: (\d+)px");
+            Assert.InRange(lane, 0, 2 * marker - 1);
+            var motion = System.Text.RegularExpressions.Regex.Match(css,
+                "@keyframes 'ChaosSpin" + i / 5 + @"'\s*\{(?:[^{}]|\{[^{}]*\})*\}").Value;
+            double begin = LengthOf(@"0% \{ transform: translateX\((-?\d+)px\)", motion);
+            double end = LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", motion);
+            var positions = System.Text.RegularExpressions.Regex.Matches(motion,
+                @"([\d.]+)% \{ transform: translateX\((-?\d+)px\)")
+                .Select(m => (Percent: double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture),
+                    X: double.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture))).ToArray();
+            var moving = positions.Where(point => point.Percent <= 50).ToArray();
+            Assert.Equal(21, moving.Length);
+            var distances = moving.Zip(moving.Skip(1), (a, b) => a.X - b.X).ToArray();
+            Assert.All(distances, distance => Assert.True(distance > 0));
+            Assert.All(distances.Zip(distances.Skip(1)), pair => Assert.True(pair.First > pair.Second));
+            Assert.All(positions.Where(point => point.Percent >= 50), point => Assert.Equal(end, point.X));
+            if (i == 0)
             {
-                double t = (left + right) / 2;
-                double u = 1 - t;
-                double x = .30 * u * u * t + .105 * u * t * t + t * t * t;
-                if (x < time) left = t;
-                else right = t;
-            }
-            double parameter = (left + right) / 2;
-            return travel * parameter * parameter * (3 - 2 * parameter);
-        }).ToArray();
-        Assert.Equal(20, cueDistances.Length);
-        for (var i = 0; i < cueDistances.Length; i++)
-            Assert.InRange(Math.Abs(cueDistances[i] - (pitch * (i + 3) - marker)), 0, 0.02);
-        foreach (var (phase, stop, seconds) in new[] {
-            ("First", RevealDraw.FirstStop, ChaosReveal.FirstSpin), ("Second", RevealDraw.SecondStop, ChaosReveal.SecondSpin) })
-        {
-            Assert.Equal((double)seconds * 2, LengthOf(@"\.Track\." + phase + @" \.Tile \{ animation-duration: ([\d.]+)s"), 3);
-            for (var i = 0; i < slots.Length; i++)
-            {
-                var cell = reveal.Descendants().Single(el => (string?)el.Attribute("id") == slots[i]);
-                Assert.Equal($"Tile Lane{i % 5} Run{i / 5}", (string?)cell.Attribute("class"));
-                double lane = LengthOf(@"\.Lane" + i % 5 + @" \{ x: (\d+)px");
-                Assert.InRange(lane, 0, 2 * marker - 1);
-                var name = $"Chaos{phase}{i / 5}";
-                Assert.Contains($".Track.{phase} .Run{i / 5} {{ animation-name: {name}; }}", css);
-                var motion = System.Text.RegularExpressions.Regex.Match(css,
-                    "@keyframes '" + name + @"'\s*\{(?:[^{}]|\{[^{}]*\})*\}").Value;
-                // Keep the fallback paint bounds in the window for every bank.
-                Assert.Equal(0d, LengthOf(@"100% \{ transform: translateX\((-?\d+)px\)", motion));
-                double begin = lane + LengthOf(@"\s0% \{ transform: translateX\((-?\d+)px\)", motion);
-                double slot = phase == "First" ? i : (i + bankSize) % slots.Length;
-                Assert.Equal(slot * pitch, begin);
-                if (phase == "Second")
+                for (var cue = 0; cue < ChaosReveal.CueFractions.Count; cue++)
                 {
-                    double previous = i * pitch - travel;
-                    Assert.True(previous == begin || (previous + tile <= 0 && begin >= 2 * marker),
-                        "Only offscreen cards may wrap between draws.");
+                    double animationPercent = ChaosReveal.CueFractions[cue] * 50;
+                    var next = Array.FindIndex(moving, point => point.Percent >= animationPercent);
+                    Assert.InRange(next, 1, moving.Length - 1);
+                    var (a, b) = (moving[next - 1], moving[next]);
+                    double amount = (animationPercent - a.Percent) / (b.Percent - a.Percent);
+                    double distance = begin - (a.X + (b.X - a.X) * amount);
+                    Assert.InRange(distance - ((3 + cue) * pitch - marker), -.01, .01);
                 }
-                var stops = System.Text.RegularExpressions.Regex.Matches(motion, @"([\d.]+)%\s*\{")
-                    .Select(match => match.Groups[1].Value).ToArray();
-                Assert.Equal(new[] { "0", "50", "99", "100" }, stops);
-                double end = lane + LengthOf(@"50% \{ transform: translateX\((-?\d+)px\)", motion);
-                Assert.Equal(begin - travel, end);
-                Assert.Equal(end, lane + LengthOf(@"99% \{ transform: translateX\((-?\d+)px\)", motion));
-                if (i == stop) Assert.InRange(marker - end, 1, tile - 1);
             }
+            Assert.Equal(i * pitch, lane + begin);
+            Assert.Equal(ChaosReveal.CardsPassedPerSpin * pitch, begin - end);
+            if (i == RevealDraw.Stop) Assert.InRange(marker - lane - end, 1, tile - 1);
         }
         var known = menu.Descendants().SelectMany(e => e.Attributes().Select(a => (e.Name, a.Name))).ToHashSet();
         foreach (var e in reveal.Descendants())

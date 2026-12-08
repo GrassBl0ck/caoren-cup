@@ -5,7 +5,10 @@ param(
     [string]$AudioEventsPath,
     [string]$AudioAssetsPath,
     [switch]$RetainPerformanceCalls,
-    [switch]$ValidateOnly
+    [switch]$ValidateOnly,
+    [string]$InfectionSelectorAssetPath,
+    [string]$InfectionSelectorSourcePath,
+    [string]$InfectionSelectorReceiptPath
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -18,7 +21,32 @@ $hasAudio = 'CaorenCupQOL_PlaySound' -in @($plugins.name)
 $hasFunCommands = 'CaorenCupFunCommands' -in @($plugins.name)
 $adminPlugins = @('CS2-SimpleAdmin', 'CS2-SimpleAdmin_FunCommands')
 $needsAdminApi = @($plugins | Where-Object { $_.name -in $adminPlugins }).Count -gt 0
-$needsContracts = $false
+$infection = @($plugins | Where-Object { $_.name -ceq 'CaorenCupGamemode_Infection' })
+$hasInfection = $infection.Count -gt 0
+$infectionFiles = @()
+$selectorPath = $null
+$selector = $null
+if ($hasInfection) {
+    if ([version]$Version.Substring(1) -lt [version]'2.8.1') {
+        throw 'Infection is only packaged from v2.8.1 onward. Use the original release checkout for older packages.'
+    }
+    if (-not $infection[0].PSObject.Properties['selectorAsset'] -or
+        $infection[0].selectorAsset -isnot [string] -or
+        $infection[0].selectorAsset -cne 'maps/scripts/caoren_infection_select_rifle.vjs_c') {
+        throw 'Infection selectorAsset must use its canonical game/csgo-relative path.'
+    }
+    $selectorPath = $infection[0].selectorAsset
+    $selectorGuide = Get-Content -LiteralPath (Resolve-ReleasePath $repoRoot 'docs/infection-selector-installation.md') -Raw -Encoding UTF8
+    if ([string]::IsNullOrWhiteSpace($selectorGuide)) { throw 'Missing or empty Infection selector installation instructions.' }
+    if ($ValidateOnly) {
+        $infectionFiles = @(Get-InfectionReleaseFiles -RepoRoot $repoRoot -Project $infection[0].project)
+        if ($InfectionSelectorAssetPath -or $InfectionSelectorSourcePath -or $InfectionSelectorReceiptPath) {
+            $null = Read-InfectionSelectorAsset $InfectionSelectorAssetPath $InfectionSelectorSourcePath $InfectionSelectorReceiptPath
+        }
+    }
+}
+# Even a partial Infection update ships the existing shared Contracts assembly in its one canonical path.
+$needsContracts = $hasInfection
 foreach ($plugin in $plugins) {
     [xml]$project = Get-Content -LiteralPath (Resolve-ReleasePath $repoRoot $plugin.project) -Raw -Encoding UTF8
     if ($project.SelectNodes('//ProjectReference') | Where-Object { $_.Include -match 'CaorenCupContracts\.csproj$' }) {
@@ -27,16 +55,22 @@ foreach ($plugin in $plugins) {
 }
 if ($AudioEventsPath -or $AudioAssetsPath) { $null = Read-ReleaseAudioCatalog $AudioEventsPath $AudioAssetsPath }
 if ($ValidateOnly) {
-    [pscustomobject]@{
+    $validation = [ordered]@{
         Mode = 'Manifest validation only; no build or ZIP'
         PluginCount = $plugins.Count
         Plugins = @($plugins.name)
         NeedsContracts = $needsContracts
+        InfectionRequiredContent = @($infectionFiles | ForEach-Object { $_.Relative })
         NeedsAdminApi = $needsAdminApi
         RequiresExplicitAudioCatalogs = $hasAudio
         RequiresPerformanceCallApproval = $hasFunCommands
         ExternalComponents = $manifest.externalComponents
-    } | ConvertTo-Json -Depth 6
+    }
+    if ($hasInfection) {
+        $validation.InfectionSelectorAsset = $selectorPath
+        $validation.RequiredInfectionSelectorParameters = @('-InfectionSelectorAssetPath', '-InfectionSelectorSourcePath', '-InfectionSelectorReceiptPath')
+    }
+    [pscustomobject]$validation | ConvertTo-Json -Depth 6
     exit 0
 }
 if ($hasFunCommands -and -not $RetainPerformanceCalls) {
@@ -44,6 +78,10 @@ if ($hasFunCommands -and -not $RetainPerformanceCalls) {
 }
 if ($hasAudio) { $null = Read-ReleaseAudioCatalog $AudioEventsPath $AudioAssetsPath }
 Assert-ServerReleaseSource $repoRoot
+if ($hasInfection) {
+    $infectionFiles = @(Get-InfectionReleaseFiles -RepoRoot $repoRoot -Project $infection[0].project -RequireTracked)
+    $selector = Read-InfectionSelectorAsset $InfectionSelectorAssetPath $InfectionSelectorSourcePath $InfectionSelectorReceiptPath
+}
 $partial = $Modules.Count -gt 0
 $label = if ($partial) { '局部更新' } else { '服务器插件合集' }
 $baseName = if ($partial) { 'CaorenCupUpdate-' + ($Modules -join '+') } else { 'CaorenCupServer' }
@@ -67,6 +105,9 @@ foreach ($plugin in $plugins) {
     $destination = Resolve-ReleasePath $stage $relative
     Copy-ReleasePublishTree $publish $destination
     $required += "$relative/$($plugin.name).dll", "$relative/$($plugin.name).deps.json"
+    if ($plugin.name -eq 'CaorenCupGamemode_Infection') {
+        $required += @(Copy-InfectionReleaseFiles -Files $infectionFiles -Stage $stage -PluginDirectory $relative)
+    }
     if ($plugin.name -eq 'CaorenCupGamemode_Chaos') {
         Copy-Item -LiteralPath (Join-Path $publish 'chaos-pool.json') -Destination (Join-Path $destination 'chaos-pool.json')
         $required += "$relative/chaos-pool.json"
@@ -171,6 +212,11 @@ $sourceText = "Source repository: https://github.com/GrassBl0ck/caoren-cup" + [E
     "Release tag: $Version (verify the published tag before distribution)." + [Environment]::NewLine +
     "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
     "Corresponding source must be available at the release tag; each component retains its own license."
+if ($hasInfection) {
+    # Only packages carrying the selector receive its installation section.
+    Add-Content -LiteralPath (Join-Path $stage 'INSTALL.md') -Encoding UTF8 -NoNewline -Value ("`n" + $selectorGuide.TrimEnd() + "`n")
+    $sourceText += [Environment]::NewLine + 'SimpleZombieMode (MIT): retain the upstream notice in addons/counterstrikesharp/plugins/CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_Infection/LICENSE.SimpleZombieMode.txt; do not load the original plugin alongside it.'
+}
 [IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), $sourceText, (New-Object Text.UTF8Encoding($false)))
 $contracts = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CaorenCupContracts.dll')
 if ($contracts.Count -ne [int]$needsContracts) { throw 'Contracts must be shared exactly once when required' }
@@ -178,8 +224,17 @@ $adminApis = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CS2-Sim
 if ($adminApis.Count -ne [int]$needsAdminApi) { throw 'Administrator API must be shared exactly once when required' }
 $oldDll = Join-Path $stage 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCup.dll'
 if (Test-Path -LiteralPath $oldDll) { throw 'Old umbrella DLL would block nested plugin discovery' }
+$selectorMetadata = $null
+if ($hasInfection) {
+    # A server loose asset: stage just this file at the game/csgo-relative ZIP root, not in the plugin tree.
+    $target = Resolve-ReleasePath $stage $selectorPath
+    $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
+    Copy-Item -LiteralPath $selector.AssetPath -Destination $target
+    $required += $selectorPath
+    $selectorMetadata = @{ path = $selectorPath; sourceSha256 = $selector.SourceSha256; compiledSha256 = $selector.CompiledSha256 }
+}
 Assert-ReleaseTree $stage $required
-Write-ReleaseFileManifest $stage $Version @($plugins.name) $manifest.externalComponents
+Write-ReleaseFileManifest $stage $Version @($plugins.name) $manifest.externalComponents -InfectionSelector $selectorMetadata
 $result = New-PortableReleaseZip $repoRoot $stage $zipRelative
 Write-Output "Created: $($result.Path)"
 Write-Output "SHA256: $($result.SHA256)"

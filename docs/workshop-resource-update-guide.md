@@ -183,6 +183,10 @@ $buildOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\build-' + (G
 
 以本次 `build-report.json` 的 `Compiled` 目录为准，检查它与 `vpk_stage` 中需要发布的编译文件一致。尤其确认该 Addon 的 **game 根目录存在 `addoninfo.txt`**；它声明允许自定义菜单。若缺少，备份／记录原状态后，从本次构建产物补齐同一份文件。
 
+随机乱斗卡片过渡的许可全文随 `addoninfo.txt` 注释分发，不显示在玩家界面。仓库另留 `random-card-motion-license.txt` 原文；独立的文字文件可能被发布器过滤。上传前从打包产物读回 `addoninfo.txt` 并和原文逐行比对，Steam 审核后再从公开下载的实际 VPK 读回核对。
+
+**v2.8.1 生化 HUD（候选）**：源布局与样式已接入同一构建，仍由插件填充现有绑定。获准后用官方 Windows 工具编译，在 `Compiled`、`vpk_stage`、本地 VPK 读回及上传前的 **Contents** 确认 `panorama/layout/custom_game/caoren_infection_hud.vxml_c` 和 `panorama/styles/custom_game/caoren_infection_hud.vcss_c` 齐全，旧资源和许可原文仍保留。源文件检查不替代官方编译或玩家实机；用同批成品验收后，再按第 7、9 节检查原条目 **3810054981** 的公网更新、旧缓存进服和外部直连实际下载。哈希只取自实际成品或下载。
+
 发布器根据游戏的 Workshop 文件白名单收集内容：首次包含 21 个编译资源和 `addoninfo.txt`，共 22 个文件；2026-10-22 加入异能 HUD 的 `caoren_ability_hud.vxml_c` / `.vcss_c` 后为 24 个文件。`panorama/preprocessor_config.txt` 未被该白名单收集，因此本地暂存目录的文件数与工坊文件数不同是已核实的情况。后续素材增减会改变数量，不以固定数字为永久验收标准，也不为增加统计数字修改白名单。
 
 本地资源更新需要完全退出 CS2，备份原资源及挂载配置，再按授权安装本次 VPK。服务器若需要临时加载新版资源或清单，同样先说明覆盖／换图／重启影响并取得授权。

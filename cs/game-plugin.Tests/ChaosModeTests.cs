@@ -5,6 +5,30 @@ namespace CaorenCup.Tests;
 
 public class ChaosModeTests
 {
+    [Fact]
+    public void Shield_window_uses_health_loss_per_life_and_resets_at_one_second_or_round_change()
+    {
+        var pool = ChaosPool.Read(Path.Combine(AppContext.BaseDirectory, "chaos-pool.json"));
+        var shield = Assert.Single(pool.Rules.Single(r => r.Id == "H10").Effects);
+        Assert.Equal("damage", shield.Kind);
+        Assert.Equal(1, shield.Values["scale"]);
+        int cap = (int)shield.Values["cap"];
+        float seconds = (float)shield.Values["window"];
+        // The schema exposes a base controller handle; a CLR downcast does not create the CS2 wrapper.
+        var controller = typeof(CounterStrikeSharp.API.Core.CCSPlayerPawn).GetProperty("Controller");
+        Assert.Equal("CBasePlayerController", controller!.PropertyType.GetGenericArguments().Single().Name);
+        var window = new CaorenCup.Features.DamageLossWindow();
+        Assert.Equal(65, window.Remaining(10, 0, cap, seconds));
+        window.Record(10, 0, 45);
+        Assert.Equal(20, window.Remaining(10, .5f, cap, seconds));
+        window.Record(10, .5f, 20);
+        Assert.Equal(0, window.Remaining(10, .9f, cap, seconds));
+        Assert.Equal(65, window.Remaining(11, .9f, cap, seconds));
+        Assert.Equal(45, window.Remaining(10, 1, cap, seconds));
+        window.Clear();
+        Assert.Equal(65, window.Remaining(10, 1.1f, cap, seconds));
+    }
+
     private static ChaosRule Rule(string id,string family,string[]? conflicts=null,string[]? tags=null, int impact=1, string? variantGroup=null, bool enabled=true)
         => new(){Id=id,Name=id,Family=family,Enabled=enabled,VariantGroup=variantGroup,Impact=impact,Description=id,Conflicts=conflicts??[],Tags=tags??[]};
     [Fact] public void Periods_hold_through_duplicate_events_and_reset_on_match_restart()
@@ -115,19 +139,58 @@ public class ChaosModeTests
             Assert.NotNull(pool.Draw(2,first.Select(r=>r.Id).ToHashSet(),_=>true,new(seed)));
         }
     }
-    [Fact] public void Constant_glow_has_five_distances_and_aimed_variant_is_unchanged()
+    [Theory]
+    [InlineData("2-5", 2, 5)]
+    [InlineData("3-3", 3, 3)]
+    public void Quantity_uses_inclusive_bounds(string input, int min, int max)
     {
-        var pool=ChaosPool.Read(Path.Combine(AppContext.BaseDirectory,"chaos-pool.json"));
-        var esp=pool.Rules.Where(r=>r.Effects.Any(e=>e.Kind=="esp")).ToArray();
-        var steady=esp.Where(r=>r.Effects[0].Values["aim"]==0).OrderBy(r=>r.Impact).ToArray();
-        Assert.Equal(new[]{1,2,3,4,5},steady.Select(r=>r.Impact));
-        Assert.Equal(new decimal[]{150,300,450,600,1200},steady.Select(r=>r.Effects[0].Values["range"]));
-        Assert.Single(steady.Select(r=>r.Family).Distinct());
-        Assert.Equal(650m,Assert.Single(esp,r=>r.Effects[0].Values["aim"]==1).Effects[0].Values["range"]);
-        var cards=Enumerable.Repeat(new RevealCard("规则","详情","规则"),9).ToArray();
-        Assert.Equal("更多修改",ChaosRevealHud.VisibleResult(cards,7).Title);
-        Assert.Equal(cards[7],ChaosRevealHud.VisibleResult(cards[..8],7));
+        Assert.True(ChaosCountRange.TryParse(input, out var range));
+        Assert.Equal(new ChaosCountRange(min, max), range);
     }
+
+    [Theory]
+    [InlineData("0-5")]
+    [InlineData("5-2")]
+    [InlineData("2-5-7")]
+    [InlineData("2")]
+    [InlineData("2-999999999999")]
+    public void Invalid_quantity_is_rejected(string input) =>
+        Assert.False(ChaosCountRange.TryParse(input, out _));
+
+    [Fact]
+    public void Quantity_filters_real_draws_without_relaxing_budget_supplies_or_previous_group()
+    {
+        var pool = ChaosPool.Read(Path.Combine(AppContext.BaseDirectory, "chaos-pool.json"));
+        var previous = new HashSet<string>();
+        for (var i = 0; i < 30; i++)
+        {
+            var group = pool.Draw(7, previous, r => r.Requires.Length == 0 && r.Id != "H10",
+                new(i), countRange: new(2,5));
+            Assert.NotNull(group);
+            Assert.InRange(group.Count, 2,5);
+            Assert.Equal(7, group.Sum(r => r.Impact));
+            Assert.DoesNotContain(group, r => previous.Contains(r.Id) || r.Requires.Length != 0 || r.Id == "H10");
+            previous = group.Select(r => r.Id).ToHashSet();
+        }
+        Assert.Null(pool.Draw(7, previous, _ => true, new(0), countRange: new(8,10)));
+        Assert.Null(pool.Draw(7, previous, _ => true, new(0), countRange: new(1,1)));
+    }
+
+    [Fact]
+    public void Zeus_uses_the_replicated_engine_cvar_and_restores_only_its_own_value()
+    {
+        var pool = ChaosPool.Read(Path.Combine(AppContext.BaseDirectory, "chaos-pool.json"));
+        var effect = Assert.Single(pool.Rules.Single(r => r.Id == "W08").Effects);
+        Assert.Equal("cvar", effect.Kind);
+        Assert.Equal(5, effect.Values["mp_taser_recharge_time"]);
+        float current = 5;
+        NumericCvar.RestoreIfOwned(() => current, value => current = value, 5, 19.5f);
+        Assert.Equal(19.5f, current);
+        current = 12;
+        NumericCvar.RestoreIfOwned(() => current, value => current = value, 5, 19.5f);
+        Assert.Equal(12, current);
+    }
+
     [Fact] public void Installed_catalog_has_two_legal_disjoint_groups_and_respects_caps()
     {
         var pool=ChaosPool.Read(Path.Combine(AppContext.BaseDirectory,"chaos-pool.json"));

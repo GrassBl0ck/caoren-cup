@@ -20,6 +20,8 @@ for (const text of [
   '<code>/helpall</code>',
   '<code>/mod</code>',
   '<code>/chaosinfo</code>',
+  '上下两轨划过，每批最多两张',
+  '小窗会继续揭晓，规则已生效',
   '<code>/gm duel</code>',
   '<code>/randombuffs</code>',
   'snd_toolvolume',

@@ -255,6 +255,8 @@ public class SmokeFeature : ICaorenFeature
 
     private void ApplyHealthChange(CCSPlayerController player, CCSPlayerPawn pawn, int change)
     {
+        // Smoke writes health directly, so the native damage listener cannot see it.
+        if (change < 0 && _plugin.ClassicPresets.HasRoundShotImmunity(pawn, Server.CurrentTime)) return;
         int currentHp = pawn.Health;
         int newHp = currentHp + change; // 核心：+ 为回血，- 为扣血
 

@@ -1,0 +1,267 @@
+using CaorenCup.Gamemodes.Infection;
+using Xunit;
+
+namespace CaorenCup.GamePlugin.Tests;
+
+public sealed class InfectionRuntimeTests
+{
+    private sealed class Host : IInfectionRoundHost, IInfectionRespawn, IInfectionLoadout
+    {
+        internal readonly Dictionary<uint, InfectionPlayer> Roster = [];
+        internal readonly List<(uint Id, InfectionSide Side)> Spawns = [];
+        internal readonly List<InfectionSpawn> Loadouts = [];
+        internal readonly List<InfectionResult> Results = [];
+        internal int NativeStarts;
+        private uint _pawn = 100;
+
+        internal void Join(uint id, InfectionSide side) => Roster[id] = new(id, side, ++_pawn);
+        internal void Kill(uint id) => Roster[id] = Roster[id] with { AlivePawn = null };
+        public IReadOnlyList<InfectionPlayer> Players() => Roster.Values.OrderBy(p => p.Id).ToArray();
+        public InfectionPlayer? Find(uint id) => Roster.TryGetValue(id, out var p) ? p : null;
+        public void SetSide(uint id, InfectionSide side) => Roster[id] = Roster[id] with { Side = side, IsUnassigned = false };
+        public void BeginNativeRound() => NativeStarts++;
+        public void EndNativeRound(InfectionResult result, int kills) => Results.Add(result);
+        public void Announce(string message) { }
+        public void Spawn(uint id, InfectionSide side)
+        {
+            Spawns.Add((id, side));
+            Join(id, side);
+        }
+        public void Equip(InfectionSpawn spawn) => Loadouts.Add(spawn);
+    }
+
+    private sealed class Harness
+    {
+        internal readonly Host Host = new();
+        internal readonly InfectionRuntime Runtime;
+        internal int Tick;
+        internal double Now;
+
+        internal Harness(int players, int goal = 100)
+        {
+            for (uint i = 1; i <= players; i++) Host.Join(i, i == 1 ? InfectionSide.Guard : InfectionSide.Infected);
+            Runtime = new(Host, Host, Host, new InfectionTuning(KillGoal: goal, GuardPercent: 40), _ => { });
+            Runtime.Start();
+        }
+
+        internal void Pulse(double elapsed = 0.02)
+        {
+            Tick++;
+            Now += elapsed;
+            Runtime.Pulse(Tick, Now);
+        }
+
+        internal void Open()
+        {
+            Runtime.NativeRoundStarted(Tick);
+            Pulse(); // roster locks
+            Pulse(); // equipment
+        }
+
+        internal void Kill(uint victim, uint attacker)
+        {
+            Host.Kill(victim);
+            Runtime.Death(Tick, Now, victim, attacker, InfectionKillCause.Combat);
+        }
+    }
+
+    [Fact]
+    public void All_infected_can_wait_for_respawn_without_ending_the_round_and_respawn_repeats()
+    {
+        var h = new Harness(players: 3);
+        h.Pulse();
+        Assert.Equal(1, h.Host.NativeStarts);
+        h.Open();
+        h.Kill(2, 1);
+        h.Kill(3, 1);
+        h.Pulse(1);
+        Assert.Empty(h.Host.Results);
+        Assert.Empty(h.Host.Spawns);
+        h.Pulse(1);
+        Assert.Equal(2, h.Host.Spawns.Count);
+        Assert.Equal(3, h.Host.Loadouts.Count); // gear does not run in the native respawn call
+        h.Pulse();
+        Assert.Equal(5, h.Host.Loadouts.Count);
+        h.Kill(2, 1);
+        h.Pulse(2.01);
+        Assert.Equal(3, h.Host.Spawns.Count);
+        Assert.Equal(3, h.Runtime.Kills);
+    }
+
+    [Fact]
+    public void Converted_guard_moves_to_T_and_has_only_infected_respawns()
+    {
+        var h = new Harness(players: 5);
+        h.Open();
+        Assert.Equal(2, h.Host.Roster.Values.Count(p => p.Side == InfectionSide.Guard));
+        h.Host.Spawns.Clear();
+        h.Kill(1, 3);
+        Assert.Equal(InfectionSide.Infected, h.Runtime.Side(1));
+        h.Pulse(.5);
+        Assert.Equal(InfectionSide.Infected, h.Host.Roster[1].Side);
+        Assert.Empty(h.Host.Spawns);
+        h.Pulse(1.51);
+        Assert.Equal((1u, InfectionSide.Infected), Assert.Single(h.Host.Spawns));
+    }
+
+    [Fact]
+    public void A_late_joiner_is_an_observer_while_locked_but_normal_window_changes_define_next_roster()
+    {
+        var h = new Harness(players: 3);
+        h.Open();
+        Assert.True(h.Runtime.TeamsLocked);
+        h.Host.Join(4, InfectionSide.Infected); // engine or another admin tried to place a late joiner
+        h.Runtime.TeamChanged(4);
+        h.Host.Roster[5] = new(5, InfectionSide.Observer, null, IsUnassigned: true);
+        h.Runtime.TeamChanged(5);
+        h.Host.SetSide(2, InfectionSide.Guard); // engine-side change bypassed the jointeam hook
+        h.Runtime.TeamChanged(2);
+        h.Pulse();
+        Assert.Equal(InfectionSide.Observer, h.Host.Roster[4].Side);
+        Assert.False(h.Host.Roster[5].IsUnassigned);
+        Assert.Equal(InfectionSide.Observer, h.Host.Roster[5].Side);
+        Assert.Equal(InfectionSide.Infected, h.Host.Roster[2].Side);
+        h.Runtime.NativeRoundEnded(h.Now);
+        Assert.False(h.Runtime.TeamsLocked);
+        h.Host.SetSide(3, InfectionSide.Observer);
+        h.Runtime.TeamChanged(3);
+        h.Runtime.NativeRoundStarted(h.Tick);
+        Assert.False(h.Runtime.TeamsLocked);
+        h.Host.SetSide(4, InfectionSide.Infected);
+        h.Runtime.TeamChanged(4);
+        h.Pulse();
+        Assert.True(h.Runtime.TeamsLocked);
+        Assert.Equal(InfectionSide.Observer, h.Runtime.Side(3));
+        Assert.Equal(InfectionSide.Infected, h.Runtime.Side(4));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Round_change_or_stop_discards_old_spawn_equipment_and_team_work(bool stop)
+    {
+        var h = new Harness(players: 3);
+        h.Open();
+        h.Kill(2, 1);
+        h.Runtime.RefreshLoadout(3);
+        h.Host.Join(4, InfectionSide.Infected);
+        h.Runtime.TeamChanged(4);
+        int beforeEquip = h.Host.Loadouts.Count;
+        if (stop) h.Runtime.Stop();
+        else h.Runtime.NativeRoundEnded(h.Now);
+        Assert.False(h.Runtime.TeamsLocked);
+        h.Pulse(3);
+        Assert.Empty(h.Host.Spawns);
+        Assert.Equal(beforeEquip, h.Host.Loadouts.Count);
+        Assert.Equal(InfectionSide.Infected, h.Host.Roster[4].Side);
+        if (stop) h.Runtime.Start();
+        h.Open();
+        int spawns = h.Host.Spawns.Count;
+        int equipped = h.Host.Loadouts.Count;
+        h.Pulse(3);
+        Assert.Equal(spawns, h.Host.Spawns.Count);
+        Assert.Equal(equipped, h.Host.Loadouts.Count);
+        Assert.Empty(h.Host.Results);
+        Assert.Equal(0, h.Runtime.Kills);
+    }
+
+    [Fact]
+    public void Equipment_for_a_replaced_pawn_is_not_delivered()
+    {
+        var h = new Harness(players: 3);
+        h.Runtime.NativeRoundStarted(h.Tick);
+        h.Pulse();
+        h.Host.Join(2, InfectionSide.Infected); // replacement pawn, not the life that was queued
+        h.Pulse();
+        Assert.DoesNotContain(h.Host.Loadouts, loadout => loadout.Player == 2);
+    }
+
+    [Fact]
+    public void Settlement_is_sent_once_and_never_runs_the_old_respawn()
+    {
+        var h = new Harness(players: 3, goal: 1);
+        h.Open();
+        h.Kill(2, 1);
+        h.Kill(1, 3);
+        h.Pulse();
+        Assert.Equal(InfectionResult.Infected, Assert.Single(h.Host.Results));
+        Assert.Equal(InfectionSide.Infected, h.Host.Roster[1].Side);
+        h.Pulse(2.1);
+        Assert.Single(h.Host.Results);
+        Assert.Empty(h.Host.Spawns);
+        h.Pulse(6);
+        Assert.Equal(1, h.Host.NativeStarts); // recovery after the normal native intermission window
+        h.Open();
+        Assert.True(h.Runtime.TeamsLocked);
+        Assert.Equal(0, h.Runtime.Kills);
+    }
+
+    [Fact]
+    public void Last_guard_disconnect_voids_the_round_and_cancels_pending_respawns()
+    {
+        var h = new Harness(players: 3, goal: 1);
+        h.Open();
+        h.Kill(2, 1);
+        h.Host.Roster.Remove(1);
+        h.Runtime.Disconnected(h.Tick, h.Now, 1);
+        h.Pulse(3);
+        Assert.Equal(InfectionResult.Void, Assert.Single(h.Host.Results));
+        Assert.False(h.Runtime.TeamsLocked);
+        Assert.Empty(h.Host.Spawns);
+    }
+
+    [Fact]
+    public void Native_Molotov_damage_is_verified_and_restored_without_touching_other_CVars()
+    {
+        var values = InfectionSettings.Definitions.ToDictionary(d => d.Name,
+            d => decimal.Parse(d.DefaultValue, System.Globalization.CultureInfo.InvariantCulture));
+        values["inferno_damage"] = 37.5m; // Restore the snapshot, not the stock 40.
+        values["inferno_damage_ct"] = 41.5m;
+        values["sv_cheats"] = 0m;
+        var before = values.ToArray();
+        var writes = new List<string>();
+        var settings = new InfectionSettings(name => new(() => values[name], value =>
+        {
+            writes.Add(name);
+            values[name] = value;
+        }));
+
+        Assert.Contains("inferno_damage", Assert.Throws<InvalidOperationException>(settings.Verify).Message);
+        settings.Apply();
+        settings.Verify();
+        Assert.Equal(20m, values["inferno_damage"]);
+        settings.Restore();
+        Assert.Equal(new[] { "inferno_damage", "inferno_damage" }, writes);
+        Assert.Equal(before, values.ToArray());
+    }
+
+    [Fact]
+    public void Partial_CVar_write_rolls_back_and_stop_does_not_overwrite_a_later_owner()
+    {
+        var values = InfectionSettings.Definitions.ToDictionary(d => d.Name, _ => 7m);
+        var writes = new List<string>();
+        bool throwOnce = true;
+        var settings = new InfectionSettings(name => new(() => values[name], v =>
+        {
+            writes.Add(name);
+            values[name] = v;
+            if (name == "mp_give_player_c4" && throwOnce)
+            {
+                throwOnce = false;
+                throw new InvalidOperationException("failed after write");
+            }
+        }));
+        Assert.Throws<InvalidOperationException>(settings.Apply);
+        settings.Restore();
+        Assert.All(values.Values, value => Assert.Equal(7, value));
+        Assert.Equal(new[] { "mp_ignore_round_win_conditions", "mp_give_player_c4", "mp_give_player_c4",
+            "mp_ignore_round_win_conditions" }, writes);
+        settings.Apply();
+        settings.Verify();
+        values["mp_timelimit"] = 20;
+        settings.Restore();
+        Assert.Equal(20m, values["mp_timelimit"]);
+        Assert.Equal(7m, values["mp_give_player_c4"]);
+        Assert.Equal(7m, values["mp_ignore_round_win_conditions"]);
+    }
+}

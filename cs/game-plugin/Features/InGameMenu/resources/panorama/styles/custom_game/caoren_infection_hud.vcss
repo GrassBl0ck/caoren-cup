@@ -1,0 +1,74 @@
+.InfectionHudRoot {
+    width: 100%;
+    height: 100%;
+}
+
+.InfectionHud {
+    horizontal-align: center;
+    vertical-align: top;
+    width: 72%;
+    margin-top: 13%;
+    flow-children: down;
+}
+
+.InfectionHud .InfectionHidden,
+.InfectionHud.InfectionHidden {
+    visibility: collapse;
+}
+
+.InfectionRoundLine,
+.InfectionEvent {
+    horizontal-align: center;
+    flow-children: right;
+}
+
+.InfectionHud Label {
+    vertical-align: center;
+    color: #f4f7fa;
+    text-shadow: 0px 1px 3px 2.0 #080d14;
+    font-size: 18px;
+}
+
+.InfectionHud .InfectionClock {
+    min-width: 71px;
+    margin: 0px 14px;
+    font-size: 23px;
+    font-weight: bold;
+    text-align: center;
+}
+
+.InfectionHud .InfectionRole {
+    font-weight: bold;
+}
+
+.InfectionGuard .InfectionRole {
+    color: #a2eac0;
+}
+
+.InfectionTerrorist .InfectionRole {
+    color: #ffb4a6;
+}
+
+.InfectionHud .InfectionObjective {
+    margin-left: 12px;
+}
+
+.InfectionEvent {
+    margin-top: 7px;
+}
+
+.InfectionHud .InfectionEventLabel,
+.InfectionHud .InfectionEventClock {
+    color: #ffdf8a;
+    font-weight: bold;
+}
+
+.InfectionHud .InfectionEventClock {
+    margin-left: 8px;
+}
+
+.InfectionHud .InfectionSpawn {
+    horizontal-align: center;
+    margin-top: 7px;
+    color: #d0eafc;
+}

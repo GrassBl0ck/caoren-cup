@@ -94,11 +94,16 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
     if (!isLoadedGameMode(matchOptions.gameModeId!, deps.getAvailableGameModes?.())) {
       return res.status(400).json({ success: false, error: `模式尚未加载：${matchOptions.gameModeId}`, phase });
     }
+    const requestedMap = String(req.body?.mapName || '').trim() || undefined;
+    const infectionMap = GAME_MODE_MANIFESTS.infection.requiredMap;
+    if (matchOptions.gameModeId === 'infection' && requestedMap && requestedMap.toLowerCase() !== infectionMap) {
+      return res.status(400).json({ success: false, error: '生化模式只支持原版沙二（de_dust2）。', phase });
+    }
     deps.enqueuePluginCommand('GAME_MODE_START', {
       modeId: matchOptions.gameModeId,
       warmupSeconds: matchOptions.gameModeWarmupSeconds,
       cvarOverrides: matchOptions.gameModeCvarOverrides,
-      mapName: String(req.body?.mapName || '').trim() || undefined,
+      mapName: matchOptions.gameModeId === 'infection' ? infectionMap : requestedMap,
       label: `启动 ${matchOptions.gameModeId} 模式`,
     });
     deps.notify(`正在启动 ${GAME_MODE_MANIFESTS[matchOptions.gameModeId].displayName}，即将进入 Warmup。`);

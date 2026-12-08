@@ -36,7 +36,12 @@ internal sealed partial class ClassicScopedPresets
     public void Init(CaorenCupPlugin plugin)
     {
         plugin.RegisterListener<Listeners.OnTick>(Tick);
-        plugin.RegisterEventHandler<EventRoundPrestart>((_, _) => { _receivedThisRound.Clear(); return HookResult.Continue; });
+        plugin.RegisterEventHandler<EventRoundPrestart>((_, _) =>
+        {
+            _receivedThisRound.Clear();
+            if (_roundShot != null) _shots.Reclaim();
+            return HookResult.Continue;
+        });
         plugin.RegisterEventHandler<EventRoundStart>((_, _) => { SupplyRoundShots(); return HookResult.Continue; });
         plugin.RegisterEventHandler<EventPlayerSpawn>((e, _) => {
             if (e.Userid is { IsValid:true } p && _roundShot != null) {
@@ -96,6 +101,9 @@ internal sealed partial class ClassicScopedPresets
     }
 
     public void ClearShots() => _shots.Clear();
+
+    internal bool HasRoundShotImmunity(CCSPlayerPawn pawn, float now) =>
+        _shots.Protection(pawn.EntityHandle.Raw, now, temporaryOnly: true) == 0;
 
     public void Clear()
     {

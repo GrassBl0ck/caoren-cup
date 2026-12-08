@@ -96,3 +96,16 @@ test('unbalanced requires the provider and retains unequal roster rules', () => 
   assert.equal(isLoadedGameMode('unbalanced', ['competitive']), false);
   assert.equal(isLoadedGameMode('unbalanced', ['unbalanced']), true);
 });
+
+test('infection is advertised only by a loaded provider and has no web-scored match', () => {
+  assert.equal(normalizeGameModeId('infection'), 'infection');
+  assert.equal(GAME_MODE_MANIFESTS.infection.requiredMap, 'de_dust2');
+  assert.equal(isLoadedGameMode('infection'), false);
+  assert.equal(isLoadedGameMode('infection', ['random']), false);
+  assert.equal(isLoadedGameMode('infection', ['infection']), true);
+  const gameModeCvarOverrides = normalizeGameModeOverrides('infection', { mp_roundtime_defuse: '1', mp_halftime: '1' });
+  assert.deepEqual(gameModeCvarOverrides, {});
+  const rules = getGameModeRoundRules('infection', { gameModeCvarOverrides });
+  assert.equal(rules.halftimeEnabled, false);
+  assert.deepEqual(getRoundOutcome(rules, 60, 0, 60), { finished: false, winner: null });
+});

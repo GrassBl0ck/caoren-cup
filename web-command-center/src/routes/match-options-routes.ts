@@ -1,6 +1,6 @@
 import type { Express, Request } from 'express';
 import { GamePhase, GameModeId, MatchOptions } from '../types';
-import { isLoadedGameMode } from '../game-mode';
+import { GAME_MODE_MANIFESTS, isLoadedGameMode } from '../game-mode';
 import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from '../duel-config';
 
 type RegisterMatchOptionsRoutesDeps = {
@@ -49,8 +49,9 @@ export function registerMatchOptionsRoutes(app: Express, deps: RegisterMatchOpti
       });
     }
 
-    if (rawOptions.gameModeId === 'chaos' && !isLoadedGameMode('chaos', deps.getAvailableGameModes?.())) {
-      return res.status(400).json({ success: false, error: '规则轮盘插件尚未加载', phase });
+    const modeId = rawOptions.gameModeId;
+    if ((modeId === 'chaos' || modeId === 'infection') && !isLoadedGameMode(modeId, deps.getAvailableGameModes?.())) {
+      return res.status(400).json({ success: false, error: `${GAME_MODE_MANIFESTS[modeId].displayName}插件尚未加载`, phase });
     }
     const matchOptions = deps.applyMatchOptions(rawOptions);
 

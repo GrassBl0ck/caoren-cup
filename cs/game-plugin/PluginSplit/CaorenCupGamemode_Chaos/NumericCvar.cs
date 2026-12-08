@@ -34,6 +34,17 @@ internal static class NumericCvar
             c.SetValue(value);
             if (!c.GetPrimitiveValue<T>().Equals(value)) throw new InvalidOperationException("参数未生效："+c.Name);
         } catch { c.SetValue(previous); throw; }
-        return () => { if (c.GetPrimitiveValue<T>().Equals(value)) c.SetValue(previous); };
+        return () => RestoreIfOwned(() => c.GetPrimitiveValue<T>(), restored =>
+        {
+            c.SetValue(restored);
+            if (!c.GetPrimitiveValue<T>().Equals(restored))
+                throw new InvalidOperationException("参数恢复失败：" + c.Name);
+        }, value, previous);
+    }
+
+    internal static void RestoreIfOwned<T>(Func<T> read, Action<T> write, T last, T previous)
+        where T : IEquatable<T>
+    {
+        if (read().Equals(last)) write(previous);
     }
 }

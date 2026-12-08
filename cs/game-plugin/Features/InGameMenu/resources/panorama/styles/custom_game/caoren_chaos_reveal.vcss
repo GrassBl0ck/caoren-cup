@@ -7,13 +7,10 @@
 .Heading { horizontal-align: center; color: #fff9eb; font-size: 39px; font-weight: bold; margin-bottom: 16px; text-shadow: 0px 2px 4px 2.0 #0c141b; }
 .Rail { width: 1104px; height: 216px; horizontal-align: center; }
 .Window { width: 1104px; height: 192px; vertical-align: center; overflow: clip clip; background-color: #101920a8; }
-/* All cards have resting layout bounds inside the window. Only the artwork moves:
-   Panorama otherwise paints only the final visible portion of a long reel.
-   Use one continuous ease for the whole moving stroke; extra position keys would
-   restart the easing partway through braking. Both ends have zero velocity.
-   Each pass moves 20 cells. At the changeover only offscreen banks wrap right.
-   Five runs share the same five lanes. Each animation holds its stop past the
-   server's reveal time and is removed before its unused return-to-rest keyframe. */
+/* Each tile rests inside the clip window so Panorama paints every moving bank.
+   The first half moves 20 card pitches: 20 linear intervals follow a quadratic
+   ease-out, starting fast and slowing to the marker. The second half holds the
+   final position while the server reveals the result or switches to the next batch. */
 .Track { width: 1104px; height: 192px; }
 .Lane0 { x: 0px; }
 .Lane1 { x: 228px; }
@@ -21,98 +18,154 @@
 .Lane3 { x: 684px; }
 .Lane4 { x: 912px; }
 
-.Tile.Run0, .Track.First .Tile { opacity: 1; }
-.Track.First .Tile { animation-duration: 8.70s; }
-.Track.Second .Tile { animation-duration: 6.80s; }
-.Track.First .Run0 { animation-name: ChaosFirst0; }
-@keyframes 'ChaosFirst0' {
+.Tile.Run0, .Spinning .Track .Tile { opacity: 1; }
+.Spinning .Track .Tile { animation-duration: 6s; }
+.Fast.Spinning .Track .Tile { animation-duration: 3s; }
+.Spinning .Track .Run0 { animation-name: ChaosSpin0; }
+@keyframes 'ChaosSpin0' {
     0% { transform: translateX(0px); }
+    2.5% { transform: translateX(-445px); }
+    5% { transform: translateX(-866px); }
+    7.5% { transform: translateX(-1265px); }
+    10% { transform: translateX(-1642px); }
+    12.5% { transform: translateX(-1995px); }
+    15% { transform: translateX(-2326px); }
+    17.5% { transform: translateX(-2633px); }
+    20% { transform: translateX(-2918px); }
+    22.5% { transform: translateX(-3181px); }
+    25% { transform: translateX(-3420px); }
+    27.5% { transform: translateX(-3637px); }
+    30% { transform: translateX(-3830px); }
+    32.5% { transform: translateX(-4001px); }
+    35% { transform: translateX(-4150px); }
+    37.5% { transform: translateX(-4275px); }
+    40% { transform: translateX(-4378px); }
+    42.5% { transform: translateX(-4457px); }
+    45% { transform: translateX(-4514px); }
+    47.5% { transform: translateX(-4549px); }
     50% { transform: translateX(-4560px); }
-    99% { transform: translateX(-4560px); }
-    100% { transform: translateX(0px); }
+    100% { transform: translateX(-4560px); }
 }
-.Track.First .Run1 { animation-name: ChaosFirst1; }
-@keyframes 'ChaosFirst1' {
+.Spinning .Track .Run1 { animation-name: ChaosSpin1; }
+@keyframes 'ChaosSpin1' {
     0% { transform: translateX(1140px); }
+    2.5% { transform: translateX(695px); }
+    5% { transform: translateX(274px); }
+    7.5% { transform: translateX(-125px); }
+    10% { transform: translateX(-502px); }
+    12.5% { transform: translateX(-855px); }
+    15% { transform: translateX(-1186px); }
+    17.5% { transform: translateX(-1493px); }
+    20% { transform: translateX(-1778px); }
+    22.5% { transform: translateX(-2041px); }
+    25% { transform: translateX(-2280px); }
+    27.5% { transform: translateX(-2497px); }
+    30% { transform: translateX(-2690px); }
+    32.5% { transform: translateX(-2861px); }
+    35% { transform: translateX(-3010px); }
+    37.5% { transform: translateX(-3135px); }
+    40% { transform: translateX(-3238px); }
+    42.5% { transform: translateX(-3317px); }
+    45% { transform: translateX(-3374px); }
+    47.5% { transform: translateX(-3409px); }
     50% { transform: translateX(-3420px); }
-    99% { transform: translateX(-3420px); }
-    100% { transform: translateX(0px); }
+    100% { transform: translateX(-3420px); }
 }
-.Track.First .Run2 { animation-name: ChaosFirst2; }
-@keyframes 'ChaosFirst2' {
+.Spinning .Track .Run2 { animation-name: ChaosSpin2; }
+@keyframes 'ChaosSpin2' {
     0% { transform: translateX(2280px); }
+    2.5% { transform: translateX(1835px); }
+    5% { transform: translateX(1414px); }
+    7.5% { transform: translateX(1015px); }
+    10% { transform: translateX(638px); }
+    12.5% { transform: translateX(285px); }
+    15% { transform: translateX(-46px); }
+    17.5% { transform: translateX(-353px); }
+    20% { transform: translateX(-638px); }
+    22.5% { transform: translateX(-901px); }
+    25% { transform: translateX(-1140px); }
+    27.5% { transform: translateX(-1357px); }
+    30% { transform: translateX(-1550px); }
+    32.5% { transform: translateX(-1721px); }
+    35% { transform: translateX(-1870px); }
+    37.5% { transform: translateX(-1995px); }
+    40% { transform: translateX(-2098px); }
+    42.5% { transform: translateX(-2177px); }
+    45% { transform: translateX(-2234px); }
+    47.5% { transform: translateX(-2269px); }
     50% { transform: translateX(-2280px); }
-    99% { transform: translateX(-2280px); }
-    100% { transform: translateX(0px); }
+    100% { transform: translateX(-2280px); }
 }
-.Track.First .Run3 { animation-name: ChaosFirst3; }
-@keyframes 'ChaosFirst3' {
+.Spinning .Track .Run3 { animation-name: ChaosSpin3; }
+@keyframes 'ChaosSpin3' {
     0% { transform: translateX(3420px); }
+    2.5% { transform: translateX(2975px); }
+    5% { transform: translateX(2554px); }
+    7.5% { transform: translateX(2155px); }
+    10% { transform: translateX(1778px); }
+    12.5% { transform: translateX(1425px); }
+    15% { transform: translateX(1094px); }
+    17.5% { transform: translateX(787px); }
+    20% { transform: translateX(502px); }
+    22.5% { transform: translateX(239px); }
+    25% { transform: translateX(0px); }
+    27.5% { transform: translateX(-217px); }
+    30% { transform: translateX(-410px); }
+    32.5% { transform: translateX(-581px); }
+    35% { transform: translateX(-730px); }
+    37.5% { transform: translateX(-855px); }
+    40% { transform: translateX(-958px); }
+    42.5% { transform: translateX(-1037px); }
+    45% { transform: translateX(-1094px); }
+    47.5% { transform: translateX(-1129px); }
     50% { transform: translateX(-1140px); }
-    99% { transform: translateX(-1140px); }
-    100% { transform: translateX(0px); }
+    100% { transform: translateX(-1140px); }
 }
-.Track.First .Run4 { animation-name: ChaosFirst4; }
-@keyframes 'ChaosFirst4' {
+.Spinning .Track .Run4 { animation-name: ChaosSpin4; }
+@keyframes 'ChaosSpin4' {
     0% { transform: translateX(4560px); }
+    2.5% { transform: translateX(4115px); }
+    5% { transform: translateX(3694px); }
+    7.5% { transform: translateX(3295px); }
+    10% { transform: translateX(2918px); }
+    12.5% { transform: translateX(2565px); }
+    15% { transform: translateX(2234px); }
+    17.5% { transform: translateX(1927px); }
+    20% { transform: translateX(1642px); }
+    22.5% { transform: translateX(1379px); }
+    25% { transform: translateX(1140px); }
+    27.5% { transform: translateX(923px); }
+    30% { transform: translateX(730px); }
+    32.5% { transform: translateX(559px); }
+    35% { transform: translateX(410px); }
+    37.5% { transform: translateX(285px); }
+    40% { transform: translateX(182px); }
+    42.5% { transform: translateX(103px); }
+    45% { transform: translateX(46px); }
+    47.5% { transform: translateX(11px); }
     50% { transform: translateX(0px); }
-    99% { transform: translateX(0px); }
     100% { transform: translateX(0px); }
 }
-.Track.Second .Run0 { animation-name: ChaosSecond0; }
-@keyframes 'ChaosSecond0' {
-    0% { transform: translateX(1140px); }
-    50% { transform: translateX(-3420px); }
-    99% { transform: translateX(-3420px); }
-    100% { transform: translateX(0px); }
-}
-.Track.Second .Run1 { animation-name: ChaosSecond1; }
-@keyframes 'ChaosSecond1' {
-    0% { transform: translateX(2280px); }
-    50% { transform: translateX(-2280px); }
-    99% { transform: translateX(-2280px); }
-    100% { transform: translateX(0px); }
-}
-.Track.Second .Run2 { animation-name: ChaosSecond2; }
-@keyframes 'ChaosSecond2' {
-    0% { transform: translateX(3420px); }
-    50% { transform: translateX(-1140px); }
-    99% { transform: translateX(-1140px); }
-    100% { transform: translateX(0px); }
-}
-.Track.Second .Run3 { animation-name: ChaosSecond3; }
-@keyframes 'ChaosSecond3' {
-    0% { transform: translateX(4560px); }
-    50% { transform: translateX(0px); }
-    99% { transform: translateX(0px); }
-    100% { transform: translateX(0px); }
-}
-.Track.Second .Run4 { animation-name: ChaosSecond4; }
-@keyframes 'ChaosSecond4' {
-    0% { transform: translateX(0px); }
-    50% { transform: translateX(-4560px); }
-    99% { transform: translateX(-4560px); }
-    100% { transform: translateX(0px); }
-}
-.Tile { width: 220px; height: 192px; opacity: 0; transform: translateX(0px); animation-iteration-count: 1; animation-timing-function: cubic-bezier(0.10, 0, 0.035, 1); background-color: #485660; border: 2px solid #080b0eee; }
+.Tile { width: 220px; height: 192px; opacity: 0; transform: translateX(0px); animation-iteration-count: 1; animation-timing-function: linear; animation-fill-mode: forwards; background-color: #485660; border: 2px solid #080b0eee; }
 .Stamp { width: 76%; height: 76%; horizontal-align: center; vertical-align: center; background-size: contain; background-repeat: no-repeat; background-position: center; opacity: 0.40; }
 .Title { width: 95%; horizontal-align: center; vertical-align: center; text-align: center; font-size: 32px; font-weight: bold; white-space: normal; color: #fffaf0; text-shadow: 0px 1px 3px 1.5 #152026a8; text-overflow: shrink; }
 .Type { x: 12px; y: 10px; font-size: 15px; color: #fff7e4c9; }
 .MarkerUpper, .MarkerLower { horizontal-align: center; width: 3px; height: 68px; background-color: #ffe09a; }
 .MarkerLower { vertical-align: bottom; }
-.Picked { border: 2px solid #ffe7b0; }
+.Settled .Stop { border: 2px solid #ffe7b0; }
 .Results { max-width: 1100px; horizontal-align: center; margin-top: 16px; flow-children: right-wrap; }
 .Result { border: 2px solid #080b0eee; width: 440px; height: 78px; margin: 4px; visibility: collapse; opacity: 0; transition-property: opacity; transition-duration: .16s; }
-.Result.InGroup { visibility: visible; }
-.Result.Revealed { opacity: 1; }
+.Settled .Result { opacity: 1; }
+.Settled #result0, .Settled.Paired #result1 { visibility: visible; }
 .Result .Stamp { width: 90px; height: 70px; opacity: .30; }
 .ResultCopy { width: 96%; horizontal-align: center; vertical-align: center; flow-children: down; }
 .ResultTitle, .Summary { width: 100%; text-align: center; text-overflow: shrink; white-space: normal; color: #fffaf0; }
 .ResultTitle { font-size: 23px; font-weight: bold; }
 .Summary { font-size: 17px; }
-.Compact .Rail { visibility: collapse; }
-.Many .Results { width: 1072px; }
-.Many .Result { width: 260px; height: 98px; }
+.Rail.Lower { visibility: collapse; }
+.Paired .Rail.Lower { visibility: visible; }
+.Wheel.Combat { vertical-align: bottom; margin-bottom: 155px; transform-origin: 50% 100%; transform: scale3d(0.46, 0.46, 1); }
+.Combat .BrandRow, .Combat .Heading { visibility: collapse; }
 .Move { background-color: #117981fa; }
 .Move .Stamp { background-image: url("s2r://panorama/images/custom_game/chaos_move.vsvg"); }
 .Life { background-color: #a93655fa; }

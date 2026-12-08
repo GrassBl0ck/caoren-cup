@@ -10,74 +10,69 @@ internal sealed class ChaosRevealHud : IRevealSurface
 {
     private static readonly string[] Themes = ["Move", "Life", "Throw", "Shoot", "Gear", "Intel", "Other"];
     private CCSCustomHudLayout? _hud;
-    private RevealDraw? _pending;
-    private bool _withStrip;
-    private const int ResultSlots = 8; // Existing Panorama layout: result0 through result7.
-    internal static RevealCard VisibleResult(RevealCard[] results, int index) =>
-        index == ResultSlots - 1 && results.Length > ResultSlots
-            ? new("更多修改", "完整词条见聊天栏。", "规则")
-            : results[index];
-    private int _card, _selected;
+    private RevealDraw? _draw;
+    private int _card;
     private float _nextCard;
     private readonly HashSet<(string Panel, string Class)> _enabled = [];
+    private readonly Dictionary<string, string> _themes = [];
     private readonly HashSet<uint> _guideReaders = [];
     private float _nextAudienceUpdate;
 
-    public bool Prepare(RevealDraw draw, bool compact)
+    public bool Prepare(RevealDraw draw)
     {
         Remove();
         _hud = Utilities.CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
         if (_hud == null) return false;
         _hud.StrLayout = "panorama/layout/custom_game/caoren_chaos_reveal.xml";
         _hud.DispatchSpawn();
-        _pending = draw;
-        _withStrip = !compact;
-        _card = 0;
-        _selected = Math.Min(draw.Results.Length, ResultSlots);
+        _draw = draw;
         _nextCard = Server.CurrentTime + .05f;
         return _hud.IsValid;
     }
 
+    private static string Slot(int lane, int card) => $"slot{lane}_{card}";
+
     public bool AdvancePreparation(float now)
     {
         if (_hud is not { IsValid: true }) throw new InvalidOperationException("轮盘布局已被移除。");
-        if (_pending is not { } draw) return true;
+        var strips = _draw!.Strips;
+        int total = strips.Length * RevealDraw.CardCount;
+        if (_card == total) return true;
         if (now < _nextCard) return false;
-        // Anchor to this tick: after a server hitch we never catch up by sending all remaining cards.
         _nextCard = now + .05f;
-        int stripLength = _withStrip ? draw.Strip.Length : 0;
-        if (_card < stripLength)
-            Bind("slot" + _card, draw.Strip[_card], false);
-        else
-        {
-            int result = _card - stripLength;
-            Bind("result" + result, VisibleResult(draw.Results, result), true);
-            Class("result" + result, "InGroup");
-        }
-        if (++_card < stripLength + _selected) return false;
-        _pending = null;
-        return true;
+        int lane = _card / RevealDraw.CardCount;
+        int card = _card % RevealDraw.CardCount;
+        Bind(Slot(lane, card), strips[lane][card], false);
+        return ++_card == total;
     }
+
     public void Show(bool compact)
     {
-        _withStrip &= !compact;
-        if (_selected > 2) Class("chaos", "Many");
-        if (compact) Class("chaos", "Compact");
+        Class("chaos", "Combat", compact);
         RefreshAudience(Server.CurrentTime);
         Class("chaos", "Visible");
     }
-    public void StartFirst() => Class("track", "First");
-    public void PinFirst()
+
+    public void LoadBatch(int batch)
     {
-        Class("slot" + RevealDraw.FirstStop, "Picked");
-        Class("result0", "Revealed");
+        var cards = _draw!.Batch(batch);
+        Class("chaos", "Spinning", false);
+        Class("chaos", "Settled", false);
+        Class("chaos", "Paired", cards.Length == 2);
+        for (int lane = 0; lane < cards.Length; lane++)
+        {
+            Bind(Slot(lane, RevealDraw.Stop), cards[lane], false);
+            Bind("result" + lane, cards[lane], true);
+        }
     }
-    public void StartSecond() => Class("track", "Second");
-    public void ShowResults()
+
+    public void Spin(bool fast)
     {
-        if (_withStrip) Class("slot" + (_selected == 2 ? RevealDraw.SecondStop : RevealDraw.FirstStop), "Picked");
-        for (int i = 0; i < _selected; i++) Class("result" + i, "Revealed");
+        Class("chaos", "Fast", fast);
+        Class("chaos", "Spinning");
     }
+
+    public void PinBatch() => Class("chaos", "Settled");
     public void RefreshAudience(float now)
     {
         if (_hud is not { IsValid: true } hud || now < _nextAudienceUpdate) return;
@@ -109,21 +104,27 @@ internal sealed class ChaosRevealHud : IRevealSurface
     {
         var old = _hud;
         _hud = null;
-        _pending = null;
+        _draw = null;
+        _card = 0;
         _enabled.Clear();
+        _themes.Clear();
         _guideReaders.Clear();
         _nextAudienceUpdate = 0;
         if (old is { IsValid: true }) old.Remove();
     }
 
-    private void Class(string panel, string css)
+    private void Class(string panel, string css, bool enabled = true)
     {
-        if (_enabled.Add((panel, css))) _hud!.SetHasClass(panel, css, true);
+        if (enabled ? _enabled.Add((panel, css)) : _enabled.Remove((panel, css)))
+            _hud!.SetHasClass(panel, css, enabled);
     }
 
     private void Bind(string panel, RevealCard card, bool result)
     {
-        Class(panel, Themes[Array.IndexOf(RevealCard.Categories, card.Category)]);
+        string theme = Themes[Array.IndexOf(RevealCard.Categories, card.Category)];
+        if (_themes.TryGetValue(panel, out var previous) && previous != theme) Class(panel, previous, false);
+        Class(panel, theme);
+        _themes[panel] = theme;
         // As in the in-game menu, labels inherit their variables from the dialog panel.
         var hud = _hud!;
         hud.SetDialogVariableString("dialog", panel + "_title", card.Title);

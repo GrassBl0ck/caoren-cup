@@ -9,6 +9,7 @@ import {
     RosterTeam,
     Team,
     LiveGameData,
+    GameModeId,
     GameModeRuntimeState,
 } from './types';
 import { getSession } from './session-manager';
@@ -1349,23 +1350,39 @@ export const markGameModeLiveFromRuntime = (modeId: string, roundKey = 'round-1'
     return true;
 };
 
-export const synchronizeRandomModeRuntime = (runtime: GameModeRuntimeState) => {
+export const synchronizeGameModeRuntime = (runtime: GameModeRuntimeState | undefined) => {
     const session = getSession();
-    if (session.matchOptions.matchRuntimeEnabled === true) return;
     const previous = session.gameModeRuntime;
+    if (!runtime) {
+        if (previous?.modeId === 'infection' && [GamePhase.PreGameSetup, GamePhase.LiveGame].includes(session.phase)) {
+            clearAllFlowTimers();
+            session.timerEndAt = null;
+            session.timerPhase = null;
+            session.phase = GamePhase.Lobby;
+        }
+        session.gameModeRuntime = undefined;
+        return;
+    }
+    if (session.matchOptions.matchRuntimeEnabled === true && runtime.modeId !== 'infection') return;
     const changed = !previous || previous.modeId !== runtime.modeId ||
         previous.revision !== runtime.revision || previous.lifecycle !== runtime.lifecycle;
-    if (changed && (runtime.modeId === 'random' || previous?.modeId === 'random')) {
+    const providerDrivesWebFlow = (modeId: GameModeId | undefined) => modeId === 'random' || modeId === 'infection';
+    if (changed && (providerDrivesWebFlow(runtime.modeId) || providerDrivesWebFlow(previous?.modeId))) {
         applyMatchOptions({ ...session.matchOptions, gameModeId: runtime.modeId, matchMode: runtime.modeId === 'duel' ? 'duel' : 'competitive' });
-        if (runtime.lifecycle === 'Lobby' || runtime.lifecycle === 'Warmup' || runtime.lifecycle === 'Stopped' || runtime.lifecycle === 'Live') {
+        if (runtime.lifecycle !== 'Error' || runtime.modeId === 'infection') {
             clearAllFlowTimers();
             session.timerEndAt = null;
             session.timerPhase = null;
             session.phase = runtime.lifecycle === 'Warmup' ? GamePhase.PreGameSetup : GamePhase.Lobby;
+            if (runtime.modeId === 'infection' && runtime.lifecycle === 'Live') {
+                session.phase = GamePhase.LiveGame;
+                session.liveGameData = createEmptyLiveGameData();
+                session.liveGameData.matchController = 'caoren';
+            }
         }
     }
     session.gameModeRuntime = runtime;
-    if (runtime.lifecycle === 'Live') markGameModeLiveFromRuntime(runtime.modeId);
+    if (runtime.lifecycle === 'Live' && runtime.modeId !== 'infection') markGameModeLiveFromRuntime(runtime.modeId);
 };
 
 const performPhaseTransition = (to: GamePhase) => {
@@ -1605,7 +1622,7 @@ const applyMatchOptions = (rawOptions: unknown) => {
         gameModeWarmupSeconds: Math.max(1, Math.min(300, Math.floor(Number(raw.gameModeWarmupSeconds || manifest.defaultWarmupSeconds)))),
         gameModeCvarOverrides: normalizeGameModeOverrides(gameModeId, raw.gameModeCvarOverrides),
         matchMode: raw.matchMode === 'duel' ? 'duel' : 'competitive',
-        matchController: requestedMatchMode === 'duel' ? 'caoren' : requestedMatchController,
+        matchController: requestedMatchMode === 'duel' || gameModeId === 'infection' ? 'caoren' : requestedMatchController,
         matchRuntimeEnabled: raw.matchRuntimeEnabled === true && requestedMatchController === 'caoren' && ['competitive','ability'].includes(gameModeId) && requestedMatchMode !== 'duel',
         undercoverModeEnabled: undercoverEnabled,
         caorenModifiersEnabled: raw.caorenModifiersEnabled === true,
@@ -1621,7 +1638,7 @@ const applyMatchOptions = (rawOptions: unknown) => {
 
         teamAName: normalizeTeamName((rawOptions as any)?.teamAName, 'A队'),
         teamBName: normalizeTeamName((rawOptions as any)?.teamBName, 'B队'),
-        abilityModeEnabled: requestedMatchMode !== 'duel' && currentAbilityOptions.abilityModeEnabled,
+        abilityModeEnabled: requestedMatchMode !== 'duel' && gameModeId !== 'infection' && currentAbilityOptions.abilityModeEnabled,
         abilityBanCountPerTeam: currentAbilityOptions.abilityBanCountPerTeam,
         abilityBanSeconds: currentAbilityOptions.abilityBanSeconds,
         abilityDraftBatchSeconds: currentAbilityOptions.abilityDraftBatchSeconds,

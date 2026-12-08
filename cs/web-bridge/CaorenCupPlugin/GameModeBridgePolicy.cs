@@ -7,6 +7,12 @@ public sealed record ServerActivityHeartbeat(string ModeId, string Phase);
 
 public static class GameModeBridgePolicy
 {
+    private const string InfectionMode = "infection";
+
+    public static bool IsAdvertised(GameModeDescriptor descriptor, string? currentMap) =>
+        descriptor.Available && GameModeCommandPolicy.IsAllowedMode(descriptor.Id) &&
+        (descriptor.Id != InfectionMode || (!string.IsNullOrWhiteSpace(currentMap) && descriptor.SupportsMap(currentMap)));
+
     public static object? ToHeartbeatState(ActiveGameModeState? state) => state is null || !GameModeCommandPolicy.IsAllowedMode(state.ModeId) ? null : new
     {
         state.ModeId, Lifecycle = state.Lifecycle.ToString(), state.WarmupSeconds, state.Revision, state.Error,
@@ -26,7 +32,7 @@ public static class GameModeBridgePolicy
                 _ => null,
             };
         }
-        if (coreState is not { ModeId: { } id } || !CaorenCupFirstRoundGuideAccess.SupportsMode(id)) return null;
+        if (coreState is not { ModeId: { } id } || (id != InfectionMode && !CaorenCupFirstRoundGuideAccess.SupportsMode(id))) return null;
         return coreState.Lifecycle switch
         {
             GameModeLifecycleState.Warmup => new(id, "warmup"),
@@ -42,15 +48,33 @@ public static class GameModeBridgePolicy
             or MatchStage.Overtime or MatchStage.Recovering;
 
     public static bool CanPublishMatchTelemetry(bool localMatchActive, string? waitingMode,
-        GameModeLifecycleState? coreLifecycle = null, bool hostedMatchActive = false) =>
-        !localMatchActive && waitingMode is not ("deathmatch" or "warmup") &&
+        GameModeLifecycleState? coreLifecycle = null, bool hostedMatchActive = false, string? coreModeId = null) =>
+        !localMatchActive && coreModeId != InfectionMode && waitingMode is not ("deathmatch" or "warmup") &&
         (hostedMatchActive || coreLifecycle is null or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping);
 
+    internal static bool CanStopWebStartedInfection(ICaorenCupGameModeRuntime? runtime, string? webStartedInfectionMatchId) =>
+        webStartedInfectionMatchId is not null &&
+        string.Equals(webStartedInfectionMatchId, ReadLocalInfectionMatchId(runtime), StringComparison.Ordinal);
+
+    private static string? ReadLocalInfectionMatchId(ICaorenCupGameModeRuntime? runtime) =>
+        runtime?.IsLocalMatchActive == true &&
+        runtime.State is { ModeId: InfectionMode, MatchId: { Length: > 0 } matchId } ? matchId : null;
+
     public static GameModeResult Apply(ICaorenCupGameModeRuntime? runtime, string type, string modeId,
-        IReadOnlyDictionary<string, string> overrides, int? warmupSeconds = null, string? mapName = null)
+        IReadOnlyDictionary<string, string> overrides, int? warmupSeconds = null, string? mapName = null,
+        string? currentMap = null)
+    {
+        string? webStartedInfectionMatchId = null;
+        return Apply(runtime, type, modeId, overrides, ref webStartedInfectionMatchId, warmupSeconds, mapName, currentMap);
+    }
+
+    internal static GameModeResult Apply(ICaorenCupGameModeRuntime? runtime, string type, string modeId,
+        IReadOnlyDictionary<string, string> overrides, ref string? webStartedInfectionMatchId,
+        int? warmupSeconds = null, string? mapName = null, string? currentMap = null)
     {
         if (runtime is null) return GameModeResult.Fail("模式管理尚未加载。");
-        if (runtime.IsLocalMatchActive) return GameModeResult.Fail("本地比赛运行中，不接受网页模式操作。");
+        if (runtime.IsLocalMatchActive && (type != "GAME_MODE_STOP" || !CanStopWebStartedInfection(runtime, webStartedInfectionMatchId)))
+            return GameModeResult.Fail("本地比赛运行中，不接受网页模式操作。");
         if (modeId.Length > 0 && !GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("该模式不接受网页操作。");
         if (type == "GAME_MODE_STOP")
         {
@@ -63,6 +87,8 @@ public static class GameModeBridgePolicy
         if (!GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("未知模式。");
         var descriptor = runtime.AvailableModes.FirstOrDefault(mode => mode.Id == modeId && mode.Available);
         if (descriptor is null) return GameModeResult.Fail($"模式未加载：{modeId}");
+        if (modeId == InfectionMode && (!IsAdvertised(descriptor, currentMap) || !descriptor.SupportsMap(mapName)))
+            return GameModeResult.Fail("生化模式只能在当前原版沙二（de_dust2）启动，请先切图。");
         if (warmupSeconds is < 1 or > 300) return GameModeResult.Fail("热身秒数必须在1至300之间。");
         var validation = GameModeCvarValidator.Validate(descriptor, overrides, webSource: true);
         if (!validation.Success) return validation;
@@ -73,14 +99,19 @@ public static class GameModeBridgePolicy
             var result = runtime.SetOverride(item.Key, item.Value, webSource: true);
             if (!result.Success) return result;
         }
-        return type == "GAME_MODE_START" ? runtime.Start(mapName, warmupSeconds) : selected;
+        if (type != "GAME_MODE_START") return selected;
+
+        var started = runtime.Start(mapName, warmupSeconds);
+        if (started.Success && modeId == InfectionMode && ReadLocalInfectionMatchId(runtime) is { } matchId)
+            webStartedInfectionMatchId = matchId;
+        return started;
     }
 
-    public static bool MatchesRandomHeartbeat(PluginHeartbeatResponse? response, ActiveGameModeState? current, bool waitingActive = false)
+    public static bool MatchesProviderHeartbeat(PluginHeartbeatResponse? response, ActiveGameModeState? current, bool waitingActive = false)
     {
         // A fresh heartbeat from a waiting activity need not agree with the room's selected formal mode.
         if (waitingActive && current?.Lifecycle is not (GameModeLifecycleState.Warmup or GameModeLifecycleState.Live)) return true;
-        if (current?.ModeId != "random" && response?.GameModeId != "random") return true;
+        if (current?.ModeId is not ("random" or InfectionMode) && response?.GameModeId is not ("random" or InfectionMode)) return true;
         return current is not null && response is not null && response.GameModeId == current.ModeId && response.GameModeRevision == current.Revision;
     }
 }

@@ -42,8 +42,8 @@ public partial class AccuracyFeature : ICaorenFeature
     private readonly Dictionary<string, int?> _schemaOffsetCache = new();
 
     // 写入缓存，避免每 Tick 对已经写过的值重复乘法，导致倍率叠加。
-    private readonly Dictionary<string, FloatWriteCache> _floatWriteCache = new();
-    private readonly Dictionary<string, IntWriteCache> _intWriteCache = new();
+    private readonly Dictionary<(uint Weapon, string Field), FloatWriteCache> _floatWriteCache = new();
+    private readonly Dictionary<(uint Weapon, string Field), IntWriteCache> _intWriteCache = new();
 
     private static readonly HashSet<string> IgnoredWeaponNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -105,7 +105,7 @@ public partial class AccuracyFeature : ICaorenFeature
         _inaccuracyHook = null;
         try
         {
-            RestoreAllActiveWeapons();
+            RestoreAllWrittenWeapons();
         }
         catch
         {
@@ -145,7 +145,7 @@ public partial class AccuracyFeature : ICaorenFeature
         {
             try
             {
-                RestoreAllActiveWeapons();
+                RestoreAllWrittenWeapons();
             }
             catch
             {
@@ -255,7 +255,7 @@ public partial class AccuracyFeature : ICaorenFeature
         // 切换配置前，尽量把当前活跃武器恢复到模块写入前的数值，避免旧倍率残留。
         try
         {
-            RestoreAllActiveWeapons();
+            RestoreAllWrittenWeapons();
         }
         catch
         {
@@ -483,7 +483,7 @@ public partial class AccuracyFeature : ICaorenFeature
         if (!TryReadFloat(entity, className, fieldName, out float current))
             return;
 
-        string key = GetEntityFieldKey(entity, className, fieldName);
+        var key = (entity.EntityHandle.Raw, fieldName);
 
         if (_floatWriteCache.TryGetValue(key, out var cache) && NearlyEqual(current, cache.Written))
             return;
@@ -517,7 +517,7 @@ public partial class AccuracyFeature : ICaorenFeature
         if (!TryReadInt(entity, className, fieldName, out int current))
             return;
 
-        string key = GetEntityFieldKey(entity, className, fieldName);
+        var key = (entity.EntityHandle.Raw, fieldName);
 
         if (_intWriteCache.TryGetValue(key, out var cache) && current == cache.Written)
             return;
@@ -544,14 +544,15 @@ public partial class AccuracyFeature : ICaorenFeature
         }
     }
 
-    private void RestoreAllActiveWeapons()
+    private void RestoreAllWrittenWeapons()
     {
-        foreach (var player in Utilities.GetPlayers())
+        // A weapon can be holstered, dropped or transferred before the round rotates.
+        // Restore by full entity handle (including serial), not by its current holder.
+        var affected = _floatWriteCache.Keys.Select(key => key.Weapon)
+            .Concat(_intWriteCache.Keys.Select(key => key.Weapon)).Distinct();
+        foreach (uint handle in affected)
         {
-            var weapon = GetActiveWeapon(player);
-            if (weapon == null || !weapon.IsValid)
-                continue;
-
+            if (new CHandle<CCSWeaponBase>(handle).Value is not { IsValid: true } weapon) continue;
             RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_fAccuracyPenalty");
             RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_flRecoilIndex");
             RestoreIntIfCached(weapon, WeaponSchemaClass, "m_iRecoilIndex");
@@ -562,7 +563,7 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void RestoreFloatIfCached(CEntityInstance entity, string className, string fieldName)
     {
-        string key = GetEntityFieldKey(entity, className, fieldName);
+        var key = (entity.EntityHandle.Raw, fieldName);
 
         if (!_floatWriteCache.TryGetValue(key, out var cache))
             return;
@@ -579,7 +580,7 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void RestoreIntIfCached(CEntityInstance entity, string className, string fieldName)
     {
-        string key = GetEntityFieldKey(entity, className, fieldName);
+        var key = (entity.EntityHandle.Raw, fieldName);
 
         if (!_intWriteCache.TryGetValue(key, out var cache))
             return;
@@ -690,11 +691,6 @@ public partial class AccuracyFeature : ICaorenFeature
             _schemaOffsetCache[key] = null;
             return false;
         }
-    }
-
-    private static string GetEntityFieldKey(CEntityInstance entity, string className, string fieldName)
-    {
-        return $"{entity.Handle.ToInt64()}:{className}:{fieldName}";
     }
 
     private static bool NearlyEqual(float a, float b)

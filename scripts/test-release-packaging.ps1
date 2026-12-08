@@ -24,7 +24,23 @@ function Put([string]$Relative, [string]$Text) {
 }
 
 $manifest = Read-ServerPackageManifest $repo
-Check (@($manifest.plugins).Count -eq 19) '19 buildable plugin projects and destinations'
+Check (@($manifest.plugins).Count -eq 20) '20 buildable plugin projects and destinations'
+$infectionAndBridge = @(Select-ReleaseModules $manifest @('CaorenCupGamemode_Infection', 'CaorenCupPlugin'))
+Check ($infectionAndBridge.Count -eq 2 -and
+    $infectionAndBridge[0].directory -ceq 'CaorenCupGamemodes/CaorenCupGamemode_Infection' -and
+    $infectionAndBridge[1].directory -ceq 'CaorenCupWebBridge/CaorenCupPlugin') 'Infection and the existing bridge retain distinct installation paths'
+$infectionFiles = @(Get-InfectionReleaseFiles -RepoRoot $repo -Project $infectionAndBridge[0].project)
+Check (($infectionFiles.Relative -join ',') -ceq 'maps/de_dust2.territory.json,LICENSE.SimpleZombieMode.txt') 'Infection has two exact project-side release inputs'
+$infectionStage = Resolve-ReleasePath $fixture 'infection-stage'
+$infectionDir = 'addons/counterstrikesharp/plugins/CaorenCup/' + $infectionAndBridge[0].directory
+$infectionRequired = @(Copy-InfectionReleaseFiles -Files $infectionFiles -Stage $infectionStage -PluginDirectory $infectionDir)
+Assert-ReleaseTree $infectionStage $infectionRequired
+foreach ($file in $infectionFiles) {
+    Check ((Get-FileHash -LiteralPath $file.Source).Hash -eq
+        (Get-FileHash -LiteralPath (Join-Path $infectionStage "$infectionDir/$($file.Relative)")).Hash) "Infection content retained byte for byte: $($file.Relative)"
+}
+$null = Put "infection-stage/$infectionDir/maps/de_dust2.nav" 'must not ship'
+Reject { Assert-ReleaseTree $infectionStage $infectionRequired } 'original Dust2 NAV blocked from release stage'
 $cfgs = @($manifest.plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig } | Sort-Object -Unique)
 Check (($cfgs -join ',') -eq 'default_ability.cfg,default_common.cfg,default_competitive.cfg,default_duel.cfg,default_rush.cfg,default_unbalanced.cfg') 'full server package includes every registered mode configuration'
 foreach ($cfg in $cfgs) {
@@ -48,7 +64,8 @@ Reject { Resolve-ReleasePath $fixture '../escape' } 'path traversal rejected'
 Reject { Resolve-ReleasePath $fixture $repo } 'absolute relative-path input rejected'
 foreach ($path in @('.env', '.env.production', 'data/player-preferences.json', 'runtime/identity-store.json',
     'node_modules/private.js', 'data/scores.db-wal', 'data/settings.sqlite', 'a.json.bak-old', 'backup_round001.txt',
-    'server_io.py', 'private.key', 'resources/a.vpk', 'Diagnostics/a.dll', 'friberg-game/a.ts')) {
+    'server_io.py', 'private.key', 'resources/a.vpk', 'maps/de_dust2.nav', 'Diagnostics/a.dll',
+    'CaorenCupDiagnostics.dll', 'CaorenCupInterfaceProbe.dll', 'friberg-game/a.ts')) {
     Check (-not (Test-ReleaseEntry $path)) ("excluded runtime/private entry: " + $path)
 }
 Check (Test-ReleaseEntry 'ecosystem.config.cjs.example') 'example config allowed'

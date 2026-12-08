@@ -30,6 +30,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false });
     private bool _observedLocalMatchActive;
+    private string? _webStartedInfectionMatchId;
     private string? _observedWaitingMode;
     private readonly HeartbeatResponseOrder _heartbeatResponseOrder = new();
     private readonly string _heartbeatInstanceId = Guid.NewGuid().ToString("N");
@@ -943,12 +944,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var combatBatch = formalMatch?.ReadCombatBatch();
         try
         {
+            var currentMap = SafeMapName();
             var response = await _http.PostAsJsonAsync("api/plugin/heartbeat", new
             {
                 heartbeatInstanceId = _heartbeatInstanceId,
                 heartbeatStartedAtTicks = _heartbeatStartedAtTicks,
                 heartbeatSequence = heartbeatRequest.Sequence,
-                mapName = SafeMapName(),
+                mapName = currentMap,
                 bindingCheckSteamIds = GetConnectedRealPlayerSteamIds().ToArray(),
                 playerProfileProtocolVersion = 1,
                 formalHostMatchId = Environment.GetEnvironmentVariable("CAOREN_FORMAL_MATCH_ID"),
@@ -966,7 +968,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                     formalMatch?.ModeId ?? (formalMatch is null ? null : _runtimeModeId),
                     formalMatch?.RequiresAuthority == true ? formalMatch.Snapshot.Stage : null),
                 availableGameModes = gameModes?.AvailableModes
-                    .Where(mode => mode.Available && GameModeCommandPolicy.IsAllowedMode(mode.Id))
+                    .Where(mode => GameModeBridgePolicy.IsAdvertised(mode, currentMap))
                     .Select(mode => mode.Id).ToArray(),
             }, _jsonOptions);
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
@@ -1050,7 +1052,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return HeartbeatResponseDisposition.Stale;
         }
 
-        if (!GameModeBridgePolicy.MatchesRandomHeartbeat(state, CaorenCupCoreAccess.TryGet()?.GameModes.State, waitingActive))
+        if (!GameModeBridgePolicy.MatchesProviderHeartbeat(state, CaorenCupCoreAccess.TryGet()?.GameModes.State, waitingActive))
             return HeartbeatResponseDisposition.Stale;
 
         ApplyAcceptedHeartbeatStateOnGameThread(state);
@@ -1450,9 +1452,12 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         (attackerTeam == "CT" || attackerTeam == "T") &&
         attackerTeam == victimTeam;
 
-    private bool ShouldPublishMatchTelemetry() =>
-        GameModeBridgePolicy.CanPublishMatchTelemetry(ObserveLocalMatchOnGameThread(), ObserveWaitingModeOnGameThread(),
-            CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle, _matchRuntimeBridge?.RequiresAuthority == true);
+    private bool ShouldPublishMatchTelemetry()
+    {
+        var coreMode = CaorenCupCoreAccess.TryGet()?.GameModes.State;
+        return GameModeBridgePolicy.CanPublishMatchTelemetry(ObserveLocalMatchOnGameThread(), ObserveWaitingModeOnGameThread(),
+            coreMode?.Lifecycle, _matchRuntimeBridge?.RequiresAuthority == true, coreMode?.ModeId);
+    }
 
     private string? ObserveWaitingModeOnGameThread()
     {
@@ -1467,6 +1472,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private bool ObserveLocalMatchOnGameThread()
     {
         var active = CaorenCupCoreAccess.TryGet()?.GameModes.IsLocalMatchActive == true;
+        if (!active) _webStartedInfectionMatchId = null;
         if (active == _observedLocalMatchActive) return active;
 
         // Only the transitions are cached. Core owns the window, including restoration.
@@ -1730,11 +1736,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
         try
         {
-            var disposition = await WebCommandGameThreadDispatcher.ScheduleTransactionAsync(
-                GameThreadApplicationScheduler.HibernationSafeServerSchedule,
-                command,
-                ObserveLocalMatchOnGameThread,
-                _ => ApplyPluginCommandOnGameThreadAsync(heartbeatCommand));
+            var disposition = await SchedulePluginCommandOnGameThreadAsync(heartbeatCommand,
+                GameThreadApplicationScheduler.HibernationSafeServerSchedule, SafeMapName);
 
             if (disposition == PluginCommandTransactionDisposition.Deferred)
             {
@@ -1793,8 +1796,16 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             TryApplyAndAckPluginCommandAsync,
             AckPluginCommandOnlyAsync);
 
+    internal Task<PluginCommandTransactionDisposition> SchedulePluginCommandOnGameThreadAsync(
+        HeartbeatPluginCommand heartbeatCommand, Action<Action> schedule, Func<string> readCurrentMap) =>
+        WebCommandGameThreadDispatcher.ScheduleTransactionAsync(
+            schedule, heartbeatCommand.Command, ObserveLocalMatchOnGameThread,
+            _ => ApplyPluginCommandOnGameThreadAsync(heartbeatCommand, readCurrentMap),
+            () => GameModeBridgePolicy.CanStopWebStartedInfection(
+                CaorenCupCoreAccess.TryGet()?.GameModes, _webStartedInfectionMatchId));
+
     private Task<bool> ApplyPluginCommandOnGameThreadAsync(
-        HeartbeatPluginCommand heartbeatCommand)
+        HeartbeatPluginCommand heartbeatCommand, Func<string> readCurrentMap)
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return Task.FromResult(false);
         var command = heartbeatCommand.Command;
@@ -1881,7 +1892,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         else if (command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true)
         {
-            ApplyGameModeCommand(command);
+            ApplyGameModeCommand(command, readCurrentMap);
         }
         else
         {
@@ -1891,7 +1902,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         return Task.FromResult(true);
     }
 
-    private void ApplyGameModeCommand(PluginCommand command)
+    private void ApplyGameModeCommand(PluginCommand command, Func<string> readCurrentMap)
     {
         if (command.Payload.ValueKind != JsonValueKind.Object)
         {
@@ -1920,7 +1931,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var mapName = command.Payload.TryGetProperty("mapName", out var map) && map.ValueKind == JsonValueKind.String
             ? map.GetString() : null;
         var result = GameModeBridgePolicy.Apply(CaorenCupCoreAccess.TryGet()?.GameModes,
-            command.Type?.ToUpperInvariant() ?? string.Empty, modeId, overrides, warmupSeconds, mapName);
+            command.Type?.ToUpperInvariant() ?? string.Empty, modeId, overrides, ref _webStartedInfectionMatchId,
+            warmupSeconds, mapName, readCurrentMap());
         if (!result.Success) Logger.LogWarning("Rejected game mode command: {Reason}", result.Message);
     }
 

@@ -9,6 +9,7 @@ export interface GameModeRoundRules {
   halftimeEnabled: boolean;
   halftimeRound: number;
   playAllRounds?: boolean;
+  providerOwnedRounds?: boolean;
 }
 
 const readCvar = (
@@ -47,6 +48,10 @@ export const getGameModeRoundRules = (
     return { isDuel: false, maxRounds: 24, winTarget: 0, halftimeEnabled: true, halftimeRound: 13, playAllRounds: true };
   }
 
+  if (modeId === 'infection') {
+    return { isDuel: false, maxRounds: 0, winTarget: 0, halftimeEnabled: false, halftimeRound: 0, providerOwnedRounds: true };
+  }
+
   if (modeId === 'duel') {
     const maxRounds = getDuelTotalRounds(options?.duelRounds);
     return {
@@ -70,6 +75,7 @@ export const getGameModeRoundRules = (
 };
 
 export const getRoundOutcome = (rules: GameModeRoundRules, scoreA: number, scoreB: number, completedRound: number) => {
+  if (rules.providerOwnedRounds) return { finished: false, winner: null };
   let winner: RosterTeam | null = null;
   if (rules.playAllRounds || rules.isDuel) {
     const finished = rules.isDuel ? scoreA + scoreB >= rules.maxRounds : completedRound >= rules.maxRounds;

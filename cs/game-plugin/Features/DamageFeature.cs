@@ -14,15 +14,9 @@ public class DamageFeature : ICaorenFeature
 
     private CaorenCupPlugin _plugin = null!;
     private DamageSettings _settings = null!;
+    internal bool ChaosWindow { private get; set; }
 
-    private sealed class DamageWindowEntry
-    {
-        public float Time { get; set; }
-        public float Damage { get; set; }
-    }
-
-    // 记录玩家最近 N 秒内的真实受击数据：SteamID -> [(受击时间, 真实扣血)]
-    private readonly Dictionary<ulong, List<DamageWindowEntry>> _damageWindow = new();
+    private readonly DamageLossWindow _damageWindow = new();
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -39,6 +33,11 @@ public class DamageFeature : ICaorenFeature
 
         // 回合开始清理累积数据
         plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
+        plugin.RegisterEventHandler<EventPlayerDeath>((e, _) =>
+        {
+            if (e.Userid is { IsValid: true } victim) _damageWindow.Remove(victim.PlayerPawn.Raw);
+            return HookResult.Continue;
+        });
     }
 
     public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
@@ -130,8 +129,8 @@ public class DamageFeature : ICaorenFeature
     {
         if (!_settings.Enabled) return HookResult.Continue;
 
-        var controller = pawn.Controller.Value as CCSPlayerController;
-        if (controller == null || !IsTarget(controller)) return HookResult.Continue;
+        if (pawn.Controller.Value is not { IsValid: true } controller ||
+            !IsTarget(controller.As<CCSPlayerController>())) return HookResult.Continue;
 
         // 1. 应用易伤倍率。若开启 /hpcap，只限制“倍率额外增加”的那部分伤害，不吞掉原版基础伤害。
         if (Math.Abs(_settings.Multiplier - 1.0f) > 0.01f)
@@ -152,11 +151,10 @@ public class DamageFeature : ICaorenFeature
         // 2. 伤害窗口保护 (仅处理 Cap > 0 的情况)
         if (_settings.Cap > 0)
         {
-            ulong steamId = controller.SteamID;
+            uint life = pawn.EntityHandle.Raw;
             float now = Server.CurrentTime;
 
-            float recentDamage = GetRecentDamageTotal(steamId, now);
-            float remainingQuota = _settings.Cap - recentDamage;
+            int remainingQuota = _damageWindow.Remaining(life, now, _settings.Cap, _settings.CapWindow);
 
             if (remainingQuota <= 0)
             {
@@ -164,7 +162,7 @@ public class DamageFeature : ICaorenFeature
             }
             else
             {
-                int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+                int minHp = CaorenCupUtils.GetHpCapMin(_plugin, ChaosWindow ? 0 : 1);
                 float maxHealthLoss = Math.Max(0, pawn.Health - minHp);
                 float allowedFinalDamage = Math.Min(remainingQuota, maxHealthLoss);
 
@@ -199,18 +197,13 @@ public class DamageFeature : ICaorenFeature
         int dmg = @event.DmgHealth; // 这是经过引擎所有倍率(包括爆头)计算后的最终扣血量
         if (dmg <= 0) return HookResult.Continue;
 
-        ulong steamId = victim.SteamID;
+        uint life = pawn.EntityHandle.Raw;
         float now = Server.CurrentTime;
 
-        float recentDamage = GetRecentDamageTotal(steamId, now);
-        float newAccum = recentDamage + dmg;
-
-        // 如果本次伤害导致总伤害超出了设定的上限 Cap
-        if (newAccum > _settings.Cap)
+        int remaining = _damageWindow.Remaining(life, now, _settings.Cap, _settings.CapWindow);
+        if (dmg > remaining)
         {
-            // 计算多扣了多少血
-            int excess = (int)Math.Round(newAccum - _settings.Cap);
-            if (excess > dmg) excess = dmg; // 最多只能返还本次扣除的血量
+            int excess = dmg - remaining;
 
             if (excess > 0 && pawn.Health > 0)
             {
@@ -223,47 +216,10 @@ public class DamageFeature : ICaorenFeature
 
         if (dmg > 0)
         {
-            AddDamageWindowEntry(steamId, now, dmg);
+            _damageWindow.Record(life, now, dmg);
         }
 
         return HookResult.Continue;
-    }
-
-    private float GetRecentDamageTotal(ulong steamId, float now)
-    {
-        if (!_damageWindow.TryGetValue(steamId, out var entries)) return 0;
-
-        PruneDamageWindow(entries, now);
-        if (entries.Count == 0)
-        {
-            _damageWindow.Remove(steamId);
-            return 0;
-        }
-
-        float total = 0;
-        foreach (var entry in entries)
-        {
-            total += entry.Damage;
-        }
-
-        return total;
-    }
-
-    private void AddDamageWindowEntry(ulong steamId, float now, float damage)
-    {
-        if (!_damageWindow.TryGetValue(steamId, out var entries))
-        {
-            entries = new List<DamageWindowEntry>();
-            _damageWindow[steamId] = entries;
-        }
-
-        PruneDamageWindow(entries, now);
-        entries.Add(new DamageWindowEntry { Time = now, Damage = damage });
-    }
-
-    private void PruneDamageWindow(List<DamageWindowEntry> entries, float now)
-    {
-        entries.RemoveAll(entry => now - entry.Time > _settings.CapWindow);
     }
 
     private bool IsTarget(CCSPlayerController player)
@@ -306,4 +262,27 @@ public class DamageFeature : ICaorenFeature
         return " [Damage Scaler] 全局修改玩家受伤倍率以及时间窗口内的受伤上限。\n";
 
     }
+}
+
+internal sealed class DamageLossWindow
+{
+    // Use the complete pawn handle to separate bot identities and new lives.
+    private readonly Dictionary<uint, Queue<(float Time, int HealthLoss)>> _byLife = [];
+
+    internal int Remaining(uint life, float now, int cap, float seconds)
+    {
+        if (!_byLife.TryGetValue(life, out var hits)) return cap;
+        while (hits.TryPeek(out var oldest) && now - oldest.Time >= seconds) hits.Dequeue();
+        if (hits.Count == 0) _byLife.Remove(life);
+        return Math.Max(0, cap - hits.Sum(hit => hit.HealthLoss));
+    }
+
+    internal void Record(uint life, float now, int healthLoss)
+    {
+        if (!_byLife.TryGetValue(life, out var hits)) _byLife.Add(life, hits = new());
+        hits.Enqueue((now, healthLoss));
+    }
+
+    internal void Remove(uint life) => _byLife.Remove(life);
+    internal void Clear() => _byLife.Clear();
 }

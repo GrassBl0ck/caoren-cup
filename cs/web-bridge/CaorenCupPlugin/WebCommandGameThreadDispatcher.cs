@@ -61,7 +61,8 @@ internal static class WebCommandGameThreadDispatcher
         Action<Action> schedule,
         PluginCommand command,
         Func<bool> readLocalMatchActive,
-        Func<PluginCommand, Task<bool>> application)
+        Func<PluginCommand, Task<bool>> application,
+        Func<bool>? canStopLocalInfection = null)
     {
         var completion = new TaskCompletionSource<PluginCommandTransactionDisposition>(
             TaskCreationOptions.RunContinuationsAsynchronously);
@@ -74,7 +75,9 @@ internal static class WebCommandGameThreadDispatcher
                     if (IsRetiredCommand(command) ||
                         ((IsMatchControlPluginCommand(command) ||
                           command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true) &&
-                         readLocalMatchActive()))
+                         readLocalMatchActive() &&
+                         !(string.Equals(command.Type, "GAME_MODE_STOP", StringComparison.OrdinalIgnoreCase) &&
+                           canStopLocalInfection?.Invoke() == true)))
                     {
                         completion.TrySetResult(PluginCommandTransactionDisposition.Rejected);
                         return;

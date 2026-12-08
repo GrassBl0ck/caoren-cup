@@ -36,7 +36,7 @@ import {
     normalizePluginRound,
     updateMatchFinishState,
     resolveRosterTeamByInitialSide,
-    synchronizeRandomModeRuntime,
+    synchronizeGameModeRuntime,
 } from './game-flow-manager';
 import { hasPluginHeader } from './plugin-auth';
 import { WEB_DUEL_DISABLED_MESSAGE } from './duel-config';
@@ -317,9 +317,9 @@ export function registerPluginRoutes(app: express.Express, deps: {
             };
             if (activity?.phase === 'waiting' && [GamePhase.Scoreboard, GamePhase.PostGameAccusation].includes(session.phase))
                 session.gameModeRuntime = runtimeState;
-            else synchronizeRandomModeRuntime(runtimeState);
+            else synchronizeGameModeRuntime(runtimeState);
         } else if (activity?.phase === 'waiting') {
-            session.gameModeRuntime = undefined;
+            synchronizeGameModeRuntime(undefined);
         }
         // A newly confirmed Live transition replaces liveGameData; apply heartbeat
         // metadata to the new object rather than the discarded pregame snapshot.
@@ -606,6 +606,9 @@ export function registerPluginRoutes(app: express.Express, deps: {
 }
 
 function applyPluginEvent(session: any, type: string, payload: any, notifyMessage: (msg: string) => void): boolean {
+    if (session.gameModeRuntime?.modeId === 'infection') {
+        return type === 'round_start' || type === 'round_end' || RUNTIME_COMBAT_EVENT_TYPES.has(type);
+    }
     if (isBridgeMatchRuntimeEnabled(session)) {
         if (type === 'round_start' || type === 'round_end') return true;
         if (!RUNTIME_COMBAT_EVENT_TYPES.has(type)) return false;

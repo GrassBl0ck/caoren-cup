@@ -29,6 +29,7 @@
   <ItemGroup>
     <!-- 单独链接纯逻辑验证隔离/权限；正式插件不包含此文件。 -->
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Chaos\CaorenCupGamemode_Chaos.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Infection\CaorenCupGamemode_Infection.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Random\CaorenCupGamemode_Random.csproj" />
     <Compile Include="..\game-plugin\PluginSplit\CaorenCupInGameMenu\DevelopmentMenuTransparency.cs" Link="DevelopmentMenuTransparency.cs" />
     <ProjectReference Include="..\game-plugin\CaorenCup.csproj" />

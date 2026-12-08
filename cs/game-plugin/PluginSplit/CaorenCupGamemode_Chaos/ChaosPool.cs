@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -50,6 +51,24 @@ public sealed class ChaosRule
     }
 }
 
+public readonly record struct ChaosCountRange(int Minimum, int Maximum)
+{
+    internal const string Automatic = "auto";
+
+    internal static bool TryParse(string value, out ChaosCountRange? range)
+    {
+        range = null;
+        if (value.Equals(Automatic, StringComparison.OrdinalIgnoreCase)) return true;
+        int dash = value.IndexOf('-');
+        if (dash < 0 ||
+            !int.TryParse(value.AsSpan(0, dash), NumberStyles.None, CultureInfo.InvariantCulture, out var min) ||
+            !int.TryParse(value.AsSpan(dash + 1), NumberStyles.None, CultureInfo.InvariantCulture, out var max) ||
+            min < 1 || max < min) return false;
+        range = new(min, max);
+        return true;
+    }
+}
+
 public sealed class ChaosPool
 {
     public int Schema { get; init; }
@@ -92,9 +111,12 @@ public sealed class ChaosPool
     };
 
     public IReadOnlyList<ChaosRule>? Draw(int budget, IReadOnlySet<string> previous, Func<ChaosRule, bool> eligible,
-        Random rng, IReadOnlySet<string>? environment = null, bool requireFollowingGroup = false)
+        Random rng, IReadOnlySet<string>? environment = null, bool requireFollowingGroup = false, ChaosCountRange? countRange = null)
     {
         if (budget < 1) return null;
+        int minimum = countRange?.Minimum ?? 1;
+        int maximum = countRange?.Maximum ?? budget;
+        if (minimum < 1 || maximum < minimum || budget < minimum || 5L * maximum < budget) return null;
         // Budget, map, previous group and dead ends do not redistribute a missing variant's ticket.
         var tickets = Rules.Where(r => r.Enabled && r.VariantGroup != null)
             .GroupBy(r => r.VariantGroup!, StringComparer.Ordinal)
@@ -126,7 +148,7 @@ public sealed class ChaosPool
                     {
                         int side = choice == 0 ? first : 1 - first;
                         var group = groups[side];
-                        if (candidate.Impact > remaining[side] || side == 0 && previous.Contains(candidate.Id)
+                        if (groups[side].Count >= maximum || candidate.Impact > remaining[side] || side == 0 && previous.Contains(candidate.Id)
                             || group.Any(r => !Compatible(r, candidate))
                             || candidate.Tags.Any(t => group.Count(r => r.Tags.Contains(t)) >= Limits[t])) continue;
                         group.Add(candidate);
@@ -134,10 +156,10 @@ public sealed class ChaosPool
                         break;
                     }
                 }
-                if (remaining[0] == 0 && remaining[1] == 0 && groups.All(HasSupplies)) return groups[0];
+                if (remaining[0] == 0 && remaining[1] == 0 && groups.All(g => g.Count >= minimum && HasSupplies(g))) return groups[0];
             }
         }
-        return FindGroup(source, requireFollowingGroup);
+        return FindGroup(source, requireFollowingGroup || countRange.HasValue);
 
         bool Compatible(ChaosRule a, ChaosRule b) =>
             a.Family != b.Family && !a.Conflicts.Contains(b.Id) && !b.Conflicts.Contains(a.Id)
@@ -161,11 +183,15 @@ public sealed class ChaosPool
             {
                 if (remaining == 0)
                 {
-                    if (!HasSupplies(picked)) return false;
+                    if (picked.Count < minimum || !HasSupplies(picked)) return false;
                     if (!checkNext) return true;
                     var excluded = picked.Select(r => r.Id).ToHashSet();
                     return FindGroup(rules.Where(r => !excluded.Contains(r.Id)).ToArray(), false) != null;
                 }
+                int free = maximum - picked.Count;
+                int needed = Math.Max(0, minimum - picked.Count);
+                if (free == 0 || remaining > 5L * free || remaining < needed || available.Length < needed)
+                    return false;
                 if (dead.Contains(mask)) return false;
                 // Never skip an unproven branch and silently bias the draw on a pathological custom pool.
                 if (++states > 4096) throw TooComplex();
@@ -307,6 +333,7 @@ public static class ChaosParameters
                 ["mp_damage_scale_ct_head"]=new(0,2), ["mp_damage_vampiric_amount"]=new(0,1),
                 ["mp_weapon_self_inflict_amount"]=new(0,1), ["sv_hegrenade_damage_multiplier"]=new(0,2),
                 ["weapon_accuracy_nospread"]=new(0,1,true), ["sv_disable_radar"]=new(0,1,true),
+                ["mp_taser_recharge_time"]=new(-1,120),
                 ["sv_min_jump_landing_sound"]=new(0,1000000), ["mp_buytime"]=new(0,45), ["mp_buy_anywhere"]=new(0,1,true)
             },
             ["jump"]=new(){["count"]=new(2,5,true),["push"]=new(-450,450),["ascending"]=new(0,1,true)},

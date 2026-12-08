@@ -860,9 +860,10 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const saveBtn = document.getElementById('save-match-options-btn');
             const refreshBtn = document.getElementById('refresh-match-options-btn');
             const optionsWarning = document.querySelector('#match-options-panel .match-options-warning');
+            const infectionUnavailable = gameModeId === 'infection' && state?.availableGameModes?.includes('infection') !== true;
 
             if (gameModeInput) {
-                for (const id of ['random', 'unbalanced', 'chaos']) {
+                for (const id of ['random', 'unbalanced', 'chaos', 'infection']) {
                     const option = gameModeInput.querySelector(`option[value="${id}"]`);
                     if (!option) continue;
                     const loaded = state?.availableGameModes?.includes(id) === true;
@@ -883,7 +884,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                         scheduleMatchOptionsAutosave(100);
                     };
                 }
-                gameModeInput.value = gameModeId === 'duel' ? 'competitive' : gameModeId;
+                gameModeInput.value = gameModeId === 'duel' || infectionUnavailable ? 'competitive' : gameModeId;
                 gameModeInput.disabled = !editable;
                 gameModeInput.onchange = () => {
                     setPendingMatchOption('gameModeId', gameModeInput.value);
@@ -900,7 +901,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     scheduleMatchOptionsAutosave(100);
                 };
             }
-            if (startModeBtn) startModeBtn.disabled = !editable || isSavedDuel;
+            if (startModeBtn) startModeBtn.disabled = !editable || isSavedDuel || infectionUnavailable;
             if (stopModeBtn) stopModeBtn.disabled = false;
             if (status) {
                 status.innerHTML = `\u5f53\u524d\u9636\u6bb5\uff1a<b>` + phaseDisplayName(phase) + `</b>\uff0c` + (editable ? `\u53ef\u4ee5\u4fee\u6539\u672c\u5c40\u6a21\u5f0f\u3002` : `\u672c\u5c40\u6a21\u5f0f\u5df2\u9501\u5b9a\u3002`);
@@ -1747,7 +1748,9 @@ if (window._caorenModifiersEnabled !== true) {
                 }) || '<div class="soft-block">异能选角界面加载失败，请刷新页面。</div>';
             }
 
-            if (state.phase === 'PreGameSetup') {
+            if (state.phase === 'PreGameSetup' && state.gameModeRuntime?.modeId === 'infection') {
+                extraDiv.innerHTML = '<p>生化模式正在热身。加入沙二，游戏内会自动分配阵营。</p>';
+            } else if (state.phase === 'PreGameSetup') {
                 const role = currentPlayer?.gameRole;
                 let html = '';
                 if (state.matchOptions?.matchRuntimeEnabled === true && currentPlayer
@@ -1839,9 +1842,9 @@ if (window._caorenModifiersEnabled !== true) {
             }
 
             if (state.phase === 'LiveGame') {
-                let liveHtml = renderLiveGame(state);
-                liveHtml = renderCaorenMatchRuntimePanel(state, isAdmin) + liveHtml;
-                extraDiv.innerHTML = liveHtml;
+                extraDiv.innerHTML = state.gameModeRuntime?.modeId === 'infection'
+                    ? '<p>生化模式已开启。阵营、回合进度与胜负以游戏内为准。</p>'
+                    : renderCaorenMatchRuntimePanel(state, isAdmin) + renderLiveGame(state);
             }
 
             if (state.phase === 'MidGameQA') {

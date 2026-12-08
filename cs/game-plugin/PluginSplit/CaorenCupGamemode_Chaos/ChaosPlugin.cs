@@ -14,10 +14,12 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     public override string ModuleVersion => "2.7.0";
     public readonly FakeConVar<int> Interval = new("css_chaos_interval","轮盘每组持续的正式回合数",1);
     public readonly FakeConVar<int> Budget = new("css_chaos_budget","每组影响力预算",7);
+    public readonly FakeConVar<string> CountRange = new("css_chaos_count", "每组修改数量：最少-最多，或 auto", ChaosCountRange.Automatic);
     public GameModeDescriptor Descriptor { get; } = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, 15, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
         new("css_chaos_interval",GameModeCvarType.Integer,"1","1","30"),
-        new("css_chaos_budget",GameModeCvarType.Integer,"7","1") ]);
+        new("css_chaos_budget",GameModeCvarType.Integer,"7","1"),
+        new("css_chaos_count", GameModeCvarType.Text, ChaosCountRange.Automatic, WebEditable: false) ]);
     private readonly RoundInventory _inventory = new();
     private int? _announceAfterTick;
     private readonly ChaosRevealHud _hud = new();
@@ -32,6 +34,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     private bool _live;
     private bool _warmingUp;
     private int _interval=1, _budget=7;
+    private ChaosCountRange? _countRange;
     private readonly ChaosRotation _rotation=new();
     private readonly CompletedRounds _rounds=new();
     private readonly List<Action> _undo=[];
@@ -75,7 +78,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         });
         RegisterEventHandler<EventRoundEnd>((e,_) => {
             _announceAfterTick = null;
-            _reveal.Cancel();
+            _reveal.EndFreeze();
             if (_live && e.Winner is 2 or 3) _rounds.Scored();
             _clockRunning=false; _inventory.EndRound(); return HookResult.Continue;
         });
@@ -103,9 +106,12 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             int Requested(string key,int fallback) => request.Overrides.TryGetValue(key,out var value)
                 ? int.Parse(value,CultureInfo.InvariantCulture) : fallback;
             if (_budget < 1 || _interval is <1 or >30) return GameModeResult.Fail("预算须为正整数，周期须在 1–30 回合内。");
+            var countText = request.Overrides.GetValueOrDefault("css_chaos_count", ChaosCountRange.Automatic);
+            if (!ChaosCountRange.TryParse(countText, out _countRange))
+                return GameModeResult.Fail("修改数量须写作 最少-最多（例如 2-5），或设为 auto 按预算抽取。");
             _pool=pool;
             if (Draw([], requireFollowingGroup:true)==null)
-                return GameModeResult.Fail($"当前能力或地图无法组成两组不重复的 总影响力为 {_budget} 的修改。");
+                return GameModeResult.Fail($"当前能力或地图无法组成两组不重复且符合数量设置 {countText}、总影响力为 {_budget} 的修改。");
             return GameModeResult.Ok("轮盘池和依赖检查通过。");
         } catch(Exception e) { return GameModeResult.Fail($"规则轮盘无法启动：{e.Message}"); }
     }
@@ -153,7 +159,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         var valid=_pool.Rules.Where(r=>r.Enabled && r.Requires.All(potential.Contains)
             && (r.Cycle.Length>0 || r.Effects.Any(e=>e.Kind!="cvar" || e.Values.Any(kv=>NumericCvar.Read(kv.Key)!=kv.Value)))
             && r.Effects.Concat(r.Cycle.SelectMany(s=>s.Effects.Concat(s.OnElapsed))).All(Available)).Select(r=>r.Id).ToHashSet();
-        return _pool.Draw(_budget,previous,r=>valid.Contains(r.Id),Random.Shared,_tags,requireFollowingGroup);
+        return _pool.Draw(_budget,previous,r=>valid.Contains(r.Id),Random.Shared,_tags,requireFollowingGroup,_countRange);
     }
     private static Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>? FeatureService()
     {
@@ -171,7 +177,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         if (rules==null || rules.WarmupPeriod) return;
         var round=_rounds.Start(rules.TotalRoundsPlayed+1);
         if (!_rotation.NewRound(round,_interval,out bool replace)) return;
-        _reveal.Cancel();
+        _reveal.FinishWithoutHud();
         _newGroup = false;
         _inventory.NewRound();
         _announced=false;
@@ -184,7 +190,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         try {
             ClearGroup();
             var chosen=Draw(_previous);
-            if (chosen==null) { _previous.Clear(); _notice=$"无法凑足 {_budget} 点影响力，本周期使用基础规则。"; return; }
+            if (chosen==null) { _previous.Clear(); _notice=$"无法抽出符合 {_budget} 点影响力及数量设置的修改，本周期使用基础规则。"; return; }
             foreach(var rule in chosen) {
                 ApplyEffects(rule.Effects,_undo);
                 if(rule.Cycle.Length==0) continue;

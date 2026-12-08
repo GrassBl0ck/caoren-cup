@@ -4,6 +4,15 @@
 
 首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。Windows 服务端路线未验证，Linux 新环境及玩法验收范围见指南。
 
+## v2.8.1 生化模式（待验收）
+
+先保留 v2.8.0 的原发行和安装说明，本节不改变现有四件套或 Windows 客户端壳。收到正式放行通知后才按匹配版本更新；不要用本节替代 v2.8.0 安装，也不要单独覆盖生产数据。
+
+- 生化 DLL、同名 `.deps.json`、`maps/de_dust2.territory.json` 与 `LICENSE.SimpleZombieMode.txt` 同在 `addons/counterstrikesharp/plugins/CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_Infection/`。领地文件属于插件，不放到游戏原版 `maps/` 目录。仅适配原版 `de_dust2`，无需替换地图，不附带 Valve 原版 NAV/VPK。保留 SimpleZombieMode 的 MIT 原声明，不并行加载上游插件；参见包内 `SOURCE.md`。
+- 与现有 `plugins/CaorenCup/CaorenCupWebBridge/CaorenCupPlugin/` 的桥接、Core、网页及 `shared/CaorenCupContracts/CaorenCupContracts.dll` 配套验收；共享 DLL 保持一份。选用局部包时先核对完整配套依赖，不把两个插件当独立安装。保留 FunCommands 性能调用不等于分发私有诊断插件。
+- 工坊仍用 `3810054981`，不得用换工坊 ID 解决旧缓存。先核对 Steam 可公开取得的编译 HUD 两件与许可声明，再分别验证旧缓存客户端和外部直连隔离服能实际取得同一版本。服务端 VPK 下载成功不代表玩家端已经更新。PlaySound 两份清单仍须与同一验收资源构建配套。
+- 隔离服先验收 `de_dust2` 上的模式选择、开局、清理和换回普通模式，其他地图应拒绝启动。需要回退时，窗口内一起复核模式插件、桥接、共享契约、网页及工坊资源的兼容性；使用已验证的版本组合，不覆盖配置、数据库或玩家数据。正式切换另行授权。
+
 ## v2.8.0 安装与升级
 
 2.8 的服务器合集自身提供管理员功能及贪吃蛇。只需另备匹配的 MetaMod、CounterStrikeSharp、MultiAddonManager 和同版工坊资源。既有异能模式随包保留，独立开发中的异能更新不包含在本次改动内。

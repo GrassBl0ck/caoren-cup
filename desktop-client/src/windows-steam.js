@@ -13,11 +13,15 @@ $steam = Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam' -ErrorAction
 $active = Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam\ActiveProcess' -ErrorAction SilentlyContinue
 $steamProcess = if ($active.pid) { Get-Process -Id $active.pid -ErrorAction SilentlyContinue }
 $game = Get-CimInstance Win32_Process -Filter "Name = 'cs2.exe'" -ErrorAction Stop | Select-Object -First 1
+$gameStartedAt = $null
+if ($game.CreationDate) {
+  $gameStartedAt = ([DateTimeOffset]$game.CreationDate).ToUnixTimeMilliseconds()
+}
 [pscustomobject]@{
   steamExe = $steam.SteamExe
   accountId = if ($steamProcess.ProcessName -ieq 'steam') { [uint32]$active.ActiveUser } else { 0 }
   gameRunning = [bool]$game
-  gameStartedAt = if ($game.CreationDate) { ([DateTimeOffset]$game.CreationDate).ToUnixTimeMilliseconds() }
+  gameStartedAt = $gameStartedAt
   perfectWorld = [bool]($game.CommandLine -match '(?i)(?:^|\s|")-perfectworld(?:\s|"|$)')
 } | ConvertTo-Json -Compress
 `;

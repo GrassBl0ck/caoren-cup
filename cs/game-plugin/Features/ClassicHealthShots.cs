@@ -111,6 +111,8 @@ internal sealed class ClassicHealthShots
         {
             if (!_doses.TryGetValue(life, out var effects)) _doses[life] = effects = [];
             effects.Add(new(item.Kind, now, item.Temporary));
+            if (item.Temporary && item.Kind == ClassicShotKind.Immune && !p.IsBot)
+                CaorenCup.Contracts.CaorenCupChat.Reply(p, $"无敌针已生效：{Duration(item.Kind):0.00} 秒，不回血。");
         }
     }
 
@@ -121,13 +123,13 @@ internal sealed class ClassicHealthShots
         Utilities.SetStateChanged(p, "CBaseEntity", "m_iHealth");
     }
 
-    public float Protection(uint life, float now)
+    public float Protection(uint life, float now, bool temporaryOnly = false)
     {
         if (!_doses.TryGetValue(life, out var doses)) return 1;
         float scale = 1;
         foreach (var d in doses)
         {
-            if (now >= d.End) continue;
+            if (now >= d.End || temporaryOnly && !d.Temporary) continue;
             if (d.Kind == ClassicShotKind.Immune) return 0;
             if (d.Kind == ClassicShotKind.Resist) scale *= .8f;
         }

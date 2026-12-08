@@ -1,0 +1,21 @@
+<root>
+    <styles>
+        <include src="s2r://panorama/styles/csgostyles.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_infection_hud.vcss_c" />
+    </styles>
+    <Panel class="InfectionHudRoot" hittest="false">
+        <Panel id="infection_hud" class="InfectionHud InfectionHidden" hittest="false">
+            <Panel class="InfectionRoundLine" hittest="false">
+                <Label id="infection_role" class="InfectionRole" hittest="false" text="{s:infection_role}" />
+                <Label id="infection_clock" class="InfectionClock" hittest="false" text="{s:infection_clock}" />
+                <Label id="infection_guards" class="InfectionObjective" hittest="false" text="{s:infection_guards}" />
+                <Label id="infection_kills" class="InfectionObjective" hittest="false" text="{s:infection_kills}" />
+            </Panel>
+            <Panel id="infection_event_panel" class="InfectionEvent InfectionHidden" hittest="false">
+                <Label id="infection_event" class="InfectionEventLabel" hittest="false" text="{s:infection_event}" />
+                <Label id="infection_event_timer" class="InfectionEventClock" hittest="false" text="{s:infection_event_timer}" />
+            </Panel>
+            <Label id="infection_spawn" class="InfectionSpawn InfectionHidden" hittest="false" text="{s:infection_spawn}" />
+        </Panel>
+    </Panel>
+</root>

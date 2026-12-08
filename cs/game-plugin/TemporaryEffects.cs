@@ -55,7 +55,15 @@ public sealed partial class CaorenCupPlugin
                     undo=Bind<BleedFeature>(Config.Bleed.Enabled || Config.HpCap.Enabled); break;
                 case "damage":
                     temp.Damage.Multiplier=F("scale"); temp.Damage.Cap=I("cap"); temp.Damage.CapWindow=F("window");
-                    undo=Bind<DamageFeature>(Config.Damage.Enabled || Config.HpCap.Enabled); break;
+                    undo=Bind<DamageFeature>(Config.Damage.Enabled || Config.HpCap.Enabled);
+                    if (!probe && undo != null)
+                    {
+                        var restore = undo;
+                        var damage = _features.OfType<DamageFeature>().Single();
+                        damage.ChaosWindow = true;
+                        undo = () => { try { restore(); } finally { damage.ChaosWindow = false; } };
+                    }
+                    break;
                 case "fire":
                     temp.FireHeal.Scale=F("scale"); undo=Bind<FireHealFeature>(Config.FireHeal.Enabled); break;
                 case "smoke":
