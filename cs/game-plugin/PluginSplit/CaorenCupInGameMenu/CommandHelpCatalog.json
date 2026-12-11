@@ -4757,18 +4757,20 @@
     "Name": "/competitive",
     "Console": "css_competitive",
     "Module": "比赛模式",
-    "Summary": "切换默认竞技模式",
-    "Permission": "@css/root",
+    "Summary": "查看竞技模式指令",
+    "Permission": "所有玩家（修改设置仅限管理员）",
     "Usage": [
       "/competitive"
     ],
     "Parameters": [
-      "无参数，切换草人杯默认竞技模式。"
+      "不带参数时，只显示本模式帮助。"
     ],
     "Examples": [],
-    "Notes": [],
+    "Notes": [
+      "管理员用 /gm competitive 选择模式，再用 /gm start 开赛。"
+    ],
     "Sources": [
-      "game-plugin/PluginSplit/CaorenCupGamemode_Competitive/CompetitivePlugin.cs"
+      "game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs"
     ],
     "ColoredUsage": [
       [
@@ -4780,7 +4782,7 @@
     "ColoredParameters": [
       [
         {
-          "Text": "无参数，切换草人杯默认竞技模式。"
+          "Text": "不带参数时，只显示本模式帮助。"
         }
       ]
     ],
@@ -4790,41 +4792,32 @@
     "Name": "/rush",
     "Console": "css_rush",
     "Module": "比赛模式",
-    "Summary": "RUSH 模式启动",
-    "Permission": "@css/root",
+    "Summary": "查看RUSH模式指令",
+    "Permission": "所有玩家（修改设置仅限管理员）",
     "Usage": [
-      "/rush start"
+      "/rush"
     ],
     "Parameters": [
-      "start切换rush_001地图，进入RUSH，并在换图后应用官方RUSH配置。"
+      "不带参数时，只显示本模式帮助。"
     ],
     "Examples": [],
-    "Notes": [],
+    "Notes": [
+      "管理员用 /gm rush 选择模式，再用 /gm start 开赛。"
+    ],
     "Sources": [
-      "game-plugin/PluginSplit/CaorenCupGamemode_RUSH/RushFeature.cs"
+      "game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs"
     ],
     "ColoredUsage": [
       [
         {
           "Text": "/rush"
-        },
-        {
-          "Text": " "
-        },
-        {
-          "Text": "start",
-          "Parameter": 0
         }
       ]
     ],
     "ColoredParameters": [
       [
         {
-          "Text": "start",
-          "Parameter": 0
-        },
-        {
-          "Text": "切换rush_001地图，进入RUSH，并在换图后应用官方RUSH配置。"
+          "Text": "不带参数时，只显示本模式帮助。"
         }
       ]
     ],

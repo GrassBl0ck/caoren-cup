@@ -66,6 +66,10 @@
     if (byId('steam-status')) byId('steam-status').textContent = profile.hasSteamBinding ? '已绑定：' + (profile.steamNickname || 'CS 游戏身份') : '尚未绑定。参加 CS 比赛前请绑定游戏身份。';
     if (byId('bind-steam-form')) byId('bind-steam-form').hidden = !!profile.hasSteamBinding;
     var next = new URLSearchParams(window.location.search).get('next');
+    if (window.caorenDesktop && (next === 'cs-skins' || next === 'cs-updates')) {
+      window.location.replace('/cs?desktopView=' + next.slice(3));
+      return;
+    }
     if (webLogin && !['room', 'phase', 'skins', 'profile'].includes(next)) next = 'room';
     if (['cs', 'profile', 'room', 'phase', 'skins'].includes(next)) window.location.replace('/' + next);
   }

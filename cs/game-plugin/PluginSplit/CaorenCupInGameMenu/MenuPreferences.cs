@@ -3,7 +3,8 @@ using CaorenCup.Contracts;
 
 namespace CaorenCup.Features.InGameMenu;
 
-public sealed record MenuPreference(int Transparency = 10, int Volume = 100);
+public sealed record MenuPreference(int Transparency = 10, int Volume = 100,
+    RandomDescriptionMode RandomDescription = RandomDescriptionMode.Detailed);
 
 /// <summary>菜单偏好适配器。正式运行由 Core 保存；旧数据保留并受迁移冲突保护。</summary>
 public sealed class MenuPreferences
@@ -43,10 +44,11 @@ public sealed class MenuPreferences
         if (_useCore && CaorenCupPreferencesAccess.TryGet() is { } core)
         {
             var value = core.Get(steamId);
-            return new MenuPreference(value.Transparency, value.Volume);
+            return new MenuPreference(value.Transparency, value.Volume, value.RandomDescription);
         }
         var stored = _values.GetValueOrDefault(steamId) ?? new MenuPreference();
-        return new MenuPreference(Math.Clamp(stored.Transparency, 0, 100), Math.Clamp(stored.Volume, 0, 100));
+        return new MenuPreference(Math.Clamp(stored.Transparency, 0, 100), Math.Clamp(stored.Volume, 0, 100),
+            Enum.IsDefined(stored.RandomDescription) ? stored.RandomDescription : RandomDescriptionMode.Detailed);
     }
     public void Set(string steamId, int? transparency = null, int? volume = null)
     {
@@ -58,7 +60,27 @@ public sealed class MenuPreferences
             return;
         }
         var old = Get(steamId);
-        _values[steamId] = new MenuPreference(Math.Clamp(transparency ?? old.Transparency, 0, 100), Math.Clamp(volume ?? old.Volume, 0, 100));
+        SaveLocal(steamId, old with
+        {
+            Transparency = Math.Clamp(transparency ?? old.Transparency, 0, 100),
+            Volume = Math.Clamp(volume ?? old.Volume, 0, 100)
+        });
+    }
+    public void SetRandomDescription(string steamId, RandomDescriptionMode mode)
+    {
+        if (_useCore)
+        {
+            if (CaorenCupPreferencesAccess.TryGet() is not IRandomDescriptionPreferences core)
+                throw new IOException("Core 随机乱斗设置服务不可用。");
+            if (core is ICaorenCupPreferences shared) EnsureImported(shared);
+            core.SetRandomDescription(steamId, mode);
+            return;
+        }
+        SaveLocal(steamId, Get(steamId) with { RandomDescription = mode });
+    }
+    private void SaveLocal(string steamId, MenuPreference preference)
+    {
+        _values[steamId] = preference;
         if (_path == null) return;
         if (_readError != null) throw new IOException("禁止覆盖不可读的偏好文件：" + _readError);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);

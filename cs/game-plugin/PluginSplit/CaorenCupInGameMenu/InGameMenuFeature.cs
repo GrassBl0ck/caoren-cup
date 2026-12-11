@@ -61,6 +61,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         RegisterHeldMatchMenu();
         RegisterCombatHud();
         RegisterFirstRoundGuideMenu();
+        RegisterMenuWarmup();
         CaorenCupAdminToolMenuAccess.Publish(this);
 
         AddCommand("css_crcmenu_admin", "打开管理员游戏内菜单", OnMenuCommand);
@@ -80,6 +81,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
     public override void Unload(bool hotReload)
     {
+        _menuWarmup?.Cancel();
         FinishPlayerStatsSession("plugin-unload");
         CaorenCupAdminToolMenuAccess.Withdraw(this);
         CloseAllMenus(VoteEndReason.PluginUnloaded);

@@ -22,9 +22,10 @@ public sealed class CombatHudTests
         Assert.Equal(4, hud.Buffs.Count - CombatHudContent.CompactBuffCount);
         var skill = Assert.Single(hud.Skills);
         Assert.Contains("本回合已使用", skill.Caption);
-        Assert.Contains("Lv.2", skill.Caption);
+        Assert.Contains("-2级", skill.Caption);
         Assert.Contains("本级完整效果", skill.Detail);
-        Assert.Equal("本级简述", hud.Buffs[0].Hint);
+        Assert.Equal("本级完整效果", hud.Buffs[0].Hint);
+        Assert.True(hud.Buffs[0].ColorNumbers);
     }
 
     [Fact]
@@ -81,7 +82,7 @@ public sealed class CombatHudTests
         Assert.Equal(new HudPoint(expectedX, expectedY), CombatHudLayout.FromCell(bar, x, y));
 
     [Fact]
-    public void Every_catalog_card_has_a_distinct_transparent_glyph_and_a_visible_slot()
+    public void Every_catalog_card_has_a_transparent_glyph_or_category_fallback_and_a_visible_slot()
     {
         var root = Resources();
         var catalog = RandomCatalog.Cards;
@@ -92,10 +93,18 @@ public sealed class CombatHudTests
         foreach (var card in catalog)
         {
             var file = "buff_" + card.Key;
-            var svg = XDocument.Load(Path.Combine(root, "images/custom_game", file + ".svg"));
-            Assert.True(shapes.Add(svg.Root!.ToString()), file);
-            Assert.Contains(".Icon_" + card.Key + " {", styles);
-            Assert.Contains(file + ".vsvg", styles);
+            var image = Path.Combine(root, "images/custom_game", file + ".svg");
+            if (File.Exists(image))
+            {
+                var svg = XDocument.Load(image);
+                Assert.True(shapes.Add(svg.Root!.ToString()), file);
+            }
+            else
+            {
+                file = RandomMenuPresentation.CategoryIcon(card.Category);
+                Assert.True(File.Exists(Path.Combine(root, "images/custom_game", file + ".svg")), file);
+            }
+            Assert.Contains($".Icon_{card.Key} {{ opacity-mask: url(\"s2r://panorama/images/custom_game/{file}.vsvg\"); }}", styles);
         }
         for (var i = 0; i < catalog.Count(c => !c.Active); i++) Assert.Contains("all_" + i, buttons);
         Assert.Equal(new[] { "skill_0", "skill_1", "skill_2" },
@@ -104,6 +113,9 @@ public sealed class CombatHudTests
         Assert.All(blind.DescendantsAndSelf(), panel => Assert.Equal("false", (string?)panel.Attribute("hittest")));
         Assert.Equal(20, blind.Descendants("Panel").Count(panel =>
             panel.Attribute("id")?.Value.StartsWith("blind_tile_", StringComparison.Ordinal) == true));
+        var readout = Assert.Single(blind.Elements("Label"));
+        Assert.Equal("RandomCrosshairReadout", (string?)readout.Attribute("class"));
+        Assert.Equal("{s:blind_enemy_distances}", (string?)readout.Attribute("text"));
         var white = hud.Descendants("Panel").Single(panel => (string?)panel.Attribute("id") == "tiga_white");
         Assert.Equal("false", (string?)white.Attribute("hittest"));
         Assert.DoesNotContain("random_skill", buttons);
@@ -112,7 +124,7 @@ public sealed class CombatHudTests
         for (var x = 0; x <= 16; x++)
         for (var y = 0; y <= 10; y++)
             Assert.Contains($"cell_{x}_{y}", ids);
-        foreach (var id in new[] { "card_glyph_0", "card_glyph_1", "card_glyph_2", "detail_glyph", "hud_save" })
+        foreach (var id in new[] { "random_offer_art_0_primary", "random_offer_art_1_primary", "random_offer_art_2_primary", "random_detail_art_primary", "hud_save" })
             Assert.Contains(id, ids);
     }
 

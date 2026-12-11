@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CaorenCup.Contracts;
 
 namespace CaorenCup.Gamemodes.Random;
 
@@ -16,7 +17,6 @@ public static class RandomCatalog
     public const string FirePotion = "fire_potion";
     public const string Hardy = "hardy_frame";
     public const string Wager = "wager";
-    public const string Copycat = "copycat";
     public const string FireFeast = "fire_feast";
     public const string Ant = "ant";
     public const string Sniper = "sniper_specialist";
@@ -34,8 +34,6 @@ public static class RandomCatalog
     public const string BestPartners = "best_partners";
     public const string OldEra = "old_era";
     public const string HalfLife = "half_life";
-    public const string InfiniteLife = "infinite_life";
-    public const string InfiniteGlass = "infinite_glass";
     public const string Tiga = "tiga";
     public const string EnderPearl = "ender_pearl";
     public static IReadOnlyList<BuffDefinition> Cards { get; } = Load();
@@ -53,12 +51,15 @@ public static class RandomCatalog
         foreach (var item in document.RootElement.GetProperty("cards").EnumerateArray())
         {
             var descriptions = item.GetProperty("levels").EnumerateArray().Select(level =>
-                new BuffDefinition.Description(level.GetProperty("simple").GetString()!, level.GetProperty("detailed").GetString()!)).ToArray();
+                new BuffDefinition.Description(level.GetProperty("simple").GetString()!, level.GetProperty("detailed").GetString()!,
+                    level.GetProperty("standard").GetString()!)).ToArray();
             var card = new BuffDefinition(item.GetProperty("key").GetString()!, item.GetProperty("displayId").GetString()!,
                 item.GetProperty("name").GetString()!, item.GetProperty("category").GetString()!,
                 item.GetProperty("simple").GetString()!, item.GetProperty("detailed").GetString()!,
                 item.GetProperty("maxLevel").GetInt32(), item.GetProperty("cost").GetInt32())
             {
+                SecondaryCategory = item.TryGetProperty("secondaryCategory", out var secondaryCategory)
+                    ? secondaryCategory.GetString() : null,
                 Quality = item.GetProperty("quality").GetString()!,
                 Scope = item.GetProperty("scope").GetString()!,
                 Active = item.GetProperty("active").GetBoolean(),
@@ -66,7 +67,11 @@ public static class RandomCatalog
                 DrawWeight = item.TryGetProperty("drawWeight", out var weight) ? weight.GetDouble() : 1,
                 LevelDescriptions = Array.AsReadOnly(descriptions)
             };
-            if (card.Cost < 0 || card.MaxLevel < 1 || descriptions.Length != card.MaxLevel ||
+            if (card.MaxLevel < 1 || descriptions.Length != card.MaxLevel ||
+                descriptions.Any(level => string.IsNullOrWhiteSpace(level.Standard)) ||
+                !RandomBuffCategories.All.Contains(card.Category) ||
+                (card.SecondaryCategory is { } secondary &&
+                    (secondary == card.Category || !RandomBuffCategories.All.Contains(secondary))) ||
                 !double.IsFinite(card.DrawWeight) || card.DrawWeight <= 0)
                 throw new InvalidOperationException($"卡牌定义无效 {card.Key}");
             cards.Add(card);

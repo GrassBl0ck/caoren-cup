@@ -33,6 +33,8 @@ public sealed partial class CaorenCupRandomPlugin
             player.Connected == PlayerConnectedState.Connected);
         if (target is null) return GameModeResult.Fail("目标已离线或离开参赛队伍，请重新选择。");
         TrackIdentity(target);
+        if (string.Equals(request.Operation, "trigger", StringComparison.OrdinalIgnoreCase))
+            return RunManualTest(target, request);
         var result = _match.DebugChange(request);
         if (!result.Success) return result;
         if (request.Operation == "reset" && !request.TeamScope) ResetPassiveUsage(target, request.BuffKey);
@@ -51,7 +53,8 @@ public sealed partial class CaorenCupRandomPlugin
         if (command.ArgCount < 2 || command.GetArg(1) == "help")
         {
             CaorenCupChat.Reply(administrator, "/rbdebug list | give/set <玩家> <卡牌> [等级] | remove/reset <玩家> [卡牌] | clear <玩家> [team]");
-            CaorenCupChat.Reply(administrator, "玩家可用完整名字、SteamID、bot会话标识或#用户编号，卡牌可用编号、名称或内部键。team明确影响全队。");
+            CaorenCupChat.Reply(administrator, "/rbdebug trigger <玩家> <卡牌>：试放主动技能、执行被动效果或准备实测。");
+            CaorenCupChat.Reply(administrator, "玩家可用@me（自己）、完整名字、SteamID、bot会话标识或#用户编号，卡牌可用编号、名称或内部键。team明确影响全队。");
             return;
         }
         if (command.GetArg(1) == "list")
@@ -62,8 +65,10 @@ public sealed partial class CaorenCupRandomPlugin
         }
         if (command.ArgCount < 3) { CaorenCupChat.Reply(administrator, "请指定目标玩家。"); return; }
         var selector = command.GetArg(2);
-        var targets = Utilities.GetPlayers().Where(Participant).Where(player => Id(player) == selector ||
-            player.PlayerName == selector || selector == $"#{player.UserId}").ToArray();
+        var targets = selector == "@me" && administrator is not null && Participant(administrator)
+            ? [administrator]
+            : Utilities.GetPlayers().Where(Participant).Where(player => Id(player) == selector ||
+                player.PlayerName == selector || selector == $"#{player.UserId}").ToArray();
         if (targets.Length != 1) { CaorenCupChat.Reply(administrator, "目标不存在或名字重复，请用 /rbdebug list 查询标识。"); return; }
         if (command.GetArg(1) == "inspect")
         {
@@ -81,7 +86,11 @@ public sealed partial class CaorenCupRandomPlugin
         var level = 1;
         if (command.ArgCount > 4 && !int.TryParse(command.GetArg(4), out level))
         { CaorenCupChat.Reply(administrator, "等级必须是整数。"); return; }
-        var request = new RandomDebugRequest(command.GetArg(1), Id(targets[0]), card?.Key ?? "", level,
+        var operation = command.GetArg(1);
+        if (string.Equals(operation, "trigger", StringComparison.OrdinalIgnoreCase) &&
+            (card is null || command.ArgCount != 4))
+        { CaorenCupChat.Reply(administrator, "/rbdebug trigger <玩家> <卡牌>"); return; }
+        var request = new RandomDebugRequest(operation, Id(targets[0]), card?.Key ?? "", level,
             TeamScope: argument == "team");
         CaorenCupChat.Reply(administrator, ApplyDebug(request).Message);
     }

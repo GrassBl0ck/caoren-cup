@@ -8,11 +8,14 @@ import {
   isLoadedGameMode,
 } from './game-mode';
 import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
+import { createInitialSession } from './session-manager';
 
 test('new sessions use an available gamemode manifest', () => {
   assert.equal(GAME_MODE_MANIFESTS.competitive.availability, 'available');
   assert.equal(GAME_MODE_MANIFESTS.rush.requiredMap, 'rush_001');
   assert.equal(GAME_MODE_MANIFESTS.ability.availability, 'available');
+  assert.equal(createInitialSession().matchOptions.gameModeWarmupSeconds, 20);
+  assert.ok(Object.values(GAME_MODE_MANIFESTS).every(mode => mode.defaultWarmupSeconds === 20));
 });
 
 test('random requires a loaded provider and rejects fixed-rule overrides', () => {

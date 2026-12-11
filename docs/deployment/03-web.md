@@ -2,6 +2,12 @@
 
 [返回目录](README.md) · [上一章](02-environment.md) · [下一章](04-cs.md)
 
+## Windows 客户端下载
+
+网页与 CS2 共用服务器时，保留原站下载限速。可选的 `CAOTAI_INSTALLER_MIRROR_URL`（HTTPS、路径以 `.msi` 结尾）和 `CAOTAI_DESKTOP_PATCH_MIRROR_URL`（HTTPS、路径以 `.exe` 结尾）分别让下载页和更新页直接链接独立分发地址，不让游戏服务器转发大文件。没有配置时沿用原链接。官网本地安装包仍作为版本、大小和可用性依据。
+
+镜像应使用带版本的地址、提供附件文件名和 HTTP Range，发布前核对与官网原包逐字节一致。启用后先测试实际下载线路；不提高 CS2 同机下载上限来替代独立分发。
+
 ## 1. 解压并确认入口
 
 新安装先确认 `web` 目录为空。Ubuntu SSH 终端执行，文件名替换为所选 Release。

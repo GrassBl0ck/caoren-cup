@@ -1,6 +1,7 @@
 using System.Text;
 using CaorenCup.Contracts;
 using CaorenCup.Core;
+using CaorenCup.Gamemodes.Chaos;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
@@ -39,15 +40,13 @@ public sealed class PluginHelpCatalogTests
         var duel = new GameModeDescriptor("duel", "单挑", "duel", [], null, 0, []);
         var competitive = new GameModeDescriptor("competitive", "竞技", "competitive", [], null, 0, []);
         var lines = PluginHelpCatalog.RenderGameModes([competitive, duel with { Available = false }]).ToArray();
-        Assert.Contains(lines, line => line.Contains("/gm competitive"));
+        Assert.Contains(lines, line => line.Contains("/gm competitive（/gm comp）"));
         Assert.DoesNotContain(lines, line => line.Contains("/gm duel"));
         Assert.DoesNotContain(PluginHelpCatalog.RenderGameModes([]), line => line.Contains("/gm duel"));
         var duelLines = PluginHelpCatalog.RenderGameModes([duel]).ToArray();
-        Assert.Contains(duelLines, line => line.StartsWith("/gm duel：选择单挑（管理员）", StringComparison.Ordinal));
+        Assert.Contains(duelLines, line => line.StartsWith("/gm duel：选择单挑", StringComparison.Ordinal));
         Assert.Contains(duelLines, line => line.Contains("/gm start"));
         Assert.Contains(duelLines, line => line.Contains("/gm stop"));
-        Assert.Contains(duelLines, line => line.StartsWith("/gm duel help：所有玩家", StringComparison.Ordinal) &&
-            line.Contains("其他单挑子命令仅限管理员"));
         Assert.All(duelLines, line =>
             Assert.DoesNotMatch(@"(?i)/(?:duel(?:_maps?)?|dp|dr)\b|/gm duel (?:start|stop)\b", line));
         Assert.All(lines.Concat(duelLines), line =>
@@ -55,6 +54,37 @@ public sealed class PluginHelpCatalogTests
             Assert.StartsWith("/gm", line);
             Assert.DoesNotMatch(@"/(?!gm(?:\b|：))[a-z]", line);
         });
+    }
+
+    [Theory]
+    [InlineData("comp", "competitive")]
+    [InlineData("unb", "unbalanced")]
+    [InlineData(" DM ", "deathmatch")]
+    [InlineData("under", "under")]
+    [InlineData("rush", "rush")]
+    public void Mode_selection_only_resolves_the_requested_aliases(string name, string expected) =>
+        Assert.Equal(expected, PluginHelpCatalog.ResolveMode(name));
+
+    [Fact]
+    public void Standalone_chaos_help_lists_combined_parameters_separately()
+    {
+        var mode = new GameModeDescriptor("chaos", "规则轮盘", "chaos", [], null, 20, []);
+        var lines = PluginHelpCatalog.RenderModeCommands(mode).ToArray();
+        Assert.Contains("/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>", lines);
+        Assert.Contains(lines, line => line.StartsWith("影响力总点数：", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("最低BUFF数-最高BUFF数：", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.Contains("/gm start"));
+        Assert.Contains("if (args[0].Equals(\"start\", StringComparison.OrdinalIgnoreCase))", ReadCoreCommands());
+    }
+
+    [Fact]
+    public void Chaos_options_parse_two_settings_and_reject_invalid_ranges()
+    {
+        Assert.True(ChaosPlugin.ParseOptions(["7", "2-5"], out var options).Success);
+        Assert.Equal("7", options["css_chaos_budget"]);
+        Assert.Equal("2-5", options["css_chaos_count"]);
+        Assert.False(ChaosPlugin.ParseOptions(["7", "5-2"], out _).Success);
+        Assert.False(ChaosPlugin.ParseOptions(["0", "2-5"], out _).Success);
     }
 
     [Fact]
@@ -80,7 +110,7 @@ public sealed class PluginHelpCatalogTests
 
         var publicQueries = modes[..rootGate];
         Assert.Matches(
-            @"if \(info.ArgCount < 2\)\s*\{\s*foreach \(var line in PluginHelpCatalog\.RenderGameModes\([^\r\n]+\)\)\s*CaorenCupCommandHelp\.ReplyLine\(player, line\);\s*return;\s*\}",
+            @"if \(info.ArgCount < 2\)\s*\{\s*CaorenCupCommandHelp\.ReplyLine\(player, ReadMatchStatus\(\)\);\s*foreach \(var line in PluginHelpCatalog\.RenderGameModes\([^\r\n]+\)\)\s*CaorenCupCommandHelp\.ReplyLine\(player, line\);\s*return;\s*\}",
             publicQueries);
         Assert.Contains("Enumerable.Range(2, info.ArgCount - 2).Select(info.GetArg).ToArray()", publicQueries);
         Assert.Contains("CaorenCupGameModeRegistry.Find(action) as ICaorenCupLocalGameModeProvider", publicQueries);

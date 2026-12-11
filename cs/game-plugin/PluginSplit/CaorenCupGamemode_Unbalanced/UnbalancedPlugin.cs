@@ -34,7 +34,7 @@ public sealed class UnbalancedModeProvider(Action enterMode, Action beginLive, A
 {
     private Func<GameModeResult>? _requestStop;
     public GameModeDescriptor Descriptor { get; } = new(
-        "unbalanced", "非对称竞技", "CaorenCupGamemode_Unbalanced", [], null, 15,
+        "unbalanced", "非对称竞技", "CaorenCupGamemode_Unbalanced", [], null, GameModeDefaults.WarmupSeconds,
         [
             new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
             new("mp_autoteambalance", GameModeCvarType.Boolean, "0", WebEditable: false, GameEditable: false),

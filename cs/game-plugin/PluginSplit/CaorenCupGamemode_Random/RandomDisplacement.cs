@@ -130,7 +130,7 @@ public sealed partial class CaorenCupRandomPlugin
             })) state.ForwardSince = 0;
     }
 
-    private void DealBuffDamage(CCSPlayerController attacker, CCSPlayerPawn victim, int amount)
+    private void DealBuffDamage(CCSPlayerController attacker, CCSPlayerPawn victim, int amount, bool includeTeam = false)
     {
         var infoSize = Schema.GetClassSize("CTakeDamageInfo");
         var resultSize = Schema.GetClassSize("CTakeDamageResult");
@@ -142,8 +142,13 @@ public sealed partial class CaorenCupRandomPlugin
             Marshal.Copy(new byte[resultSize], 0, resultMemory, resultSize);
             var damage = new CTakeDamageInfo(infoMemory);
             var result = new CTakeDamageResult(resultMemory);
-            damage.Attacker.Raw = attacker.PlayerPawn.Raw;
-            damage.Inflictor.Raw = attacker.PlayerPawn.Raw;
+            // On servers without friendly fire only this explicit team-hitting effect uses self
+            // attribution for allied targets. The script-origin marker still excludes kill rewards.
+            var ownTeam = includeTeam && Controller(victim) is { } teammate && teammate.TeamNum == attacker.TeamNum;
+            var sourcePawn = ownTeam && ConVar.Find("mp_friendlyfire")?.GetPrimitiveValue<bool>() == false
+                ? victim.EntityHandle.Raw : attacker.PlayerPawn.Raw;
+            damage.Attacker.Raw = sourcePawn;
+            damage.Inflictor.Raw = sourcePawn;
             damage.Damage = amount;
             damage.BitsDamageType = DamageTypes_t.DMG_GENERIC;
             Schema.SetSchemaValue(resultMemory, "CTakeDamageResult", "m_pOriginatingInfo", infoMemory);

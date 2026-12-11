@@ -16,34 +16,8 @@ public sealed partial class RandomMatch
             || RandomGrenadeCapacity.Get("weapon_smokegrenade", level, nuke) != RandomGrenadeCapacity.Get("weapon_smokegrenade", level + 1, nuke);
     }
 
-    private static int OfferCost(Player player, BuffDefinition card) =>
-        player.CopyOffer == card.Key ? card.Cost / 2 : card.Cost;
-
-    private static bool IsReservedOffer(Player player, string key) =>
-        key == player.Locked || key == player.CopyOffer;
-
     private RandomBuffView OfferView(Player player, BuffDefinition card) =>
-        card.View(Level(player, card) + 1) with { Cost = OfferCost(player, card), IsCopy = player.CopyOffer == card.Key };
-
-    public RandomBuffView? TryCopyFromKill(string attacker, string victim)
-    {
-        lock (_gate)
-        {
-            if (!Running || !RoundOpen || Round >= 24 || attacker == victim ||
-                !_players.TryGetValue(attacker, out var player) || !_players.TryGetValue(victim, out var fallen) ||
-                player.CopiesBought >= 3 || player.CopyTargetRound == Round + 1 ||
-                Level(attacker, RandomCatalog.Copycat) == 0) return null;
-
-            var keys = _cards.Where(card => card.Key != RandomCatalog.Copycat && Level(fallen, card) > 0 && CanImprove(player, card))
-                .Select(card => card.Key).ToArray();
-            if (keys.Length == 0) return null;
-            _shuffle(keys);
-            var card = Card(keys[0]);
-            player.CopyTargetRound = Round + 1;
-            player.CopyTarget = card.Key;
-            return card.View(Level(player, card) + 1) with { Cost = card.Cost / 2 };
-        }
-    }
+        card.View(Level(player, card) + 1);
 
     public float WagerDamageAdjustment(string id)
     {

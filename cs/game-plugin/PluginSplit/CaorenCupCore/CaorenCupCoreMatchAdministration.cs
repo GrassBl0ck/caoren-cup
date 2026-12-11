@@ -23,13 +23,22 @@ public sealed partial class CaorenCupCorePlugin
 
         return new MatchAdminState(
             new(runtime?.MatchId, state.Revision, runtime?.RoundTimeline ?? 0, round),
-            restoring ? $"{GameModes.GetStatusText()} | 回合恢复中" : GameModes.GetStatusText(),
+            ReadCoreMatchStatus(),
             busy || CaorenCupMatchAuthority.IsOwnedOutsideCore ? [] : GameModes.AvailableModes.Where(mode => mode.Available).ToArray(),
             !busy && state.ModeId is not null && !CaorenCupMatchAuthority.IsOwnedOutsideCore,
             rules is not null && !restoring,
             rules is not null && (_gameModePause.Active || rules.MatchWaitingForResume),
             busy,
             backups);
+    }
+
+    private string ReadMatchStatus() => CaorenCupMatchAdministration.Hosted?.ReadMatchStatus() ?? ReadCoreMatchStatus();
+
+    private string ReadCoreMatchStatus()
+    {
+        var status = GameModes.GetStatusText();
+        if (GameModes is GameModeRuntime { RoundRestorePending: true }) return $"{status} | 回合恢复中";
+        return GetLiveMatchRules()?.MatchWaitingForResume == true ? $"{status} | 已暂停" : status;
     }
 
     public GameModeResult ApplyMatchAdminAction(MatchAdminRequest request)

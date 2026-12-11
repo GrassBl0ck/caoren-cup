@@ -6,6 +6,22 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class RandomBatchTests
 {
+    [Theory]
+    [InlineData(2, 3, false, false, RandomDamageSourceKind.Enemy, true, true)]
+    [InlineData(3, 3, false, false, RandomDamageSourceKind.Teammate, false, false)]
+    [InlineData(3, 3, true, false, RandomDamageSourceKind.Self, false, false)]
+    [InlineData(3, 3, true, true, RandomDamageSourceKind.Environment, false, true)]
+    [InlineData(2, 3, false, true, RandomDamageSourceKind.Environment, false, true)]
+    [InlineData(null, 3, false, false, RandomDamageSourceKind.Environment, false, true)]
+    public void Default_damage_effects_distinguish_enemy_environment_team_and_self(int? attackerTeam, int victimTeam,
+        bool samePlayer, bool environmentalCause, RandomDamageSourceKind expected, bool outgoing, bool incoming)
+    {
+        var source = RandomBatchCombatRules.ClassifyDamageSource(attackerTeam, victimTeam, samePlayer, environmentalCause);
+        Assert.Equal(expected, source);
+        Assert.Equal(outgoing, RandomBatchCombatRules.CountsAsOutgoing(source));
+        Assert.Equal(incoming, RandomBatchCombatRules.CountsAsIncoming(source));
+    }
+
     [Fact]
     public void Expanded_inventory_overrides_stock_caps_without_overriding_other_native_refusals()
     {
@@ -94,56 +110,6 @@ public sealed class RandomBatchTests
         Assert.True(match.EndRound(1));
         Assert.True(match.BeginRound(2, ["p"]));
         Assert.Empty(match.View("p", true)!.Offers);
-    }
-
-    [Fact]
-    public void Copy_discount_is_guaranteed_with_a_lock_and_survives_reroll()
-    {
-        var copy = Catalog(RandomCatalog.Copycat);
-        var priced = Card("prize", 5, 9);
-        var match = Match([Card("locked", 3), Card("other"), Card("extra"), Card("unused"), copy, priced]);
-        Assert.True(match.DebugChange(new("give", "p", copy.Key, 1)).Success);
-        Assert.True(match.DebugChange(new("give", "q", priced.Key, 3)).Success);
-        Assert.True(match.SetLock("p", "locked", match.View("p", true)!.Revision, true).Success);
-        var record = match.TryCopyFromKill("p", "q")!;
-        Assert.Equal(1, record.Level);
-        Assert.Equal(4, record.Cost);
-        Assert.Null(match.TryCopyFromKill("p", "q"));
-        Assert.True(match.EndRound(1));
-        Assert.True(match.BeginRound(2, ["p","q"]));
-        var before = match.View("p", true)!;
-        Assert.Equal(4, before.Offers.Single(card => card.Key == priced.Key).Cost);
-        Assert.True(match.Reroll("p", before.Revision, true).Success);
-        before = match.View("p", true)!;
-        Assert.Contains(before.Offers, card => card.Key == "locked");
-        Assert.Equal(4, before.Offers.Single(card => card.Key == priced.Key).Cost);
-        Assert.True(match.Purchase("p", priced.Key, before.Revision, true).Success);
-        var after = match.View("p", true)!;
-        Assert.Equal(before.Coupons - 4, after.Coupons);
-        Assert.Equal(1, match.Level("p", priced.Key));
-        Assert.Equal(9, after.Owned.Single(card => card.Key == priced.Key).Cost);
-    }
-
-    [Fact]
-    public void Copy_limit_counts_purchases_not_ignored_offers()
-    {
-        var copy = Catalog(RandomCatalog.Copycat);
-        var prize = Card("prize", 8, 7);
-        var match = Match([copy, prize, Card("other")]);
-        Assert.True(match.DebugChange(new("give", "p", copy.Key, 1)).Success);
-        Assert.True(match.DebugChange(new("give", "q", prize.Key, 8)).Success);
-        for (var round = 1; round <= 5; round++)
-        {
-            Assert.NotNull(match.TryCopyFromKill("p", "q"));
-            Assert.True(match.EndRound(round));
-            Assert.True(match.BeginRound(round + 1, ["p", "q"]));
-            if (round <= 2) continue;
-            var view = match.View("p", true)!;
-            Assert.Equal(3, view.Offers.Single(card => card.Key == prize.Key).Cost);
-            Assert.True(match.Purchase("p", prize.Key, view.Revision, true).Success);
-        }
-        Assert.Null(match.TryCopyFromKill("p", "q"));
-        Assert.Equal(3, match.Level("p", prize.Key));
     }
 
     [Theory]

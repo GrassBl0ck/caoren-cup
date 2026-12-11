@@ -13,6 +13,13 @@ public sealed partial class CaorenCupPlugin
         _matchRuntimeBridge is { RequiresAuthority: true } adapter &&
         GameModeBridgePolicy.HasPlayableHostedMode(adapter.Snapshot.Stage) ? adapter.ModeId ?? _runtimeModeId : null;
 
+    MatchWarmup? ICaorenCupHostedMatchAdministration.ActiveWarmup => ReadHostedWarmup(_matchRuntimeBridge, _runtimeModeId);
+
+    internal static MatchWarmup? ReadHostedWarmup(FormalMatchRuntime? adapter, string fallbackMode) =>
+        adapter is { RequiresAuthority: true } &&
+        adapter.Snapshot is { Stage: MatchStage.Warmup, MatchId: { Length: > 0 } matchId } &&
+        (adapter.ModeId ?? fallbackMode) is { Length: > 0 } modeId ? new(matchId, modeId) : null;
+
     FirstRoundGuideMatch? ICaorenCupHostedMatchAdministration.LiveFirstRound
     {
         get
@@ -29,16 +36,39 @@ public sealed partial class CaorenCupPlugin
 
     MatchAdminState ICaorenCupMatchAdministration.ReadMatchAdminState() => ReadHostedMatchAdminState();
 
+    string ICaorenCupHostedMatchAdministration.ReadMatchStatus()
+    {
+        var adapter = _matchRuntimeBridge!;
+        return DescribeHostedMatchStatus(adapter.Snapshot, adapter.ModeId ?? _runtimeModeId);
+    }
+
     private MatchAdminState ReadHostedMatchAdminState()
     {
         var adapter = _matchRuntimeBridge!;
         var snapshot = adapter.Snapshot;
         var live = snapshot.Stage is MatchStage.FirstHalf or MatchStage.SecondHalf or MatchStage.Overtime;
         var round = live && snapshot.CurrentRoundKey is not null ? snapshot.CompletedRounds + 1 : (int?)null;
-        var modeId = adapter.ModeId ?? _runtimeModeId;
-        var mode = CaorenCupGameModeRegistry.Find(modeId)?.Descriptor;
+        var backups = adapter.RestorePoints
+            .Where(point => round is { } current && point.RoundNumber <= current
+                && File.Exists(Path.Combine(Server.GameDirectory, "csgo", point.ValveBackupFile)))
+            .Select(point => point.RoundNumber).Order().ToArray();
+        return new MatchAdminState(
+            new(snapshot.MatchId, snapshot.Revision, snapshot.RuntimeEpoch, round),
+            DescribeHostedMatchStatus(snapshot, adapter.ModeId ?? _runtimeModeId),
+            [],
+            snapshot.Stage == MatchStage.Staging,
+            live && snapshot.PauseState is not (MatchPauseState.RestorePending or MatchPauseState.Restoring),
+            snapshot.PauseState != MatchPauseState.Running,
+            adapter.RequiresAuthority,
+            backups);
+    }
+
+    private static string DescribeHostedMatchStatus(MatchRuntimeSnapshot snapshot, string? modeId)
+    {
+        var mode = CaorenCupGameModeRegistry.Find(modeId)?.Descriptor.DisplayName ?? modeId ?? "未选择";
         var phase = snapshot.Stage switch
         {
+            MatchStage.Disabled => "未启动",
             MatchStage.Staging => "配置就绪",
             MatchStage.Warmup => "热身中",
             MatchStage.ReadyCheck => "等待准备",
@@ -49,19 +79,13 @@ public sealed partial class CaorenCupPlugin
             MatchStage.Aborted => "已终止",
             _ => "比赛中",
         };
-        var backups = adapter.RestorePoints
-            .Where(point => round is { } current && point.RoundNumber <= current
-                && File.Exists(Path.Combine(Server.GameDirectory, "csgo", point.ValveBackupFile)))
-            .Select(point => point.RoundNumber).Order().ToArray();
-        return new MatchAdminState(
-            new(snapshot.MatchId, snapshot.Revision, snapshot.RuntimeEpoch, round),
-            $"模式：{mode?.DisplayName ?? modeId}  ·  {phase}  ·  {snapshot.ScoreA}:{snapshot.ScoreB}",
-            [],
-            snapshot.Stage == MatchStage.Staging,
-            live && snapshot.PauseState is not (MatchPauseState.RestorePending or MatchPauseState.Restoring),
-            snapshot.PauseState != MatchPauseState.Running,
-            adapter.RequiresAuthority,
-            backups);
+        var pause = snapshot.PauseState switch
+        {
+            MatchPauseState.TacticalPaused or MatchPauseState.TechnicalPaused => " | 已暂停",
+            MatchPauseState.RestorePending or MatchPauseState.Restoring => " | 回合恢复中",
+            _ => string.Empty,
+        };
+        return $"当前模式：{mode} | 状态：{phase}{pause} | 比分：{snapshot.ScoreA}:{snapshot.ScoreB}";
     }
 
     GameModeResult ICaorenCupMatchAdministration.ApplyMatchAdminAction(MatchAdminRequest request)

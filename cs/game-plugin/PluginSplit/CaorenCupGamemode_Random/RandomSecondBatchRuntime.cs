@@ -73,8 +73,8 @@ public sealed partial class CaorenCupRandomPlugin
     private HookResult OnPistolMasterAcquire(DynamicHook hook)
     {
         if (!IsRunning || !_match.RoundOpen ||
-            Controller(hook.GetParam<CCSPlayer_ItemServices>(0).Pawn.Value) is not { } player ||
-            _match.Level(Id(player), RandomCatalog.PistolMaster) == 0) return HookResult.Continue;
+            Controller(hook.GetParam<CCSPlayer_ItemServices>(0).Pawn.Value) is not { } player) return HookResult.Continue;
+        if (_match.Level(Id(player), RandomCatalog.PistolMaster) == 0) return HookResult.Continue;
         var item = hook.GetParam<CEconItemView>(1);
         if (item.Handle == 0 || item.ItemDefinitionIndex == 0) return HookResult.Continue;
         var data = VirtualFunctions.GetCSWeaponDataFromKey(1, item.ItemDefinitionIndex.ToString(CultureInfo.InvariantCulture));
@@ -192,7 +192,8 @@ public sealed partial class CaorenCupRandomPlugin
         if (_match.Level(id, RandomCatalog.PistolMaster) == 0 || pawn.WeaponServices is not { } weapons ||
             pawn.ItemServices?.As<CCSPlayer_ItemServices>() is not { } items) return;
         foreach (var handle in weapons.MyWeapons.ToArray())
-            if (handle.Value is { IsValid: true } weapon && PrimaryWeapon(weapon.As<CCSWeaponBase>().VData))
+            if (handle.Value is { IsValid: true } weapon && weapon.OwnerEntity.Raw == raw &&
+                PrimaryWeapon(weapon.As<CCSWeaponBase>().VData))
                 items.DropActivePlayerWeapon(weapon);
     }
 

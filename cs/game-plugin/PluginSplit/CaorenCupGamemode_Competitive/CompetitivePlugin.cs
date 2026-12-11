@@ -1,9 +1,5 @@
 using CaorenCup.Contracts;
-using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Admin;
-using CounterStrikeSharp.API.Modules.Commands;
-using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCup.Gamemodes.Competitive;
 
@@ -17,14 +13,13 @@ public sealed class CaorenCupCompetitivePlugin : BasePlugin
 
     public override void Load(bool hotReload)
     {
-        AddCommand("css_competitive", "切换草人杯默认竞技模式: /competitive", OnCompetitiveCommand);
         CaorenCupGameModeRegistry.Register(_provider);
         CaorenCupModuleRegistry.Register(new CaorenCupModuleDescriptor(
             this,
             "competitive",
             "默认竞技模式 (Competitive)",
             "CompetitiveMode",
-            () => $" {ChatColors.Green}/competitive{ChatColors.Default} : 选择并启动默认竞技模式（管理员）",
+            () => "/competitive：查看竞技模式指令。",
             () => "Competitive: Gamemode 已加载 | /competitive",
             () => "Competitive 由统一 Gamemode Runtime 管理：网页或管理员完成配置后进入短暂 Warmup，再自动结束热身开始正式比赛。",
             () => null,
@@ -37,21 +32,6 @@ public sealed class CaorenCupCompetitivePlugin : BasePlugin
         CaorenCupModuleRegistry.Unregister(this);
     }
 
-    private static void OnCompetitiveCommand(CCSPlayerController? player, CommandInfo info)
-    {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            CaorenCupChat.PrintToChat(player, "你没有权限切换竞技模式。");
-            return;
-        }
-
-        Server.ExecuteCommand("gamemode competitive");
-        Server.ExecuteCommand("gamemode start");
-        if (player is not null)
-            CaorenCupChat.PrintToChat(player, "已选择 Competitive，正在进入 Warmup。");
-        else
-            Console.WriteLine("[草人杯] Competitive selected; entering Warmup.");
-    }
 }
 
 public sealed class CompetitiveGameModeProvider : ICaorenCupGameModeProvider
@@ -62,7 +42,7 @@ public sealed class CompetitiveGameModeProvider : ICaorenCupGameModeProvider
         "CaorenCupGamemode_Competitive",
         Array.Empty<string>(),
         null,
-        15,
+        GameModeDefaults.WarmupSeconds,
         new[]
         {
             new GameModeCvarDefinition("mp_freezetime", GameModeCvarType.Integer, "12", "0", "60"),
@@ -70,8 +50,8 @@ public sealed class CompetitiveGameModeProvider : ICaorenCupGameModeProvider
             new GameModeCvarDefinition("mp_round_restart_delay", GameModeCvarType.Decimal, "7", "0", "30"),
             new GameModeCvarDefinition("mp_maxrounds", GameModeCvarType.Integer, "24", "1", "100"),
             new GameModeCvarDefinition("mp_halftime", GameModeCvarType.Boolean, "1"),
-            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "15", "1", "300", WarmupOnly: true),
-            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "0", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "20", "1", "300", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "1", WebEditable: false, GameEditable: false, WarmupOnly: true),
             new GameModeCvarDefinition("mp_startmoney", GameModeCvarType.Integer, "800", "0", "65535"),
             new GameModeCvarDefinition("mp_buytime", GameModeCvarType.Decimal, "20", "0", "99999"),
             new GameModeCvarDefinition("mp_buy_anywhere", GameModeCvarType.Boolean, "0"),

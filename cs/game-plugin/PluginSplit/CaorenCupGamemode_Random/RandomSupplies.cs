@@ -128,19 +128,21 @@ public sealed partial class CaorenCupRandomPlugin
             () => TryGiveRandomGrenade(killer, "weapon_smokegrenade"), channel: "kill");
     }
 
-    private void GiveRoundSupplies(CCSPlayerController player, string? only = null)
+    private bool GiveRoundSupplies(CCSPlayerController player, string? only = null)
     {
-        if (!player.PawnIsAlive) return;
+        if (!player.PawnIsAlive) return false;
         var id = Id(player);
+        var granted = false;
         if (only is null or "smoke_supply")
-            Effect(id, "smoke_supply", 1, 0, () => TryGiveRandomGrenade(player, "weapon_smokegrenade"), channel: "round");
-        if (only is null or "arsenal") Effect(id, "arsenal", 1, 0, () =>
+            granted |= Effect(id, "smoke_supply", 1, 0, () => TryGiveRandomGrenade(player, "weapon_smokegrenade"), channel: "round");
+        if (only is null or "arsenal") granted |= Effect(id, "arsenal", 1, 0, () =>
         {
             var success = false;
             foreach (var weapon in CaorenCupGrenadeSupply.Types.Take(3))
                 success |= TryGiveRandomGrenade(player, weapon);
             return success;
         }, channel: "round");
+        return granted;
     }
 
     private HookResult OnManualThrow(EventGrenadeThrown e, GameEventInfo info)
@@ -150,6 +152,7 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = e.Weapon.StartsWith("weapon_", StringComparison.Ordinal) ? e.Weapon : "weapon_" + e.Weapon;
         if (!_throws.Add((player.PlayerPawn.Raw, weapon, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
+        _referenceCloak.Remove(player.PlayerPawn.Raw);
         if (weapon == "weapon_hegrenade") PayForBloodGrenade(player);
         if (weapon == "weapon_decoy") TrackPearlThrow(player);
         if ((weapon is "weapon_molotov" or "weapon_incgrenade") && _match.Level(id, RandomCatalog.FireFeast) > 0)
@@ -197,6 +200,7 @@ public sealed partial class CaorenCupRandomPlugin
         var player = e.Userid;
         if (!IsRunning || !_match.RoundOpen || !Participant(player) || !player!.PawnIsAlive)
             return HookResult.Continue;
+        _referenceCloak.Remove(player.PlayerPawn.Raw);
         if (IsKnife(e.Weapon))
         {
             ObserveKnifeSwing(player);
@@ -206,6 +210,7 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = player.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value;
         if (weapon is not { IsValid: true } || !_shots.Add((player.PlayerPawn.Raw, weapon.EntityHandle.Raw, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
+        ApplyReferenceExtraTrajectories(player, weapon);
         var pawn = player.PlayerPawn.Raw;
         var round = _match.Round;
         var handle = new CHandle<CBasePlayerWeapon>(weapon.EntityHandle.Raw);
@@ -232,72 +237,84 @@ public sealed partial class CaorenCupRandomPlugin
         return HookResult.Continue;
     }
 
-    private void KillSupplies(CCSPlayerController killer)
+    private bool KillSupplies(CCSPlayerController killer, string? only = null)
     {
-        if (!killer.PawnIsAlive) return;
+        if (!killer.PawnIsAlive) return false;
         var id = Id(killer);
-        Effect(id, "kill_he", 2, 5, () => TryGiveRandomGrenade(killer, "weapon_hegrenade"));
-        Effect(id, "kill_reload", 2, 5, () => FillClip(killer));
+        var granted = false;
+        if (only is null or "kill_he")
+            granted |= Effect(id, "kill_he", 2, 5, () => TryGiveRandomGrenade(killer, "weapon_hegrenade"));
+        if (only is null or "kill_reload")
+            granted |= Effect(id, "kill_reload", 2, 5, () => FillClip(killer));
+        return granted;
     }
 
-    private void RepairOnKill(CCSPlayerController killer)
-    {
-        if (!Participant(killer) || !killer.PawnIsAlive || killer.PlayerPawn.Value is not { } pawn) return;
-        var id = Id(killer);
-        var repair = _match.Level(id, "field_repair");
-        if (repair > 0)
-            Effect(id, "field_repair", 2, 3, () =>
-            {
-                var recovered = Heal(pawn, repair == 1 ? 20 : 30);
-                recovered += Armor(pawn, repair == 1 ? 10 : 15);
-                return recovered > 0;
-            });
-    }
-
-    private void RescueTeam(CCSPlayerController victim)
+    private bool RescueTeam(CCSPlayerController victim, bool excludeTarget = false)
     {
         var id = Id(victim);
         var level = _match.Level(id, RandomCatalog.TeamRescue);
-        if (level == 0) return;
-        Effect(id, RandomCatalog.TeamRescue, 1, 0, () =>
+        if (level == 0) return false;
+        return Effect(id, RandomCatalog.TeamRescue, 1, 0, () =>
         {
-            foreach (var teammate in Utilities.GetPlayers().Where(Participant).Where(player => player.TeamNum == victim.TeamNum && player.PawnIsAlive))
+            var affected = false;
+            foreach (var teammate in Utilities.GetPlayers().Where(Participant).Where(player =>
+                         player.TeamNum == victim.TeamNum && player.PawnIsAlive && (!excludeTarget || player.Slot != victim.Slot)))
             {
-                Heal(teammate.PlayerPawn.Value!, level == 1 ? 15 : 25);
-                FillClip(teammate, level == 1 ? 0.25f : 0.4f);
+                affected |= Heal(teammate.PlayerPawn.Value!, level == 1 ? 15 : 25) > 0;
+                affected |= FillClip(teammate, level == 1 ? 0.25f : 0.4f);
             }
-            return true;
+            return !excludeTarget || affected;
         });
     }
 
-    private void DeathSupplies(CCSPlayerController victim)
+    private bool DeathSupplies(CCSPlayerController victim, bool useLiveInventory = false)
     {
         var pawn = victim.PlayerPawn.Value;
-        if (pawn?.AbsOrigin is not { } origin) return;
-        var inventory = _deathInventory.GetValueOrDefault(pawn.EntityHandle.Raw) ?? CaorenCupGrenadeSupply.Inventory(pawn);
+        if (pawn?.AbsOrigin is not { } origin) return false;
+        var inventory = (useLiveInventory ? null : _deathInventory.GetValueOrDefault(pawn.EntityHandle.Raw))
+            ?? CaorenCupGrenadeSupply.Inventory(pawn);
         var id = Id(victim);
+        var applied = false;
         var legacy = CaorenCupGrenadeSupply.Types.Take(3).SelectMany(weapon => Enumerable.Repeat(weapon,
             inventory.GetValueOrDefault(weapon))).Take(2).ToArray();
-        if (legacy.Length > 0) Effect(id, "legacy_double", 1, 0, () =>
+        if (legacy.Length > 0)
+            applied |= Effect(id, "legacy_double", 1, 0, () =>
         {
             var dropped = false;
             foreach (var weapon in legacy)
-            {
-                var item = Utilities.CreateEntityByName<CCSWeaponBase>(weapon);
-                if (item is null) continue;
-                item.DispatchSpawn();
-                item.Teleport(new Vector(origin.X, origin.Y, origin.Z + 12), null, new Vector(0, 0, 40));
-                dropped = true;
-            }
+                dropped |= TryDropLegacyGrenade(weapon, origin);
             return dropped;
         });
-        var count = Math.Min(2, 1 + CaorenCupGrenadeSupply.Types.Take(3).Sum(weapon => inventory.GetValueOrDefault(weapon)));
-        Effect(id, "death_bombs", 1, 0, () =>
+        if (!useLiveInventory) ApplyReferenceDeathBlast(victim, origin);
+        return applied;
+    }
+
+    private static bool TryDropLegacyGrenade(string weapon, Vector origin)
+    {
+        var definition = GrenadeDefinitions.FirstOrDefault(entry => entry.Value == weapon).Key;
+        if (definition == 0) return false;
+        var item = Utilities.CreateEntityByName<CCSWeaponBase>(weapon);
+        if (item is not { IsValid: true }) return false;
+
+        // DispatchSpawn can enter native weapon code before a post-spawn check runs.
+        if (item.VData is not { Handle: not 0 })
+            item.AcceptInput("ChangeSubclass", value: definition.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (!item.IsValid) return false;
+        if (item.VData is not { Handle: not 0, GearSlot: gear_slot_t.GEAR_SLOT_GRENADES })
         {
-            var generated = false;
-            for (var i = 0; i < count; i++)
-                generated |= CreateHe(victim, new Vector(origin.X, origin.Y, origin.Z + 16), "death_bombs", 0.8f, 0.5f, 0.7f) is not null;
-            return generated;
-        });
+            item.Remove();
+            return false;
+        }
+
+        item.DispatchSpawn();
+        if (!item.IsValid) return false;
+        if (item.VData is not { Handle: not 0, GearSlot: gear_slot_t.GEAR_SLOT_GRENADES })
+        {
+            item.Remove();
+            return false;
+        }
+
+        item.Teleport(new Vector(origin.X, origin.Y, origin.Z + 12), null, new Vector(0, 0, 40));
+        return true;
     }
 }

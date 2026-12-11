@@ -56,8 +56,9 @@ public sealed class MatchBridgeIntegrationTests
     [Fact]
     public void Warmup_round_start_never_promotes_staging_or_ready_check_to_live()
     {
-        var adapter = CreateLoadedAdapter();
+        var adapter = CreateLoadedAdapter(out var time);
         Apply(adapter, "begin_warmup");
+        time.Now = time.Now.AddSeconds(20);
         Apply(adapter, "begin_ready_check");
 
         var result = adapter.OnNativeRoundStart(isWarmup: true);
@@ -66,6 +67,22 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Equal("WARMUP_IGNORED", result.Code);
         Assert.Equal(MatchStage.ReadyCheck, adapter.Snapshot.Stage);
         Assert.Null(adapter.Snapshot.CurrentRoundKey);
+    }
+
+    [Fact]
+    public void Menu_warmup_is_exposed_only_during_the_hosted_warmup()
+    {
+        var adapter = CreateLoadedAdapter(out var time);
+        Assert.Null(global::CaorenCupPlugin.CaorenCupPlugin.ReadHostedWarmup(adapter, "competitive"));
+        Apply(adapter, "begin_warmup");
+
+        var warmup = global::CaorenCupPlugin.CaorenCupPlugin.ReadHostedWarmup(adapter, "ability");
+        Assert.Equal("match-bridge", warmup?.MatchId);
+        Assert.Equal("competitive", warmup?.ModeId);
+
+        time.Now = time.Now.AddSeconds(20);
+        Assert.True(adapter.TryFinishWarmup());
+        Assert.Null(global::CaorenCupPlugin.CaorenCupPlugin.ReadHostedWarmup(adapter, "competitive"));
     }
 
     [Fact]
@@ -82,6 +99,24 @@ public sealed class MatchBridgeIntegrationTests
         Assert.True(adapter.TryFinishWarmup());
         Assert.Equal(MatchStage.ReadyCheck, adapter.Snapshot.Stage);
         Assert.Null(adapter.HeartbeatSnapshot.WarmupEndsAtUnixMs);
+        Assert.False(adapter.TryFinishWarmup());
+    }
+
+    [Fact]
+    public void Default_warmup_runs_twenty_seconds_and_reports_failed_configuration_without_starting()
+    {
+        var host = new FakeMatchRuntimeHost { WarmupError = "配置未生效" };
+        var adapter = CreateLoadedAdapter(out var time, host);
+        Apply(adapter, "begin_warmup");
+        Assert.Equal(time.Now.AddSeconds(20).ToUnixTimeMilliseconds(), adapter.HeartbeatSnapshot.WarmupEndsAtUnixMs);
+        time.Now = time.Now.AddSeconds(19);
+        Assert.False(adapter.TryFinishWarmup());
+        Assert.Empty(host.WarmupFailures);
+        time.Now = time.Now.AddSeconds(1);
+        Assert.True(adapter.TryFinishWarmup());
+        Assert.Equal(MatchStage.Aborted, adapter.Snapshot.Stage);
+        Assert.Equal("配置未生效", Assert.Single(host.WarmupFailures));
+        Assert.DoesNotContain("going-live", host.Log);
         Assert.False(adapter.TryFinishWarmup());
     }
 
@@ -265,12 +300,13 @@ public sealed class MatchBridgeIntegrationTests
     public void Ready_pause_and_substitute_actions_share_the_bridge_runtime_services()
     {
         var host = new FakeMatchRuntimeHost();
-        var adapter = CreateLoadedAdapter(host);
+        var adapter = CreateLoadedAdapter(out var time, host);
         Assert.True(ApplyPayload(adapter, "observe_player", new { steamId = "76561198000000001", side = "CT", connected = true }).Ok);
         Assert.True(ApplyPayload(adapter, "observe_player", new { steamId = "76561198100000001", side = "T", connected = true }).Ok);
         Assert.True(ApplyPayload(adapter, "set_ready", new { steamId = "76561198000000001", ready = true }).Ok);
         Assert.True(ApplyPayload(adapter, "set_ready", new { steamId = "76561198100000001", ready = true }).Ok);
         Apply(adapter, "begin_warmup");
+        time.Now = time.Now.AddSeconds(20);
         Apply(adapter, "begin_ready_check");
 
         var started = ApplyPayload(adapter, "begin_going_live", new { force = false, abilitySyncConfirmed = true });
@@ -546,21 +582,26 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Equal(expected, Assert.IsType<bool>(method!.Invoke(null, [enabled, controller, stage])));
     }
 
-    private static FormalMatchRuntime CreateLoadedAdapter(FakeMatchRuntimeHost? host = null)
+    private static FormalMatchRuntime CreateLoadedAdapter(FakeMatchRuntimeHost? host = null) =>
+        CreateLoadedAdapter(out _, host);
+
+    private static FormalMatchRuntime CreateLoadedAdapter(out AdjustableTimeProvider time, FakeMatchRuntimeHost? host = null)
     {
-        var adapter = new FormalMatchRuntime(host ?? new FakeMatchRuntimeHost());
+        time = new AdjustableTimeProvider();
+        var adapter = new FormalMatchRuntime(host ?? new FakeMatchRuntimeHost(), time);
         Assert.True(adapter.ApplyWebCommand(LoadPayload(), true, "caoren").Ok);
         return adapter;
     }
 
     private static FormalMatchRuntime CreateGoingLiveAdapter(FakeMatchRuntimeHost? host = null)
     {
-        var adapter = CreateLoadedAdapter(host);
+        var adapter = CreateLoadedAdapter(out var time, host);
         ApplyPayload(adapter, "observe_player", new { steamId = "76561198000000001", side = "CT", connected = true });
         ApplyPayload(adapter, "observe_player", new { steamId = "76561198100000001", side = "T", connected = true });
         ApplyPayload(adapter, "set_ready", new { steamId = "76561198000000001", ready = true });
         ApplyPayload(adapter, "set_ready", new { steamId = "76561198100000001", ready = true });
         Apply(adapter, "begin_warmup");
+        time.Now = time.Now.AddSeconds(20);
         Apply(adapter, "begin_ready_check");
         ApplyPayload(adapter, "begin_going_live", new { force = false, abilitySyncConfirmed = true });
         return adapter;
@@ -633,8 +674,12 @@ public sealed class MatchBridgeIntegrationTests
         public List<string> MutableDemoSegments { get; } = [];
         public IReadOnlyList<string> DemoSegments => MutableDemoSegments;
         public bool WaitForEngineRestore { get; init; }
+        public string? WarmupError { get; init; }
+        public List<string> WarmupFailures { get; } = [];
 
         public void ApplyFormalMatchConfig() => Log.Add("apply-config");
+        public string? FindWarmupConfigurationError() => WarmupError;
+        public void NotifyWarmupFailure(string reason) => WarmupFailures.Add(reason);
 
         public void ExecuteGoingLive() => Log.Add("going-live");
 

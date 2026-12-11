@@ -6,7 +6,7 @@ using CaorenCup.Contracts;
 namespace CaorenCup.Core;
 
 /// <summary>损坏或不可读的文件只读保护；内存变更可生效，禁止用默认值覆盖原文件。</summary>
-public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPreferences
+public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPreferences, IRandomDescriptionPreferences
 {
     private sealed record LegacyImportMarker(string Fingerprint, int Records);
     private readonly string _path;
@@ -42,6 +42,14 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
         Save(next);
         _values[steamId] = updated;
     }
+    public void SetRandomDescription(string steamId, RandomDescriptionMode mode)
+    {
+        var updated = (Get(steamId) with { RandomDescription = mode }).Clamp();
+        var next = new Dictionary<string, CaorenCupPreference>(_values) { [steamId] = updated };
+        Save(next);
+        _values[steamId] = updated;
+    }
+
     public void ImportLegacy(IReadOnlyDictionary<string, CaorenCupPreference> values)
     {
         if (ReadError != null) throw new IOException("偏好读取失败，禁止迁移覆盖原文件：" + ReadError);

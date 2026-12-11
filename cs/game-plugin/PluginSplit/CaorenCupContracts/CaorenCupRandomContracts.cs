@@ -3,12 +3,38 @@ using CounterStrikeSharp.API.Core.Capabilities;
 
 namespace CaorenCup.Contracts;
 
+public static class RandomBuffCategories
+{
+    public const string Ranged = "远攻";
+    public const string Melee = "近战";
+    public const string Defense = "防御";
+    public const string Mobility = "机动";
+    public const string Resource = "资源";
+    public const string Magic = "魔法";
+    public const string Control = "控场";
+
+    public static IReadOnlyList<string> All { get; } = Array.AsReadOnly(
+        new[] { Ranged, Melee, Defense, Mobility, Resource, Magic, Control });
+}
+
+public enum RandomDescriptionMode { Detailed, Simple, Complete }
+
 public sealed record RandomBuffView(string Key, string DisplayId, string Name, string Quality,
     string Category, string SimpleDescription, string DetailedDescription, int Level, int MaxLevel, int Cost)
 {
+    public string? SecondaryCategory { get; init; }
+    public string CategoryLabel => SecondaryCategory is null ? Category : $"{Category}/{SecondaryCategory}";
     public string Scope { get; init; } = "个人";
     public bool Active { get; init; }
-    public bool IsCopy { get; init; }
+    public long? SaleCouponDelta { get; init; }
+    public string NumericDescription { get; init; } = "";
+
+    public string Description(RandomDescriptionMode mode) => mode switch
+    {
+        RandomDescriptionMode.Simple => SimpleDescription,
+        RandomDescriptionMode.Complete => DetailedDescription,
+        _ => NumericDescription.Length > 0 ? NumericDescription : DetailedDescription
+    };
 }
 public enum RandomBaseStat { Speed, Health, Damage }
 public readonly record struct RandomBaseLevels(int Speed, int Health, int Damage)
@@ -30,7 +56,9 @@ public sealed record RandomPlayerView(long Revision, int Round, int Coupons, boo
     public int PerformanceCoupons { get; init; }
     public bool CanLock { get; init; }
     public bool CanSkip { get; init; }
-    public int RerollCost { get; init; } = 1;
+    public bool CanSellBuffs { get; init; }
+    public int PurchasesRemaining { get; init; }
+    public int RerollCost { get; init; }
     public int ExchangeCost { get; init; } = 500;
     public bool CanUpgradeBase { get; init; }
     public RandomBaseLevels BaseLevels { get; init; }
@@ -50,6 +78,9 @@ public sealed record RandomActiveBinding(int Slot, RandomBuffView Card)
 }
 public sealed record RandomSkillView(string Key, string Name, bool Available, string Status);
 public sealed record RandomBlindView(uint CoveredTiles, string Distances);
+public sealed record RandomGrenadeOverview(int Total, int Smoke, int Fire, int HighExplosive, int Flash, int Decoy);
+public sealed record RandomOverviewStats(int MaxHealth, float KnifeSpeed, float DamageMultiplier, float BodyScale,
+    RandomGrenadeOverview Grenades, float DamageReduction);
 public sealed record RandomAdminPlayerView(string SteamId, string Name, int Team, bool Connected,
     bool Participating, int Coupons, bool PurchasedThisRound, bool RerolledThisRound,
     bool ExchangedThisRound, IReadOnlyList<RandomBuffView> Owned)
@@ -57,6 +88,7 @@ public sealed record RandomAdminPlayerView(string SteamId, string Name, int Team
     public bool IsBot { get; init; }
     public long Revision { get; init; }
     public int PerformanceCoupons { get; init; }
+    public int PurchasesThisRound { get; init; } = PurchasedThisRound ? 1 : 0;
     public int RerollsThisRound { get; init; } = RerolledThisRound ? 1 : 0;
     public int ExchangesThisRound { get; init; } = ExchangedThisRound ? 1 : 0;
 }
@@ -71,11 +103,15 @@ public sealed record RandomDebugRequest(string Operation, string TargetKey, stri
 public interface ICaorenCupRandomApi
 {
     bool IsRunning { get; }
+    // Optional managed-only preview. Safe off the game thread; does not use a live player or match.
+    RandomPlayerView? CreateWarmupPreview() => null;
     RandomPlayerView? GetView(CCSPlayerController player);
+    RandomOverviewStats? GetOverviewStats(CCSPlayerController player);
     RandomBlindView? GetBlindView(CCSPlayerController player) => null;
     bool IsTigaWhite(CCSPlayerController player) => false;
     RandomAdminView? GetAdminView(CCSPlayerController administrator);
     GameModeResult Purchase(CCSPlayerController player, string key, long revision);
+    GameModeResult Sell(CCSPlayerController player, string key, long revision);
     GameModeResult ResolveActiveChoice(CCSPlayerController player, string discardKey, long revision);
     GameModeResult SkipDraft(CCSPlayerController player, long revision);
     GameModeResult Reroll(CCSPlayerController player, long revision);

@@ -1,4 +1,5 @@
 import { isCurrentAbilitySyncConfirmed } from './ability-phase-one-policy';
+import { DEFAULT_GAME_MODE_WARMUP_SECONDS } from './game-mode';
 import type { BridgeCommand } from './plugin-command-queue';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { getGamePlayers } from './player-utils';
@@ -56,7 +57,7 @@ export const buildMatchRuntimeDefinition = (session: GameSession): Record<string
                 : Math.max(1, Math.floor(Number(session.matchRuntimeRevision || 1))),
         mapName: normalizeMapName(session.selectedMap),
         modeId: session.matchOptions.gameModeId || 'competitive',
-        warmupSeconds: Math.floor(session.matchOptions.gameModeWarmupSeconds ?? 15),
+        warmupSeconds: Math.floor(session.matchOptions.gameModeWarmupSeconds ?? DEFAULT_GAME_MODE_WARMUP_SECONDS),
         teamAName: String(session.matchOptions.teamAName || 'A队').trim().slice(0, 32) || 'A队',
         teamBName: String(session.matchOptions.teamBName || 'B队').trim().slice(0, 32) || 'B队',
         teamAInitialSide: session.selectedSide,

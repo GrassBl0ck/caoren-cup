@@ -56,11 +56,14 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             command => CounterStrikeSharp.API.Server.ExecuteCommand(command),
             () => CounterStrikeSharp.API.Server.MapName,
             message => CaorenCupChat.PrintToChatAll(message),
-            PerformReset)
+            ResetFeaturesForWarmup)
         {
             LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
             ApplySharedIntro = ApplySharedIntro,
             ApplyTeamDamagePolicy = ApplyTeamDamagePolicy,
+            ReadWarmupCvar = ManagedCvarScope.ReadCurrentValue,
+            // Native exec expands in the engine command buffer, after the caller returns.
+            AfterNativePreset = action => AddTimer(.1f, action),
             AfterHostedMatch = Server.NextWorldUpdate
         };
         RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelPacedWarmupOnMapEnd());

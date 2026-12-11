@@ -45,12 +45,17 @@ Lobby → CaptainSelection → Roll → PlayerDraft → MapBan → SidePick
 | `/gm warmup`、`/gm stop` | 管理员回无限热身；正式完赛结算后也自动返回 |
 | `/gm rush`、`/gm start` | 在配套地图选中并启动 RUSH |
 | `/gm chaos`、`/gm start` | 选择并启动规则轮盘；卡牌分批划过，开打前没播完则用小窗补播 |
+| `/gm`、`/<模式名>` | 前者显示当前模式与状态；后者显示本模式的指令，例如 `/chaos` 或 `/duel` |
+| `/gm comp`、`/gm unb`、`/gm dm` | 分别是竞技、非对称竞技和自由死斗的简写 |
+| `/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>` | 选择规则轮盘后、开赛前设置每组预算与数量，例如 `/chaos 7 2-5` |
 | `/chaosinfo` | 揭晓后查看本组规则、数值和效果 |
 | `/gamemode_cvar css_chaos_count 2-5` | 管理员在轮盘开赛前限定每组抽到 2 至 5 条；改用 `auto` 恢复自动 |
 
 RUSH 的决胜局中立塔和击杀后 14 秒抢塔规则需要匹配的资源补丁，详见[安装说明](release-installation.md)。
 
 单挑由独立 CaorenDuel 插件提供，开玩前按[单挑测试流程](duel-mode-test-flow.md)验收。CS2MiniGames 按独立插件保留配置、数据库和排行榜。
+
+直接输入 `/competitive`、`/ability` 或 `/rush` 只显示帮助。管理员先用 `/gm <模式>` 选择，再用 `/gm start` 开始正式模式的热身；游戏内和网页默认 20 秒，自定义时长不变。校验失败会报原因，不开赛。自由死斗与无限热身仍是切换即运行的候场模式。
 
 ### 生化模式（待验收）
 

@@ -5,6 +5,7 @@
         <include src="s2r://panorama/styles/settings/settings.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_admin_menu.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_compact_menus.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_buff_icons.vcss_c" />
     </styles>
     <Panel class="CaorenAdminRoot" hittest="false">
         <Panel id="dialog" class="CaorenSettings UserAlpha10 StandardMenuFrame Hidden" hittest="true">
@@ -421,7 +422,79 @@
                             </Panel>
                             <Panel id="admin_random_detail" class="CaorenRandomAdminDetail Hidden">
                                 <Label class="CaorenRandomAdminSummary" text="{s:admin_random_buff}" />
-                                <Label class="CaorenRandomAdminDescription" text="{s:admin_random_description}" />
+                                <Label class="CaorenRandomAdminDescription RbDescriptionFallback" text="{s:admin_random_description}" />
+                                <Panel id="rb_admin_detail_text" class="CaorenRandomAdminDescription RbStyledDescription" hittest="false">
+                                    <Panel id="rb_admin_detail_text_0" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_0_0" class="RbTextRun" text="{s:rb_admin_detail_text_0_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_1" class="RbTextRun" text="{s:rb_admin_detail_text_0_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_2" class="RbTextRun" text="{s:rb_admin_detail_text_0_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_3" class="RbTextRun" text="{s:rb_admin_detail_text_0_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_4" class="RbTextRun" text="{s:rb_admin_detail_text_0_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_5" class="RbTextRun" text="{s:rb_admin_detail_text_0_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_6" class="RbTextRun" text="{s:rb_admin_detail_text_0_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_0_7" class="RbTextRun" text="{s:rb_admin_detail_text_0_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_1" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_1_0" class="RbTextRun" text="{s:rb_admin_detail_text_1_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_1" class="RbTextRun" text="{s:rb_admin_detail_text_1_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_2" class="RbTextRun" text="{s:rb_admin_detail_text_1_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_3" class="RbTextRun" text="{s:rb_admin_detail_text_1_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_4" class="RbTextRun" text="{s:rb_admin_detail_text_1_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_5" class="RbTextRun" text="{s:rb_admin_detail_text_1_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_6" class="RbTextRun" text="{s:rb_admin_detail_text_1_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_1_7" class="RbTextRun" text="{s:rb_admin_detail_text_1_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_2" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_2_0" class="RbTextRun" text="{s:rb_admin_detail_text_2_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_1" class="RbTextRun" text="{s:rb_admin_detail_text_2_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_2" class="RbTextRun" text="{s:rb_admin_detail_text_2_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_3" class="RbTextRun" text="{s:rb_admin_detail_text_2_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_4" class="RbTextRun" text="{s:rb_admin_detail_text_2_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_5" class="RbTextRun" text="{s:rb_admin_detail_text_2_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_6" class="RbTextRun" text="{s:rb_admin_detail_text_2_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_2_7" class="RbTextRun" text="{s:rb_admin_detail_text_2_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_3" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_3_0" class="RbTextRun" text="{s:rb_admin_detail_text_3_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_1" class="RbTextRun" text="{s:rb_admin_detail_text_3_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_2" class="RbTextRun" text="{s:rb_admin_detail_text_3_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_3" class="RbTextRun" text="{s:rb_admin_detail_text_3_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_4" class="RbTextRun" text="{s:rb_admin_detail_text_3_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_5" class="RbTextRun" text="{s:rb_admin_detail_text_3_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_6" class="RbTextRun" text="{s:rb_admin_detail_text_3_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_3_7" class="RbTextRun" text="{s:rb_admin_detail_text_3_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_4" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_4_0" class="RbTextRun" text="{s:rb_admin_detail_text_4_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_1" class="RbTextRun" text="{s:rb_admin_detail_text_4_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_2" class="RbTextRun" text="{s:rb_admin_detail_text_4_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_3" class="RbTextRun" text="{s:rb_admin_detail_text_4_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_4" class="RbTextRun" text="{s:rb_admin_detail_text_4_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_5" class="RbTextRun" text="{s:rb_admin_detail_text_4_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_6" class="RbTextRun" text="{s:rb_admin_detail_text_4_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_4_7" class="RbTextRun" text="{s:rb_admin_detail_text_4_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_5" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_5_0" class="RbTextRun" text="{s:rb_admin_detail_text_5_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_1" class="RbTextRun" text="{s:rb_admin_detail_text_5_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_2" class="RbTextRun" text="{s:rb_admin_detail_text_5_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_3" class="RbTextRun" text="{s:rb_admin_detail_text_5_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_4" class="RbTextRun" text="{s:rb_admin_detail_text_5_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_5" class="RbTextRun" text="{s:rb_admin_detail_text_5_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_6" class="RbTextRun" text="{s:rb_admin_detail_text_5_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_5_7" class="RbTextRun" text="{s:rb_admin_detail_text_5_7}" hittest="false" />
+                                    </Panel>
+                                    <Panel id="rb_admin_detail_text_6" class="RbStyledLine" hittest="false">
+                                        <Label id="rb_admin_detail_text_6_0" class="RbTextRun" text="{s:rb_admin_detail_text_6_0}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_1" class="RbTextRun" text="{s:rb_admin_detail_text_6_1}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_2" class="RbTextRun" text="{s:rb_admin_detail_text_6_2}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_3" class="RbTextRun" text="{s:rb_admin_detail_text_6_3}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_4" class="RbTextRun" text="{s:rb_admin_detail_text_6_4}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_5" class="RbTextRun" text="{s:rb_admin_detail_text_6_5}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_6" class="RbTextRun" text="{s:rb_admin_detail_text_6_6}" hittest="false" />
+                                        <Label id="rb_admin_detail_text_6_7" class="RbTextRun" text="{s:rb_admin_detail_text_6_7}" hittest="false" />
+                                    </Panel>
+                                </Panel>
                             </Panel>
                             <Panel class="CaorenAudioControls">
                                 <Panel id="admin_random_prev_host" class="CaorenButtonHost CaorenRandomAdminNav">
@@ -1022,6 +1095,21 @@
                                         <Panel class="CaorenHoverHint" hittest="false">
                                             <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量5%" />
                                         </Panel>
+                                    </Panel>
+                                </Panel>
+                                <Panel class="RbDescriptionSettings">
+                                    <Label text="BUFF 描述" class="RbPreferenceName" hittest="false" />
+                                    <Panel id="settings_random_simple_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_random_simple" class="CaorenMenuButton RbDescriptionChoice"><Label text="简单" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="只看机制" hittest="false" /></Panel>
+                                    </Panel>
+                                    <Panel id="settings_random_detailed_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_random_detailed" class="CaorenMenuButton RbDescriptionChoice"><Label text="详细" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="查看机制和数值" hittest="false" /></Panel>
+                                    </Panel>
+                                    <Panel id="settings_random_complete_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_random_complete" class="CaorenMenuButton RbDescriptionChoice"><Label text="完整" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="查看所有机制和数值" hittest="false" /></Panel>
                                     </Panel>
                                 </Panel>
                             </Panel>

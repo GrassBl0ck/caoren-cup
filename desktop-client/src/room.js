@@ -44,6 +44,7 @@ let server;
 let steam;
 let steamCheck = 0;
 let bindings;
+let legacyRoomSnapshot = false;
 let bindingFlow;
 let scope = 'room';
 let forceToken;
@@ -418,23 +419,28 @@ async function refresh() {
         const changed = account?.identityId !== result.body.identityId;
         if (changed) clearHistoryView();
         account = result.body;
-        if (changed || !steam) void updateSteam();
-        if (changed || !bindings) {
+        if (Array.isArray(account.boundSteamIds)) {
+          bindings = { steamIds: account.boundSteamIds };
+        } else if (changed || !bindings) {
+          bindings = undefined;
           const reply = await desktop.roomRequest('bindings');
           if (epoch !== viewEpoch || account?.identityId !== result.body.identityId) return;
           bindings = reply.body.success ? reply.body : undefined;
         }
+        if (changed || !steam) void updateSteam();
         void syncSteamAvatar();
       }
       else if (result.status === 401 && account) {
         account = undefined;
+        bindings = undefined;
         clearHistoryView();
       }
       render();
       return;
     }
-    const [roomReply, bindingReply, serverReply, membership] = await Promise.all(
-      ['room', 'bindings', 'server', 'membership'].map(route => desktop.roomRequest(route)));
+    const requests = ['room', 'server', ...(legacyRoomSnapshot ? ['bindings', 'membership'] : [])];
+    const [roomReply, serverReply, ...previousServerReads] = await Promise.all(
+      requests.map(route => desktop.roomRequest(route)));
     if (epoch !== viewEpoch) return;
     if (roomReply.status === 401 || (roomReply.body.identityId && roomReply.body.identityId !== account?.identityId)) {
       account = undefined;
@@ -445,6 +451,18 @@ async function refresh() {
     if (!roomReply.body.success && roomReply.status !== 401) {
       feedback('暂时无法读取房间，正在重试。', 'refresh');
       return;
+    }
+    const boundSteamIds = roomReply.body.boundSteamIds;
+    legacyRoomSnapshot = !Array.isArray(boundSteamIds);
+    let joined, nextBindings;
+    if (legacyRoomSnapshot) {
+      const [bindingReply, membership] = previousServerReads.length ? previousServerReads :
+        await Promise.all(['bindings', 'membership'].map(route => desktop.roomRequest(route)));
+      if (epoch !== viewEpoch) return;
+      joined = membership.body.success ? membership.body.joined : undefined;
+      nextBindings = bindingReply.body.success ? bindingReply.body : undefined;
+    } else {
+      nextBindings = { steamIds: boundSteamIds };
     }
     if (byId('feedback').dataset.source === 'refresh') feedback('');
     if (room?.state.matchId !== roomReply.body.state?.matchId) {
@@ -457,10 +475,10 @@ async function refresh() {
     const previousRoom = room;
     room = roomReply.body;
     // A restored roster entry can outlive the account's actual match membership.
-    if (room && membership.body.success && membership.body.joined === false) room.playerId = undefined;
+    if (room && joined === false) room.playerId = undefined;
     if (previousRoom?.playerId && !room.playerId) void desktop.openRoomPage('close-player');
     if (previousRoom?.hosting && !room.hosting) void desktop.openRoomPage('close-host');
-    bindings = bindingReply.body.success ? bindingReply.body : undefined;
+    bindings = nextBindings;
     void syncSteamAvatar();
     server = serverReply.body.success ? serverReply.body : undefined;
     if (bindingFlow && room && !busy) await finishBinding();
@@ -620,6 +638,30 @@ desktop.onRoomHome(() => {
 });
 byId('room-menu').addEventListener('click', event => {
   if (event.target.closest('button')) byId('room-menu').hidePopover();
+});
+let accountSteamCheck = 0;
+byId('account-menu').addEventListener('toggle', async event => {
+  if (event.newState !== 'open') return;
+  const check = ++accountSteamCheck;
+  const name = byId('account-steam-name');
+  const id = byId('account-steam-id');
+  name.textContent = '正在检测…';
+  id.textContent = '';
+  id.hidden = true;
+
+  let current;
+  try { current = await desktop.inspectSteam(); }
+  catch { current = { ok: false, reason: 'steam_detection_failed' }; }
+  if (check !== accountSteamCheck) return;
+  if (!current?.ok) {
+    name.textContent = errors[current?.reason] ?? errors.steam_detection_failed;
+    return;
+  }
+  name.textContent = current.personaName || current.steamId;
+  if (current.personaName) {
+    id.textContent = current.steamId;
+    id.hidden = false;
+  }
 });
 byId('account-menu').addEventListener('click', event => {
   if (event.target.closest('button')) byId('account-menu').hidePopover();

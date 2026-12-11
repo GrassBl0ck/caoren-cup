@@ -1,9 +1,9 @@
 {
   "schema": 2,
   "internalVersion": "2.2",
-  "releaseVersion": "2.7.2",
-  "masterVersion": "v024",
-  "masterSha256": "27b216096152d2fc16b72497ed528ea25ec2c9c38ab743d83671e1288437771d",
+  "releaseVersion": "2.8.2",
+  "masterVersion": "v032",
+  "masterSha256": "fa5d254e91dc02f1d127c23d758c087b87438fecf1753d63d59eb82248062015",
   "enabled": [
     {
       "displayId": "D-1",
@@ -11,7 +11,8 @@
       "quality": "D",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 1
+      "cost": 0,
+      "category": "防御"
     },
     {
       "displayId": "D-2",
@@ -19,7 +20,8 @@
       "quality": "D",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 2
+      "cost": 0,
+      "category": "防御"
     },
     {
       "displayId": "D-3",
@@ -27,7 +29,8 @@
       "quality": "D",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 0
+      "cost": 0,
+      "category": "控场"
     },
     {
       "displayId": "C-1",
@@ -35,7 +38,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 4
+      "cost": 2,
+      "category": "资源"
     },
     {
       "displayId": "C-2",
@@ -43,7 +47,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 3
+      "cost": 1,
+      "category": "机动"
     },
     {
       "displayId": "C-3",
@@ -51,7 +56,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 4
+      "cost": 2,
+      "category": "防御"
     },
     {
       "displayId": "C-4",
@@ -59,7 +65,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 3
+      "cost": 1,
+      "category": "资源"
     },
     {
       "displayId": "B-1",
@@ -67,7 +74,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 5
+      "cost": 3,
+      "category": "资源"
     },
     {
       "displayId": "B-2",
@@ -75,7 +83,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 5
+      "cost": 3,
+      "category": "资源"
     },
     {
       "displayId": "B-3",
@@ -83,7 +92,9 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 7
+      "cost": 5,
+      "category": "防御",
+      "secondaryCategory": "控场"
     },
     {
       "displayId": "B-4",
@@ -91,7 +102,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 5
+      "cost": 3,
+      "category": "控场"
     },
     {
       "displayId": "B-5",
@@ -99,7 +111,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 5
+      "cost": 3,
+      "category": "机动"
     },
     {
       "displayId": "B-6",
@@ -107,7 +120,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 7
+      "cost": 5,
+      "category": "资源"
     },
     {
       "displayId": "B-7",
@@ -115,15 +129,17 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 6
+      "cost": 4,
+      "category": "资源"
     },
     {
       "displayId": "B-8",
       "key": "field_repair",
       "quality": "B",
       "scope": "个人",
-      "maxLevel": 2,
-      "cost": 7
+      "maxLevel": 3,
+      "cost": 5,
+      "category": "防御"
     },
     {
       "displayId": "B-9",
@@ -131,7 +147,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 6
+      "cost": 5,
+      "category": "控场"
     },
     {
       "displayId": "A-1",
@@ -139,7 +156,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "资源"
     },
     {
       "displayId": "A-2",
@@ -147,7 +165,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10
+      "cost": 8,
+      "category": "防御",
+      "secondaryCategory": "远攻"
     },
     {
       "displayId": "A-3",
@@ -155,7 +175,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "机动",
+      "secondaryCategory": "近战"
     },
     {
       "displayId": "A-4",
@@ -163,7 +185,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "资源"
     },
     {
       "displayId": "A-5",
@@ -171,7 +194,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "远攻"
     },
     {
       "displayId": "A-6",
@@ -179,7 +203,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "近战",
+      "secondaryCategory": "控场"
     },
     {
       "displayId": "A-7",
@@ -187,7 +213,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "控场"
     },
     {
       "displayId": "A-8",
@@ -195,7 +222,9 @@
       "quality": "A",
       "scope": "团队",
       "maxLevel": 2,
-      "cost": 10
+      "cost": 8,
+      "category": "防御",
+      "secondaryCategory": "资源"
     },
     {
       "displayId": "A-9",
@@ -203,7 +232,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "控场"
     },
     {
       "displayId": "A-10",
@@ -211,7 +241,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "控场"
     },
     {
       "displayId": "A-11",
@@ -219,7 +250,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "控场"
     },
     {
       "displayId": "S-1",
@@ -227,7 +259,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "防御",
+      "secondaryCategory": "资源"
     },
     {
       "displayId": "S-2",
@@ -235,7 +269,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 12
+      "cost": 9,
+      "category": "远攻"
     },
     {
       "displayId": "S-3",
@@ -243,7 +278,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 12
+      "cost": 9,
+      "category": "控场"
     },
     {
       "displayId": "S-4",
@@ -251,7 +287,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "防御"
     },
     {
       "displayId": "S-5",
@@ -259,7 +296,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 11
+      "cost": 9,
+      "category": "资源"
     },
     {
       "displayId": "S-6",
@@ -267,7 +305,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 14
+      "cost": 10,
+      "category": "防御",
+      "secondaryCategory": "资源"
     },
     {
       "displayId": "C-5",
@@ -275,7 +315,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 4
+      "cost": 2,
+      "category": "机动"
     },
     {
       "displayId": "B-10",
@@ -283,7 +324,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 6
+      "cost": 4,
+      "category": "机动"
     },
     {
       "displayId": "C-6",
@@ -291,7 +333,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 3
+      "cost": 1,
+      "category": "资源"
     },
     {
       "displayId": "C-7",
@@ -299,7 +342,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 3
+      "cost": 1,
+      "category": "远攻"
     },
     {
       "displayId": "C-9",
@@ -307,7 +351,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 3
+      "cost": 1,
+      "category": "防御"
     },
     {
       "displayId": "B-11",
@@ -315,7 +360,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 6
+      "cost": 4,
+      "category": "防御"
     },
     {
       "displayId": "B-12",
@@ -323,7 +369,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 6
+      "cost": 4,
+      "category": "防御"
     },
     {
       "displayId": "B-13",
@@ -331,7 +378,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 6
+      "cost": 4,
+      "category": "远攻"
     },
     {
       "displayId": "B-14",
@@ -339,7 +387,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 6
+      "cost": 4,
+      "category": "远攻"
     },
     {
       "displayId": "B-15",
@@ -347,7 +396,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 7
+      "cost": 5,
+      "category": "远攻"
     },
     {
       "displayId": "B-16",
@@ -355,7 +405,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 5
+      "cost": 3,
+      "category": "防御"
     },
     {
       "displayId": "A-12",
@@ -363,7 +414,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "控场"
     },
     {
       "displayId": "B-17",
@@ -371,7 +423,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 9,
-      "cost": 6
+      "cost": 4,
+      "category": "资源"
     },
     {
       "displayId": "B-18",
@@ -379,15 +432,18 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 2,
-      "cost": 7
+      "cost": 5,
+      "category": "远攻",
+      "secondaryCategory": "资源"
     },
     {
       "displayId": "B-19",
       "key": "hardy_frame",
       "quality": "B",
       "scope": "个人",
-      "maxLevel": 6,
-      "cost": 7
+      "maxLevel": 9,
+      "cost": 4,
+      "category": "防御"
     },
     {
       "displayId": "A-13",
@@ -395,7 +451,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "控场"
     },
     {
       "displayId": "A-14",
@@ -403,7 +460,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 8
+      "cost": 6,
+      "category": "防御"
     },
     {
       "displayId": "A-15",
@@ -411,7 +469,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10
+      "cost": 8,
+      "category": "远攻",
+      "secondaryCategory": "机动"
     },
     {
       "displayId": "S-7",
@@ -419,15 +479,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 11
-    },
-    {
-      "displayId": "S-8",
-      "key": "copycat",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 13
+      "cost": 9,
+      "category": "远攻",
+      "secondaryCategory": "近战"
     },
     {
       "displayId": "S-9",
@@ -435,7 +489,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "远攻",
+      "secondaryCategory": "控场"
     },
     {
       "displayId": "S-10",
@@ -443,7 +499,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 12
+      "cost": 9,
+      "category": "机动"
     },
     {
       "displayId": "C-10",
@@ -451,7 +508,8 @@
       "quality": "C",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 4
+      "cost": 2,
+      "category": "防御"
     },
     {
       "displayId": "D-4",
@@ -459,7 +517,8 @@
       "quality": "D",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 2
+      "cost": 0,
+      "category": "机动"
     },
     {
       "displayId": "B-20",
@@ -467,7 +526,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 7
+      "cost": 5,
+      "category": "控场"
     },
     {
       "displayId": "S-11",
@@ -475,7 +535,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "魔法"
     },
     {
       "displayId": "S-12",
@@ -483,7 +544,8 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 13
+      "cost": 9,
+      "category": "魔法"
     },
     {
       "displayId": "A-16",
@@ -491,7 +553,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 9
+      "cost": 7,
+      "category": "远攻",
+      "secondaryCategory": "近战"
     },
     {
       "displayId": "A-17",
@@ -499,7 +563,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10
+      "cost": 8,
+      "category": "资源",
+      "secondaryCategory": "防御"
     },
     {
       "displayId": "B-21",
@@ -507,7 +573,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 7
+      "cost": 5,
+      "category": "机动"
     },
     {
       "displayId": "S-13",
@@ -515,7 +582,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "魔法",
+      "secondaryCategory": "控场"
     },
     {
       "displayId": "A-18",
@@ -523,7 +592,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10
+      "cost": 8,
+      "category": "魔法",
+      "secondaryCategory": "控场"
     },
     {
       "displayId": "B-22",
@@ -531,7 +602,8 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 6
+      "cost": 4,
+      "category": "防御"
     },
     {
       "displayId": "B-23",
@@ -539,7 +611,9 @@
       "quality": "B",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 7
+      "cost": 5,
+      "category": "防御",
+      "secondaryCategory": "机动"
     },
     {
       "displayId": "S-14",
@@ -547,7 +621,9 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 15
+      "cost": 10,
+      "category": "近战",
+      "secondaryCategory": "防御"
     },
     {
       "displayId": "A-19",
@@ -555,27 +631,8 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10
-    },
-    {
-      "displayId": "D-5",
-      "key": "infinite_life",
-      "quality": "D",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 0,
-      "repeatable": true,
-      "drawWeight": 2
-    },
-    {
-      "displayId": "D-6",
-      "key": "infinite_glass",
-      "quality": "D",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 0,
-      "repeatable": true,
-      "drawWeight": 1.5
+      "cost": 8,
+      "category": "防御"
     },
     {
       "displayId": "A-20",
@@ -583,7 +640,9 @@
       "quality": "A",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 9
+      "cost": 7,
+      "category": "控场",
+      "secondaryCategory": "魔法"
     },
     {
       "displayId": "S-15",
@@ -591,7 +650,269 @@
       "quality": "S",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 14
+      "cost": 10,
+      "category": "魔法",
+      "secondaryCategory": "机动"
+    },
+    {
+      "displayId": "A-21",
+      "key": "shadow_cloak",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7,
+      "category": "机动",
+      "secondaryCategory": "魔法"
+    },
+    {
+      "displayId": "A-22",
+      "key": "earth_wall",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7,
+      "category": "防御",
+      "secondaryCategory": "控场"
+    },
+    {
+      "displayId": "C-11",
+      "key": "silent_steps",
+      "quality": "C",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 2,
+      "category": "机动"
+    },
+    {
+      "displayId": "S-16",
+      "key": "chicken_charge",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 9,
+      "category": "控场",
+      "secondaryCategory": "魔法"
+    },
+    {
+      "displayId": "A-23",
+      "key": "combat_insight",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7,
+      "category": "控场",
+      "secondaryCategory": "远攻"
+    },
+    {
+      "displayId": "S-17",
+      "key": "combat_overdrive",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 9,
+      "category": "机动",
+      "secondaryCategory": "远攻"
+    },
+    {
+      "displayId": "A-24",
+      "key": "toxic_smoke",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7,
+      "category": "控场",
+      "secondaryCategory": "防御"
+    },
+    {
+      "displayId": "S-18",
+      "key": "damage_rewind",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 9,
+      "category": "防御",
+      "secondaryCategory": "机动"
+    },
+    {
+      "displayId": "B-24",
+      "key": "friendly_medic",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 4,
+      "category": "防御",
+      "secondaryCategory": "远攻"
+    },
+    {
+      "displayId": "B-25",
+      "key": "timed_grenade",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 4,
+      "category": "资源",
+      "secondaryCategory": "远攻"
+    },
+    {
+      "displayId": "A-25",
+      "key": "grenade_split",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 7,
+      "category": "控场",
+      "secondaryCategory": "资源"
+    },
+    {
+      "displayId": "S-19",
+      "key": "extra_trajectories",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 10,
+      "category": "远攻"
+    },
+    {
+      "displayId": "A-26",
+      "key": "stable_armor",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "category": "防御"
+    },
+    {
+      "displayId": "B-26",
+      "key": "round_salary",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 3,
+      "category": "资源"
+    },
+    {
+      "displayId": "B-27",
+      "key": "active_cooldown",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "category": "资源",
+      "secondaryCategory": "魔法"
+    },
+    {
+      "displayId": "A-27",
+      "key": "death_heal",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 6,
+      "category": "防御"
+    },
+    {
+      "displayId": "S-21",
+      "key": "hit_swap",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 9,
+      "category": "控场",
+      "secondaryCategory": "机动"
+    },
+    {
+      "displayId": "S-22",
+      "key": "head_only",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10,
+      "category": "防御"
+    },
+    {
+      "displayId": "B-28",
+      "key": "chicken_growth",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 4,
+      "category": "防御",
+      "secondaryCategory": "资源"
+    },
+    {
+      "displayId": "S-23",
+      "key": "death_return",
+      "quality": "S",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 10,
+      "category": "防御",
+      "secondaryCategory": "魔法"
+    },
+    {
+      "displayId": "A-28",
+      "key": "flash_immunity",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 6,
+      "category": "防御",
+      "secondaryCategory": "控场"
+    },
+    {
+      "displayId": "A-29",
+      "key": "incendiary_immunity",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 6,
+      "category": "防御"
+    },
+    {
+      "displayId": "B-29",
+      "key": "gun_bleed",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "category": "远攻"
+    },
+    {
+      "displayId": "C-12",
+      "key": "leg_hit",
+      "quality": "C",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 2,
+      "category": "远攻"
+    },
+    {
+      "displayId": "B-30",
+      "key": "weapon_scavenge",
+      "quality": "B",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 4,
+      "category": "远攻",
+      "secondaryCategory": "资源"
+    },
+    {
+      "displayId": "C-13",
+      "key": "purchase_reserve",
+      "quality": "C",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 2,
+      "category": "资源",
+      "secondaryCategory": "远攻"
+    },
+    {
+      "displayId": "A-30",
+      "key": "supply_coupons",
+      "quality": "A",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": -7,
+      "category": "资源"
     }
   ],
   "economy": {
@@ -612,10 +933,10 @@
     }
   },
   "limits": {
-    "health": 200,
+    "health": 500,
     "speedPercent": 150,
     "damageReductionPercent": 75,
     "fireRatePercent": 125
   },
-  "validationStatus": "2.7.2 本地源码；实际验证以本次交接记录为准，未部署"
+  "validationStatus": "2.8.2 v032：三档文案与总览已同步，实机状态按验收记录。"
 }

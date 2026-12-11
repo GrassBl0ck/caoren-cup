@@ -56,6 +56,11 @@ test('public downloads and existing desktop pages share URLs without sharing pre
         assert.match(await (await get('/' + name, { ...desktop, Cookie: 'caoren_player_center=fixture' })).text(),
             new RegExp('data-page="' + name + '"'));
     }
+    for (const view of ['skins', 'updates']) {
+        assert.equal((await get('/cs?desktopView=' + view, desktop)).headers.get('location'), '/?next=cs-' + view);
+        assert.equal((await get('/cs?desktopView=' + view, desktop)).status, 303);
+    }
+    assert.equal((await get('/cs?desktopView=https://other.invalid', desktop)).headers.get('location'), '/?next=cs');
     const signedIn = { Cookie: 'caoren_player_center=fixture' };
     const originalAddress = process.env.MC_SERVER_ADDRESS;
     try {
@@ -99,6 +104,31 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     const fallback = await (await get('/')).text();
     assert.match(fallback, /客户端安装包暂不可用/);
     assert.match(fallback, /id="web-entry"/);
+});
+
+test('configured installer mirrors are linked directly while an invalid mirror leaves downloads local', async (t) => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'caotai-mirror-'));
+    const installerPath = path.join(folder, 'fixture.msi');
+    const incrementalUpdatePath = path.join(folder, 'fixture.exe');
+    await Promise.all([writeFile(installerPath, 'test installer'), writeFile(incrementalUpdatePath, 'test patch')]);
+    const app = express();
+    const mirror = 'https://files.example.org/caotai/2.8.2/setup.msi?a=1&b=2';
+    registerBoardPages(app, {
+        service: {} as any, sessions: {} as any, pagesDirectory: path.resolve(__dirname, '..', 'pages'),
+        installerPath, installerVersion: '2.8.2', installerMirrorUrl: mirror,
+        incrementalUpdatePath, incrementalMirrorUrl: 'http://files.example.org/unsigned/patch.exe',
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(folder, { recursive: true }); });
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const get = (route: string) => fetch(base + route, { redirect: 'manual' });
+    assert.match(await (await get('/')).text(), /href="https:\/\/files\.example\.org\/caotai\/2\.8\.2\/setup\.msi\?a=1&amp;b=2"/);
+    const download = await get('/downloads/caotai-cup-setup.msi');
+    assert.equal(download.status, 302);
+    assert.equal(download.headers.get('location'), mirror);
+    assert.equal(await (await get('/downloads/caotai-cup-update.exe')).text(), 'test patch');
+    assert.match(await (await get('/desktop-update')).text(), /href="\/downloads\/caotai-cup-update\.exe"/);
 });
 
 test('minimum client version blocks old desktop requests but keeps browser access and the small installer', async (t) => {

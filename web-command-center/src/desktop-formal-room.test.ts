@@ -135,7 +135,10 @@ test('desktop participants and hosts must use verified account identities and oc
     );
 
     assert.equal((await request('guest')).status, 401);
-    assert.equal((await (await request('player')).json()).state.sessionId, room.sessionId);
+    const playerSnapshot = await (await request('player')).json();
+    assert.equal(playerSnapshot.state.sessionId, room.sessionId);
+    assert.deepEqual(playerSnapshot.boundSteamIds, [player]);
+    assert.deepEqual((await (await request('host', '/account')).json()).boundSteamIds, [primary, alternate]);
     assert.equal((await request('player', '/join', { as: 'admin', steamId: player })).status, 403);
     assert.equal((await request('host', '/join', { as: 'admin', steamId: player })).status, 409);
     // Simulate the host starting while a new player's membership is being saved.
@@ -176,6 +179,7 @@ test('desktop participants and hosts must use verified account identities and oc
     assert.equal((await request('player', '/join', { as: 'player', steamId: player }, 'room')).status, 200);
     const webView = await (await request('player', '', undefined, 'room')).json();
     assert.equal(webView.playerId, before.playerId);
+    assert.equal(webView.boundSteamIds, undefined);
     assert.deepEqual(Object.keys(webView.state.players).sort(), Object.keys(before.state.players).sort());
     const webReady = { action: 'ready', ready: true, steamId: player, phase: GamePhase.Lobby };
     assert.equal((await request('player', '/action', webReady, 'room')).status, 200);

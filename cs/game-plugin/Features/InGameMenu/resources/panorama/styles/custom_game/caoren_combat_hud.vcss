@@ -13,14 +13,13 @@
 .BlindMaskRow { width: 100%; height: fill-parent-flow(1); flow-children: right; }
 .BlindTile { width: fill-parent-flow(1); height: 100%; }
 .BlindTile.BlindCovered { background-color: #000000; }
-.BlindDistances {
+.RandomCrosshairReadout {
     horizontal-align: center;
     vertical-align: center;
-    margin-top: 51%;
-    padding: 3px 10px;
-    font-size: 16px;
+    y: -15%;
+    font-size: 17px;
     color: #ffffff;
-    background-color: #111820dd;
+    text-shadow: 1px 1px 3px 3 #141414;
 }
 .MoveBar { width: 34%; height: 16%; flow-children: down; }
 .BuffBar { flow-children: right; }
@@ -43,3 +42,13 @@
 .WindowHead Button Label, .DetailText { color: #eaf4fc; font-size: 17px; white-space: normal; }
 .CollectionGrid { width: 100%; flow-children: right-wrap; overflow: squish scroll; }
 .DetailText { width: 100%; height: fit-children; }
+
+.Inspecting .HudSlot:hover .RbHudTip { visibility: collapse; }
+.Inspecting .HudSlot.RbHudUsesStyles:hover .RbHudTip { visibility: visible; }
+.Inspecting .HudSlot.RbHudUsesStyles:hover .RbCombatDescriptionFallback { visibility: collapse; }
+.RbHudTip { flow-children: down; max-height: 105px; }
+.RbHudTipTitle, .RbHudTip .RbTextRun { font-size: 14px; line-height: 16px; }
+.RbHudDetails { visibility: collapse; }
+#detail.RbHudUsesStyles .RbCombatDescriptionFallback { visibility: collapse; }
+#detail.RbHudUsesStyles .RbHudDetails { visibility: visible; }
+.DetailText .RbTextRun { font-size: 17px; line-height: 21px; }

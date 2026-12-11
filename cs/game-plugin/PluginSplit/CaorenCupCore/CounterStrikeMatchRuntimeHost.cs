@@ -1,6 +1,7 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Modules.Cvars;
 
+using CaorenCup.Contracts;
 using CaorenCup.Contracts.MatchRuntime;
 
 namespace CaorenCup.Core;
@@ -11,11 +12,12 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
     private readonly List<string> _demoSegments = [];
     private bool _demoRunning;
     private string? _recordingMatchId;
+    private int? _warmupSeconds;
 
     public IReadOnlyList<string> DemoSegments => _demoSegments;
     public bool WaitForEngineRestore => true;
 
-    public void ApplyFormalMatchConfig() => _cvars.Apply(
+    private static readonly MatchCvarSetting[] FormalSettings =
     [
         new("mp_maxrounds", "0", "24"),
         new("mp_winlimit", "0", "0"),
@@ -25,7 +27,34 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
         new("mp_autoteambalance", "0", "1"),
         new("mp_warmup_pausetimer", "1", "0"),
         new("mp_limitteams", "0", "2"),
-    ]);
+    ];
+
+    public void ApplyFormalMatchConfig() => _cvars.Apply(FormalSettings);
+
+    public void SetWarmupDuration(int seconds)
+    {
+        _cvars.Set("mp_warmuptime", seconds.ToString(System.Globalization.CultureInfo.InvariantCulture), "20");
+        _warmupSeconds = seconds;
+    }
+
+    public string? FindWarmupConfigurationError()
+    {
+        foreach (var setting in FormalSettings)
+        {
+            if (!GameModeCvarValidator.MatchesAppliedValue(ReadCvar(setting.Name, string.Empty), setting.Value))
+                return $"正式比赛热身参数 {setting.Name} 未生效（应为 {setting.Value}）。";
+        }
+        if (_warmupSeconds is { } seconds && !GameModeCvarValidator.MatchesAppliedValue(
+            ReadCvar("mp_warmuptime", string.Empty), seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+            return $"正式比赛热身秒数未生效（应为 {seconds} 秒）。";
+        return null;
+    }
+
+    public void NotifyWarmupFailure(string reason)
+    {
+        Server.ExecuteCommand("mp_warmup_pausetimer 1");
+        CaorenCupChat.PrintToChatAll($"未开赛：{reason}");
+    }
 
     public void ExecuteGoingLive()
     {
@@ -86,7 +115,12 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
         _demoRunning = true;
     }
 
-    public bool RestoreFormalMatchConfig() => _cvars.TryRestoreAll(maxAttempts: 1);
+    public bool RestoreFormalMatchConfig()
+    {
+        if (!_cvars.TryRestoreAll(maxAttempts: 1)) return false;
+        _warmupSeconds = null;
+        return true;
+    }
 
     private static string ReadCurrentValue(string name, string fallback)
     {

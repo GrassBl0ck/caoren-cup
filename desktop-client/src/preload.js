@@ -133,7 +133,10 @@ function setupLogin(form, oldOption, onSuccess) {
 if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
   // The shared web portal normally sends returning users through its board selector.
   const entry = new URL(location.href);
-  if (entry.pathname === '/' && ['profile', 'cs', 'mc'].includes(entry.searchParams.get('next'))) {
+  const nextPage = entry.searchParams.get('next');
+  const afterPopupLogin = nextPage === 'profile' ? '/profile'
+    : (nextPage === 'cs-skins' || nextPage === 'cs-updates') ? '/cs?desktopView=' + nextPage.slice(3) : '';
+  if (entry.pathname === '/' && ['cs', 'mc'].includes(nextPage)) {
     entry.searchParams.delete('next');
     history.replaceState(history.state, '', entry.href);
   }
@@ -340,7 +343,9 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
     const title = byId('auth-title');
     if (title) title.textContent = '草台杯账号';
     const remember = byId('remember-device-label');
-    if (page === 'portal' && remember && byId('login-form')) setupLogin(byId('login-form'), remember, returnToRoom);
+    if (page === 'portal' && remember && byId('login-form')) {
+      setupLogin(byId('login-form'), remember, () => afterPopupLogin ? location.replace(afterPopupLogin) : returnToRoom());
+    }
     const profileTitle = document.querySelector('#account-settings > h2');
     if (profileTitle) profileTitle.textContent = '账户资料';
     let last;

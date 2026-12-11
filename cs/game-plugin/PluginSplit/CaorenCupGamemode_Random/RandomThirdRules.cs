@@ -37,11 +37,6 @@ public sealed partial class RandomMatch
         _oldEraSpent = true;
         foreach (var player in _players.Values)
         {
-            if (player.CopyTarget == RandomCatalog.OldEra)
-            {
-                player.CopyTarget = null;
-                player.CopyTargetRound = 0;
-            }
             ReconcileOffers(player);
             player.Revision = ++_revision;
         }
@@ -79,8 +74,6 @@ public static class RandomThirdRules
 
     public static int HalveUp(int amount) => amount / 2 + amount % 2;
     public static float ArmyReduction(int allies) => Math.Clamp(allies, 0, 5) * 0.05f;
-    public static double GlassHealth(int stacks) => Math.Pow(0.95, Math.Max(0, stacks));
-    public static float GlassDamage(int stacks) => MathF.Pow(1.025f, Math.Max(0, stacks));
     public static float OldEraDamage(int targetMaximum, bool heavy) => targetMaximum * (heavy ? 0.40f : 0.25f);
     public static int PearlHealth(int health) => Math.Max(1, health - health / 4);
 }

@@ -63,6 +63,8 @@ public sealed partial class CaorenCupRandomPlugin
     private HookResult OnBlind(EventPlayerBlind e, GameEventInfo info)
     {
         var victim = e.Userid;
+        if (IsRunning && _match.RoundOpen && Participant(victim) && _match.Level(Id(victim!), ReferenceBuffs.FlashImmune) > 0)
+            return HookResult.Continue;
         if (!IsRunning || !_match.RoundOpen || !Participant(victim) || e.BlindDuration < 1 || !Enemy(e.Attacker, victim!))
             return HookResult.Continue;
         if (!_flashExplosions.TryGetValue(e.Entityid, out var explosion) || explosion.Tick != Server.TickCount)
@@ -126,13 +128,15 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!IsRunning || !_match.RoundOpen || !Participant(e.Userid) ||
             GeneratedAt(e.Entityid) is not null) return HookResult.Continue;
-        Effect(Id(e.Userid!), "cluster_he", 1, 0, () =>
-        {
-            var success = false;
-            for (var i = 0; i < 3; i++)
-                success |= CreateHe(e.Userid!, new(e.X, e.Y, e.Z), "cluster_he", 0.5f, 0.2f, 0.5f) is not null;
-            return success;
-        });
+        TryClusterHe(e.Userid!, new(e.X, e.Y, e.Z));
         return HookResult.Continue;
     }
+
+    private bool TryClusterHe(CCSPlayerController owner, Vector position) => Effect(Id(owner), "cluster_he", 1, 0, () =>
+    {
+        var success = false;
+        for (var i = 0; i < 3; i++)
+            success |= CreateHe(owner, position, "cluster_he", 0.5f, 0.2f, 0.5f) is not null;
+        return success;
+    });
 }

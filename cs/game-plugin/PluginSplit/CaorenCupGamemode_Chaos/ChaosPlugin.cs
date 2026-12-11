@@ -8,14 +8,15 @@ using CounterStrikeSharp.API.Modules.Commands;
 
 namespace CaorenCup.Gamemodes.Chaos;
 
-public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
+public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider
 {
     public override string ModuleName => "CaorenCup 规则轮盘";
     public override string ModuleVersion => "2.7.0";
     public readonly FakeConVar<int> Interval = new("css_chaos_interval","轮盘每组持续的正式回合数",1);
     public readonly FakeConVar<int> Budget = new("css_chaos_budget","每组影响力预算",7);
     public readonly FakeConVar<string> CountRange = new("css_chaos_count", "每组修改数量：最少-最多，或 auto", ChaosCountRange.Automatic);
-    public GameModeDescriptor Descriptor { get; } = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, 15, [
+    public GameModeDescriptor Descriptor => Mode;
+    private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
         new("css_chaos_interval",GameModeCvarType.Integer,"1","1","30"),
         new("css_chaos_budget",GameModeCvarType.Integer,"7","1"),
@@ -97,6 +98,26 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         try { StopEffects(); } finally { _inventory.Shutdown(); CaorenCupGameModeRegistry.Unregister(this); }
     }
 
+    GameModeResult ICaorenCupGameModeOptionsProvider.ParseOptions(IReadOnlyList<string> args,
+        out IReadOnlyDictionary<string, string> options) => ParseOptions(args, out options);
+
+    internal static GameModeResult ParseOptions(IReadOnlyList<string> args, out IReadOnlyDictionary<string, string> options)
+    {
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        options = values;
+        if (args.Count != 2) return GameModeResult.Fail("参数格式错误，请用 /chaos 查看用法。");
+        if (args[0].Equals("interval", StringComparison.OrdinalIgnoreCase))
+            values["css_chaos_interval"] = args[1];
+        else
+        {
+            if (!ChaosCountRange.TryParse(args[1], out _))
+                return GameModeResult.Fail("BUFF 数写作 最低-最高（例如 2-5），或填 auto。");
+            values["css_chaos_budget"] = args[0];
+            values["css_chaos_count"] = args[1].ToLowerInvariant();
+        }
+        return GameModeCvarValidator.Validate(Mode, values, webSource: false);
+    }
+
     public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
     {
         try {
@@ -110,9 +131,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             if (!ChaosCountRange.TryParse(countText, out _countRange))
                 return GameModeResult.Fail("修改数量须写作 最少-最多（例如 2-5），或设为 auto 按预算抽取。");
             _pool=pool;
-            if (Draw([], requireFollowingGroup:true)==null)
-                return GameModeResult.Fail($"当前能力或地图无法组成两组不重复且符合数量设置 {countText}、总影响力为 {_budget} 的修改。");
-            return GameModeResult.Ok("轮盘池和依赖检查通过。");
+            return GameModeResult.Ok("轮盘池和参数已载入。");
         } catch(Exception e) { return GameModeResult.Fail($"规则轮盘无法启动：{e.Message}"); }
     }
 
@@ -123,6 +142,15 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         Logger.LogInformation("Chaos warmup started; no reveal HUD");
         return GameModeResult.Ok("轮盘准备中。");
     }
+
+    public GameModeResult VerifyWarmup(GameModeRuntimeContext context)
+    {
+        if (Draw([], requireFollowingGroup: true) is not null)
+            return GameModeResult.Ok("轮盘池和依赖检查通过。");
+        var count = _countRange is { } range ? $"{range.Minimum}-{range.Maximum}" : "auto";
+        return GameModeResult.Fail($"当前地图和能力无法组成两组不重复的轮盘修改（总影响力 {_budget}，数量 {count}）。");
+    }
+
     public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
     {
         _warmingUp = false;

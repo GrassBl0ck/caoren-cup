@@ -9,8 +9,23 @@ using Microsoft.Extensions.Logging;
 
 namespace CaorenCup.Gamemodes.Random;
 
+public enum RandomDamageSourceKind { Enemy, Environment, Teammate, Self }
+
 public static class RandomBatchCombatRules
 {
+    public static RandomDamageSourceKind ClassifyDamageSource(int? attackerTeam, int victimTeam, bool samePlayer,
+        bool environmentalCause)
+    {
+        if (environmentalCause || attackerTeam is not (2 or 3)) return RandomDamageSourceKind.Environment;
+        if (samePlayer) return RandomDamageSourceKind.Self;
+        return attackerTeam == victimTeam ? RandomDamageSourceKind.Teammate : RandomDamageSourceKind.Enemy;
+    }
+
+    public static bool CountsAsOutgoing(RandomDamageSourceKind source) => source == RandomDamageSourceKind.Enemy;
+
+    public static bool CountsAsIncoming(RandomDamageSourceKind source) =>
+        source is RandomDamageSourceKind.Enemy or RandomDamageSourceKind.Environment;
+
     public static bool IsSniper(string? weapon) => weapon is
         "awp" or "ssg08" or "g3sg1" or "scar20" or "weapon_awp" or "weapon_ssg08" or "weapon_g3sg1" or "weapon_scar20";
 

@@ -78,3 +78,56 @@
 .Glyph_B { background-color: #77aadd; }
 .Glyph_A { background-color: #b18cdb; }
 .Glyph_S { background-color: #dac078; }
+.Icon_rb_category_ranged { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_ranged.vsvg"); }
+.Icon_rb_category_melee { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_melee.vsvg"); }
+.Icon_rb_category_defense { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_rb_category_mobility { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_mobility.vsvg"); }
+.Icon_rb_category_resources { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+.Icon_rb_category_magic { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_magic.vsvg"); }
+.Icon_rb_category_control { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_rb_scope_personal { opacity-mask: url("s2r://panorama/images/custom_game/rb_scope_personal.vsvg"); }
+.Icon_rb_scope_team { opacity-mask: url("s2r://panorama/images/custom_game/rb_scope_team.vsvg"); }
+
+.Icon_shadow_cloak { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_mobility.vsvg"); }
+.Icon_earth_wall { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_silent_steps { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_mobility.vsvg"); }
+.Icon_chicken_charge { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_combat_insight { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_combat_overdrive { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_mobility.vsvg"); }
+.Icon_toxic_smoke { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_damage_rewind { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_friendly_medic { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_timed_grenade { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+.Icon_grenade_split { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_extra_trajectories { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_ranged.vsvg"); }
+.Icon_stable_armor { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_round_salary { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+.Icon_active_cooldown { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+.Icon_death_heal { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_hit_swap { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_control.vsvg"); }
+.Icon_head_only { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_chicken_growth { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_death_return { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_flash_immunity { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_incendiary_immunity { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_defense.vsvg"); }
+.Icon_gun_bleed { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_ranged.vsvg"); }
+.Icon_leg_hit { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_ranged.vsvg"); }
+.Icon_weapon_scavenge { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_ranged.vsvg"); }
+.Icon_purchase_reserve { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+.Icon_supply_coupons { opacity-mask: url("s2r://panorama/images/custom_game/rb_category_resources.vsvg"); }
+
+/* Separate CustomHud label runs: only the number run gets the rarity colour. */
+.RbDescriptionFallback { visibility: collapse; }
+.RbStyledDescription { flow-children: down; }
+.RbStyledLine { width: 100%; height: fit-children; flow-children: right; }
+.RbTextRun { width: fit-children; height: fit-children; white-space: nowrap; color: #dce5ed; margin: 0px; padding: 0px; }
+.RbStyledDescription.RbTextGradeD .RbNumeric { color: #ffffff; }
+.RbStyledDescription.RbTextGradeC .RbNumeric { color: #8ed083; }
+.RbStyledDescription.RbTextGradeB .RbNumeric { color: #83baff; }
+.RbStyledDescription.RbTextGradeA .RbNumeric { color: #c8a4ff; }
+.RbStyledDescription.RbTextGradeS .RbNumeric { color: #ffd482; }
+.RbDescriptionSettings { flow-children: right; margin-top: 12px; height: 36px; width: 100%; }
+.RbPreferenceName { vertical-align: center; margin-right: 14px; font-size: 16px; }
+.RbDescriptionChoiceHost { width: 72px; height: 32px; margin-right: 6px; }
+.RbDescriptionChoice { width: 100%; height: 100%; padding: 3px 7px; }
+.RbDescriptionChoice Label { horizontal-align: center; vertical-align: center; }

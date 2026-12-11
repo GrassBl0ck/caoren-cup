@@ -136,19 +136,21 @@
 @keyframes 'rb-line' { 0% { transform: scaleX(0); opacity: 0; } 50% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(0); opacity: 0; } }
 .CaorenRandomCard:hover .CaorenRandomCardActionHint { color: #ffffff; background-color: #ffffff0b; }
 .CaorenRandomCard.RandomCardUnavailable { opacity: 0.65; }
-.CaorenRandomCardCorners { width: 100%; height: 64px; flow-children: right; z-index: 2; }
-.CaorenRandomIcons { width: fit-children; height: 64px; flow-children: right; }
-/* 提示完整放在64px容器内，避免CustomHud裁掉容器外文字；只有剪影接收命中。 */
-.CaorenRandomIconHost { width: 64px; height: 64px; margin-right: -32px; flow-children: down; }
-.CaorenRandomScopeHost { width: 64px; height: 64px; margin-right: 0px; }
-.CaorenRandomIconHost.Hidden { visibility: collapse; }
-.CaorenRandomIconHost:hover { z-index: 100; }
-.CaorenRandomIcon { width: 24px; height: 24px; vertical-align: top; margin-top: 1px; wash-color: #dddddd; }
-.CaorenRandomScopeIcon { width: 20px; height: 20px; margin-top: 3px; margin-bottom: 2px; }
-.CaorenRandomIconHint { opacity: 0; width: 64px; height: 32px; margin-top: 3px; padding: 6px 10px; background-color: #202020fa; border: 1px solid #ffffff33; }
-.CaorenRandomIconHost:hover .CaorenRandomIconHint { opacity: 1; }
-.CaorenRandomIconHint .CaorenRandomIconHintText { width: 42px; height: 20px; font-size: 16px; color: #dddddd; white-space: nowrap; text-align: center; horizontal-align: left; vertical-align: top; }
-.CaorenRandomCard .CaorenRandomCardName { width: 100%; height: 62px; color: #eeeeee; font-size: 24px; text-align: center; vertical-align: center; margin-top: -20px; white-space: normal; }
+/* The main mark stays centered when a card has no secondary category. */
+.RbCategoryArt { horizontal-align: center; width: 174px; height: 93px; flow-children: none; }
+.RbCategoryArt .RbCategoryPrimary,
+.RbCategoryArt .RbCategoryScope,
+.RbCategoryArt .RbCategorySecondary { background-color: #ebf2f7; }
+.RbCategoryArt .RbCategoryPrimary { x: 49px; y: 0px; width: 76px; height: 76px; }
+.RbCategoryArt .RbCategoryScope { x: 0px; y: 49px; width: 38px; height: 38px; }
+.RbCategoryArt .RbCategorySecondary { x: 136px; y: 49px; width: 38px; height: 38px; }
+.RbCategoryArt .RbCategorySecondary { visibility: collapse; }
+.RbCategoryArt .RbCategorySecondary.RbHasSecondary { visibility: visible; }
+.RbCategoryText { color: #cad4df; width: 100%; font-size: 14px; text-align: center; }
+.RbOfferCategoryText { height: 21px; }
+.RbDetailCategoryText { text-align: left; height: 30px; }
+.RbDetailCategoryArt { horizontal-align: left; }
+.CaorenRandomCard .CaorenRandomCardName { width: 100%; height: fit-children; color: #eeeeee; font-size: 24px; text-align: center; white-space: normal; }
 .CaorenRandomCardDescriptionScroll { width: 100%; height: fill-parent-flow(1); overflow: squish scroll; margin-top: 12px; margin-bottom: 12px; }
 .CaorenRandomCard .CaorenRandomCardDescription { width: 100%; height: fit-children; font-size: 18px; line-height: 26px; color: #cccccc; text-align: left; white-space: normal; }
 .CaorenRandomCard .CaorenRandomCardActionHint { width: 100%; height: 36px; font-size: 17px; color: #dddddd; text-align: center; border-top: 1px solid #ffffff20; padding-top: 10px; }
@@ -177,7 +179,6 @@
 .CaorenRandomDetail.RandomQualityB { background-color: #77aadd1c; border-top-color: #77aadd; }
 .CaorenRandomDetail.RandomQualityA { background-color: #b18cdb1c; border-top-color: #b18cdb; }
 .CaorenRandomDetail.RandomQualityS { background-color: #dac0781c; border-top-color: #dac078; }
-.CaorenRandomDetailIcons { width: 100%; height: 64px; flow-children: right; margin-top: 12px; z-index: 2; }
 .CaorenRandomDescription { width: 100%; height: 280px; font-size: 20px; line-height: 28px; color: #dddddd; white-space: normal; margin-top: -12px; }
 .CaorenRandomPagination { width: 100%; height: 44px; flow-children: right; margin-top: 8px; }
 .CaorenRandomPageLabel { width: fill-parent-flow(1); color: #aaaaaa; font-size: 16px; vertical-align: center; }
@@ -245,23 +246,6 @@
     background-color: gradient(linear, 0% 0%, 100% 100%, from(#334045), color-stop(0.34, #12181b), to(#090e11));
 }
 .CaorenSettings.RbFloatingOffers .RbCardContent { padding: 22px 20px 17px; }
-.RbFloatingOffers .CaorenRandomCardCorners { height: 24px; margin-bottom: 6px; }
-.RbFloatingOffers .CaorenRandomCardCorners .CaorenRandomIcons { height: 100%; }
-.RbFloatingOffers .CaorenRandomCardCorners .CaorenRandomIconHost {
-    width: 54px; height: 22px; margin-right: 4px; padding: 2px 4px; flow-children: right;
-    border-radius: 2px; background-color: #080d13a8;
-}
-.RbFloatingOffers .CaorenRandomCardCorners .CaorenRandomIcon {
-    width: 13px; height: 13px; vertical-align: center; margin: 0px 4px 0px 0px; wash-color: #eef3f5;
-}
-.RbFloatingOffers .CaorenRandomCardCorners .CaorenRandomIconHint {
-    opacity: 1; width: fill-parent-flow(1); height: 18px; margin: 0px; padding: 0px;
-    background-color: #00000000; border: 0px;
-}
-.RbFloatingOffers .CaorenRandomCardCorners .CaorenRandomIconHintText {
-    width: 100%; height: 17px; color: #dde7ec; font-size: 12px; vertical-align: center;
-}
-.CaorenSettings.RbFloatingOffers .CardGlyph { width: 54px; height: 54px; }
 .RbFloatingOffers .CaorenRandomCard .CaorenRandomCardName { font-size: 24px; height: fit-children; text-shadow: 0px 1px 3px 2 #05080b; }
 .RbFloatingOffers .CaorenRandomCardDescriptionScroll { margin: 9px 0px 8px 0px; padding: 0px 3px 0px 0px; }
 .CaorenRandomOfferText { width: 100%; height: fill-parent-flow(1); margin: 9px 0px 2px 0px; }
@@ -578,7 +562,6 @@
 .RbTicketIcon { width: 20px; height: 20px; vertical-align: center; margin: 0px 4px; }
 .RbCardPrice, .RbTradePrice, .RbBasePrice { flow-children: right; horizontal-align: center; height: 28px; width: fit-children; }
 .RbCardPrice Label, .RbTradePrice Label, .RbBasePrice Label { color: #f7f2e5; vertical-align: center; font-size: 17px; }
-.RbCardPrice .RbCopyBadge { margin-right: 7px; color: #92f1da; font-size: 13px; }
 .RbFloatingOffers #random_footer { width: 334px; height: 56px; horizontal-align: center; }
 .RbFloatingOffers #random_footer .CaorenRandomFooterGroup { width: 160px; height: 56px; margin-right: 14px; }
 .RbFloatingOffers #random_footer .CaorenRandomFooterLast { margin-right: 0px; }
@@ -629,9 +612,28 @@
     box-shadow: #070e17b0 0px 4px 10px 0px;
 }
 .RbOwnedCard:hover { background-color: #263848f5; border-color: #edfaff; }
-.RbOwnedGlyph { horizontal-align: center; width: 39px; height: 39px; margin-top: 12px; }
+.RbOwnedCategoryArt { width: 88px; height: 49px; margin-top: 8px; }
+.RbOwnedCategoryArt .RbCategoryPrimary { x: 25px; y: 0px; width: 38px; height: 38px; }
+.RbOwnedCategoryArt .RbCategoryScope { x: 0px; y: 24px; width: 20px; height: 20px; }
+.RbOwnedCategoryArt .RbCategorySecondary { x: 68px; y: 24px; width: 20px; height: 20px; }
+.RbOwnedCategoryText { font-size: 12px; height: 19px; }
 .RbOwnedTitle { horizontal-align: center; text-align: center; font-size: 15px; color: #f7f9fa; margin-top: 5px; }
 .RbOwnedDescription { width: 100%; font-size: 14px; line-height: 16px; color: #eef4f9; visibility: collapse; }
-.RbOwnedCard:hover .RbOwnedGlyph { visibility: collapse; }
+.RbOwnedCard:hover .RbOwnedCategoryArt,
+.RbOwnedCard:hover .RbOwnedCategoryText { visibility: collapse; }
 .RbOwnedCard:hover .RbOwnedTitle { margin-top: 0px; }
 .RbOwnedCard:hover .RbOwnedDescription { visibility: visible; margin-top: 5px; }
+
+.CaorenRandomCardDescription .RbTextRun { font-size: 17px; line-height: 23px; }
+.CaorenRandomDescription .RbTextRun { font-size: 20px; line-height: 28px; }
+.RbDiscardDescription .RbTextRun { font-size: 16px; line-height: 21px; }
+.RbOwnedDescription .RbTextRun { font-size: 14px; line-height: 16px; }
+.RbOwnedCard:hover .RbOwnedDescription.RbDescriptionFallback { visibility: collapse; }
+.RbOverviewStats { width: 100%; flow-children: down; padding: 5px 0 9px 0; }
+.RbStatRow { width: 100%; height: 27px; flow-children: right; }
+.RbStat { width: fill-parent-flow(1.0); height: 100%; flow-children: right; }
+.RbStatName, .RbStatValue { color: #dbe6ed; font-size: 16px; vertical-align: center; }
+.RbStatValue { color: #ffffff; font-weight: bold; margin-left: 7px; }
+.RbGrenadeCaps { height: 30px; }
+.RbGrenadeCap { flow-children: right; height: 100%; margin-left: 13px; }
+.RbStatGrenadeIcon { width: 22px; height: 22px; vertical-align: center; }

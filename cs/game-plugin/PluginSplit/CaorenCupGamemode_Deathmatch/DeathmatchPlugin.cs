@@ -27,6 +27,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     private int _generation;
 
     internal readonly record struct Loadout(string? Primary, string? Secondary);
+    internal readonly record struct SpawnWeapon(string ClassName, gear_slot_t Slot);
 
     internal sealed class PurchasedLoadouts
     {
@@ -308,8 +309,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
                 || player.PlayerPawn.Value is not { IsValid: true } pawn || pawn.EntityHandle.Raw != life) return;
             HideClock(pawn);
             var loadout = _loadouts.ForSpawn(playerId, player.Team);
-            RestorePurchasedWeapon(player, pawn, loadout.Primary, gear_slot_t.GEAR_SLOT_RIFLE);
-            RestorePurchasedWeapon(player, pawn, loadout.Secondary, gear_slot_t.GEAR_SLOT_PISTOL);
+            RestorePurchasedLoadout(player, pawn, loadout);
             RefillWallet(player);
             RestoreArmor(pawn);
             if (_weaponPrompted.Add(playerId))
@@ -340,18 +340,44 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
     }
 
-    private static void RestorePurchasedWeapon(CCSPlayerController player, CCSPlayerPawn pawn, string? name, gear_slot_t slot)
+    internal static string[]? PlanSpawnLoadout(Loadout loadout, IReadOnlyList<SpawnWeapon> current)
     {
-        if (name is null || pawn.WeaponServices is not { } inventory) return;
-        var existing = inventory.MyWeapons.Select(handle => handle.Value).FirstOrDefault(weapon =>
-            weapon is { IsValid: true } && weapon.As<CCSWeaponBase>().VData?.GearSlot == slot);
-        if (existing?.DesignerName == name) return;
-        if (existing is not null)
+        var resulting = current.ToList();
+        Replace(loadout.Primary, gear_slot_t.GEAR_SLOT_RIFLE);
+        Replace(loadout.Secondary, gear_slot_t.GEAR_SLOT_PISTOL);
+        if (resulting.SequenceEqual(current)) return null;
+
+        return resulting.Select(weapon => weapon.Slot == gear_slot_t.GEAR_SLOT_KNIFE
+            ? "weapon_knife" : weapon.ClassName).ToArray();
+
+        void Replace(string? name, gear_slot_t slot)
         {
-            pawn.RemovePlayerItem(existing);
-            // Let the engine retire the weapon through its entity I/O queue instead of freeing it immediately.
-            if (existing.IsValid) existing.AddEntityIOEvent("Kill", delay: 0.05f);
+            if (name is null) return;
+            var position = resulting.FindIndex(weapon => weapon.Slot == slot);
+            if (position < 0) resulting.Add(new(name, slot));
+            else resulting[position] = new(name, slot);
         }
-        player.GiveNamedItem(name);
+    }
+
+    private static void RestorePurchasedLoadout(CCSPlayerController player, CCSPlayerPawn pawn, Loadout loadout)
+    {
+        if (loadout == default || pawn.WeaponServices is not { } inventory) return;
+        var current = new List<SpawnWeapon>();
+        foreach (var handle in inventory.MyWeapons)
+        {
+            if (handle.Value is not { IsValid: true } weapon ||
+                weapon.As<CCSWeaponBase>().VData is not { Handle: not 0 } data ||
+                !weapon.DesignerName.StartsWith("weapon_", StringComparison.Ordinal))
+                return; // Do not strip a spawn inventory we cannot reconstruct.
+            current.Add(new(weapon.DesignerName, data.GearSlot));
+        }
+
+        if (PlanSpawnLoadout(loadout, current) is not { } replacement) return;
+
+        // Let native item services detach the complete inventory, as in Duel.
+        // Never schedule Kill on a weapon that was just detached from a live pawn.
+        player.RemoveWeapons();
+        foreach (var weapon in replacement)
+            player.GiveNamedItem(weapon);
     }
 }

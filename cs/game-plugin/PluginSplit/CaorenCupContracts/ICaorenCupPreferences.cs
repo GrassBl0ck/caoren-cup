@@ -6,10 +6,12 @@ public sealed record CaorenCupPreference(int Transparency = 10, int Volume = 100
     bool MouseEffectEnabled = false, string MouseEffectColor = "blue")
 {
     public CombatHudLayout? HudLayout { get; init; }
+    public RandomDescriptionMode RandomDescription { get; init; }
 
     public CaorenCupPreference Clamp() => this with
     {
-        Transparency = Math.Clamp(Transparency, 0, 100), Volume = Math.Clamp(Volume, 0, 100)
+        Transparency = Math.Clamp(Transparency, 0, 100), Volume = Math.Clamp(Volume, 0, 100),
+        RandomDescription = Enum.IsDefined(RandomDescription) ? RandomDescription : RandomDescriptionMode.Detailed
     };
 }
 
@@ -19,6 +21,11 @@ public interface ICaorenCupPreferences
     void Set(string steamId, int? transparency = null, int? volume = null);
     // 任意冲突都使整个导入停止；旧文件由调用方备份，绝不删除。
     void ImportLegacy(IReadOnlyDictionary<string, CaorenCupPreference> values);
+}
+
+public interface IRandomDescriptionPreferences
+{
+    void SetRandomDescription(string steamId, RandomDescriptionMode mode);
 }
 
 /// <summary>独立 capability，不改变现有 Core v1 接口，热重载时委托读取当前实例。</summary>

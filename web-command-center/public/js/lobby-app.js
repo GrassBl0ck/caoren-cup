@@ -833,7 +833,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     : fallback;
 
             const gameModeId = optionValue('gameModeId', serverOptions.gameModeId || 'competitive');
-            const gameModeWarmupSeconds = optionValue('gameModeWarmupSeconds', serverOptions.gameModeWarmupSeconds || 15);
+            const gameModeWarmupSeconds = optionValue('gameModeWarmupSeconds', serverOptions.gameModeWarmupSeconds || 20);
             const isSavedDuel = serverOptions.matchMode === 'duel' || serverOptions.gameModeId === 'duel';
             const undercoverEnabled = gameModeId === 'undercover';
             const caorenEnabled = optionValue('caorenModifiersEnabled', serverOptions.caorenModifiersEnabled === true) === true;
@@ -897,7 +897,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 gameModeWarmupInput.value = String(gameModeWarmupSeconds);
                 gameModeWarmupInput.disabled = !editable;
                 gameModeWarmupInput.onchange = () => {
-                    setPendingMatchOption('gameModeWarmupSeconds', Math.max(1, Math.min(300, Number(gameModeWarmupInput.value || 15))));
+                    setPendingMatchOption('gameModeWarmupSeconds', Math.max(1, Math.min(300, Number(gameModeWarmupInput.value || 20))));
                     scheduleMatchOptionsAutosave(100);
                 };
             }
@@ -1016,7 +1016,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const selectedGameMode = document.getElementById('game-mode-id')?.value || 'competitive';
             const matchOptions = {
                 gameModeId: selectedGameMode,
-                gameModeWarmupSeconds: Math.max(1, Math.min(300, Number(document.getElementById('game-mode-warmup-seconds')?.value || 15))),
+                gameModeWarmupSeconds: Math.max(1, Math.min(300, Number(document.getElementById('game-mode-warmup-seconds')?.value || 20))),
                 gameModeCvarOverrides: selectedGameMode === 'chaos' ? {
                     css_chaos_interval: document.getElementById('chaos-interval')?.value || '1',
                     css_chaos_budget: document.getElementById('chaos-budget')?.value || '7',

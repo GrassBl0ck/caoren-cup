@@ -105,7 +105,15 @@ button.caution { color: #edbd7c; }
   background: var(--panel);
   color: inherit;
 }
-#account-menu { right: calc(var(--gutter) + 48px); }
+#account-menu { right: calc(var(--gutter) + 48px); width: 238px; }
+.account-steam {
+  padding: 8px 14px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.account-steam-label, #account-steam-id { display: block; color: var(--muted); font-size: 12px; }
+#account-steam-id { font-variant-numeric: tabular-nums; }
 :is(#room-menu,#account-menu) button { display: block; width: 100%; border: 0; background: transparent; text-align: left; }
 :is(#room-menu,#account-menu) button:is(:hover, [aria-current="page"]) { background: var(--field); }
 .scene {

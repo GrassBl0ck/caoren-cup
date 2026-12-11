@@ -8,7 +8,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class CaorenCupRandomPlugin
 {
     private readonly Dictionary<nint, BuffReservation> _insurance = new();
-    private readonly Dictionary<uint, (nint Info, int Health)> _healthBeforeDamage = new();
+    private readonly Dictionary<uint, (nint Info, int Health, int Armor)> _healthBeforeDamage = new();
     private readonly HashSet<nint> _scriptDamage = [];
     private readonly Dictionary<(string Attacker, uint Victim), int> _directDamage = new();
     private readonly Dictionary<string, double> _combatSeconds = new();
@@ -22,6 +22,10 @@ public sealed partial class CaorenCupRandomPlugin
 
     private static bool ExcludedDamage(CTakeDamageInfo damage) => damage.Inflictor.Value?.DesignerName is
         "planted_c4" or "trigger_hurt" or "worldspawn";
+
+    private static RandomDamageSourceKind DamageSource(CTakeDamageInfo damage, CCSPlayerController? attacker,
+        CCSPlayerController victim) => RandomBatchCombatRules.ClassifyDamageSource(attacker?.TeamNum, victim.TeamNum,
+            attacker?.Slot == victim.Slot, ExcludedDamage(damage) || (damage.BitsDamageType & DamageTypes_t.DMG_FALL) != 0);
 
     private bool Generated(CTakeDamageInfo damage) => _scriptDamage.Contains(damage.Handle) ||
         _generatedProjectiles.ContainsKey(damage.Inflictor.Raw);
@@ -68,6 +72,8 @@ public sealed partial class CaorenCupRandomPlugin
         }
         var attacker = DamageAttacker(damage);
         var weapon = DamageWeapon(damage, attacker);
+        if (Participant(attacker) && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon)) && !Generated(damage))
+            _referenceCloak.Remove(attacker!.PlayerPawn.Raw);
         var excluded = ExcludedDamage(damage);
         var generated = Generated(damage);
         if (Participant(attacker) && attacker!.Slot != victim.Slot && !excluded && OldEra(attacker))
@@ -102,40 +108,54 @@ public sealed partial class CaorenCupRandomPlugin
         }
         var fire = weapon is "inferno" or "molotov_projectile" or "incgrenade_projectile" ||
                    (damage.BitsDamageType & DamageTypes_t.DMG_BURN) != 0;
-        var potion = _match.Level(id, RandomCatalog.FirePotion) > 0;
+        var source = DamageSource(damage, attacker, victim);
+        var countsAsIncoming = RandomBatchCombatRules.CountsAsIncoming(source);
+        var originalGun = !generated && !excluded && CaorenCupDamageSources.IsGun(weapon);
+        var hitGroup = !originalGun ? 0 : (int)damage.HitGroupId > 0 ? (int)damage.HitGroupId : (int)damage.GetHitGroup();
+        if ((originalGun && source == RandomDamageSourceKind.Teammate && Participant(attacker) &&
+             TryReferenceMedicalHit(attacker!, pawn)) ||
+            RandomReferenceRules.BlocksNonHead(_match.Level(id, ReferenceBuffs.HeadOnly), source, originalGun, hitGroup) ||
+            (RandomReferenceRules.IsIncendiary(weapon) && _match.Level(id, ReferenceBuffs.FireImmune) > 0))
+        {
+            damage.Damage = 0;
+            return true;
+        }
+        var potion = countsAsIncoming && _match.Level(id, RandomCatalog.FirePotion) > 0;
         if (fire && potion)
         {
             damage.Damage = 0;
             return true;
         }
         NormalizeMovementForDamage(victim);
-        var changes = (potion ? 0.10f : 0f) + (_match.Level(id, RandomCatalog.FirstStrike) > 0 ? OpeningDamage(id, false) : 0)
-            - NearbyArmy(victim);
-        if (fire)
-            changes -= _match.Level(id, "fire_resist") switch { 1 => 0.25f, 2 => 0.40f, _ => 0f };
-        var glass = 1f;
-        if (Participant(attacker))
+        var timeReduction = originalGun && source == RandomDamageSourceKind.Enemy
+            ? RandomAttributes.TimeDamageReduction(_match.Level(id, "time_resist"), _combatSeconds.GetValueOrDefault(id)) : 0;
+        var existingReduction = countsAsIncoming ? NearbyArmy(victim) : 0;
+        if (countsAsIncoming && fire)
+            existingReduction += _match.Level(id, "fire_resist") switch { 1 => 0.25f, 2 => 0.40f, _ => 0f };
+        var fallReduction = !excluded && (damage.BitsDamageType & DamageTypes_t.DMG_FALL) != 0
+            ? _match.Level(id, "soft_landing") switch { 1 => 0.50f, 2 => 0.75f, _ => 0f } : 0;
+        var steady = countsAsIncoming ? RandomReferenceRules.StableReduction(_match.Level(id, ReferenceBuffs.StableArmor)) : 0;
+        var changes = countsAsIncoming
+            ? GeneralVulnerability(id, potion ? 0.10f : 0f) - existingReduction -
+                EffectiveSteadyReduction(steady, existingReduction, timeReduction, fallReduction)
+            : 0f;
+        if (RandomBatchCombatRules.CountsAsOutgoing(source) && Participant(attacker))
         {
             var attackerId = Id(attacker!);
             if (!generated && !excluded && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon) ||
                 RandomBatchCombatRules.IsManualHighExplosive(weapon, generated) || fire))
                 damage.Damage = RandomAttributes.UpgradedDamage(damage.Damage, _match.BaseLevels(attackerId).Damage);
-            changes += _match.WagerDamageAdjustment(attackerId);
-            if (_match.Level(attackerId, RandomCatalog.Ant) > 0) changes -= 0.20f;
-            if (_match.Level(attackerId, RandomCatalog.QuickScrape) > 0) changes -= 0.50f;
-            if (_match.Level(attackerId, RandomCatalog.FirstStrike) > 0) changes += OpeningDamage(attackerId, true);
-            if (PartnersBoosted(attackerId)) changes += 0.20f;
-            glass = RandomThirdRules.GlassDamage(_match.Level(attackerId, RandomCatalog.InfiniteGlass));
+            changes = GeneralAttackAdjustment(attackerId, changes);
         }
         if (!excluded && (damage.BitsDamageType & DamageTypes_t.DMG_FALL) != 0)
         {
-            changes -= _match.Level(id, "soft_landing") switch { 1 => 0.50f, 2 => 0.75f, _ => 0f };
-            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes) * glass;
+            changes -= fallReduction;
+            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
             return false;
         }
         if (!Enemy(attacker, victim) || excluded)
         {
-            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes) * glass;
+            damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
             return false;
         }
         _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
@@ -143,10 +163,12 @@ public sealed partial class CaorenCupRandomPlugin
         if (!generated && CaorenCupDamageSources.IsGun(weapon))
         {
             var growth = _match.Level(attackId, RandomCatalog.Tank) > 0 ? _match.Growth(attackId, RandomCatalog.Tank) : 0;
-            var reduction = RandomAttributes.TimeDamageReduction(_match.Level(id, "time_resist"), _combatSeconds.GetValueOrDefault(id));
-            if (IsSniper(weapon) && _match.Level(attackId, RandomCatalog.Sniper) > 0 &&
-                ((int)damage.HitGroupId == 1 || (int)damage.GetHitGroup() == 1)) changes += 3f;
-            damage.Damage = RandomAttributes.GunDamage(damage.Damage, growth, _match.Level(attackId, RandomCatalog.Light) > 0, reduction, changes);
+            if (IsSniper(weapon) && _match.Level(attackId, RandomCatalog.Sniper) > 0 && hitGroup == 1) changes += 3f;
+            changes += ReferenceOverdrivePhase(attacker!) switch { 1 => 0.25f, -1 => -0.2f, _ => 0f };
+            var legDamage = RandomReferenceRules.LegDamage(_match.Level(attackId, ReferenceBuffs.LegHit), hitGroup);
+            legDamage += ReferenceScavengeDamage(attacker!, damage);
+            damage.Damage = RandomAttributes.GunDamage(damage.Damage, growth, _match.Level(attackId, RandomCatalog.Light) > 0,
+                timeReduction, changes, legDamage);
         }
         else
         {
@@ -157,7 +179,6 @@ public sealed partial class CaorenCupRandomPlugin
                 changes += _match.Level(attackId, RandomCatalog.Nuke) switch { 1 => 0.20f, 2 => 0.40f, _ => 0f };
             damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
         }
-        damage.Damage *= glass;
         ReserveInsurance(id, damage);
         return false;
     }
@@ -219,8 +240,16 @@ public sealed partial class CaorenCupRandomPlugin
         }
         var actual = RandomBatchCombatRules.ResolveHealthLoss(native?.HealthLost ?? 0, native?.HealthBefore ?? 0, before, pawn.Health,
             native is { WasDamageSuppressed: true });
+        if (actual <= 0 && native is not { DamageDealt: > 0 }) return;
+        _referenceCloak.Remove(pawn.EntityHandle.Raw);
+        var incoming = RandomBatchCombatRules.CountsAsIncoming(DamageSource(damage, attacker, victim));
+        if (!saved && incoming && actual > 0 && victim.PawnIsAlive && pawn.Health > 0 &&
+            ApplyReferenceRewind(victim, actual, measured.Info == damage.Handle ? measured.Armor : 0))
+            return;
         if (actual <= 0) return;
-        if (_blackHoles.TryGetValue(pawn.EntityHandle.Raw, out var hole)) hole.Expires -= 1;
+        if (incoming &&
+            _blackHoles.TryGetValue(pawn.EntityHandle.Raw, out var hole))
+            hole.Expires -= 1;
         if (!Enemy(attacker, victim!) || ExcludedDamage(damage)) return;
         var generated = Generated(damage);
         var weapon = DamageWeapon(damage, attacker);
@@ -254,7 +283,12 @@ public sealed partial class CaorenCupRandomPlugin
             RootEnemy(pawn);
         if (!saved) EmergencyHeal(victim);
         if (gun) ArmorBuddy(victim);
-        if (gun) KineticHit(attacker!, victim);
+        if (gun)
+        {
+            KineticHit(attacker!, victim);
+            ApplyReferenceBleed(attacker!, pawn);
+        }
+        if (!generated && (gun || IsKnife(weapon))) ApplyReferenceSwap(attacker!, victim);
     }
 
     private bool Effect(string id, string key, int limit, double cooldown, Func<bool> effect, int amount = 1, string channel = "") =>
@@ -288,35 +322,46 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void EmergencyHeal(CCSPlayerController player)
     {
-        var pawn = player.PlayerPawn.Value!;
-        var id = Id(player);
-        if (pawn.Health < 40 && Effect(id, "comeback", 1, 0, () =>
-            { Heal(pawn, 100); Armor(pawn, 100); FillClip(player); return true; })) return;
-        if (pawn.Health <= 25 && Effect(id, "last_chance", 1, 0, () =>
-            {
-                var healed = Heal(pawn, 25) > 0;
-                var smoked = pawn.AbsOrigin is { } origin && CreateSmoke(player, origin, "last_chance") is not null;
-                return healed || smoked;
-            })) return;
-        var hp = _match.HealAfterDamage(id, pawn.Health, pawn.MaxHealth, true);
-        if (hp != pawn.Health)
-        { pawn.Health = hp; Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth"); }
+        if (ApplyEmergencyCard(player, "comeback") || ApplyEmergencyCard(player, "last_chance")) return;
+        ApplyEmergencyCard(player, RandomCatalog.Medkit);
     }
 
-    private void ArmorBuddy(CCSPlayerController player)
+    private bool ApplyEmergencyCard(CCSPlayerController player, string key)
+    {
+        var pawn = player.PlayerPawn.Value!;
+        var id = Id(player);
+        if (key == "comeback")
+            return pawn.Health < 40 && Effect(id, key, 1, 0, () =>
+                { Heal(pawn, 100); Armor(pawn, 100); FillClip(player); return true; });
+        if (key == "last_chance")
+            return pawn.Health <= 25 && Effect(id, key, 1, 0, () =>
+            {
+                var healed = Heal(pawn, 25) > 0;
+                var smoked = pawn.AbsOrigin is { } origin && CreateSmoke(player, origin, key) is not null;
+                return healed || smoked;
+            });
+        if (key != RandomCatalog.Medkit) return false;
+        var hp = _match.HealAfterDamage(id, pawn.Health, pawn.MaxHealth, true);
+        if (hp == pawn.Health) return false;
+        pawn.Health = hp;
+        Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
+        return true;
+    }
+
+    private bool ArmorBuddy(CCSPlayerController player)
     {
         var level = _match.Level(Id(player), "armor_buddy");
         var pawn = player.PlayerPawn.Value!;
-        if (level == 0 || pawn.AbsOrigin is not { } origin) return;
+        if (level == 0 || pawn.AbsOrigin is not { } origin) return false;
         var other = Utilities.GetPlayers().Where(Participant).Where(other => other.PawnIsAlive &&
             other.Slot != player.Slot && other.TeamNum == player.TeamNum)
             .Select(other => (Player: other, Distance: Distance(origin, other.PlayerPawn.Value!.AbsOrigin)))
             .Where(item => item.Distance <= 4 * 39.3701f && Visible(pawn, item.Player.PlayerPawn.Value!))
             .OrderBy(item => item.Distance).FirstOrDefault().Player;
-        if (other?.PlayerPawn.Value is not { } teammate) return;
+        if (other?.PlayerPawn.Value is not { } teammate) return false;
         var health = level == 1 ? 30 : 60;
         var armor = level == 1 ? 10 : 15;
-        Effect(Id(player), "armor_buddy", 1, 0, () =>
+        return Effect(Id(player), "armor_buddy", 1, 0, () =>
         {
             var restored = Heal(pawn, health) + Heal(teammate, health) + Armor(pawn, armor) + Armor(teammate, armor);
             return restored > 0;

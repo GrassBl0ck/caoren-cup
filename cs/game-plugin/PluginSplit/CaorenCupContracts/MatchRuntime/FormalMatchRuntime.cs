@@ -8,6 +8,9 @@ public interface IMatchRuntimeHost : IMatchServerActions
     bool WaitForEngineRestore => false;
 
     void ApplyFormalMatchConfig();
+    void SetWarmupDuration(int seconds) => Execute($"mp_warmuptime {seconds}");
+    string? FindWarmupConfigurationError() => null;
+    void NotifyWarmupFailure(string reason) { }
 
     void ExecuteGoingLive();
 
@@ -60,7 +63,7 @@ public sealed class FormalMatchRuntime
 
     public MatchRuntimeSnapshot Snapshot => _runtime.Snapshot;
     public string? ModeId => _definition?.ModeId;
-    public int ConfiguredWarmupSeconds => _definition?.WarmupSeconds ?? 15;
+    public int ConfiguredWarmupSeconds => _definition?.WarmupSeconds ?? GameModeDefaults.WarmupSeconds;
     public MatchRuntimeSnapshot HeartbeatSnapshot => Snapshot with
     {
         ReadySeats = _ready?.GetSeatStatuses(),
@@ -334,7 +337,7 @@ public sealed class FormalMatchRuntime
         if (Snapshot.Stage != MatchStage.Staging)
             return Failure("INVALID_STAGE", "只能在比赛配置就绪后开始热身。");
 
-        var warmupSeconds = _definition?.WarmupSeconds;
+        var warmupSeconds = ConfiguredWarmupSeconds;
         if (payload.TryGetProperty("warmupSeconds", out var duration))
         {
             if (duration.ValueKind != JsonValueKind.Number || !duration.TryGetInt32(out var seconds) || seconds is < 1 or > 300)
@@ -342,27 +345,54 @@ public sealed class FormalMatchRuntime
             warmupSeconds = seconds;
         }
 
+        var started = _runtime.BeginWarmup();
+        if (!started.Ok) return started;
+        _warmupEndsAt = _time.GetUtcNow().AddSeconds(warmupSeconds);
         _formalConfigApplied = true;
-        _host.ApplyFormalMatchConfig();
-        if (warmupSeconds is { } countdown)
+        try
         {
+            _host.ApplyFormalMatchConfig();
+            _host.SetWarmupDuration(warmupSeconds);
             _host.Execute("mp_warmup_start");
-            _warmupEndsAt = _time.GetUtcNow().AddSeconds(countdown);
         }
-        return _runtime.BeginWarmup();
+        catch (Exception ex) { return RejectWarmup($"无法准备热身：{ex.Message}"); }
+        return started;
     }
 
     private MatchCommandResult BeginReadyCheck()
     {
         if (_warmupEndsAt is { } deadline && _time.GetUtcNow() < deadline)
             return Failure("WARMUP_IN_PROGRESS", "热身倒计时还未结束。");
+        if (Snapshot.Stage == MatchStage.Warmup)
+        {
+            if (InspectWarmupConfiguration() is { } error) return RejectWarmup(error);
+        }
         var result = _runtime.BeginReadyCheck();
         if (result.Ok) _warmupEndsAt = null;
         return result;
     }
 
-    public bool TryFinishWarmup() =>
-        _warmupEndsAt is { } deadline && _time.GetUtcNow() >= deadline && BeginReadyCheck().Ok;
+    public bool TryFinishWarmup()
+    {
+        if (_warmupEndsAt is not { } deadline || _time.GetUtcNow() < deadline) return false;
+        var result = BeginReadyCheck();
+        // The failed match state must be sent back to the room, too.
+        return result.Ok || result.Code == "WARMUP_CHECK_FAILED";
+    }
+
+    private string? InspectWarmupConfiguration()
+    {
+        try { return _host.FindWarmupConfigurationError(); }
+        catch (Exception ex) { return $"无法核对热身配置：{ex.Message}"; }
+    }
+
+    private MatchCommandResult RejectWarmup(string reason)
+    {
+        var cleanup = Cleanup(reason);
+        var message = cleanup.Ok ? reason : $"{reason}。{cleanup.Message}";
+        _host.NotifyWarmupFailure(message);
+        return Failure("WARMUP_CHECK_FAILED", message);
+    }
 
     private MatchCommandResult BeginGoingLive(JsonElement payload)
     {
@@ -373,6 +403,8 @@ public sealed class FormalMatchRuntime
         var gate = _ready.ValidateStart(force, abilitySyncConfirmed);
         if (!gate.Allowed)
             return Failure(gate.AbilitySyncBlocked ? "ABILITY_SYNC_BLOCKED" : "START_GATE_BLOCKED", "正式开赛门禁尚未满足。");
+        if (Snapshot.Stage == MatchStage.ReadyCheck && InspectWarmupConfiguration() is { } error)
+            return RejectWarmup(error);
         var result = _runtime.BeginGoingLive();
         if (!result.Ok) return result;
         _host.ExecuteGoingLive();

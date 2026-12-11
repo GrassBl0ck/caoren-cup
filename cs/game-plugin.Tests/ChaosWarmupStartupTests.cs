@@ -11,9 +11,15 @@ public sealed class ChaosWarmupStartupTests
 {
     private sealed class Mode(string id) : ICaorenCupGameModeProvider
     {
-        public GameModeDescriptor Descriptor { get; } = new(id, id, "test", [], null, 15, [],
-            ConfigFileName: id == "random" ? "default_competitive.cfg" : null);
-        public int Validations, Warmups;
+        public GameModeDescriptor Descriptor { get; } = new(id, id, "test", [], null, GameModeDefaults.WarmupSeconds,
+            id switch
+            {
+                "random" => [new("mp_match_can_clinch", GameModeCvarType.Boolean, "0")],
+                "competitive" => [new("mp_roundtime_defuse", GameModeCvarType.Decimal, "1.92")],
+                _ => []
+            },
+            ConfigFileName: id is "random" or "competitive" ? "default_competitive.cfg" : null);
+        public int Validations, Warmups, LiveStarts;
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
         {
             Validations++;
@@ -24,30 +30,76 @@ public sealed class ChaosWarmupStartupTests
             Warmups++;
             return GameModeResult.Ok("ok");
         }
-        public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
+        {
+            LiveStarts++;
+            return GameModeResult.Ok("ok");
+        }
         public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
     }
 
     private sealed class Harness : IDisposable
     {
         public readonly Mode Mode;
-        public readonly Queue<(float Delay, Action Callback)> Timers = new();
+        public readonly PriorityQueue<Action, (float At, int Order)> Timers = new();
         public readonly List<string> Commands = [];
+        public readonly List<string> Announcements = [];
+        public readonly Dictionary<string, string> NativeValues = [];
         public readonly Dictionary<string, string> Values = new() { ["a"]="0", ["b"]="false", ["c"]="3", ["d"]="0" };
         public readonly GameModeRuntime Runtime;
-        public Harness(string id = "chaos")
+        private float _time;
+        private int _timerOrder;
+        private bool _nativePresetQueued;
+        public Harness(string id = "chaos", bool verifyCvars = false, bool deferPreset = false, bool nextFrame = false)
         {
             Mode = new(id);
             CaorenCupPracticeState.EnterSleep();
             CaorenCupGameModeRegistry.Register(Mode);
-            Runtime = new GameModeRuntime(new ManagedCvarScope(), (delay, callback) => Timers.Enqueue((delay, callback)),
-                Commands.Add, () => "de_ancient", _ => { });
+            Runtime = new GameModeRuntime(new ManagedCvarScope(),
+                (delay, callback) => Timers.Enqueue(callback, (_time + delay, _timerOrder++)),
+                command =>
+                {
+                    Commands.Add(command);
+                    if (deferPreset && command == "exec grass/default_competitive.cfg")
+                        _nativePresetQueued = true;
+                    var split = command.IndexOf(' ');
+                    if (split > 0) NativeValues[command[..split]] = command[(split + 1)..];
+                }, () => "de_ancient", Announcements.Add)
+            {
+                ReadWarmupCvar = verifyCvars ? name => NativeValues.GetValueOrDefault(name) : null,
+                AfterNativePreset = nextFrame ? action => Timers.Enqueue(action, (_time + .1f, _timerOrder++)) : null
+            };
             Runtime.LoadChaosBaseline = () => ChaosWarmupBaseline.Parse(["a 1", "b true", "c 3.0", "d 4"], name =>
                 new ChaosWarmupBaseline.Variable(name == "b" ? ConVarType.Bool : ConVarType.Float32,
                     () => Values[name], value => Values[name] = value));
             Assert.True(Runtime.SelectMode(id).Success);
         }
-        public void Step() => Timers.Dequeue().Callback();
+        public void Step()
+        {
+            Assert.True(Timers.TryDequeue(out var callback, out var priority));
+            _time = priority.At;
+            callback();
+            FlushNativePreset();
+        }
+
+        public void FlushNativePreset()
+        {
+            // Native exec can append its contents after the commands queued by this timer.
+            if (_nativePresetQueued)
+            {
+                NativeValues["mp_match_can_clinch"] = "1";
+                NativeValues["mp_roundtime_defuse"] = "1.9167";
+                _nativePresetQueued = false;
+            }
+        }
+        public float NextDeadline
+        {
+            get
+            {
+                Assert.True(Timers.TryPeek(out _, out var priority));
+                return priority.At;
+            }
+        }
         public void Dispose()
         {
             Runtime.Dispose();
@@ -55,7 +107,7 @@ public sealed class ChaosWarmupStartupTests
         }
     }
 
-    [Fact] public void Chaos_defers_validation_and_paces_changes_before_starting_the_actual_countdown()
+    [Fact] public void Chaos_prepares_in_batches_during_the_same_twenty_second_warmup()
     {
         using var h = new Harness();
         Assert.True(h.Runtime.Start().Success);
@@ -66,16 +118,18 @@ public sealed class ChaosWarmupStartupTests
         Assert.Equal("1",h.Values["a"]); Assert.Equal("true",h.Values["b"]); Assert.Equal("0",h.Values["d"]);
         h.Step();
         Assert.Equal("3",h.Values["c"]); Assert.Equal("4",h.Values["d"]);
-        Assert.Empty(h.Commands);
+        Assert.Contains("mp_warmup_start", h.Commands);
+        Assert.DoesNotContain(h.Commands, command => command.StartsWith("mp_backup_round_file "));
         h.Step();
-        Assert.Equal(new[] { "mp_warmup_start" }, h.Commands);
+        Assert.Single(h.Commands, command => command == "mp_warmup_start");
+        Assert.Contains(h.Commands, command => command.StartsWith("mp_backup_round_file caoren_backup_"));
         Assert.Equal(1,h.Mode.Warmups);
-        Assert.Equal(15f,h.Timers.Peek().Delay);
+        Assert.Equal(20f, h.NextDeadline);
         h.Step();
         Assert.Equal(GameModeLifecycleState.Live, h.Runtime.State.Lifecycle);
     }
 
-    [Fact] public void Random_leaves_the_player_command_before_running_the_preset_and_starts_the_full_countdown_after_setup()
+    [Fact] public void Random_leaves_chat_dispatch_before_running_its_preset_during_warmup()
     {
         using var h = new Harness("random");
         Assert.True(h.Runtime.Start().Success);
@@ -87,11 +141,74 @@ public sealed class ChaosWarmupStartupTests
         h.Step();
         h.Step();
         Assert.Equal("4", h.Values["d"]);
-        Assert.Empty(h.Commands);
+        Assert.DoesNotContain("exec grass/default_competitive.cfg", h.Commands);
         h.Step();
-        Assert.Equal(new[] { "exec grass/default_competitive.cfg", "mp_warmup_start" }, h.Commands);
+        Assert.Single(h.Commands, command => command == "exec grass/default_competitive.cfg");
+        Assert.True(h.Commands.IndexOf("mp_warmup_start") < h.Commands.IndexOf("exec grass/default_competitive.cfg"));
+        Assert.Equal(0, h.Mode.Warmups);
+        h.Step();
         Assert.Equal(1, h.Mode.Warmups);
-        Assert.Equal(15f, h.Timers.Peek().Delay);
+        Assert.Equal(20f, h.NextDeadline);
+    }
+
+    [Fact] public void Random_applies_its_fixed_cvars_after_queued_competitive_preset_contents()
+    {
+        using var h = new Harness("random", verifyCvars: true, deferPreset: true);
+        Assert.True(h.Runtime.Start().Success);
+        while (h.NextDeadline < GameModeDefaults.WarmupSeconds) h.Step();
+
+        Assert.Equal("0", h.NativeValues["mp_match_can_clinch"]);
+        h.Step();
+        Assert.Equal(GameModeLifecycleState.Live, h.Runtime.State.Lifecycle);
+        Assert.Equal(1, h.Mode.LiveStarts);
+    }
+
+    [Fact] public void Competitive_waits_for_the_native_preset_without_losing_the_manual_deadline()
+    {
+        using var h = new Harness("competitive", verifyCvars: true, deferPreset: true, nextFrame: true);
+        Assert.True(h.Runtime.Start(warmupSeconds: 7).Success);
+        h.FlushNativePreset();
+        Assert.Equal("1.9167", h.NativeValues["mp_roundtime_defuse"]);
+        Assert.Equal(0, h.Mode.Warmups);
+
+        h.Step();
+        Assert.Equal("1.92", h.NativeValues["mp_roundtime_defuse"]);
+        Assert.Equal(7f, h.NextDeadline);
+        h.Step();
+
+        Assert.Equal(GameModeLifecycleState.Live, h.Runtime.State.Lifecycle);
+        Assert.Equal(1, h.Mode.LiveStarts);
+    }
+
+    [Fact] public void A_failed_cvar_readback_keeps_the_match_from_going_live_at_the_manual_deadline()
+    {
+        using var h = new Harness(verifyCvars: true);
+        Assert.True(h.Runtime.Start(warmupSeconds: 9).Success);
+        h.Step(); h.Step(); h.Step();
+        Assert.Equal(9f, h.NextDeadline);
+        Assert.Equal("9", h.NativeValues["mp_warmuptime"]);
+        h.NativeValues["mp_warmuptime"] = "15";
+        h.Step();
+        Assert.Equal(GameModeLifecycleState.Error, h.Runtime.State.Lifecycle);
+        Assert.Equal(0, h.Mode.LiveStarts);
+        Assert.Contains(h.Announcements, line => line.Contains("mp_warmuptime 未生效"));
+    }
+
+    [Fact] public void Setup_not_finished_at_the_deadline_is_cancelled_and_rolled_back()
+    {
+        using var h = new Harness();
+        var names = Enumerable.Range(0, 24).Select(i => $"cvar_{i}").ToArray();
+        foreach (var name in names) h.Values[name] = "0";
+        h.Runtime.LoadChaosBaseline = () => ChaosWarmupBaseline.Parse(names.Select(name => $"{name} 1"),
+            name => new ChaosWarmupBaseline.Variable(ConVarType.Int32, () => h.Values[name], value => h.Values[name] = value));
+
+        Assert.True(h.Runtime.Start(warmupSeconds: 1).Success);
+        while (h.Timers.Count > 0) h.Step();
+
+        Assert.Equal(GameModeLifecycleState.Error, h.Runtime.State.Lifecycle);
+        Assert.Equal(0, h.Mode.LiveStarts);
+        Assert.All(names, name => Assert.Equal("0", h.Values[name]));
+        Assert.Contains(h.Announcements, line => line.Contains("准备尚未完成"));
     }
 
     [Theory]
@@ -105,17 +222,19 @@ public sealed class ChaosWarmupStartupTests
         if (mapEnd) h.Runtime.CancelPacedWarmupOnMapEnd(); else Assert.True(h.Runtime.Stop().Success);
         Assert.Equal("9",h.Values["a"]); Assert.Equal("false",h.Values["b"]);
         h.Runtime.Start();
+        var commandCount = h.Commands.Count;
         h.Step(); // pending callback from the first game
         Assert.Equal(1,h.Mode.Validations);
-        Assert.Empty(h.Commands);
+        Assert.Equal(commandCount, h.Commands.Count);
     }
 
-    [Fact] public void Custom_cfg_still_executes_once_with_native_semantics_before_warmup()
+    [Fact] public void Custom_cfg_still_executes_once_with_native_semantics_during_warmup()
     {
         using var h = new Harness(); h.Runtime.LoadChaosBaseline = () => null;
         Assert.True(h.Runtime.Start().Success); Assert.Empty(h.Commands);
         h.Step();
-        Assert.Equal(new[] { "exec grass/default_common.cfg", "mp_warmup_start" }, h.Commands);
+        Assert.Single(h.Commands, command => command == "exec grass/default_common.cfg");
+        Assert.True(h.Commands.IndexOf("mp_warmup_start") < h.Commands.IndexOf("exec grass/default_common.cfg"));
         Assert.False(ChaosWarmupBaseline.IsShippedFile(["exec local-server-overrides.cfg"]));
         Assert.False(ChaosWarmupBaseline.IsShippedFile(["sv_gravity 600"]));
     }
@@ -174,10 +293,11 @@ public sealed class ChaosWarmupStartupTests
         h.Step();
         Assert.Equal(GameModeLifecycleState.Error, h.Runtime.State.Lifecycle);
         Assert.Equal("0",h.Values["a"]);
-        Assert.Empty(h.Commands);
+        Assert.DoesNotContain("mp_warmup_end", h.Commands);
+        Assert.Equal(0, h.Mode.LiveStarts);
     }
 
-    [Fact] public void Partial_write_exception_rolls_back_and_does_not_start_engine_warmup()
+    [Fact] public void Partial_write_exception_rolls_back_without_going_live()
     {
         using var h = new Harness();
         h.Runtime.LoadChaosBaseline = () => ChaosWarmupBaseline.Parse(["a 1","d 4"], name =>
@@ -187,6 +307,8 @@ public sealed class ChaosWarmupStartupTests
             }));
         h.Runtime.Start(); h.Step();
         Assert.Equal(GameModeLifecycleState.Error, h.Runtime.State.Lifecycle);
-        Assert.Equal("0",h.Values["a"]); Assert.Empty(h.Commands);
+        Assert.Equal("0",h.Values["a"]);
+        Assert.DoesNotContain("mp_warmup_end", h.Commands);
+        Assert.Equal(0, h.Mode.LiveStarts);
     }
 }

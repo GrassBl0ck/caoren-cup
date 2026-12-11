@@ -6,6 +6,22 @@ import { PlayerCenterSessionStore } from './identity/player-center-session-store
 
 const versionPattern = /^\d{1,5}\.\d{1,5}\.\d{1,5}$/;
 
+function downloadMirror(raw: string | undefined, extension: string): string | undefined {
+    if (!raw) return undefined;
+    try {
+        const url = new URL(raw.trim());
+        if (url.protocol === 'https:' && !url.username && !url.password && !url.hash &&
+            url.pathname.toLowerCase().endsWith(extension)) return url.href;
+    } catch { /* Invalid optional configuration leaves the original download in place. */ }
+    return undefined;
+}
+
+function withDownloadLink(html: string, route: string, url: string | undefined): string {
+    if (!url) return html;
+    const value = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return html.replace(`href="${route}"`, () => `href="${value}"`);
+}
+
 function olderThan(current: string, required: string) {
     const installed = current.split('.').map(Number);
     return (required.split('.').map((part, index) => Number(part) - installed[index]).find(value => value !== 0) ?? 0) > 0;
@@ -19,9 +35,14 @@ export function registerBoardPages(app: express.Express, options: {
     installerVersion?: string;
     minimumDesktopVersion?: string;
     incrementalUpdatePath?: string;
+    installerMirrorUrl?: string;
+    incrementalMirrorUrl?: string;
 }) {
     const publicDirectory = path.resolve(options.pagesDirectory, '..', 'public');
     const installerRoute = '/downloads/caotai-cup-setup.msi';
+    const updateRoute = '/downloads/caotai-cup-update.exe';
+    const installerMirror = downloadMirror(options.installerMirrorUrl ?? process.env.CAOTAI_INSTALLER_MIRROR_URL, '.msi');
+    const updateMirror = downloadMirror(options.incrementalMirrorUrl ?? process.env.CAOTAI_DESKTOP_PATCH_MIRROR_URL, '.exe');
     const installer = options.installerPath || process.env.CAOTAI_INSTALLER_PATH ||
         path.join(publicDirectory, installerRoute.slice(1));
     const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
@@ -29,8 +50,18 @@ export function registerBoardPages(app: express.Express, options: {
     const updatePath = options.incrementalUpdatePath ?? process.env.CAOTAI_DESKTOP_PATCH_PATH;
     const configuredMinimum = (options.minimumDesktopVersion ?? process.env.CAOTAI_DESKTOP_MIN_VERSION ?? '').trim();
     const minimumVersion = versionPattern.test(configuredMinimum) ? configuredMinimum : null;
-    const showRequiredUpdate = (res: express.Response) => res.status(426).set('Cache-Control', 'no-store')
-        .sendFile(path.join(publicDirectory, 'desktop-update.html'));
+    const sendUpdatePage = async (res: express.Response, status: number) => {
+        const file = path.join(publicDirectory, 'desktop-update.html');
+        res.status(status).set('Cache-Control', 'no-store');
+        if (!updateMirror) return res.sendFile(file);
+        try {
+            const html = await readFile(file, 'utf8');
+            return res.type('html').send(withDownloadLink(html, updateRoute, updateMirror));
+        } catch {
+            return res.status(503).type('text').send('暂时无法读取客户端更新页面。');
+        }
+    };
+    const showRequiredUpdate = (res: express.Response) => sendUpdatePage(res, 426);
     const isDesktopView = (req: express.Request) => /(?:^|\s)CaorenCupDesktopClient\/\d+\.\d+\.\d+(?:\s|$)/.test(req.get('User-Agent') || '');
     const clientVersion = (req: express.Request) => {
         const header = req.get('X-Caoren-Desktop-Version');
@@ -76,14 +107,14 @@ export function registerBoardPages(app: express.Express, options: {
             ...(updatePath && { incrementalAvailable: !!update?.isFile() && update.size > 0 }) });
     });
     app.get(installerRoute, (_req, res) => {
+        if (installerMirror) return res.set('Cache-Control', 'no-store').redirect(302, installerMirror);
         res.set('Cache-Control', 'no-cache');
         res.download(installer, '草台杯客户端-安装程序.msi');
     });
 
-    app.get('/desktop-update', (_req, res) => {
-        res.set('Cache-Control', 'no-store').sendFile(path.join(publicDirectory, 'desktop-update.html'));
-    });
-    app.get('/downloads/caotai-cup-update.exe', (_req, res) => {
+    app.get('/desktop-update', (_req, res) => sendUpdatePage(res, 200));
+    app.get(updateRoute, (_req, res) => {
+        if (updateMirror) return res.set('Cache-Control', 'no-store').redirect(302, updateMirror);
         if (!updatePath) return res.sendStatus(404);
         res.set('Cache-Control', 'no-cache').download(updatePath, '草台杯客户端-增量更新.exe');
     });
@@ -108,7 +139,9 @@ export function registerBoardPages(app: express.Express, options: {
                         .replace('下载 Windows 客户端（推荐）', '客户端安装包暂不可用');
                     return res.type('html').send(fallback);
                 }
-                return res.type('html').send(html.replace('{{installerVersion}}', installerVersion ? ' v' + installerVersion : '').replace('{{installerSize}}', (file.size / 1048576).toFixed(1) + ' MiB'));
+                return res.type('html').send(withDownloadLink(html, installerRoute, installerMirror)
+                    .replace('{{installerVersion}}', installerVersion ? ' v' + installerVersion : '')
+                    .replace('{{installerSize}}', (file.size / 1048576).toFixed(1) + ' MiB'));
             } catch {
                 return res.status(503).type('text').send('草台杯安装包暂时无法下载，请稍后重试。');
             }
@@ -144,8 +177,11 @@ export function registerBoardPages(app: express.Express, options: {
             res.setHeader('Cache-Control', 'no-store');
             try {
                 if (!await authenticated(req)) {
-                    const entry = isDesktopView(req) ? '/' : '/login';
-                    return res.redirect(303, entry + '?next=' + board);
+                    const desktop = isDesktopView(req);
+                    const entry = desktop ? '/' : '/login';
+                    const view = desktop && board === 'cs' ? req.query.desktopView : undefined;
+                    const next = view === 'skins' || view === 'updates' ? 'cs-' + view : board;
+                    return res.redirect(303, entry + '?next=' + next);
                 }
                 return res.sendFile(path.resolve(options.pagesDirectory, (board === 'phase' || board === 'skins' ? 'cs' : board) + '.html'));
             } catch {

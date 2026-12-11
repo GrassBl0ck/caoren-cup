@@ -8,6 +8,23 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class DeathmatchSpawnTests
 {
     [Fact]
+    public void Restore_only_replaces_the_purchased_slots_and_keeps_native_spawn_gear()
+    {
+        DeathmatchPlugin.SpawnWeapon[] native =
+        [
+            new("weapon_knife_karambit", gear_slot_t.GEAR_SLOT_KNIFE),
+            new("weapon_glock", gear_slot_t.GEAR_SLOT_PISTOL)
+        ];
+
+        Assert.Null(DeathmatchPlugin.PlanSpawnLoadout(default, native));
+        Assert.Null(DeathmatchPlugin.PlanSpawnLoadout(new(null, "weapon_glock"), native));
+        Assert.Equal(["weapon_knife", "weapon_glock", "weapon_ak47"],
+            Assert.IsType<string[]>(DeathmatchPlugin.PlanSpawnLoadout(new("weapon_ak47", null), native)));
+        Assert.Equal(["weapon_knife", "weapon_deagle", "weapon_ak47"],
+            Assert.IsType<string[]>(DeathmatchPlugin.PlanSpawnLoadout(new("weapon_ak47", "weapon_deagle"), native)));
+    }
+
+    [Fact]
     public void Natural_spawn_keeps_native_weapons_and_purchases_stay_on_their_own_side()
     {
         const ulong player = 17;

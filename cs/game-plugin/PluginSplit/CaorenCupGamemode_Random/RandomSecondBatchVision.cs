@@ -11,6 +11,7 @@ public sealed partial class CaorenCupRandomPlugin
 {
     private sealed record InsightMarker(CHandle<CCSPlayerPawn> Target, CDynamicProp Relay, CDynamicProp Outline);
     private readonly Dictionary<uint, InsightMarker> _insightMarkers = new();
+    private readonly Dictionary<uint, float> _referenceInsight = [];
     private readonly Dictionary<uint, (int Step, int Level, uint Mask)> _blindMasks = new();
     private float _previousRoundSeconds = float.PositiveInfinity;
     private float _revealUntil;
@@ -32,9 +33,9 @@ public sealed partial class CaorenCupRandomPlugin
             _blindMasks[raw] = state = (step, level, mask);
         }
         var nearest = Utilities.GetPlayers().Where(other => Enemy(viewer, other) && other.PawnIsAlive)
-            .Select(other => Distance(origin, other.PlayerPawn.Value?.AbsOrigin) / 39.3701f)
-            .Where(float.IsFinite).Order().Take(level).Select(distance => $"{distance:F1} 米").ToArray();
-        return new(state.Mask, nearest.Length == 0 ? "没有存活敌人" : string.Join("  ·  ", nearest));
+            .Select(other => Distance(origin, other.PlayerPawn.Value?.AbsOrigin))
+            .Where(float.IsFinite).Order().Take(level).Select(distance => $"{distance:F0}单位").ToArray();
+        return new(state.Mask, nearest.Length == 0 ? "没有存活敌人" : "敌人距离：" + string.Join("  ·  ", nearest));
     }
 
     private void TickInsight()
@@ -56,12 +57,32 @@ public sealed partial class CaorenCupRandomPlugin
         var owners = players.Where(player => _match.Level(Id(player), RandomCatalog.GlobalInsight) > 0).ToArray();
         if (owners.Length == 0) return;
         var enemies = players.Where(target => owners.Any(viewer => Enemy(viewer, target))).ToArray();
-        var needed = enemies.Select(target => target.PlayerPawn.Raw).ToHashSet();
-        foreach (var raw in _insightMarkers.Keys.Where(key => !needed.Contains(key)).ToArray()) RemoveInsight(raw);
-        foreach (var target in enemies)
-            if (target.PlayerPawn.Value is { IsValid: true } pawn && !_insightMarkers.ContainsKey(pawn.EntityHandle.Raw))
-                CreateInsightMarker(pawn, target.TeamNum);
+        EnsureInsightMarkers(enemies);
         _revealUntil = now + 0.3f;
+    }
+
+    private bool ApplyReferenceInsight(CCSPlayerController viewer, int level)
+    {
+        var enemies = Utilities.GetPlayers().Where(target => target.PawnIsAlive && Enemy(viewer, target)).ToArray();
+        if (!EnsureInsightMarkers(enemies)) return false;
+        _referenceInsight[viewer.PlayerPawn.Raw] = Server.CurrentTime + (level == 1 ? 1 : 3);
+        return true;
+    }
+
+    private bool EnsureInsightMarkers(IEnumerable<CCSPlayerController> players)
+    {
+        foreach (var expired in _insightMarkers.Where(pair => pair.Value.Target.Value is not { IsValid: true, Health: > 0 })
+                     .Select(pair => pair.Key).ToArray())
+            RemoveInsight(expired);
+        var success = false;
+        foreach (var target in players)
+        {
+            if (target.PlayerPawn.Value is not { IsValid: true } pawn) continue;
+            var raw = pawn.EntityHandle.Raw;
+            if (!_insightMarkers.ContainsKey(raw)) CreateInsightMarker(pawn, target.TeamNum);
+            success |= _insightMarkers.ContainsKey(raw);
+        }
+        return success;
     }
 
     private void CreateInsightMarker(CCSPlayerPawn pawn, byte side)
@@ -120,16 +141,19 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void FilterInsightTransmit(CCheckTransmitInfoList list)
     {
+        FilterReferenceCloak(list);
         if (_insightMarkers.Count == 0) return;
         var pulsing = IsRunning && _match.RoundOpen && !_roundBombPlanted && Server.CurrentTime < _revealUntil;
         foreach (var (info, viewer) in list)
         {
-            var allowed = pulsing && viewer is { IsValid: true, PawnIsAlive: true } && Participant(viewer) &&
-                _match.Level(Id(viewer), RandomCatalog.GlobalInsight) > 0;
+            var allowed = IsRunning && _match.RoundOpen && viewer is { IsValid: true, PawnIsAlive: true } &&
+                Participant(viewer) && (pulsing && _match.Level(Id(viewer), RandomCatalog.GlobalInsight) > 0 ||
+                Server.CurrentTime < _referenceInsight.GetValueOrDefault(viewer.PlayerPawn.Raw) &&
+                _match.Level(Id(viewer), ReferenceBuffs.Insight) > 0);
             foreach (var marker in _insightMarkers.Values)
             {
                 var visible = allowed && marker.Target.Value is { IsValid: true, Health: > 0 } target &&
-                    Controller(target) is { IsValid: true } enemy && Enemy(viewer, enemy);
+                    Controller(target) is { IsValid: true } enemy && Enemy(viewer, enemy) && !ReferenceCloaked(enemy);
                 SetInsightTransmit(info, marker.Relay, visible);
                 SetInsightTransmit(info, marker.Outline, visible);
             }

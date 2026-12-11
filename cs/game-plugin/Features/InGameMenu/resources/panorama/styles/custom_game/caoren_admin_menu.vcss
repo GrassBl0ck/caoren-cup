@@ -442,3 +442,5 @@ Panel.Hidden, Label.Hidden, Button.Hidden { visibility: collapse; }
 .CaorenSettings.MenuVolume98 Button.CaorenMenuButton:enabled:hover { sound: "caorencup.ui.hover98"; }
 .CaorenSettings.MenuVolume99 Button.CaorenMenuButton:enabled:hover { sound: "caorencup.ui.hover99"; }
 .CaorenSettings.MenuVolume100 Button.CaorenMenuButton:enabled:hover { sound: "caorencup.ui.hover100"; }
+
+.CaorenRandomAdminDescription .RbTextRun { font-size: 18px; line-height: 25px; }

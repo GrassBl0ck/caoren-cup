@@ -47,7 +47,7 @@ foreach ($cfg in $cfgs) {
     Check (Test-Path -LiteralPath (Join-Path $repo "cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/$cfg") -PathType Leaf) "mode CFG exists: $cfg"
 }
 $earlyWaitingCfg = Join-Path $repo 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/waiting_humans_only.cfg'
-Check ((@(Get-Content -LiteralPath $earlyWaitingCfg -Encoding UTF8 | Where-Object { $_ -and $_ -notmatch '^//' }) -join ',') -eq 'bot_quota 0,mp_autokick 0') 'early waiting config prevents native bot fill and inactivity kicks'
+Check ((@(Get-Content -LiteralPath $earlyWaitingCfg -Encoding UTF8 | Where-Object { $_ -and $_ -notmatch '^//' }) -join ',') -eq 'bot_quota 0,mp_autokick 0,mp_autoteambalance 0') 'early waiting config prevents native bot fill and inactivity kicks'
 Check (@($manifest.externalComponents.name) -notcontains 'CS2Snake') 'Snake is maintained and distributed inside CS2MiniGames'
 Check (@($manifest.plugins.name) -contains 'CS2-SimpleAdmin') 'The pinned SimpleAdmin fork is built from source'
 Check (@($manifest.plugins.name) -contains 'CS2-SimpleAdmin_FunCommands') 'The installed FunCommands module is built from source'

@@ -2,7 +2,7 @@ namespace CaorenCup.WeaponPaints.Core;
 
 // Controller/Pawn 使用包含序号的实体句柄，避免地址或槽位复用后误认旧玩家。
 public readonly record struct WeaponRefreshIdentity(
-    ulong SteamId, uint Controller, uint Pawn, int Team, int Generation);
+    ulong SteamId, uint Controller, uint Pawn, int Team, int Generation, int LifeGeneration = 0);
 
 public static class WeaponRefreshWorkflow
 {

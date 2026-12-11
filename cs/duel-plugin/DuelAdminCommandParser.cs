@@ -34,7 +34,7 @@ public static class DuelAdminCommandParser
                 _ => DuelAdminCommandKind.Invalid
             };
             return fixedKind == DuelAdminCommandKind.Invalid
-                ? new(fixedKind, Error: "未知子命令，请使用 /gm duel help。")
+                ? new(fixedKind, Error: "未知子命令，请使用 /duel。")
                 : new(fixedKind);
         }
 
@@ -45,6 +45,6 @@ public static class DuelAdminCommandParser
         if (values.Length == 4 && verb == "rounds" && int.TryParse(values[1], out var pistol) && int.TryParse(values[2], out var rifle) && int.TryParse(values[3], out var sniper))
             return new(DuelAdminCommandKind.Rounds, (pistol, rifle, sniper));
 
-        return new(DuelAdminCommandKind.Invalid, Error: "参数格式错误，请使用 /gm duel help 查看用法。");
+        return new(DuelAdminCommandKind.Invalid, Error: "参数格式错误，请使用 /duel 查看用法。");
     }
 }

@@ -192,8 +192,10 @@ test('infection web routes reject missing provider and wrong map, and make no lo
   const app = { get() {}, post(path: string, handler: any) { handlers.set(path, handler); } };
   const session = createInitialSession();
   const commands: { type: string; payload: any }[] = [];
+  let currentMap: string | undefined;
   const deps = {
     isMatchAdmin: () => true, getPhase: () => session.phase, getAvailableGameModes: () => session.availableGameModes,
+    getCurrentMap: () => currentMap,
     getMatchOptions: () => session.matchOptions, ensureMatchOptions: () => session.matchOptions,
     applyMatchOptions: (options: unknown) => Object.assign(session.matchOptions, options),
     enqueuePluginCommand: (type: string, payload: any) => commands.push({ type, payload }),
@@ -218,6 +220,10 @@ test('infection web routes reject missing provider and wrong map, and make no lo
   assert.deepEqual(commands.map(({ type }) => type), ['GAME_MODE_SELECT', 'GAME_MODE_START']);
   assert.deepEqual(commands[1].payload.cvarOverrides, {});
   assert.equal(commands[1].payload.mapName, 'de_dust2');
+  currentMap = 'de_mirage';
+  assert.equal(post('/api/admin/game-mode/start', { mapName: 'de_dust2' }), 400);
+  assert.equal(post('/api/admin/game-mode/start'), 200);
+  assert.equal(commands[2].payload.mapName, 'de_mirage');
   assert.equal(session.phase, GamePhase.Lobby);
 });
 

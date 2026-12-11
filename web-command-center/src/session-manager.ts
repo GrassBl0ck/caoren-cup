@@ -1,6 +1,7 @@
 // session-manager.ts
 import { v4 as uuidv4 } from 'uuid';
 import { GameSession, GamePhase, Player, RosterTeam } from './types';
+import { DEFAULT_GAME_MODE_WARMUP_SECONDS } from './game-mode';
 import { getDefaultTaskTemplate } from './task-system';
 import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY_MODE, DUEL_DEFAULT_WORKSHOP_ID, getDefaultDuelRounds } from './duel-config';
 
@@ -19,7 +20,7 @@ export const createInitialSession = (): GameSession => {
         matchId: uuidv4(),
         matchOptions: {
             gameModeId: 'competitive',
-            gameModeWarmupSeconds: 15,
+            gameModeWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
             gameModeCvarOverrides: {},
             matchMode: 'competitive',
             matchController: 'caoren',

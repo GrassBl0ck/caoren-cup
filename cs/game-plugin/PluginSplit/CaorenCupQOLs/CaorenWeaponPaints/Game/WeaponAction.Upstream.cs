@@ -290,18 +290,13 @@ namespace CaorenCup.WeaponPaints
 		{
 			if (!CanRefreshPlayer(player, identity)) return;
 
-			CCSPlayerPawn? pawn = player.PlayerPawn.Value;
-			if (pawn == null || !pawn.IsValid)
-				return;
-
-			CEconItemView item = pawn.EconGloves;
-
 			// 在原出生实体上刷新手套，不通过 lastinv 改变玩家手持物品。
 			Instance.AddTimer(0.08f, () =>
 			{
 				try
 				{
-					if (!CanRefreshPlayer(player, identity))
+					if (!CanRefreshPlayer(player, identity) ||
+					    player.PlayerPawn.Value is not { IsValid: true } pawn)
 						return;
 
 					if (!GPlayersGlove.TryGetValue(player.Slot, out var gloveInfo) ||
@@ -310,6 +305,7 @@ namespace CaorenCup.WeaponPaints
 					    !HasChangedPaint(player, gloveId, out var weaponInfo) || weaponInfo == null)
 						return;
 
+					var item = pawn.EconGloves;
 					item.ItemDefinitionIndex = gloveId;
 
 					UpdatePlayerEconItemId(item);
@@ -330,7 +326,9 @@ namespace CaorenCup.WeaponPaints
 					SetBodygroup(pawn, "first_or_third_person", 0);
 					AddTimer(0.2f, () =>
 					{
-						if (CanRefreshPlayer(player, identity)) SetBodygroup(pawn, "first_or_third_person", 1);
+						if (CanRefreshPlayer(player, identity) &&
+						    player.PlayerPawn.Value is { IsValid: true } currentPawn)
+							SetBodygroup(currentPawn, "first_or_third_person", 1);
 					}, TimerFlags.STOP_ON_MAPCHANGE);
 				}
 				catch (Exception) { }

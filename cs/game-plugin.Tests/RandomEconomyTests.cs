@@ -19,16 +19,100 @@ public sealed class RandomEconomyTests
         .Select(index => new BuffDefinition("card" + index, "D-" + index, "卡" + index, "战术", "简", "详", 2)).ToArray();
 
     [Fact]
+    public void Refunding_first_purchase_refills_its_slot_and_leaves_one_different_purchase()
+    {
+        var pool = Pool();
+        pool[1] = pool[1] with { Cost = -3 };
+        pool[2] = pool[2] with { Cost = 7 };
+        var match = Start(pool, "p");
+        var first = match.View("p", true)!;
+        Assert.True(match.Purchase("p", "card1", first.Revision, true).Success);
+
+        var next = match.View("p", true)!;
+        Assert.Equal(7, next.Coupons);
+        Assert.Equal(new[] { "card0", "card3", "card2" }, next.Offers.Select(card => card.Key));
+        Assert.False(match.AllDraftsComplete(["p"]));
+        Assert.False(match.Purchase("p", "card1", next.Revision, true).Success);
+        Assert.True(match.Purchase("p", "card2", next.Revision, true).Success);
+
+        var completed = match.View("p", true)!;
+        Assert.Equal(0, completed.Coupons);
+        Assert.Equal(new[] { "card0", "card3", "card4" }, completed.Offers.Select(card => card.Key));
+        Assert.True(match.AllDraftsComplete(["p"]));
+        Assert.False(match.Purchase("p", "card0", completed.Revision, true).Success);
+        Assert.False(match.Reroll("p", completed.Revision, true).Success);
+        match.EndRound(1);
+        match.BeginRound(2, ["p"]);
+        Assert.Contains(match.View("p", true)!.Offers, card => card.Key == "card1" && card.Level == 2);
+    }
+
+    [Fact]
+    public void A_player_with_zero_coupons_can_use_the_free_reroll_but_cannot_retry_until_next_round()
+    {
+        var match = new RandomMatch(Pool(), roll: () => 0, roundCoupons: 0);
+        match.Start();
+        match.BeginRound(1, ["p"]);
+        var view = match.View("p", true)!;
+        Assert.Equal(0, view.RerollCost);
+        Assert.True(match.Reroll("p", view.Revision, true).Success);
+
+        view = match.View("p", true)!;
+        Assert.Equal(0, view.Coupons);
+        Assert.Equal(1, view.RerollCost);
+        Assert.False(match.Reroll("p", view.Revision, true).Success);
+        Assert.Equal(view.Revision, match.View("p", true)!.Revision);
+    }
+
+    [Fact]
+    public void Approved_preview_cards_use_their_new_primary_category()
+    {
+        var smoke = RandomCatalog.Find("烟雾列车")!.View(1);
+        Assert.Equal("控场", smoke.CategoryLabel);
+        Assert.Null(smoke.SecondaryCategory);
+        Assert.Equal("个人", smoke.Scope);
+
+        var pearl = RandomCatalog.Find("末影珍珠")!.View(1);
+        Assert.Equal("魔法/机动", pearl.CategoryLabel);
+        Assert.Equal("魔法", pearl.Category);
+        Assert.Equal("机动", pearl.SecondaryCategory);
+        Assert.Equal("个人", pearl.Scope);
+
+        var team = RandomCatalog.Find("队友倒下我站起")!.View(2);
+        Assert.Equal("防御/资源", team.CategoryLabel);
+        Assert.Equal("团队", team.Scope);
+        Assert.Equal("远攻/资源", RandomCatalog.Find("核弹")!.View(1).CategoryLabel);
+    }
+
+    [Fact]
     public void Approved_catalog_has_all_cards_and_levels_with_fixed_prices()
     {
-        Assert.Equal(73, RandomCatalog.Cards.Count);
-        Assert.Equal(115, RandomCatalog.Cards.Sum(card => card.MaxLevel));
-        Assert.Equal(73, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
+        Assert.Equal(97, RandomCatalog.Cards.Count);
+        Assert.Equal(181, RandomCatalog.Cards.Sum(card => card.MaxLevel));
+        Assert.Null(RandomCatalog.Find("S-20"));
+        Assert.Equal("补给券量", RandomCatalog.Find("A-30")!.Name);
+        Assert.Equal(-7, RandomCatalog.Find("A-30")!.Cost);
+        Assert.Equal(RandomCatalog.Cards.Count, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
+        Assert.Null(RandomCatalog.Find("D-5"));
+        Assert.Null(RandomCatalog.Find("D-6"));
+        Assert.Equal(4, RandomCatalog.Cards.Count(card => card.Quality == "D"));
+        Assert.Null(RandomCatalog.Find("S-8"));
         Assert.Null(RandomCatalog.Find("C-8"));
         Assert.Equal("软着陆", RandomCatalog.Find("C-9")!.Name);
         Assert.Equal(2, RandomCatalog.Find("B-16")!.MaxLevel);
         foreach (var card in RandomCatalog.Cards)
         {
+            var (minimum, maximum) = card.Quality switch
+            {
+                "D" => (0, 0), "C" => (1, 2), "B" => (3, 5), "A" => (6, 8), "S" => (9, 10),
+                _ => throw new InvalidOperationException(card.Quality)
+            };
+            if (card.Key != "supply_coupons") Assert.InRange(card.Cost, minimum, maximum);
+            Assert.Contains(card.Category, RandomBuffCategories.All);
+            if (card.SecondaryCategory is { } secondary)
+            {
+                Assert.Contains(secondary, RandomBuffCategories.All);
+                Assert.NotEqual(card.Category, secondary);
+            }
             Assert.Equal(card.MaxLevel, card.LevelDescriptions.Count);
             for (var level = 1; level <= card.MaxLevel; level++)
             {
@@ -37,7 +121,7 @@ public sealed class RandomEconomyTests
             }
         }
         Assert.Equal(0, RandomCatalog.Find("幽灵快递")!.Cost);
-        Assert.Equal(15, RandomCatalog.Find("人形保险箱")!.Cost);
+        Assert.Equal(10, RandomCatalog.Find("人形保险箱")!.Cost);
         Assert.Equal("团队", RandomCatalog.Find("队友倒下我站起")!.Scope);
     }
 
@@ -75,6 +159,8 @@ public sealed class RandomEconomyTests
         view = match.View("p", true)!;
         Assert.True(match.Purchase("p", "card0", view.Revision, true).Success);
         Assert.Equal(4, match.View("p", true)!.Coupons);
+        Assert.False(match.Purchase("p", "card0", match.View("p", true)!.Revision, true).Success);
+        Assert.True(match.Purchase("p", "card2", match.View("p", true)!.Revision, true).Success);
         Assert.False(match.Purchase("p", "card1", match.View("p", true)!.Revision, true).Success);
         match.EndRound(1); match.BeginRound(2, ["p"]);
         view = match.View("p", true)!;
@@ -88,12 +174,12 @@ public sealed class RandomEconomyTests
     }
 
     [Theory]
-    [InlineData(1, 35, 40, 20, 4, 1)]
-    [InlineData(8, 35, 40, 20, 4, 1)]
-    [InlineData(9, 20, 25, 32, 15, 8)]
-    [InlineData(16, 20, 25, 32, 15, 8)]
-    [InlineData(17, 12, 20, 35, 22, 11)]
-    [InlineData(24, 12, 20, 35, 22, 11)]
+    [InlineData(1, 12, 23, 50, 13, 2)]
+    [InlineData(8, 12, 23, 50, 13, 2)]
+    [InlineData(9, 7, 13, 47, 24, 9)]
+    [InlineData(16, 7, 13, 47, 24, 9)]
+    [InlineData(17, 4, 8, 40, 34, 14)]
+    [InlineData(24, 4, 8, 40, 34, 14)]
     public void Quality_weights_follow_total_rounds(int round, int d, int c, int b, int a, int s) =>
         Assert.Equal(new[] { d, c, b, a, s }, new[] { "D", "C", "B", "A", "S" }.Select(key => RandomMatch.QualityWeights(round)[key]));
 
@@ -106,7 +192,7 @@ public sealed class RandomEconomyTests
         var view = match.View("p", true)!;
         var locked = view.Offers[1].Key;
         Assert.True(match.SetLock("p", locked, view.Revision, true).Success);
-        foreach (var balance in new[] { 11, 9, 6 })
+        foreach (var balance in new[] { 12, 11, 9 })
         {
             var before = match.View("p", true)!;
             Assert.True(match.Reroll("p", before.Revision, true).Success);
@@ -118,7 +204,8 @@ public sealed class RandomEconomyTests
         match.EndRound(1);
         match.BeginRound(2, ["p"]);
         Assert.True(match.Reroll("p", match.View("p", true)!.Revision, true).Success);
-        Assert.Equal(17, match.View("p", true)!.Coupons);
+        Assert.Equal(21, match.View("p", true)!.Coupons);
+        Assert.Equal(1, match.View("p", true)!.RerollCost);
     }
 
     [Fact]

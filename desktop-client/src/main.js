@@ -70,7 +70,7 @@ function isExternalProtocol(targetUrl) {
 }
 
 function isTrustedIpcEvent(event) {
-  if (!commandCenterUrl) return false;
+  if (!commandCenterUrl || !event.senderFrame || event.senderFrame !== event.sender.mainFrame) return false;
   if (isLocalRoomEvent(event)) return true;
   try {
     return new URL(event.senderFrame.url).origin === new URL(commandCenterUrl).origin;
@@ -338,8 +338,7 @@ function createCommandCenterWindow() {
     );
   });
 
-  // Load the exact trusted URL, including its Windows path spelling in portable builds.
-  mainWindow.loadURL(roomPageUrl);
+  return mainWindow;
 }
 
 let commandCenterSubwindow = null;
@@ -483,15 +482,26 @@ async function allowClientStartup() {
 }
 
 app.whenReady().then(async () => {
-  if (!await allowClientStartup()) {
-    app.quit();
-    return;
-  }
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   if (process.platform === 'win32') {
     app.setAppUserModelId('com.caorencup.client');
   }
+
+  const startupAllowed = allowClientStartup();
+  const roomWindow = commandCenterUrl ? createCommandCenterWindow() : null;
+  const pending = roomWindow && setTimeout(() => {
+    if (!roomWindow.isDestroyed()) {
+      void roomWindow.loadURL(noticePage('正在检查客户端版本', '检查完成后会自动进入草台杯。')).catch(() => {});
+    }
+  }, 150);
+  const allowed = await startupAllowed;
+  if (pending) clearTimeout(pending);
+  if (!allowed) {
+    app.quit();
+    return;
+  }
+  if (roomWindow?.isDestroyed()) return;
 
   deviceCredentialStore = new DeviceCredentialStore({
     fs,
@@ -519,13 +529,14 @@ app.whenReady().then(async () => {
     } catch (error) {
       console.warn('本地图库无法读取，使用网站图片。', error.message);
     }
-    createCommandCenterWindow();
+    // Load the exact trusted URL, including its Windows path spelling in portable builds.
+    void roomWindow.loadURL(roomPageUrl).catch(() => {});
   }
   else createMissingConfigWindow();
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      if (commandCenterUrl) createCommandCenterWindow();
+      if (commandCenterUrl) void createCommandCenterWindow().loadURL(roomPageUrl).catch(() => {});
       else createMissingConfigWindow();
     }
   });

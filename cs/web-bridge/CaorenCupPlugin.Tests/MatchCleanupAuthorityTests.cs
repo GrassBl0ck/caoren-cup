@@ -19,7 +19,8 @@ public sealed class MatchCleanupAuthorityTests
     public void Completed_match_retains_authority_until_explicit_cleanup_succeeds()
     {
         var host = new FailingRestoreHost();
-        var adapter = new FormalMatchRuntime(host, useServerAuthority: true);
+        var clock = new TestClock();
+        var adapter = new FormalMatchRuntime(host, clock, useServerAuthority: true);
         var load = JsonSerializer.SerializeToElement(new {
             action = "load", matchId = "cleanup", revision = 1, mapName = "de_mirage",
             teamAName = "A", teamBName = "B", teamAInitialSide = "CT",
@@ -39,6 +40,7 @@ public sealed class MatchCleanupAuthorityTests
             Assert.True(CaorenCupMatchAuthority.IsOwnedBy(adapter));
             core.AssertBlocked();
             Apply(adapter, "begin_warmup");
+            clock.Now = clock.Now.AddSeconds(GameModeDefaults.WarmupSeconds);
             Apply(adapter, "begin_ready_check");
             Apply(adapter, "begin_going_live");
 
@@ -157,6 +159,12 @@ public sealed class MatchCleanupAuthorityTests
         public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
         public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
         public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = DateTimeOffset.UnixEpoch;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed class FailingRestoreHost : IMatchRuntimeHost

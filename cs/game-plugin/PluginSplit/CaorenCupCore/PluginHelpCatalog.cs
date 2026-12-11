@@ -44,17 +44,91 @@ internal static class PluginHelpCatalog
         yield return "全局血量上下限｜限制模块回血和扣血｜/hpcap <最小血量> <最大血量>";
     }
 
+    internal static IReadOnlyList<string> ModeCommandIds { get; } =
+        ["competitive", "unbalanced", "deathmatch", "warmup", "random", "chaos", "duel", "rush", "infection", "ability"];
+
+    private static readonly Dictionary<string, string> ModeAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["comp"] = "competitive",
+        ["unb"] = "unbalanced",
+        ["dm"] = "deathmatch"
+    };
+
+    internal static string ResolveMode(string? name)
+    {
+        var key = name?.Trim() ?? string.Empty;
+        return ModeAliases.GetValueOrDefault(key) ?? key.ToLowerInvariant();
+    }
+
     internal static IEnumerable<string> RenderGameModes(IReadOnlyList<GameModeDescriptor> modes)
     {
-        yield return "/gm：查看模式用法。选择、启动、停止与查状态仅限管理员。";
+        yield return "/gm：查看当前模式、状态和用法。选择、启动和停止仅限管理员。";
         var available = modes.Where(mode => mode.Available).ToArray();
         foreach (var mode in available)
-            yield return mode.Id == "duel"
-                ? "/gm duel：选择单挑（管理员）；选择后用 /gm start 开始热身。"
-                : mode.WaitingOnly ? $"/gm {mode.Id}：切到{mode.DisplayName}。"
-                : $"/gm {mode.Id}：选择{mode.DisplayName}。";
-        if (available.Any(mode => mode.Id == "duel"))
-            yield return "/gm duel help：所有玩家可查看单挑帮助；其他单挑子命令仅限管理员。";
+        {
+            var alias = ModeAliases.FirstOrDefault(pair => pair.Value == mode.Id).Key;
+            var selector = alias is null ? $"/gm {mode.Id}" : $"/gm {mode.Id}（/gm {alias}）";
+            yield return mode.WaitingOnly ? $"{selector}：切到{mode.DisplayName}。"
+                : $"{selector}：选择{mode.DisplayName}。";
+        }
+        yield return "/gm：直接输入 /<模式名> 查看该模式的指令。";
         yield return "/gm status 查状态；/gm start 启动已选模式；/gm stop 停止并回无限热身。";
+    }
+
+    internal static IEnumerable<string> RenderModeCommands(GameModeDescriptor mode)
+    {
+        yield return $"{mode.DisplayName}（/{mode.Id}）指令";
+        yield return mode.WaitingOnly ? $"/gm {mode.Id}：由管理员切入，立即运行。"
+            : $"/gm {mode.Id}：由管理员选择；/gm start 开始热身。";
+        switch (mode.Id)
+        {
+            case "chaos":
+                yield return "/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>";
+                yield return "影响力总点数：每组修改的总影响力，必须为正整数。";
+                yield return "最低BUFF数-最高BUFF数：每组选取数量，例如 2-5；可填 auto。";
+                yield return "示例：/chaos 7 2-5；选择轮盘后、热身开始前设置。";
+                yield return "/chaos interval <回合数>：每隔多少个正式回合换组（1–30）。";
+                yield return "/chaosinfo：查看当前生效的规则轮盘效果。";
+                yield break;
+            case "random":
+                yield return "/randombuffs：打开强化菜单；/rbkeys：查主动技能键位。";
+                yield return "/rbskill <技能名>：发动指定主动技能；/rbcast <1–3>：按槽发动。";
+                break;
+            case "unbalanced":
+                yield return "/sp：查看技能点和可用操作。";
+                break;
+            case "ability":
+                yield return "/ability_me：查看职业；/ult：使用主动技能；/charge buy：购买充能。";
+                yield return "/ability_role <玩家> <职业>：管理员分配职业；/ability_roles：查看分配。";
+                break;
+            case "duel":
+            case "infection":
+                yield break;
+        }
+
+        var editable = mode.Cvars.Where(option => option.GameEditable).ToArray();
+        if (editable.Length == 0) yield break;
+        yield return $"/{mode.Id} <参数名> <值>：管理员在热身前设置本模式参数。";
+        foreach (var option in editable)
+        {
+            var meaning = option.Name switch
+            {
+                "mp_freezetime" => "每回合开打前冻结秒数",
+                "mp_roundtime_defuse" => "爆破图每回合分钟数",
+                "mp_round_restart_delay" => "回合间等待秒数",
+                "mp_maxrounds" => "常规回合总数",
+                "mp_halftime" => "是否中场换边（0 否，1 是）",
+                "mp_warmuptime" => "开赛前热身秒数",
+                "mp_startmoney" => "开局金钱",
+                "mp_buytime" => "每回合购买时长（秒）",
+                "mp_buy_anywhere" => "是否允许在购买区以外购买（0 否，1 是）",
+                "mp_autoteambalance" => "是否自动平衡队伍（0 否，1 是）",
+                "mp_limitteams" => "两队允许的人数差（0 不限制）",
+                _ => "模式设置",
+            };
+            var range = option.MinimumValue is not null && option.MaximumValue is not null
+                ? $"，范围 {option.MinimumValue}–{option.MaximumValue}" : string.Empty;
+            yield return $"{option.Name}：{meaning}。默认 {option.DefaultValue}{range}。";
+        }
     }
 }

@@ -161,6 +161,27 @@ public sealed class GameModeAnnouncementTests
     }
 
     [Fact]
+    public void A_failed_feature_reset_prevents_the_match_from_arming_its_live_timer()
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var mode = new Provider("reset-failure") { ResetWarmup = true };
+        CaorenCupGameModeRegistry.Register(mode);
+        var timers = new List<Action>();
+        using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timers.Add(callback),
+            _ => { }, () => "de_mirage", _ => { }, () => throw new InvalidOperationException("模块尚未恢复"));
+        try
+        {
+            Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
+            var started = runtime.Start();
+            Assert.False(started.Success);
+            Assert.Contains("模块尚未恢复", started.Message);
+            Assert.Empty(timers);
+            Assert.Equal(GameModeLifecycleState.Error, runtime.State.Lifecycle);
+        }
+        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+    }
+
+    [Fact]
     public void Old_warmup_timer_cannot_start_a_replacement_match_early()
     {
         CaorenCupPracticeState.EnterSleep();
@@ -207,13 +228,41 @@ public sealed class GameModeAnnouncementTests
         finally { CaorenCupGameModeRegistry.Unregister(provider); }
     }
 
+    [Fact]
+    public void Mode_options_are_validated_as_one_batch_and_only_change_the_selected_mode()
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var mode = new Provider("options-test",
+            [new("budget", GameModeCvarType.Integer, "7", "1"), new("count", GameModeCvarType.Integer, "2", "1")]);
+        using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, _ => { }, () => "de_mirage", _ => { });
+        CaorenCupGameModeRegistry.Register(mode);
+        try
+        {
+            Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
+            var valid = new Dictionary<string, string> { ["budget"] = "9", ["count"] = "3" };
+            Assert.False(runtime.SetOverrides("other-mode", valid, webSource: false).Success);
+            Assert.True(runtime.SetOverrides(mode.Descriptor.Id, valid, webSource: false).Success);
+            var invalid = new Dictionary<string, string> { ["budget"] = "11", ["count"] = "0" };
+            Assert.False(runtime.SetOverrides(mode.Descriptor.Id, invalid, webSource: false).Success);
+            Assert.True(runtime.Start().Success);
+            Assert.Equal("9", mode.LastStart!.Overrides["budget"]);
+            Assert.Equal("3", mode.LastStart.Overrides["count"]);
+        }
+        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+    }
+
     private sealed class Provider(string id, IReadOnlyList<GameModeCvarDefinition>? cvars = null) : ICaorenCupGameModeProvider
     {
         public bool RejectWarmup { get; init; }
         public bool ResetWarmup { get; init; }
         public bool EndWarmupOnLive { get; init; }
         public GameModeDescriptor Descriptor { get; } = new(id, "测试模式", "Test", [], null, 15, cvars ?? []);
-        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeStartRequest? LastStart { get; private set; }
+        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
+        {
+            LastStart = request;
+            return GameModeResult.Ok("ok");
+        }
         public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
         {
             if (ResetWarmup) context.ExecuteServerCommand("css_reset_plu");

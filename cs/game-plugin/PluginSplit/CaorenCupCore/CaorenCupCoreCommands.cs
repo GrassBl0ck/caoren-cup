@@ -59,6 +59,9 @@ public sealed partial class CaorenCupCorePlugin
         AddCommand("gamemode", "统一切换和控制游戏模式", OnGameModeCommand);
         AddCommand("gm", "统一切换和控制游戏模式（简写）", OnGameModeCommand);
         AddCommand("css_gm", "统一切换和控制游戏模式（菜单与聊天）", OnGameModeCommand);
+        foreach (var mode in PluginHelpCatalog.ModeCommandIds)
+            AddCommand($"css_{mode}", "查看或设置本模式指令", (player, info) => OnModeCommand(mode, player, info));
+        AddCommand("ability", "查看异能指令", (player, info) => OnModeCommand("ability", player, info));
         AddCommand("css_cckey", "执行当前模式的客户端共享键位", OnClientModeKey);
         AddCommand("gamemode_cvar", "设置当前游戏模式 CVar", OnGameModeCvarCommand);
         AddCommand("ccrestore", "恢复指定回合的自动备份。用法：/ccrestore <回合数>", OnRestoreRoundCommand);
@@ -186,7 +189,11 @@ public sealed partial class CaorenCupCorePlugin
             Reply(player, "无权操作。");
     }
 
-    private void PerformReset()
+    private void PerformReset() => ResetFeatures(forWarmup: false);
+
+    private void ResetFeaturesForWarmup() => ResetFeatures(forWarmup: true);
+
+    private void ResetFeatures(bool forWarmup)
     {
         ManagedCvars.ResetAll();
         var failed = new List<string>();
@@ -203,10 +210,12 @@ public sealed partial class CaorenCupCorePlugin
             }
         }
         Config.HpCap.Enabled = false;
+        SaveConfig();
+        if (forWarmup && failed.Count > 0)
+            throw new InvalidOperationException($"模式准备失败，模块尚未恢复：{string.Join("、", failed)}。");
         CaorenCupChat.PrintToChatAll(failed.Count == 0
             ? "所有功能已重置为竞技状态。"
             : $"已执行功能重置，但以下模块尚未完整恢复：{string.Join("、", failed)}。请管理员检查日志。");
-        SaveConfig();
     }
 
     private void OnCommandHpCap(CCSPlayerController? player, CommandInfo info)
@@ -370,12 +379,13 @@ public sealed partial class CaorenCupCorePlugin
     {
         if (info.ArgCount < 2)
         {
+            CaorenCupCommandHelp.ReplyLine(player, ReadMatchStatus());
             foreach (var line in PluginHelpCatalog.RenderGameModes(GameModes.AvailableModes))
                 CaorenCupCommandHelp.ReplyLine(player, line);
             return;
         }
 
-        string action = info.GetArg(1).Trim().ToLowerInvariant();
+        string action = PluginHelpCatalog.ResolveMode(info.GetArg(1));
         var args = Enumerable.Range(2, info.ArgCount - 2).Select(info.GetArg).ToArray();
         var provider = args.Length > 0
             ? CaorenCupGameModeRegistry.Find(action) as ICaorenCupLocalGameModeProvider : null;
@@ -400,7 +410,7 @@ public sealed partial class CaorenCupCorePlugin
         var before = GameModes.State.Revision;
         GameModeResult result = action switch
         {
-            "status" => GameModeResult.Ok(ReadMatchAdminState().Status),
+            "status" => GameModeResult.Ok(ReadMatchStatus()),
             "start" => ApplyMatchAdminAction(new(MatchAdminAction.Start)),
             "stop" => ApplyMatchAdminAction(new(MatchAdminAction.Stop)),
             _ => ApplyMatchAdminAction(new(MatchAdminAction.SelectMode, ModeId: action)),
@@ -409,6 +419,58 @@ public sealed partial class CaorenCupCorePlugin
             (action == "stop" && (result.Pending || before == GameModes.State.Revision ||
                 (GameModes.State.ModeId is null && GameModes.RunningWaitingMode is null))))
             Reply(player, result.Message);
+    }
+
+    private void OnModeCommand(string modeId, CCSPlayerController? player, CommandInfo info)
+    {
+        var provider = CaorenCupGameModeRegistry.Find(modeId);
+        if (provider is null || !provider.Descriptor.Available)
+        {
+            Reply(player, "模式未加载或当前不可用，请用 /gm 查看可用模式。");
+            return;
+        }
+
+        var args = Enumerable.Range(1, info.ArgCount - 1).Select(info.GetArg).ToArray();
+        var local = provider as ICaorenCupLocalGameModeProvider;
+        if (args.Length == 0 || (args.Length == 1 && args[0].Equals("help", StringComparison.OrdinalIgnoreCase)))
+        {
+            foreach (var line in PluginHelpCatalog.RenderModeCommands(provider.Descriptor))
+                CaorenCupCommandHelp.ReplyLine(player, line);
+            local?.HandleCommand(["help"], GameModes.State, line => CaorenCupCommandHelp.ReplyLine(player, line));
+            return;
+        }
+        if (args[0].Equals("start", StringComparison.OrdinalIgnoreCase))
+        {
+            Reply(player, "请先用 /gm <模式> 选择，再用 /gm start 开赛。");
+            return;
+        }
+        if (!HasRoot(player))
+        {
+            Reply(player, "你没有权限修改模式设置。");
+            return;
+        }
+        if (local is not null)
+        {
+            local.HandleCommand(args, GameModes.State, line => CaorenCupCommandHelp.ReplyLine(player, line));
+            return;
+        }
+
+        if (GameModes is not GameModeRuntime runtime) return;
+        IReadOnlyDictionary<string, string> options;
+        if (provider is ICaorenCupGameModeOptionsProvider parser)
+        {
+            var parsed = parser.ParseOptions(args, out options);
+            if (!parsed.Success) { Reply(player, parsed.Message); return; }
+        }
+        else if (args.Length == 2)
+            options = new Dictionary<string, string> { [args[0]] = args[1] };
+        else
+        {
+            Reply(player, $"参数格式错误，请输入 /{modeId} 查看用法。");
+            return;
+        }
+        var result = runtime.SetOverrides(modeId, options, webSource: false);
+        if (!result.Success) Reply(player, result.Message);
     }
 
     private void OnClientModeKey(CCSPlayerController? player, CommandInfo info)

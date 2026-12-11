@@ -33,6 +33,8 @@ public sealed partial class CaorenCupRandomPlugin
         TrackManualHe(entity);
         TrackManualSmoke(entity);
         TrackPearlProjectile(entity);
+        TrackReferenceProjectile(entity);
+        TrackReferenceChicken(entity);
     }
 
     private GeneratedProjectile? GeneratedAt(int index) => _projectileHandles.TryGetValue(index, out var raw)
@@ -131,8 +133,11 @@ public sealed partial class CaorenCupRandomPlugin
         var view = _match.View(Id(player), false);
         if (view is null || view.Revision != revision) return GameModeResult.Fail("页面已更新，请重新选择。");
         var card = RandomCatalog.Find(key);
-        if (card is null || !card.Active || _match.Level(Id(player), key) == 0)
+        if (card is null || !card.Active || _match.Level(Id(player), card.Key) == 0)
             return GameModeResult.Fail("尚未拥有这项主动技能。");
+        key = card.Key;
+        var id = Id(player);
+        var level = _match.Level(id, key);
         if (!player.PawnIsAlive || !_match.RoundOpen || Rules() is not { WarmupPeriod: false, FreezePeriod: false })
             return GameModeResult.Fail("主动技能需要在正式交战时存活使用。");
         if (_blackHoles.ContainsKey(player.PlayerPawn.Raw)) return GameModeResult.Fail("维持黑洞时不能发动其他技能。");
@@ -140,19 +145,35 @@ public sealed partial class CaorenCupRandomPlugin
             return _match.TryActivateBlackHole(Id(player), () => StartBlackHole(player))
                 ? GameModeResult.Ok("末日黑洞已发动，己方本场额度已用完。")
                 : GameModeResult.Fail("己方额度已用完，或当前无法发动末日黑洞。");
+        var (limit, baseCooldown) = RandomReferenceRules.ActiveUse(key, level);
+        var cooldown = RandomReferenceRules.ActiveCooldown(baseCooldown, _match.Level(id, ReferenceBuffs.Cooldown));
         if (key == RandomCatalog.QuickDash)
         {
             if (player.PlayerPawn.Value is not { MoveType: MoveType_t.MOVETYPE_WALK } pawn)
                 return GameModeResult.Fail("当前无法突进。");
             var yaw = pawn.EyeAngles.Y * MathF.PI / 180;
             var direction = new Vector(MathF.Cos(yaw), MathF.Sin(yaw), 0);
-            if (!_match.TryReserve(Id(player), key, int.MaxValue, 3, Server.CurrentTime, out var dash))
+            if (!_match.TryReserve(id, key, limit, cooldown, Server.CurrentTime, out var dash))
                 return GameModeResult.Fail("快速突进尚未冷却。");
             var distance = RandomSecondBatchRules.DashDistance(_match.Level(Id(player), key));
             return _match.Complete(dash, () => MoveSafely(pawn, direction, distance, false), Server.CurrentTime)
                 ? GameModeResult.Ok("已突进。") : GameModeResult.Fail("前方没有突进空间。");
         }
-        if (!_match.TryReserve(Id(player), key, 1, 0, Server.CurrentTime, out var reservation))
+        if (key == ReferenceBuffs.EarthWall)
+            return ActivateReferenceWall(player, level, cooldown);
+        Func<bool>? reference = key switch
+        {
+            ReferenceBuffs.Insight => () => ApplyReferenceInsight(player, level),
+            ReferenceBuffs.Shadow => () => ApplyReferenceCloak(player, level),
+            ReferenceBuffs.SilentSteps => () => ApplyReferenceSilence(player, level),
+            ReferenceBuffs.Overdrive => () => ApplyReferenceOverdrive(player, level),
+            ReferenceBuffs.ChickenCharge => () => ApplyReferenceChickenCharge(player, level),
+            _ => null
+        };
+        if (reference is not null)
+            return Effect(id, key, limit, cooldown, reference)
+                ? GameModeResult.Ok($"已发动 {card.Name}。") : GameModeResult.Fail("当前无法发动，或冷却、次数未就绪。");
+        if (!_match.TryReserve(id, key, limit, cooldown, Server.CurrentTime, out var reservation))
             return GameModeResult.Fail("本回合次数已用完，或技能正在执行。");
         if (key == "smoke_train")
         {

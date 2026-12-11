@@ -19,13 +19,20 @@
     <div class="bar-actions">
       <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">资源</button>
       <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
-      <button id="account-toggle" class="bar-icon" type="button" aria-label="账户" title="账户" popovertarget="account-menu">
+      <button id="account-toggle" class="bar-icon" type="button" aria-label="账户中心" title="账户中心" popovertarget="account-menu">
         <span id="guest-icon" data-room-icon="account" aria-hidden="true"></span>
         <span id="account-avatar" hidden></span>
       </button>
       <button id="more" class="menu-toggle" data-room-icon="more" type="button" popovertarget="room-menu" aria-label="更多" title="更多"></button>
     </div>
-    <div id="account-menu" popover aria-label="账户">
+    <div id="account-menu" popover aria-label="账户中心">
+      <div class="account-steam">
+        <span class="account-steam-label">当前 Steam 账号</span>
+        <div role="status">
+          <strong id="account-steam-name">正在检测…</strong>
+          <span id="account-steam-id" hidden></span>
+        </div>
+      </div>
       <button id="account" type="button">登录或注册</button>
       <button id="profile" type="button" hidden>昵称与头像</button>
       <button id="keybinds-open" type="button" class="icon-text" data-room-icon="keybinds">游戏键位</button>

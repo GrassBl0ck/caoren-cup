@@ -7,7 +7,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class RandomMatch
 {
     private bool CanDraft(Player player, bool window) =>
-        CanTrade(window) && !player.Bought && !player.Skipped && player.PendingActiveKey is null;
+        CanTrade(window) && player.PurchasesRemaining > 0 && player.PendingActiveKey is null;
 
     private IReadOnlyList<RandomActiveBinding> ActiveBindings(Player player)
     {
@@ -39,19 +39,17 @@ public sealed partial class RandomMatch
 
     private GameModeResult CommitPurchase(Player player, BuffDefinition card, int targetLevel)
     {
-        player.Coupons -= OfferCost(player, card);
-        if (player.CopyOffer == card.Key)
-        {
-            player.CopiesBought++;
-            player.CopyOffer = null;
-        }
-        SetLevel(player, card, targetLevel);
+        var before = player.Coupons;
+        var walletChange = ChangeCoupons(player, -(long)card.Cost);
+        player.PurchasedCards.Add(card.Key);
         if (player.Locked == card.Key) player.Locked = "";
-        player.Bought = true;
-        player.Offers = [];
+        SetLevel(player, card, targetLevel);
+        RecordCardPurchase(player, card, targetLevel, -walletChange);
+        ReconcileOffers(player);
         player.Revision = ++_revision;
         RefreshTeamOffers(player, card);
-        return GameModeResult.Ok($"已获得 {card.Name} · {targetLevel}级。");
+        var refund = card.Cost < 0 ? $" 返还 {player.Coupons - before} 张强化券。" : "";
+        return GameModeResult.Ok($"已获得 {card.Name} · {targetLevel}级。{refund}");
     }
 
     public GameModeResult ResolveActiveChoice(string id, string discardKey, long revision, bool freeze)
@@ -73,7 +71,8 @@ public sealed partial class RandomMatch
             if (slot < 0 || !player.Offers.Contains(key))
                 return GameModeResult.Fail("主动强化已变化，请重新选择。");
             var card = Card(key);
-            if (player.Coupons < OfferCost(player, card) || Level(player, card) != 0 || !CanImprove(player, card))
+            if (player.PurchasesRemaining == 0 || player.PurchasedCards.Contains(key) || !CanPayForCard(player, card) ||
+                Level(player, card) != 0 || !CanImprove(player, card))
                 return GameModeResult.Fail("余额或强化状态已变化，请重新选择。");
             var discarded = Card(discardKey);
             CancelCardTasks(id, discardKey);
@@ -95,7 +94,7 @@ public sealed partial class RandomMatch
             player.Skipped = true;
             player.Offers = [];
             player.Revision = ++_revision;
-            return GameModeResult.Ok("已跳过本回合选牌。");
+            return GameModeResult.Ok(player.PurchasedCards.Count == 0 ? "已跳过本回合选牌。" : "已结束本回合选牌，保留剩余强化券。");
         }
     }
 
@@ -103,7 +102,7 @@ public sealed partial class RandomMatch
     {
         lock (_gate)
             return Running && RoundOpen && participants.Count > 0 && participants.All(id =>
-                _players.TryGetValue(id, out var player) && player.Round == Round && (player.Bought || player.Skipped));
+                _players.TryGetValue(id, out var player) && player.Round == Round && player.PurchasesRemaining == 0);
     }
 
     public static float? EarlierReadyFreezeDeadline(int round, float now, float nativeDeadline)

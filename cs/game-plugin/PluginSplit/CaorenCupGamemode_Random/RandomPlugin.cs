@@ -39,10 +39,20 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         RegisterEventHandler<EventPlayerHurt>(OnHurt);
         RegisterEventHandler<EventPlayerDeath>(OnDeath, HookMode.Pre);
         RegisterEventHandler<EventPlayerSpawn>(OnSpawn);
+        RegisterEventHandler<EventOtherDeath>(OnReferenceChickenDeath);
+        RegisterEventHandler<EventBulletImpact>(OnReferenceMedicTrace);
+        RegisterReferenceSoundFilter();
+        RegisterEventHandler<EventItemPurchase>(OnReferencePurchase);
+        RegisterListener<Listeners.OnServerPrecacheResources>(manifest =>
+        {
+            manifest.AddResource(ReferenceWallModel);
+            manifest.AddResource(ReferenceBlastParticle);
+        });
         RegisterEventHandler<EventPlayerTeam>((e, _) =>
         {
             if (e.Userid is { } player && Actor(player))
             {
+                if (e.Oldteam != e.Team && IsRunning) ClearReferenceLife(player);
                 if (e.Team is not (2 or 3)) RestorePlayerSize(player);
                 _match.ObservePlayer(Identity(player) with { Team = e.Team });
             }
@@ -50,6 +60,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         });
         RegisterEventHandler<EventGrenadeThrown>(OnManualThrow);
         RegisterEventHandler<EventWeaponFire>(OnShot);
+        RegisterEventHandler<EventPlayerBlind>(OnReferenceBlindPre, HookMode.Pre);
         RegisterEventHandler<EventPlayerBlind>(OnBlind);
         RegisterEventHandler<EventFlashbangDetonate>(OnFlashExplosion);
         RegisterEventHandler<EventHegrenadeDetonate>(OnHeExplosion);
@@ -62,7 +73,12 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         RegisterListener<Listeners.CheckTransmit>(FilterInsightTransmit);
         RegisterEventHandler<EventPlayerDisconnect>((e, _) =>
         {
-            if (Actor(e.Userid)) { TrackIdentity(e.Userid!); _reloads.Remove(Id(e.Userid!)); }
+            if (Actor(e.Userid))
+            {
+                TrackIdentity(e.Userid!);
+                _reloads.Remove(Id(e.Userid!));
+                ClearReferenceLife(e.Userid!);
+            }
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterEventHandler<EventBombPlanted>((e, _) => { _roundBombPlanted = true; Record(e.Userid, "plant"); Award(e.Userid, RandomPerformanceEvent.Plant, "plant"); return HookResult.Continue; });
@@ -94,10 +110,27 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         if (runtime?.State.ModeId == "random") runtime.Stop();
         StopMatch();
     }
-    private void StartMatch() { StopMatch(); _match.Start(); }
+    private void StartMatch() => _match.Start();
+
+    private void ResetReferenceRound()
+    {
+        _referenceBleeding.Clear();
+        _referenceMedicHits.Clear();
+        _referenceGrenadeDue.Clear();
+        _referenceInsight.Clear();
+        _referencePositions.Clear();
+        _referenceCloak.Clear();
+        ResetReferenceSilence();
+        _referenceOverdrive.Clear();
+        _nextReferenceSmoke = 0;
+        ClearReferenceEntities();
+    }
     private void StopMatch()
     {
         ReleaseRoots(all: true);
+        ResetReferenceRound();
+        ClearReferenceWeapons();
+        _referenceRespawnCooldown.Clear();
         ResetSecondBatchState();
         ResetThirdBatch();
         RestoreAttributes();
@@ -106,7 +139,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         _nextDraftCheck = 0;
         _insurance.Clear(); _healthBeforeDamage.Clear(); _directDamage.Clear(); _combatSeconds.Clear(); _deathInventory.Clear();
         _throws.Clear(); _shots.Clear(); _flashExplosions.Clear(); _flashChainTargets.Clear();
-        _deaths.Clear(); _lastPassiveTick = 0;
+        _deaths.Clear(); _lastPassiveTick = 0; _deathEventSequence = 0;
         ClearGrenadeLimitReplication();
         _manualHe.Clear(); _manualSmokes.Clear();
         foreach (var item in _generatedProjectiles.Values) if (item.Handle.Value is { IsValid: true } entity) entity.Remove();
@@ -152,6 +185,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         foreach (var p in players) TrackIdentity(p);
         if (_match.BeginRound(rules.TotalRoundsPlayed + 1, players.Select(Id)))
         {
+            ResetReferenceRound();
             ResetSecondBatchState();
             ResetThirdBatch();
             _reloads.Clear(); _damageOrigins.Clear(); _buyEnd = 0;
@@ -184,6 +218,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         if (_match.EndRound(_match.Round, (int)e.Winner))
         {
             PayRoundCash();
+            ResetReferenceRound();
             _reloads.Clear();
             ReleaseRoots(all: true);
             ResetSecondBatchState();
@@ -208,18 +243,20 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         {
             CanExchange = view.CanExchange && (p.InGameMoneyServices?.Account ?? 0) >= view.ExchangeCost,
             CanSkip = view.CanSkip && IsDraftFreeze(rules),
+            CanSellBuffs = p.PawnIsAlive && _match.RoundOpen && IsDraftFreeze(rules)
+                && view.PendingActiveCard is null,
             Skills = view.ActiveBindings.Select(binding =>
             {
                 var card = binding.Card;
                 var usage = _match.Usage(Id(p), card.Key);
-                var dash = card.Key == RandomCatalog.QuickDash;
+                var (limit, _) = RandomReferenceRules.ActiveUse(card.Key, _match.Level(Id(p), card.Key));
                 var cooldown = Math.Max(0, usage.NextAllowed - Server.CurrentTime);
                 var available = p.PawnIsAlive && _match.RoundOpen && rules is { WarmupPeriod: false, FreezePeriod: false } &&
                     !_match.IsSealed(Id(p)) && !_blackHoles.ContainsKey(p.PlayerPawn.Raw) && usage.Pending == 0 &&
-                    (dash ? cooldown <= 0 : usage.Used == 0);
+                    cooldown <= 0 && usage.Used < limit;
                 return new RandomSkillView(card.Key, card.Name, available,
-                    _match.IsSealed(Id(p)) ? "单挑领域中暂时失效" : usage.Pending > 0 ? "正在执行" : dash && cooldown > 0 ? $"冷却 {cooldown:F1} 秒" :
-                    !dash && usage.Used > 0 ? "本回合已使用" : available ? "可以发动" : "等待正式交战并存活");
+                    _match.IsSealed(Id(p)) ? "单挑领域中暂时失效" : usage.Pending > 0 ? "正在执行" : cooldown > 0 ? $"冷却 {cooldown:F1} 秒" :
+                    usage.Used >= limit ? "本回合已用完" : available ? "可以发动" : "等待正式交战并存活");
             }).ToArray()
         };
     }
@@ -236,6 +273,19 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         {
             ApplyPawnAttributes(p);
             GiveRoundSupplies(p, key);
+            if (RandomCatalog.Find(key)?.Active == true) AnnounceSkillBindings(p);
+        }
+        return result;
+    });
+
+    public GameModeResult Sell(CCSPlayerController p, string key, long revision) => PlayerAction(p, () =>
+    {
+        var result = _match.Sell(Id(p), key, revision, p.PawnIsAlive && IsDraftFreeze(Rules()));
+        if (result.Success)
+        {
+            // The resurrection cooldown belongs to the whole match, even after dropping the card.
+            if (key != ReferenceBuffs.Respawn) ResetReferenceUsage(p, key);
+            ApplyPawnAttributes(p);
             if (RandomCatalog.Find(key)?.Active == true) AnnounceSkillBindings(p);
         }
         return result;
@@ -293,14 +343,18 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
             var reloading = weapon.As<CCSWeaponBase>().InReload;
             if (pending.Reload.Observe(weapon.Clip1, weapon.ReserveAmmo[0], reloading))
             {
-                var recovery = _match.ReloadRecovery(id, true);
-                Heal(pawn, recovery.Health);
-                Armor(pawn, recovery.Armor);
+                ApplyReloadRecovery(p, pawn);
                 _reloads.Remove(id);
             }
             else if (pending.Reload.Finished) _reloads.Remove(id);
         }
     }
+    private bool ApplyReloadRecovery(CCSPlayerController player, CCSPlayerPawn pawn)
+    {
+        var recovery = _match.ReloadRecovery(Id(player), true);
+        return Heal(pawn, recovery.Health) + Armor(pawn, recovery.Armor) > 0;
+    }
+
     private static bool Enemy(CCSPlayerController? attacker, CCSPlayerController victim) => attacker is { IsValid: true } &&
         attacker.Slot != victim.Slot && attacker.TeamNum is 2 or 3 && victim.TeamNum is 2 or 3 && attacker.TeamNum != victim.TeamNum;
     private HookResult TrackDamageOrigin(CEntityInstance entity, CTakeDamageInfo info)
@@ -310,7 +364,8 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         {
             _damageOrigins[entity.EntityHandle.Raw] = (Server.TickCount,
                 Generated(info));
-            _healthBeforeDamage[entity.EntityHandle.Raw] = (info.Handle, entity.As<CCSPlayerPawn>().Health);
+            var pawn = entity.As<CCSPlayerPawn>();
+            _healthBeforeDamage[entity.EntityHandle.Raw] = (info.Handle, pawn.Health, pawn.ArmorValue);
         }
         return HookResult.Continue;
     }
@@ -328,25 +383,24 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         var p = e.Userid;
         if (!Participant(p)) return HookResult.Continue;
         if (!_deaths.Add((_match.Round, p!.PlayerPawn.Raw))) return HookResult.Continue;
+        var deathSequence = ++_deathEventSequence;
         Record(p, "death"); Record(e.Attacker, "kill");
         _reloads.Remove(Id(p!));
+        ClearReferenceLife(p);
+        QueueReferenceRespawn(p);
         var enemyKill = Enemy(e.Attacker, p!);
-        if (enemyKill)
-        {
-            RepairOnKill(e.Attacker!);
-            if (_match.TryCopyFromKill(Id(e.Attacker!), Id(p!)) is { } copied && Human(e.Attacker))
-                CaorenCupChat.PrintToChat(e.Attacker!, $"复制人：下回合必定刷出 {copied.Name}，{copied.Cost}券。");
-        }
         var direct = enemyKill && p!.PlayerPawn.Value is { } victimPawn && !GeneratedDamage(victimPawn) &&
             e.Weapon is not ("planted_c4" or "world" or "worldspawn" or "trigger_hurt");
         if (direct)
         {
-            var eventId = $"death:{p!.PlayerPawn.Raw}";
+            var eventId = $"death:{deathSequence}";
             Award(e.Attacker, RandomPerformanceEvent.Kill, eventId);
             Award(p, RandomPerformanceEvent.Death, eventId);
             if (e.Assister is { IsValid: true } assister && Enemy(assister, p) && assister.Slot != e.Attacker!.Slot)
                 Award(assister, RandomPerformanceEvent.Assist, eventId);
             KillSupplies(e.Attacker!);
+            ApplyReferenceKillHeal(e.Attacker!);
+            ApplyReferenceDeathHeal(p);
             SmokeKillSupply(e.Attacker!, p);
             GrowOnKill(p, e.Attacker!);
             RescueTeam(p);
@@ -361,7 +415,7 @@ public sealed class RandomGameModeProvider(Func<GameModeResult> validateMap, Act
 {
     private static GameModeCvarDefinition Fixed(string name, string value, GameModeCvarType type = GameModeCvarType.Integer) =>
         new(name, type, value, WebEditable: false, GameEditable: false);
-    public GameModeDescriptor Descriptor { get; } = new("random", "随机乱斗", "CaorenCupGamemode_Random", [], null, 15,
+    public GameModeDescriptor Descriptor { get; } = new("random", "随机乱斗", "CaorenCupGamemode_Random", [], null, GameModeDefaults.WarmupSeconds,
     [
         Fixed("mp_maxrounds", "24"), Fixed("mp_match_can_clinch", "0", GameModeCvarType.Boolean),
         Fixed("mp_halftime", "1", GameModeCvarType.Boolean), Fixed("mp_overtime_enable", "0", GameModeCvarType.Boolean),

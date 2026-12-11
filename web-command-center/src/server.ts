@@ -58,7 +58,7 @@ import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY
 import { registerIdentityAuthRoutes } from './identity/auth-routes';
 import { registerBoardPages } from './portal-routes';
 import { normalizeUnbalancedRosterOptions } from './unbalanced-roster';
-import { GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
+import { DEFAULT_GAME_MODE_WARMUP_SECONDS, GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
 import { gameAvatars } from './game-avatars';
 import { initializeIdentityRuntime, lobbyIdentityService, playerCenterBootstrapTickets, playerCenterMatchSocketTickets, playerCenterSessionStore } from './identity/identity-runtime';
 import { bindPlayerCenterSocketIdentity } from './identity/player-center-socket';
@@ -342,7 +342,7 @@ const ensureMatchOptions = () => {
     if (!session.matchOptions) {
         session.matchOptions = {
             gameModeId: 'competitive',
-            gameModeWarmupSeconds: 15,
+            gameModeWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
             gameModeCvarOverrides: {},
             matchMode: 'competitive',
             matchController: 'caoren',
@@ -443,6 +443,10 @@ registerGameModeRoutes(app, {
     isMatchAdmin,
     getPhase: () => getSession().phase,
     getAvailableGameModes: () => getSession().availableGameModes,
+    getCurrentMap: () => {
+        const live = getSession().liveGameData;
+        return live?.serverActivity?.mapName ?? live?.mapName;
+    },
     getMatchOptions: () => getSession().matchOptions,
     ensureMatchOptions,
     applyMatchOptions,

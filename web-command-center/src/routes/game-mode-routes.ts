@@ -13,6 +13,7 @@ interface RegisterGameModeRoutesDeps {
   isAbilitySyncConfirmed?: () => boolean;
   getPhase: () => GamePhase;
   getAvailableGameModes?: () => readonly GameModeId[] | undefined;
+  getCurrentMap?: () => string | undefined;
   getMatchOptions: () => MatchOptions;
   ensureMatchOptions: () => MatchOptions;
   applyMatchOptions: (rawOptions: unknown) => MatchOptions;
@@ -95,9 +96,9 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       return res.status(400).json({ success: false, error: `模式尚未加载：${matchOptions.gameModeId}`, phase });
     }
     const requestedMap = String(req.body?.mapName || '').trim() || undefined;
-    const infectionMap = GAME_MODE_MANIFESTS.infection.requiredMap;
+    const infectionMap = deps.getCurrentMap?.()?.trim().toLowerCase() || GAME_MODE_MANIFESTS.infection.requiredMap;
     if (matchOptions.gameModeId === 'infection' && requestedMap && requestedMap.toLowerCase() !== infectionMap) {
-      return res.status(400).json({ success: false, error: '生化模式只支持原版沙二（de_dust2）。', phase });
+      return res.status(400).json({ success: false, error: '生化只能在服务器当前已启用的原版地图开赛，请先切图。', phase });
     }
     deps.enqueuePluginCommand('GAME_MODE_START', {
       modeId: matchOptions.gameModeId,

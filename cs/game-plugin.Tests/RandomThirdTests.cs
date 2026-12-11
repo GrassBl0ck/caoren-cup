@@ -18,33 +18,19 @@ public sealed class RandomThirdTests
     }
 
     [Fact]
-    public void Free_repeatables_have_only_the_confirmed_weights_and_stack_across_rounds()
+    public void Optional_card_weights_do_not_depend_on_retired_cards()
     {
-        var life = Card(RandomCatalog.InfiniteLife);
-        var glass = Card(RandomCatalog.InfiniteGlass);
         var plain = Card(RandomCatalog.Reload);
-        Assert.Equal((2d, 1.5d), (life.DrawWeight, glass.DrawWeight));
-        Assert.All(new[] { life, glass }, card => { Assert.True(card.Repeatable); Assert.Equal(0, card.Cost); });
-        Assert.Equal(plain, RandomThirdRules.WeightedCard([plain, life, glass], .21));
-        Assert.Equal(life, RandomThirdRules.WeightedCard([plain, life, glass], .22 + .01));
-        Assert.Equal(glass, RandomThirdRules.WeightedCard([plain, life, glass], .68));
-        var match = Match(life, glass, plain);
-        var before = match.View("t", true)!;
-        Assert.True(match.Purchase("t", life.Key, before.Revision, true).Success);
-        var bought = match.View("t", true)!;
-        Assert.Equal(before.Coupons, bought.Coupons);
-        Assert.False(match.Purchase("t", glass.Key, bought.Revision, true).Success);
-        match.EndRound(1);
-        match.BeginRound(2, ["t"]);
-        Assert.True(match.Purchase("t", life.Key, match.View("t", true)!.Revision, true).Success);
-        Assert.Equal(2, match.Level("t", life.Key));
+        var heavier = plain with { Key = "weighted-future", DrawWeight = 2 };
+        Assert.Equal(plain, RandomThirdRules.WeightedCard([plain, heavier], .30));
+        Assert.Equal(heavier, RandomThirdRules.WeightedCard([plain, heavier], .35));
     }
 
     [Fact]
     public void Duel_seals_effective_levels_without_removing_cards_and_two_domains_cancel()
     {
         var domain = Card(RandomCatalog.DuelDomain);
-        var life = Card(RandomCatalog.InfiniteLife);
+        var life = Card(RandomCatalog.Hardy);
         var match = Match(domain, life);
         Assert.True(match.DebugChange(new("give", "t", domain.Key)).Success);
         Assert.True(match.DebugChange(new("give", "ct", life.Key)).Success);
@@ -82,12 +68,11 @@ public sealed class RandomThirdTests
     }
 
     [Fact]
-    public void Lifegain_and_glass_apply_current_value_and_allow_above_200_until_500()
+    public void Ordinary_health_caps_at_500_and_temporary_card_math_stays_exact()
     {
         Assert.Equal(290, RandomAttributes.MaxHealth(100, true, 5, 6));
-        Assert.Equal(500, RandomAttributes.MaxHealth(450, true, 5, 6, lifeStacks: 5));
-        Assert.Equal(180, RandomAttributes.MaxHealth(200, false, 0, glassStacks: 2));
-        Assert.Equal(1.050625f, RandomThirdRules.GlassDamage(2), 5);
+        Assert.Equal(500, RandomAttributes.MaxHealth(450, true, 5, 6));
+        Assert.Equal(80, RandomAttributes.MaxHealth(200, false, 0, ant: true));
         Assert.Equal(16384, RandomThirdRules.HalveUp(32768));
         Assert.Equal(15001, RandomThirdRules.HalveUp(30001));
         Assert.Equal(1, RandomThirdRules.HalveUp(1));

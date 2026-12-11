@@ -41,10 +41,26 @@ public sealed class RandomMenuTests
         }
         Assert.Equal("close", events[^1]);
         Assert.Equal(3, events.Count);
-        Assert.Equal(CaorenCupChat.FormatPrivateMessage(awarded.DetailedDescription), events[1]);
-        Assert.Contains("补满护甲并回10点生命", events[1]);
+        var visible = events[1].Replace("\x01", "");
+        Assert.Equal(CaorenCupChat.FormatPrivateMessage(awarded.DetailedDescription).Replace("\x01", ""), visible);
+        Assert.Contains("补满护甲并回复10点生命", visible);
+        Assert.Contains("\x01" + "10" + "\x01" + "点", events[1]);
         Assert.DoesNotContain("15点", events[1]);
         Assert.DoesNotContain("20点", events[1]);
+    }
+
+    [Fact]
+    public void Refund_is_displayed_as_a_gain_and_first_purchase_keeps_the_menu_open()
+    {
+        var messages = new List<string>();
+        var closed = RandomMenuPresentation.FinishPurchase(GameModeResult.Ok("购买成功"),
+            RandomCatalog.Cards[0].View(1), messages.Add, () => throw new InvalidOperationException(),
+            closeAfterPurchase: false);
+        Assert.False(closed);
+        Assert.Single(messages);
+        Assert.Equal("+3", RandomMenuPresentation.PriceLabel(-3));
+        Assert.Equal("点击选择 · 返3券", RandomMenuPresentation.SelectAction(-3));
+        Assert.Equal("点击选择 · 免费", RandomMenuPresentation.SelectAction(0));
     }
 
     [Fact]
@@ -81,11 +97,13 @@ public sealed class RandomMenuTests
     }
 
     [Theory]
-    [InlineData("进攻", "attack")]
-    [InlineData("防御", "defense")]
-    [InlineData("机动", "mobility")]
-    [InlineData("战术", "tactics")]
-    [InlineData("补给", "supply")]
+    [InlineData("远攻", "rb_category_ranged")]
+    [InlineData("近战", "rb_category_melee")]
+    [InlineData("防御", "rb_category_defense")]
+    [InlineData("机动", "rb_category_mobility")]
+    [InlineData("资源", "rb_category_resources")]
+    [InlineData("魔法", "rb_category_magic")]
+    [InlineData("控场", "rb_category_control")]
     public void Categories_map_to_the_approved_icon_names(string category, string icon) =>
         Assert.Equal(icon, RandomMenuPresentation.CategoryIcon(category));
 
@@ -107,19 +125,23 @@ public sealed class RandomMenuTests
             Assert.Empty(card.Descendants("Button"));
             var face = ById("random_face_" + i);
             var cardContent = face.Elements("Panel").Single(e => (string?)e.Attribute("class") == "RbCardContent");
-            var corners = cardContent.Elements("Panel").Single(e => (string?)e.Attribute("class") == "CaorenRandomCardCorners");
             Assert.Contains(card, face.Ancestors());
-            Assert.All(corners.Descendants("Label"), label =>
-                Assert.Equal("CaorenRandomIconHintText", (string?)label.Attribute("class")));
-            foreach (var icon in new[] { "attack", "defense", "mobility", "tactics", "supply", "personal", "team" })
-                Assert.Equal("s2r://panorama/images/custom_game/random_" + icon + ".vsvg", (string?)ById("random_card_" + i + "_" + icon).Element("Image")?.Attribute("src"));
+            var primary = ById($"random_offer_art_{i}_primary");
+            var scope = ById($"random_offer_art_{i}_scope");
+            var secondary = ById($"random_offer_art_{i}_secondary");
+            Assert.Equal(cardContent, primary.Parent?.Parent);
+            Assert.Equal(primary.Parent, scope.Parent);
+            Assert.Equal(primary.Parent, secondary.Parent);
+            Assert.DoesNotContain("RbHasSecondary", (string)secondary.Attribute("class")!);
+            Assert.All(primary.Parent!.Elements(), e => Assert.Equal("false", (string?)e.Attribute("hittest")));
+            Assert.Contains(cardContent.Elements("Label"), e => (string?)e.Attribute("text") == $"{{s:random_card_category{i}}}");
+            Assert.DoesNotContain(cardContent.Descendants(), e => (string?)e.Attribute("class") == "CaorenRandomCardCorners");
             Assert.Contains(cardContent.Elements("Panel"), e => (string?)e.Attribute("class") == "CaorenRandomCardDescriptionScroll RbDefault");
             Assert.Contains(cardContent.Elements("Panel"), e => (string?)e.Attribute("class") == "CaorenRandomOfferText RbOfferOnly");
             var price = cardContent.Descendants("Label").Single(e => (string?)e.Attribute("text") == "{s:random_offer_price" + i + "}");
             Assert.Equal(cardContent, price.Parent?.Parent);
             Assert.Contains(price.Parent!.Elements("Image"), icon =>
                 (string?)icon.Attribute("src") == "s2r://panorama/images/custom_game/random_coupon.vsvg");
-            Assert.Contains(ById("random_copy_" + i), price.Parent!.Elements("Label"));
             Assert.Equal("false", (string?)price.Attribute("hittest"));
             Assert.DoesNotContain(cardContent.Descendants("Label"), label => ((string?)label.Attribute("text"))?.Contains("random_offer_purchase_hint") == true);
             var actions = ById("random_offer_actions_" + i);
@@ -171,26 +193,12 @@ public sealed class RandomMenuTests
             Assert.Contains(".CaorenRandomDetail.RandomQuality" + quality + " { background-color:", style);
         }
         Assert.DoesNotContain(ById("random_detail_panel").Descendants("Label"), e => ((string?)e.Attribute("text"))?.Contains("random_detail_quality") == true);
-        Assert.Contains("width: 24px; height: 24px", style);
+        Assert.Contains("width: 76px; height: 76px", style);
+        Assert.Contains("width: 38px; height: 38px", style);
         Assert.Contains("width: 20px; height: 20px", style);
-        foreach (var prefix in new[] { "random_card_0", "random_card_1", "random_card_2", "random_detail" })
-        foreach (var (icon, label) in new[] { ("attack", "进攻"), ("defense", "防御"), ("mobility", "机动"), ("tactics", "战术"), ("supply", "补给"), ("personal", "个人"), ("team", "团队") })
-        {
-            var host = ById(prefix + "_" + icon);
-            Assert.Equal("false", (string?)host.Attribute("hittest"));
-            Assert.Empty(host.Descendants("Button"));
-            Assert.Equal("true", (string?)host.Element("Image")?.Attribute("hittest"));
-            var hint = host.Element("Panel")!;
-            Assert.Equal("CaorenRandomIconHint", (string?)hint.Attribute("class"));
-            Assert.Equal("false", (string?)hint.Attribute("hittest"));
-            // CustomHud rejects hittestchildren even though resourcecompiler accepts it.
-            Assert.Null(hint.Attribute("hittestchildren"));
-            Assert.Equal(label, (string?)hint.Element("Label")?.Attribute("text"));
-        }
-        Assert.Contains(".CaorenRandomIconHost { width: 64px; height: 64px;", style);
-        Assert.Contains(".CaorenRandomIconHint { opacity: 0; width: 64px; height: 32px;", style);
-        Assert.Contains(".CaorenRandomIconHost:hover .CaorenRandomIconHint { opacity: 1; }", style);
-        Assert.DoesNotContain("CaorenRandomIconHoverTarget", style);
+        Assert.Contains(".RbCategoryArt .RbCategorySecondary { visibility: collapse; }", style);
+        Assert.Contains(".RbCategoryArt .RbCategorySecondary.RbHasSecondary { visibility: visible; }", style);
+        Assert.DoesNotContain("CaorenRandomIconHost", style);
         Assert.DoesNotContain("TEMPORARY bounded rendering probe", style);
         Assert.DoesNotContain("Temporary local diagnostic", style);
     }
@@ -275,6 +283,16 @@ public sealed class RandomMenuTests
     }
 
     [Fact]
+    public void First_round_numbers_panel_is_present_and_hidden_for_modes_without_rule_text()
+    {
+        var root = FindResourceRoot();
+        var doc = XDocument.Load(Path.Combine(root, "layout", "custom_game", "caoren_first_round_guide.vxml"));
+        var rules = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "guide_rules");
+        Assert.Contains("Hidden", (string)rules.Attribute("class")!);
+        Assert.Contains(rules.Elements("Label"), e => (string?)e.Attribute("text") == "{s:guide_mode_rules}");
+    }
+
+    [Fact]
     public void Every_catalog_level_fits_in_one_card_page_without_optional_synergy_text()
     {
         foreach (var card in RandomCatalog.Cards)
@@ -295,12 +313,49 @@ public sealed class RandomMenuTests
         Assert.Equal(text, page.Replace("\n", ""));
     }
 
-    [Fact] public void Overview_counts_distinct_buffs_and_contains_zero_categories()
+    [Fact]
+    public void Overview_counts_only_primary_categories_and_only_one_copy_of_an_upgraded_card()
     {
-        var cards = new[] { RandomCatalog.Cards[0].View(1), RandomCatalog.Cards[0].View(3), RandomCatalog.Cards[2].View(1) };
-        var q=RandomMenuPresentation.CountQualities(cards);var c=RandomMenuPresentation.CountCategories(cards);
-        Assert.Equal(5,q.Count);Assert.Equal(5,c.Count);Assert.Equal(2,q["D"]);Assert.Equal(0,q["S"]);
-        Assert.Equal(1,c["防御"]);Assert.Equal(1,c["战术"]);Assert.Equal(0,c["机动"]);
+        var reload = RandomCatalog.Find(RandomCatalog.Reload)!;
+        var pearl = RandomCatalog.Find(RandomCatalog.EnderPearl)!;
+        var cards = new[] { reload.View(1), reload.View(3), pearl.View(1) };
+        var qualities = RandomMenuPresentation.CountQualities(cards);
+        var counts = RandomMenuPresentation.CountCategories(cards);
+
+        Assert.Equal(5, qualities.Count);
+        Assert.Equal(1, qualities["D"]);
+        Assert.Equal(1, qualities["S"]);
+        Assert.Equal(7, counts.Count);
+        Assert.Equal(2, counts.Values.Sum());
+        Assert.Equal(1, counts["防御"]);
+        Assert.Equal(1, counts["魔法"]);
+        Assert.Equal(0, counts["机动"]);
+    }
+
+    [Fact]
+    public void All_seven_category_symbols_and_both_scope_symbols_have_native_resource_sources()
+    {
+        var root = FindResourceRoot();
+        var style = File.ReadAllText(Path.Combine(root, "styles", "custom_game", "caoren_buff_icons.vcss"));
+        var icons = RandomMenuPresentation.Categories.Select(RandomMenuPresentation.CategoryIcon).Concat(
+            [RandomMenuPresentation.ScopeIcon("个人"), RandomMenuPresentation.ScopeIcon("团队")]).ToArray();
+        Assert.Equal("rb_scope_personal", icons[^2]);
+        Assert.Equal("rb_scope_team", icons[^1]);
+        Assert.Equal(9, icons.Distinct().Count());
+        foreach (var icon in icons)
+        {
+            Assert.Contains($".Icon_{icon} ", style);
+            Assert.Contains($"s2r://panorama/images/custom_game/{icon}.vsvg", style);
+            var document = XDocument.Load(Path.Combine(root, "images", "custom_game", icon + ".svg"));
+            Assert.Equal("svg", document.Root!.Name.LocalName);
+            Assert.NotEmpty(document.Root.Elements());
+        }
+
+        var layout = XDocument.Load(Path.Combine(root, "layout", "custom_game", "caoren_player_menu.vxml"));
+        Assert.Equal(7, layout.Descendants("Label").Count(e => ((string?)e.Attribute("text"))?.StartsWith("{s:random_category_count") == true));
+        foreach (var surface in new[] { "random_detail_art", "random_owned_art_0", "random_owned_art_79" })
+        foreach (var slot in new[] { "primary", "scope", "secondary" })
+            Assert.Single(layout.Descendants("Panel"), e => (string?)e.Attribute("id") == surface + "_" + slot);
     }
     [Fact] public void Details_are_paginated_without_losing_text_or_splitting_unicode()
     {

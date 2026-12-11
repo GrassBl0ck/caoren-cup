@@ -34,10 +34,14 @@ public interface ICaorenCupMatchAdministration
     GameModeResult ApplyMatchAdminAction(MatchAdminRequest request);
 }
 
+public readonly record struct MatchWarmup(string MatchId, string ModeId);
+
 public interface ICaorenCupHostedMatchAdministration : ICaorenCupMatchAdministration
 {
     bool ControlsMatch { get; }
+    string ReadMatchStatus() => ReadMatchAdminState().Status;
     string? ActiveModeId => null;
+    MatchWarmup? ActiveWarmup => null;
     FirstRoundGuideMatch? LiveFirstRound => null;
 }
 

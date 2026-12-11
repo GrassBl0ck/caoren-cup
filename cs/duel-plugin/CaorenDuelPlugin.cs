@@ -299,7 +299,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
                 SwitchDuelMap(reply, parsed.Value ?? string.Empty);
                 break;
             default:
-                reply(parsed.Error ?? "未知子命令，请使用 /gm duel help。");
+                reply(parsed.Error ?? "未知子命令，请使用 /duel。");
                 break;
         }
     }
@@ -310,16 +310,18 @@ public sealed class CaorenDuelPlugin : BasePlugin
     }
     private static IReadOnlyCollection<string> BuildDuelAdminHelpLines() =>
     [
-        "先用 /gm duel 选择模式，按需用 /gm duel map 换图；等待玩家重连并选好 T/CT。",
+        "先用 /gm duel 选择模式，按需用 /duel map 换图；等待玩家重连并选好 T/CT。",
         "再按需配置（见下方命令），最后用 /gm start 开始热身。",
         "单挑仅由游戏内管理；/gm stop 终止本局。",
-        "/gm duel status：查看单挑比分、阶段和配置",
-        "/gm duel rounds <手枪> <步枪> <狙击>：设置阶段回合数，总和至少 1",
-        "/gm duel time <分钟>：设置每回合 0.25～5 分钟",
-        "/gm duel nades <none|random1|random2|random3|full>：设置道具",
-        "/gm duel reset：恢复默认配置",
-        "/gm duel pause；/gm duel resume：暂停或恢复比赛",
-        "/gm duel maps；/gm duel map <序号|地图名|创意工坊ID>：查看或切换地图"
+        "/duel status：查看单挑比分、阶段和配置。",
+        "/duel rounds <手枪> <步枪> <狙击>：设置各阶段回合数，总和至少 1。",
+        "/duel time <分钟>：设置每回合 0.25～5 分钟。",
+        "/duel nades <none|random1|random2|random3|full>",
+        "道具：none 无道具，random1/2/3 随机发 1/2/3 件，full 全道具。",
+        "/duel reset：恢复默认配置。",
+        "/duel pause；/duel resume：暂停或恢复比赛。",
+        "/duel maps；/duel map <序号|地图名|创意工坊ID>：查看或切换地图。",
+        "/guns：查看可切换枪械；/agree_awp：同意对方在步枪阶段用 AWP。"
     ];
     private static DuelParticipant[] ReadDuelParticipants() => Utilities.GetPlayers()
         .Where(IsRealPlayer)
@@ -1350,8 +1352,8 @@ public sealed class CaorenDuelPlugin : BasePlugin
     }
     private void ShowDuelMapHelp(Action<string> reply)
     {
-        reply("用法：/gm duel map <序号|地图名|创意工坊ID>");
-        reply("示例：/gm duel map 1 或 /gm duel map AIM Map 或 /gm duel map 3084291314");
+        reply("用法：/duel map <序号|地图名|创意工坊ID>");
+        reply("示例：/duel map 1 或 /duel map AIM Map 或 /duel map 3084291314");
         for (var i = 0; i < DuelWorkshopMaps.Length; i++)
         {
             var map = DuelWorkshopMaps[i];

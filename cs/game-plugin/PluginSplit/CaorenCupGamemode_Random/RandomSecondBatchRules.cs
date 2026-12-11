@@ -10,6 +10,7 @@ public sealed partial class RandomMatch
     private void RemoveSpentBlackHole(Player player)
     {
         if (!_spentBlackHoleTeams.Contains(player.Team) || !player.Levels.Remove(RandomCatalog.BlackHole)) return;
+        player.PaidByLevel.Remove(RandomCatalog.BlackHole);
         UpdateActiveSlot(player, RandomCatalog.BlackHole, 0);
     }
 
@@ -25,11 +26,6 @@ public sealed partial class RandomMatch
             foreach (var teammate in _players.Values.Where(member => member.Team == player.Team))
             {
                 RemoveSpentBlackHole(teammate);
-                if (teammate.CopyTarget == RandomCatalog.BlackHole)
-                {
-                    teammate.CopyTargetRound = 0;
-                    teammate.CopyTarget = null;
-                }
                 ReconcileOffers(teammate);
                 teammate.Revision = ++_revision;
             }

@@ -87,8 +87,9 @@ public static class GameModeBridgePolicy
         if (!GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("未知模式。");
         var descriptor = runtime.AvailableModes.FirstOrDefault(mode => mode.Id == modeId && mode.Available);
         if (descriptor is null) return GameModeResult.Fail($"模式未加载：{modeId}");
-        if (modeId == InfectionMode && (!IsAdvertised(descriptor, currentMap) || !descriptor.SupportsMap(mapName)))
-            return GameModeResult.Fail("生化模式只能在当前原版沙二（de_dust2）启动，请先切图。");
+        if (modeId == InfectionMode && (!IsAdvertised(descriptor, currentMap) ||
+            (!string.IsNullOrWhiteSpace(mapName) && !string.Equals(mapName, currentMap, StringComparison.OrdinalIgnoreCase))))
+            return GameModeResult.Fail("生化只能在当前已启用的原版地图开赛，请先切图。");
         if (warmupSeconds is < 1 or > 300) return GameModeResult.Fail("热身秒数必须在1至300之间。");
         var validation = GameModeCvarValidator.Validate(descriptor, overrides, webSource: true);
         if (!validation.Success) return validation;
@@ -101,7 +102,7 @@ public static class GameModeBridgePolicy
         }
         if (type != "GAME_MODE_START") return selected;
 
-        var started = runtime.Start(mapName, warmupSeconds);
+        var started = runtime.Start(modeId == InfectionMode ? currentMap : mapName, warmupSeconds);
         if (started.Success && modeId == InfectionMode && ReadLocalInfectionMatchId(runtime) is { } matchId)
             webStartedInfectionMatchId = matchId;
         return started;

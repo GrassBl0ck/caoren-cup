@@ -66,12 +66,20 @@ test('load command builds immutable map roster side and captain definition', () 
     assert.equal(command.payload.revision, 3);
     assert.equal(command.payload.mapName, 'de_mirage');
     assert.equal(command.payload.teamAInitialSide, 'CT');
+    assert.equal(command.payload.warmupSeconds, 20);
     assert.equal(command.payload.teamAName, '草一队');
     assert.equal(command.payload.teamBName, '草二队');
     assert.deepEqual(command.payload.seats, [
         { seatId: 'a1', roster: 'A', steamId: '76561198000000001', name: 'A1', isCaptain: true },
         { seatId: 'b1', roster: 'B', steamId: '76561198100000001', name: 'B1', isCaptain: true },
     ]);
+});
+
+test('a manually configured room warmup is forwarded unchanged', () => {
+    cancelPluginCommands(() => true);
+    const current = session();
+    current.matchOptions.gameModeWarmupSeconds = 12;
+    assert.equal(enqueueMatchRuntimeCommand(current, 'load')?.payload.warmupSeconds, 12);
 });
 
 test('runtime actions carry current identity expected stage and caller payload', () => {

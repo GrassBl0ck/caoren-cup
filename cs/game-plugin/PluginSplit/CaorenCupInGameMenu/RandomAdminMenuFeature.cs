@@ -9,6 +9,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private enum RandomAdminPage { Players, Buffs, Detail, Actions, Levels, Filter, Clear }
     private sealed class RandomAdminMenuState
     {
+        public readonly HudPaint DescriptionPaint = new();
         public RandomAdminPage Page;
         public int Index;
         public string Target = "";
@@ -145,6 +146,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             rows.Add(("set", "设置等级 · 可降低", scope + "，已有次数继续沿用"));
             rows.Add(("remove", "移除此 BUFF", scope + "，立即恢复相关属性"));
             rows.Add(("reset", "重置此 BUFF 的次数与冷却", scope + "，取消相关待执行任务"));
+            rows.Add(("trigger", "手动测试此 BUFF", "正式交战时执行效果，或准备真实触发条件"));
         }
         else if (state.Page == RandomAdminPage.Levels)
             rows.AddRange(Enumerable.Range(1, buff!.MaxLevel).Select(level => (level.ToString(), $"{buff.Name} · {level}级", buff.Scope + " · 免费测试")));
@@ -157,7 +159,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
 
         var detail = state.Page == RandomAdminPage.Detail;
-        var pages = detail ? RandomMenuPresentation.DescriptionPages(buff!.DetailedDescription) : [];
+        var pages = detail ? RandomDescriptionRendering.Pages(buff!.DetailedDescription, true, 36, 7) : [];
         var total = detail ? pages.Count : Math.Max(1, (rows.Count + RandomAdminSlots - 1) / RandomAdminSlots);
         state.Index = Math.Clamp(state.Index, 0, total - 1);
         state.VisibleKeys = RandomAdminMenuPresentation.PageKeys(rows.Select(row => row.Key), state.VisibleKeys, state.Index, preserveSlots);
@@ -172,7 +174,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         _surface.SetClass(player, "admin_random_detail", "Hidden", !detail);
         _surface.SetVariable(player, "admin_random_buff", detail ? RandomAdminMenuPresentation.BuffRow(buff!) : "");
-        _surface.SetVariable(player, "admin_random_description", detail ? pages[state.Index] : "");
+        _surface.SetVariable(player, "admin_random_description", detail ? pages[state.Index].Plain : "");
+        if (detail) RandomDescriptionRendering.Paint(state.DescriptionPaint, _surface, player, "rb_admin_detail_text",
+            buff!.Quality, pages[state.Index], 7);
         _surface.SetVariable(player, "admin_random_page", !detail && rows.Count == 0 ? (state.Page == RandomAdminPage.Buffs ? "尚未选择 BUFF" : "暂无本局玩家状态")
             : $"第 {state.Index + 1}/{total} 页{(detail ? "" : $" · 共 {rows.Count} 项")}");
         _surface.SetClass(player, "admin_random_prev_host", "Hidden", state.Index == 0);
@@ -187,7 +191,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var api = CaorenCupRandomAccess.TryGet();
         var result = api?.Debug(administrator, new(operation, state.Target, card, level, state.Revision, team));
         Chat(administrator.SteamID.ToString(), result?.Message ?? "随机乱斗服务暂不可用。");
-        if (result?.Success == true) state.Page = RandomAdminPage.Buffs;
+        if (result?.Success != true || operation == "trigger") return;
+        state.Page = card.Length == 0 ? RandomAdminPage.Buffs : RandomAdminPage.Actions;
     }
 
     private void RefreshAdminRandomMenus()

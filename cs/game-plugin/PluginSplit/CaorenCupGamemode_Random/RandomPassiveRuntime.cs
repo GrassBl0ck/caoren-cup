@@ -24,11 +24,11 @@ public static class RandomAttributes
         baseline + flatChange + baseline * percentageChange;
 
     public static int MaxHealth(int baseline, bool tank, int growth, int hardyLevel = 0, bool ant = false,
-        int lifeStacks = 0, int glassStacks = 0, bool partners = false)
+        bool partners = false, int extraHealth = 0)
     {
-        var current = baseline + (tank ? 50 + Math.Clamp(growth, 0, 5) * 10 : 0) +
-            Math.Clamp(hardyLevel, 0, 6) * 15 + Math.Max(0, lifeStacks) * 10 + (partners ? 50 : 0);
-        var value = (ant ? current * 0.4 : current) * RandomThirdRules.GlassHealth(glassStacks);
+        var current = baseline + extraHealth + (tank ? 50 + Math.Clamp(growth, 0, 5) * 10 : 0) +
+            (hardyLevel <= 6 ? Math.Max(0, hardyLevel) * 15 : RandomReferenceRules.Tier(hardyLevel - 6, 120, 160, 200)) + (partners ? 50 : 0);
+        var value = ant ? current * 0.4 : current;
         return Math.Clamp((int)Math.Floor(value + 1e-9), 1, RandomThirdRules.NormalHealthCap);
     }
 
@@ -48,8 +48,8 @@ public static class RandomAttributes
         Math.Clamp(ApplyBaseModifiers(original, 0, percentageChange) * (ant ? 0.25f : 1f),
             original * MinimumBodyScale, original * MaximumBodyScale);
 
-    public static float GunDamage(float baseDamage, int tankGrowth, bool light, float reduction, float otherChanges = 0) =>
-        Math.Max(0, ApplyBaseModifiers(baseDamage, 0,
+    public static float GunDamage(float baseDamage, int tankGrowth, bool light, float reduction, float otherChanges = 0, float flatChange = 0) =>
+        Math.Max(0, ApplyBaseModifiers(baseDamage, flatChange,
             Math.Clamp(tankGrowth, 0, 5) * 0.01f - (light ? 0.10f : 0f) - reduction + otherChanges));
 
     public static float LightKnifeDamage(int growth) => 1.15f + Math.Clamp(growth, 0, 5) * 0.20f;
@@ -86,6 +86,7 @@ public sealed partial class CaorenCupRandomPlugin
     private readonly Dictionary<string, PassiveState> _passives = new();
     private readonly HashSet<(int Round, uint Pawn)> _deaths = [];
     private double _lastPassiveTick;
+    private long _deathEventSequence;
 
     private HookResult OnSpawn(EventPlayerSpawn e, GameEventInfo info)
     {
@@ -94,6 +95,7 @@ public sealed partial class CaorenCupRandomPlugin
         var id = Id(player!);
         var controller = player!.EntityHandle.Raw;
         RestorePlayerSize(player);
+        ClearReferenceLife(player);
         _deaths.Remove((_match.Round, player.PlayerPawn.Raw));
         _passives.Remove(id);
         Server.NextFrame(() =>
@@ -109,6 +111,7 @@ public sealed partial class CaorenCupRandomPlugin
     {
         var id = Id(player);
         if (key is "" or "time_resist") _combatSeconds[id] = 0;
+        ResetReferenceUsage(player, key);
         if (!_passives.TryGetValue(id, out var state)) return;
         if (key is "" or "knife_sprint") state.KnifeUntil = 0;
         if (key is "" or "death_insurance") state.Insurance = default;
@@ -159,14 +162,13 @@ public sealed partial class CaorenCupRandomPlugin
         var tank = _match.Level(id, RandomCatalog.Tank) > 0;
         var growth = _match.Growth(id, RandomCatalog.Tank);
         var hardy = _match.Level(id, RandomCatalog.Hardy);
-        var life = _match.Level(id, RandomCatalog.InfiniteLife);
-        var glass = _match.Level(id, RandomCatalog.InfiniteGlass);
         var baseline = PlayerBaseHealth(id, state);
-        var maximum = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, life, glass, partners);
+        var extraHealth = ReferenceHealthBonus(player);
+        var maximum = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, partners, extraHealth);
         var grantIncrease = !_unsealing.Remove(id);
         if (partners && _partnerHealed.Add(id))
         {
-            var withoutPartners = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, life, glass);
+            var withoutPartners = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, extraHealth: extraHealth);
             var ordinaryIncrease = grantIncrease ? Math.Max(0, withoutPartners - state.AppliedMaxHealth) : 0;
             state.AppliedMaxHealth = maximum;
             WriteRoundHealth(pawn, maximum, pawn.Health + ordinaryIncrease + 50);
@@ -208,13 +210,26 @@ public sealed partial class CaorenCupRandomPlugin
         var combat = Rules() is { WarmupPeriod: false, FreezePeriod: false };
         var players = Utilities.GetPlayers().Where(player => Participant(player) && player.PawnIsAlive).ToArray();
         TickThirdBatch(players, combat, now);
+        TickReferenceWeapons(players);
+        if (combat)
+        {
+            TickReferenceBleed(now);
+            TickReferenceSmoke(players, now);
+            TickReferenceEntities(players, now);
+        }
         foreach (var player in players)
         {
             var id = Id(player);
             var pawn = player.PlayerPawn.Value!;
             var state = Passive(player);
             ApplyPawnAttributes(player);
-            if (combat) TickSecondPassive(player, pawn, id, now);
+            if (combat)
+            {
+                TickSecondPassive(player, pawn, id, now);
+                TickReferenceGrenade(player, now);
+                ObserveReferencePosition(player, pawn, now);
+                TickReferenceSilence(player, pawn, now);
+            }
             // 当前服务器实测原版受击速度每秒恢复0.4，移速加成与此归一量分层保存。
             state.Tag = Math.Min(1, state.Tag + (float)elapsed * 0.4f);
             if (combat) _combatSeconds[id] = _combatSeconds.GetValueOrDefault(id) + elapsed;
@@ -265,24 +280,33 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = pawn.WeaponServices?.ActiveWeapon.Value?.As<CCSWeaponBase>();
         var baseline = weapon?.VData?.MaxSpeed.Values[Math.Clamp((int)weapon.WeaponMode, 0, 1)] ?? 250;
         if (baseline <= 0) return;
-        var id = Id(player);
         var buttons = player.Buttons;
         var diagonal = ((buttons & PlayerButtons.Forward) != 0) != ((buttons & PlayerButtons.Back) != 0) &&
             ((buttons & PlayerButtons.Moveleft) != 0) != ((buttons & PlayerButtons.Moveright) != 0);
-        var upgradedBase = RandomAttributes.UpgradedSpeed(baseline, _match.BaseLevels(id).Speed);
-        var speed = RandomAttributes.Speed(upgradedBase, _match.Level(id, RandomCatalog.Tank) > 0,
-            _match.Level(id, RandomCatalog.Light) > 0, _match.Growth(id, RandomCatalog.Light),
-            _match.Level(id, "knife_sprint"), knife && now < state.KnifeUntil,
-            _match.Level(id, "smoke_haste"), state.InSmoke || now < state.SmokeUntil,
-            diagonal && _match.Level(id, "diagonal_speed") > 0, knife,
-            _match.Level(id, RandomCatalog.Ant) > 0,
-            IsSniper(weapon?.DesignerName) && _match.Level(id, RandomCatalog.Sniper) > 0,
-            knife && _knifeBoost.GetValueOrDefault(pawn.EntityHandle.Raw) > now &&
-            _match.Level(id, RandomCatalog.KnifeAccel) > 0, PartnersBoosted(id));
-        state.SpeedMultiplier = speed / baseline;
+        state.SpeedMultiplier = MovementSpeed(player, state, baseline, knife, diagonal, IsSniper(weapon?.DesignerName), now) / baseline;
         var value = state.SpeedMultiplier * state.Tag;
         if (MathF.Abs(pawn.VelocityModifier - value) > 0.0001f)
             CaorenCupPlayerMovement.SetMultiplier(pawn, value);
+    }
+
+    private float MovementSpeed(CCSPlayerController player, PassiveState state, float baseline,
+        bool knife, bool diagonal, bool sniper, double now, bool switchingToKnife = false)
+    {
+        var pawn = player.PlayerPawn.Value!;
+        var id = Id(player);
+        var upgradedBase = RandomAttributes.UpgradedSpeed(baseline, _match.BaseLevels(id).Speed);
+        var speed = RandomAttributes.Speed(upgradedBase, _match.Level(id, RandomCatalog.Tank) > 0,
+            _match.Level(id, RandomCatalog.Light) > 0, _match.Growth(id, RandomCatalog.Light),
+            _match.Level(id, "knife_sprint"), knife && (switchingToKnife || now < state.KnifeUntil),
+            _match.Level(id, "smoke_haste"), state.InSmoke || now < state.SmokeUntil,
+            diagonal && _match.Level(id, "diagonal_speed") > 0, knife,
+            _match.Level(id, RandomCatalog.Ant) > 0,
+            sniper && _match.Level(id, RandomCatalog.Sniper) > 0,
+            knife && _knifeBoost.GetValueOrDefault(pawn.EntityHandle.Raw) > now &&
+            _match.Level(id, RandomCatalog.KnifeAccel) > 0, PartnersBoosted(id));
+        var extra = ReferenceOverdrivePhase(player) switch { 1 => 50, -1 => -40, _ => 0 };
+        return Math.Clamp(speed + extra, knife ? RandomAttributes.MinimumKnifeSpeed : 0,
+            RandomAttributes.MaximumWalkingSpeed);
     }
 
     private void NormalizeMovementForDamage(CCSPlayerController player)

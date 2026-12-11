@@ -27,6 +27,10 @@ export const ownsSteamIdentity = (identity: IdentityRecord, steamId: string): bo
 export const isVerifiedSteamIdentity = (identity: IdentityRecord, steamId: string): boolean =>
     (identity.steamId === steamId && !!identity.gameBoundAt) || identity.additionalSteamIds?.includes(steamId) === true;
 
+export function verifiedSteamIds(identity?: IdentityRecord): string[] {
+    return [...(identity?.steamId && identity.gameBoundAt ? [identity.steamId] : []), ...(identity?.additionalSteamIds ?? [])];
+}
+
 export function isDesktopAvatar(value: unknown): value is string {
     if (typeof value !== 'string' || value.length > 24_000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
     const bytes = Buffer.from(value, 'base64');

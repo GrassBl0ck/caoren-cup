@@ -9,7 +9,7 @@ public sealed class ManagedCvarScope
 
     public int Count => _managed.Count;
 
-    public void Set(string owner, string name, string value, string fallbackDefault)
+    public void Set(string owner, string name, string value, string fallbackDefault, Action<string>? execute = null)
     {
         if (!_managed.ContainsKey(name))
         {
@@ -17,16 +17,16 @@ public sealed class ManagedCvarScope
             _managed[name] = new ManagedCvar(name, restoreValue, owner);
         }
 
-        Server.ExecuteCommand($"{name} {value}");
+        (execute ?? Server.ExecuteCommand)($"{name} {value}");
     }
 
-    public void ResetOwner(string owner)
+    public void ResetOwner(string owner, Action<string>? execute = null)
     {
         foreach (ManagedCvar item in _managed.Values
                      .Where(item => item.Owner.Equals(owner, StringComparison.OrdinalIgnoreCase))
                      .ToList())
         {
-            Server.ExecuteCommand($"{item.Name} {item.RestoreValue}");
+            (execute ?? Server.ExecuteCommand)($"{item.Name} {item.RestoreValue}");
             _managed.Remove(item.Name);
         }
     }
@@ -41,7 +41,7 @@ public sealed class ManagedCvarScope
         _managed.Clear();
     }
 
-    private static string? ReadCurrentValue(string name)
+    public static string? ReadCurrentValue(string name)
     {
         try
         {

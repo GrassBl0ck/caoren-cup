@@ -14,6 +14,10 @@
                     <Label class="GuideText" text="{s:guide_mode_flow}" />
                     <Label class="GuideHeading" text="你的目标和注意事项" />
                     <Label class="GuideText" text="{s:guide_mode_goals}" />
+                    <Panel id="guide_rules" class="GuideRules Hidden" hittest="false">
+                        <Label class="GuideHeading" text="数值怎么读" hittest="false" />
+                        <Label class="GuideText" text="{s:guide_mode_rules}" hittest="false" />
+                    </Panel>
                     <Label class="GuideHeading" text="按键和指令" />
                     <Label class="GuideText" text="{s:guide_mode_controls}" />
                 </Panel>

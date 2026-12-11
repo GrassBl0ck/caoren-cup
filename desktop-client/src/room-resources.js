@@ -7,7 +7,7 @@
   const status = document.getElementById('resources-status');
   const request = window.caorenDesktop.workshopMaps;
   const entries = new Map();
-  let timer, refreshing = false, lastError = '';
+  let timer, refreshing = false, refreshAgain = false, lastError = '';
   function formatBytes(bytes) {
     return bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
   }
@@ -30,7 +30,7 @@
         const result = await request('download', map.id);
         lastError = result.error || '';
       } catch { lastError = '无法连接客户端，请重新打开资源页。'; }
-      await refresh();
+      await refresh(true);
     };
     row.append(label, size, button);
     list.append(row);
@@ -38,11 +38,18 @@
     entries.set(map.id, controls);
     return controls;
   }
-  async function refresh() {
-    if (refreshing || !dialog.open) return;
+  async function refresh(immediate = false) {
+    if (!dialog.open) return;
+    if (refreshing) {
+      refreshAgain ||= immediate;
+      return;
+    }
+    clearTimeout(timer);
     refreshing = true;
+    let pending = false;
     try {
       const { rows, error, hint } = await request('list');
+      if (!dialog.open) return;
       let total = 0, ready = 0;
       for (const map of rows) {
         const { size, button } = entry(map);
@@ -51,19 +58,25 @@
         button.disabled = Boolean(error) || map.state === 'ready' || map.state === 'pending';
         total += map.bytes;
         if (map.state === 'ready') ready++;
+        if (map.state === 'pending') pending = true;
       }
       summary.textContent = rows.length + ' 张地图 · 合计 ' + formatBytes(total) + ' · 已就绪 ' + ready + ' 张';
       status.textContent = lastError || error || hint || '';
     } catch { status.textContent = '无法读取地图信息，请稍后重试。'; }
-    finally { refreshing = false; }
+    finally {
+      refreshing = false;
+      const delay = refreshAgain ? 0 : pending ? 2200 : 15000;
+      refreshAgain = false;
+      if (dialog.open) timer = setTimeout(refresh, delay);
+    }
   }
   document.getElementById('resources-open').onclick = () => {
     if (dialog.open) return;
     dialog.showModal();
     lastError = '';
-    refresh();
-    timer = setInterval(refresh, 2200);
+    void refresh(true);
   };
   document.getElementById('resources-close').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => clearInterval(timer));
+  dialog.addEventListener('close', () => clearTimeout(timer));
+  window.addEventListener('focus', () => void refresh(true));
 })();

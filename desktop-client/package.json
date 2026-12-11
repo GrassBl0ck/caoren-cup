@@ -15,7 +15,7 @@
   "author": "草台杯",
   "license": "MIT",
   "devDependencies": {
-    "electron": "45.4.1",
+    "electron": "45.6.1",
     "electron-builder": "^25.1.8"
   },
   "build": {

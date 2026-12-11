@@ -46,6 +46,7 @@ public sealed partial class RandomMatch
             if (!_teamLevels.TryGetValue(player.Team, out levels))
                 _teamLevels[player.Team] = levels = new(StringComparer.Ordinal);
         }
+        if (card.Scope != "团队") ForgetRemovedPurchases(player, card.Key, level);
         if (level == 0) levels.Remove(card.Key);
         else
         {
@@ -61,8 +62,12 @@ public sealed partial class RandomMatch
         }
     }
 
-    private RandomBuffView[] Owned(Player player) => _cards.Where(card => Level(player, card) > 0)
-        .Select(card => card.View(Level(player, card))).ToArray();
+    private RandomBuffView[] Owned(Player player, bool includeSaleQuote = false) =>
+        _cards.Where(card => Level(player, card) > 0)
+            .Select(card => card.View(Level(player, card)) with
+            {
+                SaleCouponDelta = includeSaleQuote ? QuoteSale(player, card) : null
+            }).ToArray();
 
     public IReadOnlyList<RandomBuffView> Owned(string id)
     {
@@ -71,29 +76,41 @@ public sealed partial class RandomMatch
 
     public static IReadOnlyDictionary<string, int> QualityWeights(int round)
     {
-        int[] weights = round <= 8 ? [35, 40, 20, 4, 1]
-            : round <= 16 ? [20, 25, 32, 15, 8] : [12, 20, 35, 22, 11];
+        int[] weights = round <= 8 ? [12, 23, 50, 13, 2]
+            : round <= 16 ? [7, 13, 47, 24, 9] : [4, 8, 40, 34, 14];
         return new Dictionary<string, int> { ["D"] = weights[0], ["C"] = weights[1], ["B"] = weights[2],
             ["A"] = weights[3], ["S"] = weights[4] };
     }
 
-    private string[] NewOffers(Player player)
-    {
-        var reserved = new[] { player.Locked, player.CopyOffer }.OfType<string>()
-            .Where(key => key.Length != 0).Distinct(StringComparer.Ordinal).ToArray();
-        return reserved.Concat(Draw(Eligible(player).Where(card => !reserved.Contains(card.Key)), 3 - reserved.Length)).ToArray();
-    }
+    private string[] NewOffers(Player player) =>
+        player.Locked.Length == 0 ? Draw(Eligible(player), 3) :
+        [player.Locked, .. Draw(Eligible(player).Where(card => card.Key != player.Locked), 2)];
 
     private void ReconcileOffers(Player player)
     {
-        var eligible = Eligible(player).Select(card => card.Key).ToHashSet(StringComparer.Ordinal);
-        if (!eligible.Contains(player.Locked)) player.Locked = "";
-        if (player.CopyOffer is { } copy && !eligible.Contains(copy)) player.CopyOffer = null;
-        if (player.Bought || player.Skipped || !RoundOpen) return;
-        var valid = player.Offers.Where(eligible.Contains).Distinct(StringComparer.Ordinal).ToArray();
-        var needed = Math.Max(0, Math.Min(3, eligible.Count) - valid.Length);
-        player.Offers = valid.Concat(Draw(Eligible(player).Where(card => !valid.Contains(card.Key)), needed)).ToArray();
+        var eligible = Eligible(player).ToDictionary(card => card.Key, StringComparer.Ordinal);
+        if (!eligible.ContainsKey(player.Locked)) player.Locked = "";
+        if (player.Skipped || !RoundOpen) return;
+
+        var retained = player.Offers.Where(eligible.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        var fresh = new Queue<string>(Draw(eligible.Values.Where(card => !retained.Contains(card.Key)),
+            Math.Min(3, eligible.Count) - retained.Count));
+        var offers = new List<string>(3);
+        foreach (var key in player.Offers)
+        {
+            if (retained.Contains(key)) offers.Add(key);
+            else if (fresh.TryDequeue(out var replacement)) offers.Add(replacement);
+        }
+        offers.AddRange(fresh);
+        player.Offers = offers.ToArray();
         if (player.PendingActiveKey is { } pending && !player.Offers.Contains(pending)) player.PendingActiveKey = null;
+    }
+
+    private static int ChangeCoupons(Player player, long delta)
+    {
+        var previous = player.Coupons;
+        player.Coupons = (int)Math.Min((long)previous + delta, int.MaxValue);
+        return player.Coupons - previous;
     }
 
     private void RefreshTeamOffers(Player source, BuffDefinition card)
@@ -114,7 +131,7 @@ public sealed partial class RandomMatch
             var player = Get(id);
             if (revision != player.Revision) return Stale();
             if (key.Length > 0 && !CanDraft(player, window)) return GameModeResult.Fail("当前不能锁定新卡。");
-            if (key.Length > 0 && (player.Bought || !player.Offers.Contains(key)))
+            if (key.Length > 0 && !player.Offers.Contains(key))
                 return GameModeResult.Fail("只能锁定当前候选卡。");
             player.Locked = key;
             player.Revision = ++_revision;
@@ -131,7 +148,7 @@ public sealed partial class RandomMatch
             if (!player.RewardEvents.Add($"{kind}:{eventId}")) return new(0, player.PerformanceCoupons);
             var amount = kind == RandomPerformanceEvent.Kill ? 2 : 1;
             amount = Math.Min(amount, Math.Max(0, 4 - player.PerformanceCoupons));
-            player.Coupons += amount;
+            amount = ChangeCoupons(player, amount);
             player.PerformanceCoupons += amount;
             if (amount > 0) player.Revision = ++_revision;
             return new(amount, player.PerformanceCoupons);
@@ -147,10 +164,10 @@ public sealed partial class RandomMatch
     {
         lock (_gate)
         {
-            if (key is not (RandomCatalog.Tank or RandomCatalog.Light) || Level(id, key) == 0) return false;
+            if (key is not (RandomCatalog.Tank or RandomCatalog.Light or ReferenceBuffs.ChickenGrowth) || Level(id, key) == 0) return false;
             var player = Get(id);
             var current = player.Growth.GetValueOrDefault(key);
-            if (current >= 5) return false;
+            if (current >= (key == ReferenceBuffs.ChickenGrowth ? 8 : 5)) return false;
             player.Growth[key] = current + 1;
             player.Revision = ++_revision;
             return true;

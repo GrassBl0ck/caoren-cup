@@ -51,6 +51,10 @@ public sealed class RandomModeTests
         Assert.Null(after.PendingActiveCard);
         Assert.Equal(new[] { "active1", "active4", "active3" }, after.ActiveBindings.Select(binding => binding.Card.Key));
         Assert.Equal(0, match.Level("p", "active2"));
+        Assert.False(match.AllDraftsComplete(["p"]));
+        Assert.Equal(1, after.PurchasesRemaining);
+        Assert.True(match.Purchase("p", "active5", after.Revision, true).Pending);
+        Assert.True(match.ResolveActiveChoice("p", "active1", match.View("p", true)!.Revision, true).Success);
         Assert.True(match.AllDraftsComplete(["p"]));
     }
 
@@ -87,6 +91,8 @@ public sealed class RandomModeTests
         Assert.False(match.AllDraftsComplete(["p", "q"]));
         Assert.True(match.SkipDraft("q", q.Revision, true).Success);
         Assert.False(match.Purchase("q", "active1", match.View("q", true)!.Revision, true).Success);
+        Assert.False(match.AllDraftsComplete(["p", "q"]));
+        Assert.True(match.SkipDraft("p", match.View("p", true)!.Revision, true).Success);
         Assert.True(match.AllDraftsComplete(["p", "q"]));
         Assert.False(match.AllDraftsComplete(["p", "q", "bot"]));
         Assert.True(match.EndRound(1));
@@ -129,7 +135,7 @@ public sealed class RandomModeTests
         for (var n = 14; n <= 24; n++) { m.EndRound(n-1); Assert.True(m.BeginRound(n, ["p"])); }
         Assert.False(m.BeginRound(25, ["p"])); m.EndRound(24); Assert.False(m.View("p", true)!.CanPurchase);
     }
-    [Fact] public void Purchase_is_one_per_round_and_stale_transaction_cannot_charge_again()
+    [Fact] public void Stale_transaction_cannot_charge_again_and_next_purchase_still_needs_enough_coupons()
     {
         var m = Match(); var v = m.View("p", true)!;
         Assert.False(m.Purchase("p", "bogus", v.Revision, true).Success);
@@ -166,7 +172,11 @@ public sealed class RandomModeTests
         var cards=Enumerable.Range(1,6).Select(i=>new BuffDefinition("k"+i,"D-"+i,"卡"+i,"防御","简","详",1)).ToArray();
         m=new RandomMatch(cards, roundCoupons: 1);m.Start();m.BeginRound(1,["p"]);var before=m.View("p",true)!;
         Assert.True(m.Reroll("p",before.Revision,true).Success);var after=m.View("p",true)!;
-        Assert.Empty(before.Offers.Select(x=>x.Key).Intersect(after.Offers.Select(x=>x.Key)));Assert.Equal(0,after.Coupons);
+        Assert.Empty(before.Offers.Select(x => x.Key).Intersect(after.Offers.Select(x => x.Key)));
+        Assert.Equal(1, after.Coupons);
+        Assert.True(m.Reroll("p", after.Revision, true).Success);
+        after = m.View("p", true)!;
+        Assert.Equal(0, after.Coupons);
         var denied = m.Reroll("p", after.Revision, true);
         Assert.False(denied.Success);
         Assert.Contains("强化券不足：需要 2 张", denied.Message);

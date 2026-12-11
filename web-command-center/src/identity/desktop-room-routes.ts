@@ -10,7 +10,7 @@ import { supportsFormalMatchMode } from '../match-runtime-types';
 import { sanitizeForPublic } from '../player-utils';
 import { GamePhase, type GameModeId, type GameSession, type Player } from '../types';
 import type { LobbyIdentityService } from './identity-service';
-import { isVerifiedSteamIdentity, type LobbyMembershipRecord } from './identity-types';
+import { isVerifiedSteamIdentity, verifiedSteamIds, type LobbyMembershipRecord } from './identity-types';
 
 interface DesktopRoomDependencies {
     service: LobbyIdentityService;
@@ -49,6 +49,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (!identity) return fail(res, 401, 'account_unavailable');
         res.setHeader('Cache-Control', 'no-store');
         return res.json({ success: true, ageConfirmed: !!dep.service.getLoginAccount(account.identityId)?.age14ConfirmedAt, identityId: account.identityId, name: identity.displayName,
+            boundSteamIds: verifiedSteamIds(identity),
             canHost: !account.playerOnly && desktopRoomAdmins.allows(account.identityId, dep.service),
             steamAvatarEnabled: identity.steamAvatarEnabled === true, avatarLogo: identity.avatarLogo, avatarJpeg: identity.avatarJpeg, guidePending: identity.desktopRoomGuide === 'pending' });
     });
@@ -98,6 +99,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             view.avatarJpeg = identity?.avatarLogo ? undefined : identity?.avatarJpeg ?? (identity?.steamAvatarEnabled && seat.steamId ? identity.steamAvatarJpegs?.[seat.steamId] : undefined);
         }
         const identity = dep.service.getIdentity(account.identityId);
+        res.setHeader('Cache-Control', 'no-store');
         return res.json({
             success: true,
             canHost: authorized,
@@ -105,6 +107,8 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             hosting: !!admin,
             playerId: player?.playerId,
             selectedSteamId: player?.steamId,
+            // findSeat has already checked current membership for this exact snapshot.
+            ...(req.path === prefix && { boundSteamIds: verifiedSteamIds(identity) }),
             actionReminder: req.path === prefix ? roomActionReminder(room, player) : undefined,
             state,
             profile: { name: identity?.displayName, avatarJpeg: identity?.avatarJpeg, avatarLogo: identity?.avatarLogo, steamAvatarEnabled: identity?.steamAvatarEnabled === true },

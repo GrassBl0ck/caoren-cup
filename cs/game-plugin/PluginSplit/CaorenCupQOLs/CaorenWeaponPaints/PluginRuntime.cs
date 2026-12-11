@@ -37,6 +37,8 @@ public partial class CaorenWeaponPaintsPlugin
     private int _databaseInitializationActive;
     private bool _runtimeActive;
     private int _lifecycleGeneration;
+    private readonly Dictionary<int, int> _lifeGenerations = [];
+    private int _lifeSequence;
 
     private void StartRuntime(bool hotReload)
     {
@@ -396,6 +398,7 @@ public partial class CaorenWeaponPaintsPlugin
         _pendingShared.Remove(steamId);
         _sharedUnknown.Remove(steamId);
         _loadoutCache.Remove(steamId);
+        _lifeGenerations.Remove(player.Slot);
         ClearSlot(player.Slot);
         return HookResult.Continue;
     }
@@ -405,6 +408,7 @@ public partial class CaorenWeaponPaintsPlugin
         var player = @event.Userid;
         if (WeaponPaintsUtility.IsPlayerValid(player) && player is not null)
         {
+            _lifeGenerations[player.Slot] = ++_lifeSequence;
             _pendingRefresh.TryRemove(player.SteamID.ToString(), out _);
             if (Config.EnableSharedSkinGroups) ApplyPendingSharedAtSpawn(player);
             var identity = CaptureRefreshIdentity(player);
@@ -415,7 +419,8 @@ public partial class CaorenWeaponPaintsPlugin
     }
 
     private WeaponRefreshIdentity CaptureRefreshIdentity(CCSPlayerController player) => new(
-        player.SteamID, player.EntityHandle.Raw, player.PlayerPawn.Raw, (int)player.Team, _lifecycleGeneration);
+        player.SteamID, player.EntityHandle.Raw, player.PlayerPawn.Raw, (int)player.Team, _lifecycleGeneration,
+        _lifeGenerations.GetValueOrDefault(player.Slot));
 
     private bool CanRefreshPlayer(CCSPlayerController player, WeaponRefreshIdentity identity) =>
         _runtimeActive && _gameDataReady && WeaponPaintsUtility.IsPlayerValid(player) && player.PawnIsAlive &&
@@ -491,6 +496,8 @@ public partial class CaorenWeaponPaintsPlugin
     {
         var attacker = @event.Attacker;
         var victim = @event.Userid;
+        if (victim is { IsValid: true, IsBot: false })
+            _lifeGenerations[victim.Slot] = ++_lifeSequence;
         if (!WeaponPaintsUtility.IsPlayerValid(attacker) || attacker is null ||
             victim is null || !victim.IsValid || victim == attacker)
         {

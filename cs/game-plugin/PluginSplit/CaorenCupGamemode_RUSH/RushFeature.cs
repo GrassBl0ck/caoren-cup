@@ -1,9 +1,7 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Events;
-using CounterStrikeSharp.API.Modules.Utils;
 using CaorenCup.Contracts;
 
 namespace CaorenCup.Gamemodes.Rush;
@@ -21,7 +19,6 @@ public sealed class CaorenCupRushPlugin : BasePlugin
     public override void Load(bool hotReload)
     {
         _loaded = true;
-        AddCommand("css_rush", "RUSH 模式管理: /rush start", OnRushCommand);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterEventHandler<EventBeginNewMatch>(OnBeginNewMatch, HookMode.Post);
         CaorenCupGameModeRegistry.Register(_provider);
@@ -30,8 +27,8 @@ public sealed class CaorenCupRushPlugin : BasePlugin
             "rush",
             "RUSH Mode Launcher (RUSH 模式启动)",
             "RushFeature",
-            () => $" {ChatColors.Green}/rush start{ChatColors.Default} : 选择并启动官方 RUSH 模式（管理员）",
-            () => $"RUSH: Gamemode 已加载 | /rush start",
+            () => "/rush：查看 RUSH 模式指令。",
+            () => "RUSH: Gamemode 已加载 | /rush",
             () => "RUSH 由统一 Gamemode Runtime 管理，并按模式策略切换到 rush_001。",
             () => null,
             null));
@@ -42,29 +39,6 @@ public sealed class CaorenCupRushPlugin : BasePlugin
         _loaded = false;
         CaorenCupGameModeRegistry.Unregister(_provider);
         CaorenCupModuleRegistry.Unregister(this);
-    }
-
-    private void OnRushCommand(CCSPlayerController? player, CommandInfo info)
-    {
-        if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
-        {
-            PrintToChat(player, "你没有权限启动 RUSH 模式。");
-            return;
-        }
-
-        string action = info.ArgCount >= 2
-            ? info.GetArg(1).Trim().ToLowerInvariant()
-            : string.Empty;
-
-        if (action != "start")
-        {
-            Reply(player, "用法：/rush start");
-            return;
-        }
-
-        Server.ExecuteCommand("gamemode rush");
-        Server.ExecuteCommand("gamemode start");
-        Reply(player, "已请求选择并启动 RUSH，实际结果请看模式通知。");
     }
 
     private void OnMapStart(string mapName)
@@ -80,6 +54,7 @@ public sealed class CaorenCupRushPlugin : BasePlugin
 
         foreach (string command in RushModePlan.PostMapStartCommands)
             Server.ExecuteCommand(command);
+        CaorenCupCoreAccess.TryGet()?.GameModes.ReapplyWarmupSettings("rush");
 
         Console.WriteLine("[草人杯] RUSH map loaded; official gamemode_rush.cfg reapplied.");
     }
@@ -95,19 +70,6 @@ public sealed class CaorenCupRushPlugin : BasePlugin
         return HookResult.Continue;
     }
 
-    private static void Reply(CCSPlayerController? player, string message)
-    {
-        if (player != null && player.IsValid)
-            PrintToChat(player, message);
-        else
-            Console.WriteLine($"[草人杯] RUSH: {message}");
-    }
-
-    private static void PrintToChat(CCSPlayerController player, string message)
-    {
-        if (!player.IsValid) return;
-        CaorenCupChat.PrintToChat(player, message);
-    }
 }
 
 public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
@@ -118,15 +80,15 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
         "CaorenCupGamemode_RUSH",
         new[] { RushModePlan.MapName },
         RushModePlan.MapName,
-        15,
+        GameModeDefaults.WarmupSeconds,
         new[]
         {
             new GameModeCvarDefinition("mp_freezetime", GameModeCvarType.Integer, "12", "0", "60"),
             new GameModeCvarDefinition("mp_roundtime_defuse", GameModeCvarType.Decimal, "1.5", "0.1", "15"),
             new GameModeCvarDefinition("mp_maxrounds", GameModeCvarType.Integer, "15", "1", "100"),
             new GameModeCvarDefinition("mp_halftime", GameModeCvarType.Boolean, "1"),
-            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "15", "1", "300", WarmupOnly: true),
-            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "0", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "20", "1", "300", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "1", WebEditable: false, GameEditable: false, WarmupOnly: true),
             new GameModeCvarDefinition("mp_autoteambalance", GameModeCvarType.Boolean, "0"),
             new GameModeCvarDefinition("mp_limitteams", GameModeCvarType.Integer, "10", "0", "10"),
         },

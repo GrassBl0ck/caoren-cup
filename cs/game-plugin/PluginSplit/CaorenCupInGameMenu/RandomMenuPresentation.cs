@@ -6,9 +6,10 @@ namespace CaorenCup.Features.InGameMenu;
 public static class RandomMenuPresentation
 {
     public static readonly string[] QualityCodes = ["D", "C", "B", "A", "S"];
-    public static readonly string[] Categories = ["进攻", "防御", "机动", "战术", "补给"];
+    public static IReadOnlyList<string> Categories => RandomBuffCategories.All;
 
-    public static string OfferDescription(RandomBuffView card, IReadOnlyList<RandomBuffView> owned)
+    public static string OfferDescription(RandomBuffView card, IReadOnlyList<RandomBuffView> owned,
+        RandomDescriptionMode mode = RandomDescriptionMode.Simple)
     {
         bool Has(string key) => owned.Any(buff => buff.Key == key);
         var hint = card.Key switch
@@ -22,19 +23,58 @@ public static class RandomMenuPresentation
             }.Where(text => text is not null)),
             _ => ""
         };
-        var description = card.SimpleDescription;
+        var description = card.Description(mode);
+        if (card.Level > 1 && mode != RandomDescriptionMode.Complete) return description;
         return hint.Length == 0 ? description : $"{description}\n\n搭配提示：{hint.TrimEnd('。')}。";
     }
 
     public static string CardTitle(RandomBuffView card) => card.Level > 1 ? $"{card.Name}-{card.Level}级" : card.Name;
 
-    public static string CategoryIcon(string category) => category switch
+    public static string CategoryIcon(string? category) => category switch
     {
-        "进攻" => "attack", "防御" => "defense", "机动" => "mobility", "战术" => "tactics", "补给" => "supply", _ => ""
+        RandomBuffCategories.Ranged => "rb_category_ranged",
+        RandomBuffCategories.Melee => "rb_category_melee",
+        RandomBuffCategories.Defense => "rb_category_defense",
+        RandomBuffCategories.Mobility => "rb_category_mobility",
+        RandomBuffCategories.Resource => "rb_category_resources",
+        RandomBuffCategories.Magic => "rb_category_magic",
+        RandomBuffCategories.Control => "rb_category_control",
+        _ => ""
     };
 
-    /// <summary>成功交易先反馈，再关闭并释放输入；失败只反馈，不改变当前查看状态。</summary>
-    public static bool FinishPurchase(GameModeResult result, RandomBuffView awarded, Action<string> notify, Action close)
+    public static string ScopeIcon(string scope) => scope == "团队" ? "rb_scope_team" : "rb_scope_personal";
+
+    public static string PriceLabel(int cost) => cost < 0 ? $"+{-(long)cost}" : cost.ToString();
+
+    public static string DescriptionName(RandomDescriptionMode mode) => mode switch
+    {
+        RandomDescriptionMode.Simple => "简单",
+        RandomDescriptionMode.Complete => "完整",
+        _ => "详细"
+    };
+
+    public static string SaleLabel(long delta, bool available, bool confirming)
+    {
+        if (!available) return $"余额不足 · 需归还 {-delta} 券";
+        var action = confirming ? "确认退牌" : "退牌";
+        return delta switch
+        {
+            > 0 => $"{action} · 返还 {delta} 券",
+            < 0 => $"{action} · 归还 {-delta} 券",
+            _ => $"{action} · 0 券"
+        };
+    }
+
+    public static string SelectAction(int cost) => cost switch
+    {
+        < 0 => $"点击选择 · 返{-(long)cost}券",
+        0 => "点击选择 · 免费",
+        _ => $"点击选择 · {cost} 券"
+    };
+
+    /// <summary>成功交易先反馈；本回合还有购买机会时保留菜单。</summary>
+    public static bool FinishPurchase(GameModeResult result, RandomBuffView awarded, Action<string> notify, Action close,
+        bool closeAfterPurchase = true, RandomDescriptionMode mode = RandomDescriptionMode.Complete)
     {
         if (!result.Success)
         {
@@ -43,11 +83,12 @@ public static class RandomMenuPresentation
         }
         // The offer snapshot describes the awarded level; a successful purchase validated its revision.
         // Pack the details together so every catalog paragraph doesn't take its own chat line.
-        var detail = string.Join(" ", awarded.DetailedDescription.Split('\n',
+        var detail = string.Join(" ", awarded.Description(mode).Split('\n',
             StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
+        if (mode != RandomDescriptionMode.Simple) detail = RandomDescriptionRendering.ChatText(detail, awarded.Quality);
         notify($"{result.Message}\n{detail}");
-        close();
-        return true;
+        if (closeAfterPurchase) close();
+        return closeAfterPurchase;
     }
 
     public static string QualityName(string quality) => quality switch
@@ -61,7 +102,7 @@ public static class RandomMenuPresentation
     public static IReadOnlyDictionary<string, int> CountCategories(IEnumerable<RandomBuffView> owned) =>
         Count(owned, Categories, buff => buff.Category);
 
-    private static IReadOnlyDictionary<string, int> Count(IEnumerable<RandomBuffView> owned, string[] keys, Func<RandomBuffView, string> select)
+    private static IReadOnlyDictionary<string, int> Count(IEnumerable<RandomBuffView> owned, IReadOnlyList<string> keys, Func<RandomBuffView, string> select)
     {
         var result = keys.ToDictionary(key => key, _ => 0, StringComparer.Ordinal);
         foreach (var buff in owned.DistinctBy(buff => buff.Key))
@@ -77,7 +118,7 @@ public static class RandomMenuPresentation
     private static IEnumerable<string> TextUnits(string paragraph)
     {
         // Keep a number with its decimal part and unit when the short card wraps.
-        var groups = System.Text.RegularExpressions.Regex.Split(paragraph, @"([0-9]+(?:[.．][0-9]+)?(?:[%％秒次点颗发张米券级])?)");
+        var groups = System.Text.RegularExpressions.Regex.Split(paragraph, @"([0-9]+(?:[.．][0-9]+)?(?:单位|[%％秒次点颗发张券级])?)");
         for (var i = 0; i < groups.Length; i++)
         {
             if (i % 2 == 1) { yield return groups[i]; continue; }

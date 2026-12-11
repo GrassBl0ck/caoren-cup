@@ -235,6 +235,23 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private bool HandlePreferenceClick(CCSPlayerController player, string id, IMenuHudSurface surface)
     {
+        if (id.StartsWith("settings_random_", StringComparison.Ordinal))
+        {
+            var mode = id switch
+            {
+                "settings_random_simple" => RandomDescriptionMode.Simple,
+                "settings_random_complete" => RandomDescriptionMode.Complete,
+                _ => RandomDescriptionMode.Detailed
+            };
+            try { _preferences.SetRandomDescription(player.SteamID.ToString(), mode); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Logger.LogWarning(ex, "Could not persist a Random Brawl description preference");
+                Chat(player.SteamID.ToString(), "设置暂时无法保存，请稍后再试。");
+            }
+            RenderPersonalSettings(player, surface);
+            return true;
+        }
         var alpha = id.StartsWith("settings_alpha_", StringComparison.Ordinal);
         var volume = id.StartsWith("settings_volume_", StringComparison.Ordinal);
         if (!alpha && !volume) return false;
@@ -259,6 +276,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var preference = _preferences.Get(player.SteamID.ToString());
         surface.SetVariable(player, "settings_alpha", preference.Transparency + "%");
         surface.SetVariable(player, "settings_volume", preference.Volume + "%");
+        surface.SetClass(player, "settings_random_simple", "CaorenTabSelected", preference.RandomDescription == RandomDescriptionMode.Simple);
+        surface.SetClass(player, "settings_random_detailed", "CaorenTabSelected", preference.RandomDescription == RandomDescriptionMode.Detailed);
+        surface.SetClass(player, "settings_random_complete", "CaorenTabSelected", preference.RandomDescription == RandomDescriptionMode.Complete);
         foreach (var prefix in new[] { "settings_alpha_", "settings_volume_" })
         {
             var value = prefix == "settings_alpha_" ? preference.Transparency : preference.Volume;

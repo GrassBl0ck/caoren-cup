@@ -28,8 +28,8 @@ public static class RandomRoundCash
     private static GameModeCvarDefinition Fixed(string name, GameModeCvarType type) =>
         new(name, type, "0", WebEditable: false, GameEditable: false);
 
-    public static int EndBalance(int current, int walletLimit) =>
-        (int)Math.Clamp((long)current + Payout, 0, Math.Max(0, walletLimit));
+    public static int EndBalance(int current, int walletLimit, int bonus = 0) =>
+        (int)Math.Clamp((long)current + Payout + Math.Max(0, bonus), 0, Math.Max(0, walletLimit));
 }
 
 public sealed partial class CaorenCupRandomPlugin
@@ -40,7 +40,8 @@ public sealed partial class CaorenCupRandomPlugin
         foreach (var player in Utilities.GetPlayers().Where(Participant))
         {
             if (player.InGameMoneyServices is not { } wallet) continue;
-            var balance = RandomRoundCash.EndBalance(wallet.Account, maximum);
+            var bonus = RandomReferenceRules.Salary(_match.Level(Id(player), ReferenceBuffs.Salary));
+            var balance = RandomRoundCash.EndBalance(wallet.Account, maximum, bonus);
             SetWallet(player, wallet, balance);
         }
     }

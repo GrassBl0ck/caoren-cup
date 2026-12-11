@@ -6,7 +6,7 @@ namespace CaorenCup.Features.InGameMenu;
 
 public sealed partial class CaorenCupInGameMenuPlugin
 {
-    private sealed record GuideCopy(string Title, string Flow, string Goals, string Controls);
+    private sealed record GuideCopy(string Title, string Flow, string Goals, string Controls, string? Rules = null);
 
     private static readonly IReadOnlyDictionary<string, GuideCopy> FirstRoundGuideCopy =
         new Dictionary<string, GuideCopy>(StringComparer.OrdinalIgnoreCase)
@@ -26,15 +26,18 @@ public sealed partial class CaorenCupInGameMenuPlugin
             ["duel"] = new("单挑",
                 "在同一地图分武器阶段打回合，完成本场配置的全部回合后按比分结算。",
                 "按当前阶段的枪械规则交战；一些换枪选择只在下一回合生效。双方协商类武器按提示确认。",
-                "用 /gm duel help 查本模式规则，用 /guns 查可选枪械。"),
+                "用 /duel 查本模式规则，用 /guns 查可选枪械。"),
             ["chaos"] = new("规则轮盘",
                 "全场共用一组规则。换组时卡牌分批划过，开打前没播完就用小窗继续；本轮规则已生效。",
                 "看到规则再决定怎么打。卡面给机制摘要，聊天公布细节和实际数值；输赢仍按本场赛制结算。",
                 "用 /chaosinfo 回看当前效果。轮盘自动抽取，没有需要按键选牌的步骤。"),
             ["random"] = new("随机乱斗",
-                "打完整场回合，每轮用自己的强化券抽选并买入强化。首回合关掉指引后才弹选牌，后续在冻结期自动弹出。",
-                "用强化券购买或升级。买入或明确跳过才算完成，仅关菜单不算；强化和换边以本局状态为准。",
-                "用 /randombuffs 查看强化，/rbkeys 查主动技能键，/rbskill 加技能名可手动发动。"),
+                "比赛打满24回合。首回合看完或跳过指引后打开选牌，之后在回合冻结期自动打开。",
+                "每回合最多购买两张强化，同名强化每回合限购一次。买满两张或主动跳过才算选完，关闭选牌不算。",
+                "用 /randombuffs 打开选牌，用 /rbkeys 查看主动技能键。也可以输入 /rbskill 加技能名发动。",
+                "距离：没有加减速时，持刀在平地直走1秒约250单位。\n" +
+                "百分比：未另行说明时按基础值计算。先结算基础属性升级，再按该数值计算强化的百分比加成。\n" +
+                "联动：一个强化的效果可以触发其他强化，但必须满足后者的条件，并遵守牌面明说的限制。效果不会无限循环；牌面明确写出的限次连锁照常结算。"),
             ["ability"] = new("异能模式",
                 "在房间完成职业禁选和分配，开打前核对自己的职业。比赛仍按本局地图目标、回合和阵营结算。",
                 "不同职业有不同被动与主动效果。看清技能说明、可用时机和充能，再决定何时使用。",
@@ -90,6 +93,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
             _firstGuideSurface.SetVariable(player, "guide_mode_flow", copy.Flow);
             _firstGuideSurface.SetVariable(player, "guide_mode_goals", copy.Goals);
             _firstGuideSurface.SetVariable(player, "guide_mode_controls", copy.Controls);
+            _firstGuideSurface.SetVariable(player, "guide_mode_rules", copy.Rules ?? "");
+            _firstGuideSurface.SetClass(player, "guide_rules", "Hidden", copy.Rules is null);
             _firstGuideSurface.SetClass(player, "dialog", "Hidden", false);
             _firstGuideSurface.SetInputCapture(player, true);
             _openFirstGuides[player.SteamID] = guide.Sequence;

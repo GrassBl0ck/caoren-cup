@@ -1,5 +1,10 @@
 namespace CaorenCup.Contracts;
 
+public static class GameModeDefaults
+{
+    public const int WarmupSeconds = 20;
+}
+
 public enum GameModeLifecycleState
 {
     Lobby,
@@ -75,8 +80,14 @@ public interface ICaorenCupGameModeProvider
     GameModeDescriptor Descriptor { get; }
     GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context);
     GameModeResult OnWarmupStarted(GameModeRuntimeContext context);
+    GameModeResult VerifyWarmup(GameModeRuntimeContext context) => GameModeResult.Ok(string.Empty);
     GameModeResult OnLiveStarted(GameModeRuntimeContext context);
     GameModeResult OnStopped(GameModeRuntimeContext context);
+}
+
+public interface ICaorenCupGameModeOptionsProvider
+{
+    GameModeResult ParseOptions(IReadOnlyList<string> args, out IReadOnlyDictionary<string, string> options);
 }
 
 
@@ -100,6 +111,7 @@ public interface ICaorenCupGameModeRuntime
     GameModeResult SelectMode(string modeId);
     GameModeResult SetOverride(string name, string value, bool webSource);
     GameModeResult Start(string? mapName = null, int? warmupSeconds = null);
+    void ReapplyWarmupSettings(string modeId) { }
     GameModeResult Stop();
     string GetStatusText();
 }
@@ -160,6 +172,23 @@ public static class CaorenCupGameModeRegistry
 
 public static class GameModeCvarValidator
 {
+    public static bool MatchesAppliedValue(string? actual, string expected)
+    {
+        if (string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)) return true;
+        if (actual is null) return false;
+        static string Normalize(string value) => value.ToLowerInvariant() switch
+        {
+            "true" => "1",
+            "false" => "0",
+            _ => value,
+        };
+        var style = System.Globalization.NumberStyles.Float;
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+        return double.TryParse(Normalize(actual), style, culture, out var value) &&
+            double.TryParse(Normalize(expected), style, culture, out var target) &&
+            Math.Abs(value - target) <= 0.00001;
+    }
+
     public static GameModeResult Validate(
         GameModeDescriptor descriptor,
         IReadOnlyDictionary<string, string> overrides,

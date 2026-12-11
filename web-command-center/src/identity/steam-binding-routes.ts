@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { fetch as proxyFetch, ProxyAgent } from 'undici';
 import type { LobbyIdentityService } from './identity-service';
-import { isVerifiedSteamIdentity, type IdentityRecord } from './identity-types';
+import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord } from './identity-types';
 import { steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
 
 type CenterSession = { identityId: string; sessionId: string };
@@ -56,9 +56,7 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
         const session = await dependencies.authenticate(req, res);
         if (!session) return;
         const identity = dependencies.service.getIdentity(session.identityId);
-        const steamIds = identity?.additionalSteamIds?.slice() ?? [];
-        if (identity?.steamId && identity.gameBoundAt) steamIds.unshift(identity.steamId);
-        res.json({ success: true, available: authorizedOrigin(req), steamIds });
+        res.json({ success: true, available: authorizedOrigin(req), steamIds: verifiedSteamIds(identity) });
     });
 
     app.post(`${PREFIX}/start`, dependencies.sameOrigin, async (req, res) => {

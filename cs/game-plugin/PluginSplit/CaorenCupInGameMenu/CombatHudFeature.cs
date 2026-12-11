@@ -103,7 +103,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private static CombatHudContent? ReadCombat(CCSPlayerController player)
     {
         if (CaorenCupRandomAccess.TryGet() is { IsRunning: true } random)
-            return random.GetView(player) is { } view ? CombatHudContent.FromRandom(view) : null;
+        {
+            var description = CaorenCupPreferencesAccess.TryGet()?.Get(player.SteamID.ToString()).RandomDescription
+                ?? RandomDescriptionMode.Detailed;
+            return random.GetView(player) is { } view ? CombatHudContent.FromRandom(view, description) : null;
+        }
         if (CaorenCupAbilityAccess.TryGet() is ICombatAbilityHud ability && ability.GetHud(player) is { } role)
             return CombatHudContent.FromAbility(role);
         return null;
@@ -157,6 +161,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
             paint.Style(_combat, player, id + "_icon", "empty", item.Icon.Length == 0 ? "NoIcon" : "");
             paint.Text(_combat, player, id + "_label", item.Caption);
             paint.Text(_combat, player, id + "_hint", item.Name + " · " + item.Hint);
+            var styled = data.Mode == "random" && view.Held;
+            paint.Style(_combat, player, id, "buff_text", styled ? "RbHudUsesStyles" : "");
+            if (styled)
+            {
+                paint.Text(_combat, player, $"rb_tip_{id}_title", item.Name);
+                var page = RandomDescriptionRendering.Preview(RandomDescriptionRendering.Pages(item.Hint, item.ColorNumbers, 11, 4));
+                RandomDescriptionRendering.Paint(paint, _combat, player, "rb_tip_" + id, item.Quality, page, 4);
+            }
         }
         for (var i = 0; i < CombatHudContent.CompactBuffCount; i++)
             Slot("buff_" + i, data.Buffs.ElementAtOrDefault(i));
@@ -169,7 +181,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         paint.Style(_combat, player, "collection", "visible", view.Expanded ? "HudVisible" : "");
         if (view.Expanded)
         {
-            for (var i = 0; i < 68; i++) Slot("all_" + i, data.Buffs.ElementAtOrDefault(i));
+            for (var i = 0; i < RandomCollectionSlots; i++) Slot("all_" + i, data.Buffs.ElementAtOrDefault(i));
         }
         var detail = view.DetailKey is null ? null : view.Items.Values.FirstOrDefault(x => x.Key == view.DetailKey);
         if (detail is null) view.ClearDetail();
@@ -178,6 +190,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
         {
             paint.Text(_combat, player, "hud_title", detail.Name);
             paint.Text(_combat, player, "hud_description", detail.Detail);
+            paint.Style(_combat, player, "detail", "buff_text", data.Mode == "random" ? "RbHudUsesStyles" : "");
+            if (data.Mode == "random")
+            {
+                var page = RandomDescriptionRendering.Preview(RandomDescriptionRendering.Pages(detail.Detail, detail.ColorNumbers, 22, 14));
+                RandomDescriptionRendering.Paint(paint, _combat, player, "rb_combat_detail", detail.Quality, page, 14);
+            }
         }
     }
 

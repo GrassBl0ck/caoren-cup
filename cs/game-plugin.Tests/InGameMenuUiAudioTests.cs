@@ -197,7 +197,8 @@ public sealed class InGameMenuUiAudioTests
                 {
                     Assert.Matches("^random_owned_item_[0-9]+$", buttonId);
                     Assert.Equal("RbOwnedRow", (string?)host.Attribute("class"));
-                    Assert.Contains(button.Elements("Label"), label => (string?)label.Attribute("class") == "RbOwnedDescription");
+                    Assert.Contains(button.Elements("Label"), label => ((string?)label.Attribute("class") ?? "").Split(' ').Contains("RbOwnedDescription"));
+                    Assert.Contains(button.Elements("Panel"), panel => ((string?)panel.Attribute("class") ?? "").Split(' ').Contains("RbStyledDescription"));
                     continue;
                 }
                 Assert.Equal(buttonId + "_host", (string?)host.Attribute("id"));

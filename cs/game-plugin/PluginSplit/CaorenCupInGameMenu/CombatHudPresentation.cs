@@ -3,7 +3,10 @@ using CaorenCup.Contracts;
 namespace CaorenCup.Features.InGameMenu;
 
 public sealed record CombatHudItem(string Key, string Icon, string Quality, string Caption, string Name,
-    string Hint, string Detail);
+    string Hint, string Detail)
+{
+    public bool ColorNumbers { get; init; }
+}
 
 public sealed record CombatHudContent(string Mode, IReadOnlyList<CombatHudItem> Buffs, IReadOnlyList<CombatHudItem> Skills,
     CombatHudItem? Intel)
@@ -11,7 +14,7 @@ public sealed record CombatHudContent(string Mode, IReadOnlyList<CombatHudItem> 
     public const int CompactBuffCount = 6;
     public bool Empty => Buffs.Count == 0 && Skills.Count == 0 && Intel is null;
 
-    public static CombatHudContent FromRandom(RandomPlayerView player)
+    public static CombatHudContent FromRandom(RandomPlayerView player, RandomDescriptionMode descriptions = RandomDescriptionMode.Detailed)
     {
         var states = player.Skills.ToDictionary(s => s.Key);
         var buffs = new List<CombatHudItem>();
@@ -19,12 +22,13 @@ public sealed record CombatHudContent(string Mode, IReadOnlyList<CombatHudItem> 
         foreach (var buff in player.Owned.OrderByDescending(b => "DCBAS".IndexOf(b.Quality, StringComparison.Ordinal))
                      .ThenBy(b => CardNumber(b.DisplayId)).ThenBy(b => b.Key, StringComparer.Ordinal))
         {
-            var level = $"Lv.{buff.Level}";
-            var title = $"{buff.Name} {level}";
+            var level = $"{buff.Level}级";
+            var title = RandomMenuPresentation.CardTitle(buff);
             var status = states.GetValueOrDefault(buff.Key)?.Status;
             var caption = buff.Active ? Join(title, status) : level;
-            var item = new CombatHudItem(buff.Key, buff.Key, buff.Quality, caption, title,
-                buff.SimpleDescription, Join(status, buff.DetailedDescription));
+            var description = buff.Description(descriptions);
+            var item = new CombatHudItem(buff.Key, buff.Key, buff.Quality, caption, title, description, Join(status, description))
+                { ColorNumbers = descriptions != RandomDescriptionMode.Simple };
             (buff.Active ? skills : buffs).Add(item);
         }
         return new("random", buffs, skills, null);

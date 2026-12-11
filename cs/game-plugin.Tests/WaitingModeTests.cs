@@ -123,15 +123,19 @@ public sealed class WaitingModeTests
         try
         {
             runtime.StartDefaultWaitingMode();
+            Assert.Equal("当前模式：deathmatch | 状态：运行中", runtime.GetStatusText());
             Assert.True(runtime.SelectMode(formal.Descriptor.Id).Success);
             Assert.Equal("deathmatch", runtime.RunningWaitingMode?.Id);
+            Assert.Equal("当前模式：deathmatch | 状态：运行中 | 已选：formal（待开赛）", runtime.GetStatusText());
             Assert.True(runtime.SuppressAutomaticBots);
             Assert.True(runtime.Start().Success);
+            Assert.Equal("当前模式：formal | 状态：热身中（1 秒）", runtime.GetStatusText());
             Assert.False(runtime.SuppressAutomaticBots);
             Assert.Null(runtime.RunningWaitingMode);
             Assert.NotNull(timer);
             timer();
             Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
+            Assert.Equal("当前模式：formal | 状态：比赛中", runtime.GetStatusText());
             Assert.True(runtime.FinishLiveMatch()?.Success);
             Assert.Equal("warmup", runtime.RunningWaitingMode?.Id);
             Assert.True(runtime.SuppressAutomaticBots);

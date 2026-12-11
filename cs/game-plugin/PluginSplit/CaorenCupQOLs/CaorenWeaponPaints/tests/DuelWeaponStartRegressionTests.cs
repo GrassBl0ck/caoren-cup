@@ -41,6 +41,7 @@ public sealed class DuelWeaponStartRegressionTests
     [InlineData("steam")]
     [InlineData("connection")]
     [InlineData("respawn")]
+    [InlineData("same-pawn-new-life")]
     [InlineData("team")]
     [InlineData("round-map-stop")]
     public void Old_refresh_identity_is_rejected(string changed)
@@ -50,6 +51,7 @@ public sealed class DuelWeaponStartRegressionTests
             "steam" => Identity with { SteamId = Identity.SteamId + 1 },
             "connection" => Identity with { Controller = Identity.Controller + 32768 },
             "respawn" => Identity with { Pawn = Identity.Pawn + 32768 },
+            "same-pawn-new-life" => Identity with { LifeGeneration = Identity.LifeGeneration + 1 },
             "team" => Identity with { Team = 3 },
             "round-map-stop" => Identity with { Generation = Identity.Generation + 1 },
             _ => throw new ArgumentOutOfRangeException(nameof(changed))
@@ -79,6 +81,8 @@ public sealed class DuelWeaponStartRegressionTests
         Assert.DoesNotContain("AddEntityIOEvent(", refresh);
         Assert.DoesNotContain("ExecuteClientCommand(", refresh + gloves);
         Assert.Contains("CanRefreshPlayer(player, identity)", gloves);
+        Assert.True(gloves.IndexOf("AddTimer(0.08f", StringComparison.Ordinal) <
+                    gloves.IndexOf("pawn.EconGloves", StringComparison.Ordinal));
 
         var runtime = ReadSource("PluginRuntime.cs");
         var spawn = Slice(runtime, "private HookResult OnPlayerSpawn(", "private HookResult OnRoundStart(");
