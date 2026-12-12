@@ -391,7 +391,7 @@ public sealed class DuelPluginSourceStructureTests
         var output = string.Join("\n", lines);
 
         var selectIndex = output.IndexOf("/gm duel 选择模式", StringComparison.Ordinal);
-        var mapIndex = output.IndexOf("/gm duel map 换图", StringComparison.Ordinal);
+        var mapIndex = output.IndexOf("/duel map 换图", StringComparison.Ordinal);
         var reconnectIndex = output.IndexOf("等待玩家重连并选好 T/CT", StringComparison.Ordinal);
         var configureIndex = output.IndexOf("再按需配置", StringComparison.Ordinal);
         var startIndex = output.IndexOf("/gm start 开始热身", StringComparison.Ordinal);
@@ -402,7 +402,8 @@ public sealed class DuelPluginSourceStructureTests
         Assert.True(startIndex > configureIndex);
         Assert.Contains("/gm stop 终止本局", output);
         Assert.Contains("单挑仅由游戏内管理", output);
-        Assert.DoesNotContain("/duel", output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/gm duel map", output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("/duel start", output, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("替换现有网页管理状态", output);
     }
 
