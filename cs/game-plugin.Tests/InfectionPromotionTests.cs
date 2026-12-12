@@ -12,14 +12,16 @@ public sealed class InfectionPromotionTests
         using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "maps", "de_dust2.territory.json"));
         var map = InfectionTerritoryMap.LoadOfflineCandidate(input);
         var session = new InfectionTerritorySession(map, new(60, 144, 4), 0, new Random(12));
-        var painted = new List<(int Edge, bool First, bool Second)>();
-        void Paint(int edge, bool first, bool second) => painted.Add((edge, first, second));
+        var painted = new List<(int Edge, InfectionTerritorySide First, InfectionTerritorySide Second)>();
+        void Paint(int edge, InfectionTerritorySide first, InfectionTerritorySide second) => painted.Add((edge, first, second));
         session.Observe(1, () => new Dictionary<string, InfectionTerritoryPresence> { ["b-site"] = InfectionTerritoryPresence.T },
             _ => false, Paint, _ => { });
         Assert.Contains(painted, p => IsBSite(p.Edge) && p.First != p.Second);
         painted.Clear();
 
         Assert.Equal(InfectionPurification.AlreadyGuard, session.Purify("ct-home", () => throw new InvalidOperationException(), Paint));
+        Assert.Empty(painted);
+        Assert.Equal(InfectionPurification.Unavailable, session.Purify("a-site", () => ["b-site"], Paint));
         Assert.Empty(painted);
         Assert.Equal(InfectionPurification.Purified, session.Purify("b-site", () => ["t-home", "ct-home", "b-site"], Paint));
         Assert.NotEmpty(painted);

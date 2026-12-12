@@ -6,119 +6,121 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCup.Gamemodes.Infection;
 
+// Shared by the supply/marker visuals, not used to draw territory walls.
 internal readonly record struct CurtainBand(Vector3 Start, Vector3 End, Color Color);
+internal readonly record struct CurtainFace(Vector3 Origin, float Yaw, InfectionTerritorySide Color);
 
 internal static class InfectionCurtainGeometry
 {
-    private static readonly Color InfectedColor = Color.FromArgb(160, 255, 73, 81);
-    private static readonly Color GuardColor = Color.FromArgb(150, 64, 220, 141);
-
-    internal static IReadOnlyList<CurtainBand> MakeBands(Vector3 first, Vector3 second, bool firstRed, bool secondRed, float width)
+    internal static CurtainFace[] MakeFaces(Vector3 first, Vector3 second,
+        InfectionTerritorySide firstSide, InfectionTerritorySide secondSide)
     {
-        if (firstRed == secondRed || !Finite(first) || !Finite(second) ||
-            !float.IsFinite(width) || width < 24 || width > 192 || Math.Abs(first.Z - second.Z) > 48)
-            return Array.Empty<CurtainBand>();
+        if (firstSide == secondSide || !Finite(first) || !Finite(second) || Math.Abs(first.Z - second.Z) > 48)
+            return [];
 
         var axis = new Vector3(second.X - first.X, second.Y - first.Y, 0);
-        if (axis.LengthSquared() < 1) return Array.Empty<CurtainBand>();
+        if (!Finite(axis) || axis.LengthSquared() < 1) return [];
         axis = Vector3.Normalize(axis);
-        var rail = new Vector3(-axis.Y, axis.X, 0) * (width / 2);
-        var center = (first + second) / 2;
-        return new[]
-        {
-            Make(firstRed, -2, 14), Make(firstRed, -2, 42), Make(firstRed, -2, 71),
-            Make(secondRed, 2, 14), Make(secondRed, 2, 42), Make(secondRed, 2, 71),
-        };
-
-        CurtainBand Make(bool red, float inset, float height)
-        {
-            var middle = center + axis * inset + Vector3.UnitZ * height;
-            return new CurtainBand(middle - rail, middle + rail, red ? InfectedColor : GuardColor);
-        }
+        var center = first + (second - first) / 2 + Vector3.UnitZ;
+        return
+        [
+            // Each fixed face points into the viewer's region and uses the far region's color.
+            new(center - axis, Yaw(-axis), secondSide),
+            new(center + axis, Yaw(axis), firstSide),
+        ];
     }
 
-    private static bool Finite(Vector3 v)
-        => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
+    private static float Yaw(Vector3 orientation) => MathF.Atan2(orientation.Y, orientation.X) * 180 / MathF.PI;
+    private static bool Finite(Vector3 p) => float.IsFinite(p.X) && float.IsFinite(p.Y) && float.IsFinite(p.Z);
 }
 
-// Pass-through cosmetic beams only; never spawns a physics prop or modifies a map entity.
-internal sealed class InfectionCurtainEntities
+internal sealed class InfectionCurtainEntities(Action<string, Exception> logFailure)
 {
-    private readonly Dictionary<string, List<CHandle<CBeam>>> _edges = new(StringComparer.Ordinal);
-    private readonly Action<string, Exception> _logFailure;
+    private readonly Dictionary<int, List<CHandle<CDynamicProp>>> _edges = [];
+    private bool _wallCreationUnavailable;
 
-    internal InfectionCurtainEntities(Action<string, Exception> logFailure) => _logFailure = logFailure;
-
-    // Called only when this adjacency changes faction; an unchanged contest does not repaint.
-    internal void Set(string id, IReadOnlyList<CurtainBand> bands)
+    internal static string Model(InfectionTerritorySide color) => color switch
     {
-        Clear(id);
-        if (bands.Count == 0) return;
-        var created = new List<CHandle<CBeam>>(bands.Count);
+        InfectionTerritorySide.T => "models/caoren/infection/territory_wall.vmdl",
+        InfectionTerritorySide.CT => "models/caoren/infection/territory_wall_green.vmdl",
+        InfectionTerritorySide.Neutral => "models/caoren/infection/territory_wall_gray.vmdl",
+        _ => throw new ArgumentOutOfRangeException(nameof(color)),
+    };
+
+    internal static void CreateFace(CurtainFace face, List<CHandle<CDynamicProp>> owned)
+    {
+        if (Utilities.CreateEntityByName<CDynamicProp>("prop_dynamic") is not { IsValid: true } entity)
+            throw new InvalidOperationException("无法创建领地光幕。");
+
+        owned.Add(new(entity.EntityHandle.Raw)); // Track before entering native spawn or networking.
+        var model = Model(face.Color);
+        using var keys = new CEntityKeyValues();
+        keys.SetString("model", model);
+        keys.SetInt("solid", 0);
+        keys.SetUInt("spawnflags", 256);
+        entity.DispatchSpawn(keys);
+        if (entity is not { IsValid: true, Collision: { } collision } ||
+            entity.CBodyComponent?.SceneNode?.GetSkeletonInstance().ModelState.ModelName != model)
+            throw new InvalidOperationException("领地光幕模型未载入。");
+
+        collision.SolidType = SolidType_t.SOLID_NONE;
+        collision.EnablePhysics = 0;
+        entity.TakesDamage = false;
+        if (collision.SolidType != SolidType_t.SOLID_NONE || collision.EnablePhysics != 0)
+            throw new InvalidOperationException("领地光幕碰撞未关闭。");
+
+        entity.Teleport(InfectionLiveNavigation.ToNative(face.Origin), new QAngle(0, face.Yaw, 0), null);
+    }
+
+    internal void Set(int portal, IReadOnlyList<CurtainFace> faces)
+    {
+        if (_edges.TryGetValue(portal, out var current))
+        {
+            RemoveFaces(current);
+            _edges.Remove(portal);
+        }
+
+        if (faces.Count == 0 || _wallCreationUnavailable) return;
+        var owned = new List<CHandle<CDynamicProp>>(faces.Count);
+        _edges.Add(portal, owned);
         try
         {
-            foreach (var band in bands)
-            {
-                var entity = Utilities.CreateEntityByName<CBeam>("beam");
-                if (entity is not { IsValid: true }) throw new InvalidOperationException("无法创建生化边界光带。");
-                created.Add(new CHandle<CBeam>(entity.EntityHandle.Raw));
-                entity.Render = band.Color;
-                entity.Width = 4f;
-                entity.EndWidth = 4f;
-                entity.Teleport(new Vector(band.Start.X, band.Start.Y, band.Start.Z));
-                entity.EndPos.X = band.End.X;
-                entity.EndPos.Y = band.End.Y;
-                entity.EndPos.Z = band.End.Z;
-                entity.BeamType = BeamType_t.BEAM_POINTS;
-                entity.RenderMode = RenderMode_t.kRenderTransAlpha;
-                entity.DispatchSpawn();
-                entity.Damage = 0;
-                entity.TurnedOff = false;
-                if (entity.Collision is { } collision) collision.SolidType = SolidType_t.SOLID_NONE;
-            }
-            _edges.Add(id, created);
+            foreach (var face in faces) CreateFace(face, owned);
         }
         catch (Exception error)
         {
-            Remove(id, created);
-            if (created.Count > 0) _edges[id] = created;
-            _logFailure(id, error);
-            throw;
+            _wallCreationUnavailable = true;
+            RemoveFaces(owned);
+            _edges.Remove(portal);
+            logFailure($"领地光幕资源未载入或创建失败（边界 {portal}）；保留领地和复活规则", error);
         }
-    }
-
-    internal void Clear(string id)
-    {
-        if (!_edges.TryGetValue(id, out var handles)) return;
-        Remove(id, handles);
-        if (handles.Count != 0) throw new InvalidOperationException($"生化边界 {id} 尚未完全清理。");
-        _edges.Remove(id);
     }
 
     internal void ClearAll()
     {
-        foreach (var id in _edges.Keys.ToArray())
-        {
-            var handles = _edges[id];
-            Remove(id, handles);
-            if (handles.Count == 0) _edges.Remove(id);
-        }
-        if (_edges.Count > 0) throw new InvalidOperationException("仍有生化边界需要清理。");
-    }
-
-    private void Remove(string id, List<CHandle<CBeam>> handles)
-    {
-        for (var i = handles.Count - 1; i >= 0; i--)
+        List<Exception> failures = [];
+        foreach (var (portal, faces) in _edges.ToArray())
         {
             try
             {
-                if (handles[i].Value is { IsValid: true } beam) beam.Remove();
-                handles.RemoveAt(i);
+                RemoveFaces(faces);
+                _edges.Remove(portal);
             }
             catch (Exception error)
             {
-                _logFailure(id, error);
+                failures.Add(error);
             }
+        }
+        _wallCreationUnavailable = false;
+        if (failures.Count != 0) throw new AggregateException("领地光幕仍需清理。", failures);
+    }
+
+    internal static void RemoveFaces(List<CHandle<CDynamicProp>> faces)
+    {
+        for (var i = faces.Count - 1; i >= 0; i--)
+        {
+            if (faces[i].Value is { IsValid: true } entity) entity.Remove();
+            faces.RemoveAt(i);
         }
     }
 }

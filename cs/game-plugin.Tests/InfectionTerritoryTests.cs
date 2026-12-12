@@ -46,6 +46,82 @@ public sealed class InfectionTerritoryTests
         Assert.Equal(InfectionSpawnTier.NativeT, session.SelectSpawn(_ => InfectionSpawnClearance.Clear).Tier);
     }
 
+    [Fact]
+    public void Unclaimed_territory_starts_gray_and_either_team_can_capture_it()
+    {
+        var map = LoadDistributedMap();
+        var round = new InfectionTerritoryRound(map, TimeSpan.FromSeconds(4));
+        const string site = "b-site";
+        Assert.Equal(InfectionTerritorySide.CT, round.GetState("ct-home").Owner);
+        Assert.Equal(InfectionTerritorySide.T, round.GetState("t-home").Owner);
+        Assert.Equal(InfectionTerritorySide.Neutral, round.GetState(site).Owner);
+        Assert.Equal(InfectionRedSpawnState.NotRed, round.GetState(site).RedSpawnState);
+
+        void Cover(double now, InfectionTerritoryPresence presence) =>
+            round.UpdateCoverage(TimeSpan.FromSeconds(now), new Dictionary<string, InfectionTerritoryPresence> { [site] = presence });
+
+        Cover(0, InfectionTerritoryPresence.Contested);
+        Assert.Equal(InfectionTerritorySide.Neutral, round.GetState(site).Owner);
+        Cover(2, InfectionTerritoryPresence.CT);
+        Assert.Equal(InfectionTerritorySide.CT, round.GetState(site).Owner);
+        round.ResetRound();
+        Cover(0, InfectionTerritoryPresence.T);
+        Assert.Equal(InfectionTerritorySide.T, round.GetState(site).Owner);
+        Assert.Equal(InfectionRedSpawnState.Warning, round.GetState(site).RedSpawnState);
+    }
+
+    [Theory]
+    [InlineData(InfectionTerritoryPresence.T, InfectionTerritoryPresence.CT, InfectionTerritorySide.T, InfectionTerritorySide.CT)]
+    [InlineData(InfectionTerritoryPresence.CT, InfectionTerritoryPresence.T, InfectionTerritorySide.CT, InfectionTerritorySide.T)]
+    public void Empty_is_instant_but_either_enemy_capture_needs_one_uncontested_second(
+        InfectionTerritoryPresence first, InfectionTerritoryPresence attacker,
+        InfectionTerritorySide firstOwner, InfectionTerritorySide winner)
+    {
+        var round = new InfectionTerritoryRound(LoadDistributedMap(), TimeSpan.FromSeconds(4));
+        const string site = "b-site";
+        void Cover(double at, InfectionTerritoryPresence presence) =>
+            round.UpdateCoverage(TimeSpan.FromSeconds(at),
+                new Dictionary<string, InfectionTerritoryPresence> { [site] = presence });
+
+        Cover(0, first);
+        Assert.Equal(firstOwner, round.GetState(site).Owner);
+        Cover(1, attacker);
+        Cover(1.9, attacker);
+        Assert.Equal(winner, round.GetState(site).CaptureTarget);
+        Assert.Equal(TimeSpan.FromMilliseconds(900), round.GetState(site).CaptureProgress);
+        Cover(2, InfectionTerritoryPresence.Contested);
+        Assert.Equal(firstOwner, round.GetState(site).Owner);
+        Assert.Null(round.GetState(site).CaptureTarget);
+        Assert.Equal(TimeSpan.Zero, round.GetState(site).CaptureProgress);
+
+        Cover(2.1, attacker);
+        Cover(2.4, InfectionTerritoryPresence.None);
+        Assert.Null(round.GetState(site).CaptureTarget);
+        Cover(3, attacker);
+        Cover(3.999, attacker);
+        Assert.Equal(firstOwner, round.GetState(site).Owner);
+        Cover(4, attacker);
+        Assert.Equal(winner, round.GetState(site).Owner);
+    }
+
+    [Fact]
+    public void Scheduled_spread_does_not_instantly_complete_a_players_pending_capture()
+    {
+        var map = LoadDistributedMap();
+        var round = new InfectionTerritoryRound(map, TimeSpan.FromSeconds(4));
+        string target = map.ById["t-home"].Neighbors.First(id => map.ById[id].PermanentSide is null);
+        var edge = new InfectionExpansionEdge("t-home", target);
+        round.UpdateCoverage(TimeSpan.Zero, new Dictionary<string, InfectionTerritoryPresence>
+            { [target] = InfectionTerritoryPresence.CT });
+        Assert.Contains(edge, round.GetExpansionOptions());
+
+        round.UpdateCoverage(TimeSpan.FromSeconds(1), new Dictionary<string, InfectionTerritoryPresence>
+            { [target] = InfectionTerritoryPresence.T });
+        Assert.DoesNotContain(edge, round.GetExpansionOptions());
+        Assert.False(round.TryExpandOne(edge));
+        Assert.Equal(InfectionTerritorySide.CT, round.GetState(target).Owner);
+    }
+
     [Theory]
     [InlineData(0.6f, 0.6f)]
     [InlineData(1.3f, 0.8f)]

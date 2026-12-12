@@ -5,26 +5,27 @@ namespace CaorenCup.Gamemodes.Infection;
 // Read only the stock map's nav asset; no extraction, engine hook, or dependency on a Steam install manifest.
 internal static class InfectionNavigationFile
 {
-    internal static string? ReadDust2Hash(string engineGameDirectory)
+    internal static string? ReadHash(string engineGameDirectory, string map)
     {
+        if (!InfectionStockMaps.IsKnown(map)) return null;
         // CSS Server.GameDirectory is the engine's game root, not the csgo content directory.
         var maps = Path.Combine(engineGameDirectory, "csgo", "maps");
-        var loose = Path.Combine(maps, "de_dust2.nav");
+        var loose = Path.Combine(maps, map + ".nav");
         string? looseHash = null;
         if (File.Exists(loose))
         {
             using var stream = File.OpenRead(loose);
             looseHash = Convert.ToHexString(SHA256.HashData(stream));
         }
-        var packed = Path.Combine(maps, "de_dust2.vpk");
+        var packed = Path.Combine(maps, map + ".vpk");
         if (!File.Exists(packed)) return looseHash;
         using var package = File.OpenRead(packed);
-        var packedHash = ReadMapPackage(package);
+        var packedHash = ReadMapPackage(package, map);
         // An ambiguous override is not proof of the runtime revision.
         return looseHash is not null && packedHash is not null && looseHash != packedHash ? null : packedHash ?? looseHash;
     }
 
-    internal static string? ReadMapPackage(Stream package)
+    internal static string? ReadMapPackage(Stream package, string map)
     {
         using var reader = new BinaryReader(package, System.Text.Encoding.UTF8, leaveOpen: true);
         if (reader.ReadUInt32() != 0x55aa1234) throw new InvalidDataException("Invalid map VPK signature.");
@@ -50,7 +51,7 @@ internal static class InfectionNavigationFile
             uint offset = reader.ReadUInt32(), length = reader.ReadUInt32();
             if (reader.ReadUInt16() != 0xffff || package.Position + preloadLength > treeEnd)
                 throw new InvalidDataException("Invalid map VPK entry.");
-            if (ext != "nav" || (folder != "maps" && folder != " ") || name != "de_dust2")
+            if (ext != "nav" || (folder != "maps" && folder != " ") || name != map)
             {
                 package.Position += preloadLength;
                 continue;

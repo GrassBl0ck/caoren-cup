@@ -96,8 +96,8 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
       return res.status(400).json({ success: false, error: `模式尚未加载：${matchOptions.gameModeId}`, phase });
     }
     const requestedMap = String(req.body?.mapName || '').trim() || undefined;
-    const infectionMap = deps.getCurrentMap?.()?.trim().toLowerCase() || GAME_MODE_MANIFESTS.infection.requiredMap;
-    if (matchOptions.gameModeId === 'infection' && requestedMap && requestedMap.toLowerCase() !== infectionMap) {
+    const infectionMap = deps.getCurrentMap?.()?.trim().toLowerCase();
+    if (matchOptions.gameModeId === 'infection' && (!infectionMap || (requestedMap && requestedMap.toLowerCase() !== infectionMap))) {
       return res.status(400).json({ success: false, error: '生化只能在服务器当前已启用的原版地图开赛，请先切图。', phase });
     }
     deps.enqueuePluginCommand('GAME_MODE_START', {

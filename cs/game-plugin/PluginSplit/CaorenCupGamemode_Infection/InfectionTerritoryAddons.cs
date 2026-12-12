@@ -15,6 +15,7 @@ internal sealed class InfectionTerritoryAddons : IInfectionRoundEffects
     private readonly InfectionTerritoryTuning _tuning;
     private readonly Action<string, Exception?> _log;
     private InfectionTerritorySession? _session;
+    private readonly Dictionary<int, (uint Pawn, double NextSample, string? Zone)> _hudLocations = [];
 
     internal InfectionTerritoryAddons(string moduleDirectory, InfectionTerritoryTuning tuning, Action<string, Exception?> log)
     {
@@ -58,6 +59,7 @@ internal sealed class InfectionTerritoryAddons : IInfectionRoundEffects
     public void Close()
     {
         _session = null;
+        _hudLocations.Clear();
         _engine.Close();
     }
 
@@ -66,6 +68,19 @@ internal sealed class InfectionTerritoryAddons : IInfectionRoundEffects
         => _engine.OnDamage(victim, info, runtime, now);
     // Caller has already checked that this exact pawn is alive in the authoritative round.
     internal int ProtectionSeconds(uint pawn, double now) => _protection.Remaining(pawn, now);
+
+    internal InfectionTerritoryState? HudTerritory(int slot, CCSPlayerPawn pawn, double now)
+    {
+        if (_session is not { Navigation: { } navigation } session) return null;
+        var handle = pawn.EntityHandle.Raw;
+        if (!_hudLocations.TryGetValue(slot, out var location) || location.Pawn != handle || now >= location.NextSample)
+        {
+            location = (handle, now + InfectionHudSession.RefreshInterval, navigation.TerritoryAt(pawn));
+            _hudLocations[slot] = location;
+        }
+        // Read ownership even when the player's position hasn't changed.
+        return session.StateAt(location.Zone);
+    }
 
     internal Vector3? FindBoxLanding(Func<Vector3, bool> vacant)
     {

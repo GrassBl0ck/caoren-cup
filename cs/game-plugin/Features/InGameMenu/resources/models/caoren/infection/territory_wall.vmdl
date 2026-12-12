@@ -1,0 +1,37 @@
+<!-- kv3 encoding:text:version{e21c7f3c-8a33-41c5-9977-a76d3a32aa0d} format:modeldoc36:version{972dada4-b828-45a4-bb93-7795cf0585da} -->
+{
+    rootNode =
+    {
+        _class = "RootNode"
+        children =
+        [
+            {
+                _class = "MaterialGroupList"
+                children =
+                [
+                    {
+                        _class = "DefaultMaterialGroup"
+                        remaps =
+                        [
+                            { from = "territory_wall_red.vmat" to = "materials/caoren/infection/territory_wall_red.vmat" },
+                        ]
+                        use_global_default = false
+                    },
+                ]
+            },
+            {
+                _class = "RenderMeshList"
+                children =
+                [
+                    {
+                        _class = "RenderMeshFile"
+                        name = "territory_wall"
+                        filename = "models/caoren/infection/territory_wall.smd"
+                        import_scale = 1.0
+                        import_filter = { exclude_by_default = false exception_list = [ ] }
+                    },
+                ]
+            },
+        ]
+    }
+}

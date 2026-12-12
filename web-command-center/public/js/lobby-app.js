@@ -1749,7 +1749,7 @@ if (window._caorenModifiersEnabled !== true) {
             }
 
             if (state.phase === 'PreGameSetup' && state.gameModeRuntime?.modeId === 'infection') {
-                extraDiv.innerHTML = '<p>生化模式正在热身。加入沙二，游戏内会自动分配阵营。</p>';
+                extraDiv.innerHTML = '<p>生化模式正在热身。进服后先选队，至少 3 名玩家选队后自动分配阵营。</p>';
             } else if (state.phase === 'PreGameSetup') {
                 const role = currentPlayer?.gameRole;
                 let html = '';

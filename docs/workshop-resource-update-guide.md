@@ -1,6 +1,6 @@
 # 草人杯菜单与音频：工坊资源更新指南
 
-维护基线：2026-10-22。用于更新已经发布的资源项目；实际工具界面、服务器版本和素材清单应在每次维护前重新核对。
+维护基线：2026-12-11。用于更新已经发布的资源项目；实际工具界面、服务器版本和素材清单应在每次维护前重新核对。
 
 > 2026-10-22 更新：工坊项目现已包含异能 HUD（`caoren_ability_hud.*`）与异能职业分配菜单布局（`admin_ability` 区块），文件总数由 22 增至 24。当前工作树已迁移到 `feat-v1.12-ability`，见第 2 节。
 
@@ -9,12 +9,12 @@
 1. 告诉 Codex 本次要改哪些菜单资源、加入哪些 OGG 音频。
 2. Codex 检查现有内容并备份，保留已发布素材和事件 ID，准备新的独立 Addon、资源清单与验收步骤。
 3. 本地测试新版菜单／音频，确认显示、播放和音量符合要求。
-4. 你打开 Workshop Manager，选中 **3810054981**，点击 **Re-Upload**，提交更新到原项目。
+4. 经用户授权后，优先用 SteamCMD 更新 **3810054981**。需要登录验证时，用户在本机终端或手机完成确认。
 5. 确认上传成功及审核状态，安排服务器获取新版资源的时间窗口。
 6. Codex 核对服务器实际下载、挂载及包内文件；涉及覆盖、重启或换图时先按项目规范确认。
 7. 玩家使用没有手工资源挂载影响的客户端，验证新版菜单和音频，记录结果。
 
-工坊更新的最终提交由你手动执行。源文件、构建产物、上传成功、服务器下载和游戏内验收分别记录。
+工坊发布需有本次授权；可以由 Codex 提交，不把打包当成发布授权。源文件、构建产物、上传成功、服务器下载和游戏内验收分别记录。
 
 ## 2. 固定项目与当前基线
 
@@ -193,25 +193,30 @@ $buildOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\build-' + (G
 
 资源变动验收：菜单不截断、悬浮不改文字、返回／退出正确；新素材能播放，个人 100%／低音量／0% 有相应效果。改变长音频资源时补测暂停接原进度、循环、同通道替换及中途加入；停止不影响正常枪声和脚步。
 
-## 7. 手动更新原工坊项目
+## 7. 使用 SteamCMD 更新原工坊项目
 
-1. 启动 **CS2 Workshop Tools**，选择本次构建报告中的新 Addon，点击 **Launch Tools**。
-2. Asset Browser 右上角 **Tools** → **Counter-Strike 2 Workshop Manager**。
-3. 找到 **Published ID 3810054981**，选中它，点击工具栏 **Re-Upload**。
-4. 核对 **Addon Folder** 是本次新产物，而不是旧时间戳目录。若当前界面不允许切换，截图确认处理方式，保留原项目 ID。
-5. 更新标题／说明／预览图及改动说明，保留适合该项目的 `Custom` 标签；核对可见性。已公开项目不要意外改成好友或隐藏。
-6. 点击 **Contents**，核对布局、样式、声音事件库、音频和 `addoninfo.txt` 都来自本次构建；含异能资源时应能看到 `caoren_ability_hud.vxml_c` 与 `caoren_ability_hud.vcss_c`。不要包含服务器 DLL、日志或凭据。
-7. 你确认内容后手动提交。记录上传成功回执、工坊 ID、资源版本和时间；若等待 Steam 审核，等公开可用后再验证下载。
+默认用 SteamCMD 更新原条目 `3810054981`，不需要启动 CS2。上传范围只含已批准的编译资源。Valve 的工坊说明和分卷格式见 [Steamworks](https://partner.steamgames.com/doc/features/workshop/implementation#SteamCmd) 和 [Source 2 VPK](https://www.source2.wiki/FileFormats/vpk#archive-hashes)。
 
-新建项目的 **New** 用于首次发布。正常维护通过 Re-Upload 沿用 3810054981，避免让服务器和玩家改用另一套 ID。
+### 制作并验证上传目录
 
-可沿用既有识别图：
+从已知可用的公开版本保留下载原件。使用 Python 3.12 或更新版本，并安装 `blake3`，使用已核对的编译 Addon 目录和公开基线，例如：
 
-```text
-release-build/ingamemenu-audio/workshop-ready-20260929/preview.png
+```powershell
+python scripts/prepare-caoren-workshop.py --compiled D:\build\game\csgo_addons\my_addon --reference D:\workshop\content\730\3810054981 --output D:\build\steam-upload --vpkedit "C:\Program Files\VPKEdit\vpkeditcli.exe" --changenote "本次变更"
 ```
 
-页面改动说明写玩家能理解的资源变化，如“调整投票结果间距”“新增某音乐素材”。不要粘贴私人路径、服务器信息、备份记录或内部操作流水。
+输出的 `item/` 只包含目录 VPK、数据分卷及 `publish_data.txt`；`upload.vdf` 和哈希清单在外层，不混入内容目录。脚本先逐字节复现旧包目录索引，用 **1 MiB 数据块的 BLAKE3 前 16 字节**构造校验表，再将实际 VPK 回读与编译产物逐件比对。不要用 `vpkeditcli --gen-md5-entries` 的逐文件 MD5 替代：2.8.4 首次发布的 VPK 通过 CRC 和匿名下载哈希核对，却在 CS2 挂载时因 `Chunk hash not found` 退出。**上传前在隔离 CS2 引擎挂载这份分卷并确认相关插件加载**；原生验证不是光凭资源编译通过，也不代替玩家画面验收。
+
+### 上传与公开下载回读
+
+1. 核对 `upload.vdf` 中 AppID `730` 和现有工坊 ID `3810054981`。只提交 `contentfolder` 和本次 `changenote`，保留标题、描述、预览图和可见性，不新建项目。
+2. 用可信来源的 Valve 签名 SteamCMD，在本机交互终端执行 `steamcmd.exe +login <作者登录名> +workshop_build_item "<upload.vdf 的绝对路径>" +quit`。密码只在程序提示中输入；Steam Guard 本人确认，登录方式选「Steam客户端」。超时后只认新请求。
+3. 在 `workshopbuilds/depot_build_730.log` 记录接受的新清单号。用 `steamcmd.exe +login anonymous +workshop_download_item 730 3810054981 +quit` 回读实际公开下载版本；核对清单号和所有上传文件 SHA-256。公开时间变了但还是旧字节时，等 Steam 完成分发，不重复提交。
+4. 单独取得官服切换授权，按第 8、9 节核对实际挂载和回滚。坏包引发启动失败时，先恢复旧 DLL 和服务器旧缓存；如需临时关闭自动刷新，要记录并在修复验证通过后恢复。
+
+### Workshop Manager 备选
+
+仅在当前环境可安全启动工坊工具、且发布已获授权时使用。选择本次 Addon，在 Workshop Manager 中选 **3810054981 → Re-Upload**，核对 Addon Folder、Contents 和现有可见性，不点 **New**。上传后同样验匿名下载和引擎挂载。
 
 ## 8. 服务器获取更新
 
@@ -261,11 +266,11 @@ MAM 下载完成可能重载地图；开启 `mm_addon_mount_download` 会在挂�
 
 保留上传、下载和游戏日志，判断失败发生在哪一环节。不要反复新建工坊项目。
 
-本地及服务器可按授权恢复备份；如果错误内容已经上传，重新准备已验证旧内容，通过原项目 **Re-Upload** 提交修正，再核对实际审核及下载结果。旧本地 VPK 可恢复不等于工坊内容已经回退。不能静默恢复手工挂载后宣称自动更新通过。
+本地及服务器可按授权恢复备份；如果错误内容已经上传，重新准备已验证旧内容，通过 SteamCMD 更新原条目，或在已获准的 Workshop Manager 中 **Re-Upload**，再核对实际审核及下载结果。旧本地 VPK 可恢复不等于工坊内容已经回退。不能静默恢复手工挂载后宣称自动更新通过。
 
 ## 10. 下次可以直接发给 Codex 的请求
 
-> 请按 AGENTS.md 索引的《草人杯菜单与音频：工坊资源更新指南》更新工坊资源 3810054981。本次改动是：【填写菜单改动或新 OGG 路径】。先核对当前源清单、框架版本和未提交改动，修改前备份，保留其他工作；准备可审查的构建产物、最新 Addon 名称、内容清单及验收步骤。素材的显示名、通道、默认音量和循环等未确认时先询问。我负责在原工坊项目手动 Re-Upload。调用外部工具、Steam 目录写入和服务器部署按当前会话授权执行，不自动发布。
+> 请按 AGENTS.md 索引的《草人杯菜单与音频：工坊资源更新指南》更新工坊资源 3810054981。本次改动是：【填写菜单改动或新 OGG 路径】。先核对当前源清单、框架版本和未提交改动，修改前备份，保留其他工作；准备可审查的构建产物、最新 Addon 名称、内容清单及验收步骤。素材的显示名、通道、默认音量和循环等未确认时先询问。发布获授权后，按第 7 节用 SteamCMD 更新原工坊项目；我只在 Steam 要求时完成登录验证。调用外部工具、Steam 目录写入和服务器部署按当前会话授权执行，不自动发布。
 
 ## 参考与维护
 

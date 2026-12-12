@@ -243,7 +243,8 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         if (!CaorenCupMatchAuthority.TryAcquireCore(this))
             return GameModeResult.Fail(AuthorityConflict);
 
-        if (RunningWaitingMode is not null)
+        bool waitingRestoreQueued = RunningWaitingMode is not null;
+        if (waitingRestoreQueued)
         {
             var stopped = _waiting.Stop();
             if (!stopped.Success || stopped.Pending)
@@ -277,7 +278,10 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         {
             var validation = provider.ValidateStart(request, CreateContext(seconds));
             if (!validation.Success) return FailAndRestore(validation.Message);
-            if (ApplyWarmupPreset(provider, baselineApplied: false) && AfterNativePreset is { } afterPreset)
+            bool warmupPresetQueued = ApplyWarmupPreset(provider, baselineApplied: false);
+            // Waiting-mode CVar restoration uses the engine command queue. Local providers
+            // take snapshots and write immediately, so they need the same barrier as native presets.
+            if ((waitingRestoreQueued || warmupPresetQueued) && AfterNativePreset is { } afterPreset)
             {
                 var mapBeforePreset = _getCurrentMap();
                 afterPreset(() => CompleteQueuedWarmup(provider, seconds, revision, mapBeforePreset));

@@ -258,11 +258,67 @@ public sealed class ChaosWarmupStartupTests
         Assert.False(ChaosWarmupBaseline.IsShippedFile(commands.Select(line => line == "sv_gravity 800" ? "sv_gravity 400" : line)));
     }
 
-    private sealed class LocalIntroMode(List<string> steps) : ICaorenCupLocalGameModeProvider
+    private sealed class BufferedWaitingMode : ICaorenCupWaitingModeProvider
+    {
+        public GameModeDescriptor Descriptor { get; } = new("deathmatch", "waiting", "test", [], null, 0, [])
+            { WaitingOnly = true };
+        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
+        public GameModeResult OnStopped(GameModeRuntimeContext context)
+        {
+            context.ExecuteServerCommand("mp_ignore_round_win_conditions 0");
+            return GameModeResult.Ok("ok");
+        }
+    }
+
+    [Fact]
+    public void Local_mode_takes_the_cvar_snapshot_after_waiting_mode_restore_commands_drain()
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var commands = new List<string>();
+        var startupReads = new List<string>();
+        string nativeWinRules = "1";
+        Action? afterNativeCommands = null;
+        var waiting = new BufferedWaitingMode();
+        var mode = new LocalIntroMode(new List<string>(), () => startupReads.Add(nativeWinRules));
+        CaorenCupGameModeRegistry.Register(waiting);
+        CaorenCupGameModeRegistry.Register(mode);
+        try
+        {
+            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, commands.Add,
+                () => "de_dust2", _ => { })
+                { AfterNativePreset = action => afterNativeCommands = action };
+            runtime.StartDefaultWaitingMode();
+            Assert.Equal("deathmatch", runtime.RunningWaitingMode?.Id);
+            Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
+            Assert.True(runtime.Start().Success);
+            Assert.Contains("mp_ignore_round_win_conditions 0", commands);
+            Assert.Empty(startupReads); // The old command is queued, but the native value is still 1.
+
+            nativeWinRules = "0"; // Simulate the native command buffer drain.
+            Assert.NotNull(afterNativeCommands);
+            afterNativeCommands();
+            Assert.Equal(["0"], startupReads);
+            Assert.DoesNotContain("exec grass/default_common.cfg", commands);
+        }
+        finally
+        {
+            CaorenCupGameModeRegistry.Unregister(mode);
+            CaorenCupGameModeRegistry.Unregister(waiting);
+        }
+    }
+
+    private sealed class LocalIntroMode(List<string> steps, Action? readSettings = null) : ICaorenCupLocalGameModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new("local-intro-test", "local", "test", [], null, 15, []);
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ok");
-        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) { steps.Add("local-warmup"); return GameModeResult.Ok("ok"); }
+        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
+        {
+            readSettings?.Invoke();
+            steps.Add("local-warmup");
+            return GameModeResult.Ok("ok");
+        }
         public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
         public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("ok");
         public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) { }
@@ -277,7 +333,10 @@ public sealed class ChaosWarmupStartupTests
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => {}, steps.Add, () => "de_ancient", _ => {})
-                { ApplySharedIntro = () => steps.Add("intro") };
+                {
+                    ApplySharedIntro = () => steps.Add("intro"),
+                    AfterNativePreset = _ => throw new InvalidOperationException("No waiting mode or native preset was queued.")
+                };
             Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
             Assert.True(runtime.Start().Success);
             Assert.Equal(new[] { "intro", "local-warmup" }, steps);

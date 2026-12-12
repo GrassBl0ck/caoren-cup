@@ -237,9 +237,12 @@ function Copy-ReleasePublishTree {
 
 function Get-InfectionReleaseFiles {
     param([string]$RepoRoot, [string]$Project, [switch]$RequireTracked)
-    # Read only the two explicit project-side content files, never the game installation or a maps tree.
+    # Only ship the supported territory profiles, never the game installation or a maps tree.
     $sourceRoot = (Split-Path -Parent $Project).Replace('\', '/')
-    foreach ($relative in @('maps/de_dust2.territory.json', 'LICENSE.SimpleZombieMode.txt')) {
+    $mapIds = @('de_dust2', 'de_ancient', 'de_anubis', 'de_cache', 'de_cbble', 'de_inferno', 'de_mirage',
+        'de_nuke', 'de_overpass', 'de_train')
+    $profiles = @($mapIds | ForEach-Object { "maps/$_.territory.json" })
+    foreach ($relative in ($profiles + 'LICENSE.SimpleZombieMode.txt')) {
         $sourceRelative = "$sourceRoot/$relative"
         $source = Resolve-ReleasePath $RepoRoot $sourceRelative
         if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or (Get-Item -LiteralPath $source).Length -eq 0) {

@@ -17,10 +17,18 @@ internal static class InfectionHudRelay
         return new(round.Deadline - now, round.LivingGuards, round.Kills, round.KillGoal, active);
     }
 
-    internal static InfectionHudPlayer Player(InfectionHudRecipient recipient, InfectionSide side, double? protection) => side switch
+    internal static InfectionHudPlayer Player(InfectionHudRecipient recipient, InfectionSide side,
+        double? protection, InfectionTerritorySide? territory, int captureBlend = 0) => side switch
     {
-        InfectionSide.Guard => new(recipient, InfectionHudRole.Guard),
-        InfectionSide.Infected => new(recipient, InfectionHudRole.Infected, protection),
+        InfectionSide.Guard => new(recipient, InfectionHudRole.Guard, Territory: territory, CaptureBlend: captureBlend),
+        InfectionSide.Infected => new(recipient, InfectionHudRole.Infected, protection, territory, captureBlend),
         _ => new(recipient, InfectionHudRole.Observer),
     };
+
+    internal static int Blend(InfectionTerritorySide capturing, TimeSpan progress)
+    {
+        var step = (int)(10 * progress.TotalSeconds / InfectionTerritoryRound.CaptureDuration.TotalSeconds);
+        if (step is < 1 or > 9) return 0;
+        return capturing == InfectionTerritorySide.T ? step : 10 - step;
+    }
 }

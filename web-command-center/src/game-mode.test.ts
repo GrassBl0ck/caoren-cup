@@ -102,7 +102,7 @@ test('unbalanced requires the provider and retains unequal roster rules', () => 
 
 test('infection is advertised only by a loaded provider and has no web-scored match', () => {
   assert.equal(normalizeGameModeId('infection'), 'infection');
-  assert.equal(GAME_MODE_MANIFESTS.infection.requiredMap, 'de_dust2');
+  assert.equal(GAME_MODE_MANIFESTS.infection.requiredMap, undefined);
   assert.equal(isLoadedGameMode('infection'), false);
   assert.equal(isLoadedGameMode('infection', ['random']), false);
   assert.equal(isLoadedGameMode('infection', ['infection']), true);

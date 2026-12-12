@@ -7,7 +7,7 @@ internal enum InfectionHudRole { Observer, Guard, Infected }
 // ControllerHandle is the full CSS entity handle (index AND serial), never a slot or Steam ID.
 internal readonly record struct InfectionHudRecipient(int Slot, uint ControllerHandle);
 internal readonly record struct InfectionHudPlayer(InfectionHudRecipient Recipient, InfectionHudRole Role,
-    double? SpawnProtectionSeconds = null);
+    double? SpawnProtectionSeconds = null, InfectionTerritorySide? Territory = null, int CaptureBlend = 0);
 internal readonly record struct InfectionHudEvent(string? Title, double RemainingSeconds);
 internal readonly record struct InfectionHudRound(double RemainingSeconds, int GuardsRemaining, int GuardKills,
     int KillGoal, InfectionHudEvent? Event = null);
@@ -26,6 +26,10 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
 {
     internal const string Layout = "panorama/layout/custom_game/caoren_infection_hud.xml";
     internal const string Root = "infection_hud";
+    internal const string TerritoryPanel = "infection_territory";
+    internal const string TerritoryHidden = "InfectionTerritoryHidden";
+    internal const string TerritoryRed = "InfectionTerritoryRed";
+    internal const string TerritoryNeutral = "InfectionTerritoryNeutral";
     internal const string EventPanel = "infection_event_panel";
     internal const string SpawnPanel = "infection_spawn";
     internal const string Hidden = "InfectionHidden";
@@ -35,7 +39,7 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
     internal const double RetryInterval = 2;
 
     private sealed record View(InfectionHudRole Role, string Clock, string Guards, string Kills,
-        string Event, string EventClock, string Spawn)
+        string Event, string EventClock, string Spawn, InfectionTerritorySide? Territory = null, int CaptureBlend = 0)
     {
         internal static readonly View Off = new(InfectionHudRole.Observer, "", "", "", "", "", "");
         internal bool Visible => Role != InfectionHudRole.Observer;
@@ -108,20 +112,22 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
                 var role = player.Role is InfectionHudRole.Guard or InfectionHudRole.Infected
                     ? player.Role : InfectionHudRole.Observer;
                 var before = _sent.GetValueOrDefault(recipient.Slot).View;
-                if (role == InfectionHudRole.Observer && before?.Visible != true) continue;
+                if (role == InfectionHudRole.Observer && player.Territory is null &&
+                    before?.Visible != true && before?.Territory is null) continue;
 
                 int spawnSeconds = WholeSeconds(player.SpawnProtectionSeconds.GetValueOrDefault());
-                // First attach, role changes and prompt visibility are not delayed by the text throttle.
-                if (!sample && before?.Role == role && before.ShowEvent == (eventSeconds > 0) &&
+                // Color changes and visibility changes are not delayed by the text throttle.
+                if (!sample && before?.Role == role && before.Territory == player.Territory &&
+                    before.CaptureBlend == player.CaptureBlend && before.ShowEvent == (eventSeconds > 0) &&
                     before.ShowSpawn == (spawnSeconds > 0)) continue;
 
-                var next = role == InfectionHudRole.Observer ? View.Off : new View(role,
+                var next = role == InfectionHudRole.Observer ? View.Off with { Territory = player.Territory, CaptureBlend = player.CaptureBlend } : new View(role,
                     clock ??= Clock(WholeSeconds(data.RemainingSeconds)),
                     guards ??= FormattableString.Invariant($"守卫剩 {Math.Max(0, data.GuardsRemaining)} 人"),
                     kills ??= FormattableString.Invariant($"击杀 {Math.Max(0, data.GuardKills)} / {Math.Max(0, data.KillGoal)}"),
                     eventSeconds > 0 ? data.Event!.Value.Title! : "",
                     eventSeconds > 0 ? eventClock ??= Clock(eventSeconds) : "",
-                    spawnSeconds > 0 ? FormattableString.Invariant($"出生保护 {spawnSeconds} 秒；移动或攻击解除") : "");
+                    spawnSeconds > 0 ? FormattableString.Invariant($"出生保护 {spawnSeconds} 秒；移动或攻击解除") : "", player.Territory, player.CaptureBlend);
                 if (next == before) continue;
                 if (!_ownsLayout)
                 {
@@ -159,6 +165,22 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
         if (before is null || (before.Visible && !next.Visible)) SetClass(Root, Hidden, true);
         if (before is null || (before.ShowEvent && !next.ShowEvent)) SetClass(EventPanel, Hidden, true);
         if (before is null || (before.ShowSpawn && !next.ShowSpawn)) SetClass(SpawnPanel, Hidden, true);
+        if (before?.Territory != next.Territory)
+        {
+            if (next.Territory is null) SetClass(TerritoryPanel, TerritoryHidden, true);
+            else
+            {
+                SetClass(TerritoryPanel, TerritoryRed, next.Territory == InfectionTerritorySide.T);
+                SetClass(TerritoryPanel, TerritoryNeutral, next.Territory == InfectionTerritorySide.Neutral);
+                if (before?.Territory is null) SetClass(TerritoryPanel, TerritoryHidden, false);
+            }
+        }
+
+        if ((before?.CaptureBlend ?? 0) != next.CaptureBlend)
+        {
+            if (before is { CaptureBlend: > 0 }) SetClass(TerritoryPanel, CaptureClass(before.CaptureBlend), false);
+            if (next.CaptureBlend > 0) SetClass(TerritoryPanel, CaptureClass(next.CaptureBlend), true);
+        }
 
         if (before is null || before.Role != next.Role)
         {
@@ -183,6 +205,9 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
         if (next.ShowSpawn && before?.ShowSpawn != true) SetClass(SpawnPanel, Hidden, false);
         if (next.Visible && before?.Visible != true) SetClass(Root, Hidden, false);
     }
+
+    internal static string CaptureClass(int blend) =>
+        "InfectionCapture" + blend.ToString(CultureInfo.InvariantCulture);
 
     private static string RoleLabel(InfectionHudRole role) => role switch
     {
@@ -227,7 +252,11 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
             _pollRemovalAt = _retryRemovalAt = now + RetryInterval;
             foreach (var (recipient, _) in _sent.Values)
             {
-                try { surface.SetClass(recipient, Root, Hidden, true); }
+                try
+                {
+                    surface.SetClass(recipient, TerritoryPanel, TerritoryHidden, true);
+                    surface.SetClass(recipient, Root, Hidden, true);
+                }
                 catch (Exception) { /* Recipient may no longer exist. Never target a replacement controller. */ }
             }
             ReportOnce(ref _warnedRemoval, "生化 HUD 实体清理失败，将限速重试。", ex);

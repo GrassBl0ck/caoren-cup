@@ -4,6 +4,12 @@
         <include src="s2r://panorama/styles/custom_game/caoren_infection_hud.vcss_c" />
     </styles>
     <Panel class="InfectionHudRoot" hittest="false">
+        <Panel id="infection_territory" class="InfectionTerritory InfectionTerritoryHidden" hittest="false">
+            <Panel class="InfectionCorner InfectionCornerTopLeft" hittest="false" />
+            <Panel class="InfectionCorner InfectionCornerTopRight" hittest="false" />
+            <Panel class="InfectionCorner InfectionCornerBottomLeft" hittest="false" />
+            <Panel class="InfectionCorner InfectionCornerBottomRight" hittest="false" />
+        </Panel>
         <Panel id="infection_hud" class="InfectionHud InfectionHidden" hittest="false">
             <Panel class="InfectionRoundLine" hittest="false">
                 <Label id="infection_role" class="InfectionRole" hittest="false" text="{s:infection_role}" />

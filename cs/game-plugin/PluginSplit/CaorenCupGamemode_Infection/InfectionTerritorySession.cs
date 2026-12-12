@@ -16,11 +16,11 @@ internal sealed class InfectionTerritorySession
     private double _nextExpansion;
     private bool _closed;
     private readonly bool _trackAddons;
-    private Action<int, bool, bool>? _paint;
+    private Action<int, InfectionTerritorySide, InfectionTerritorySide>? _paint;
     private InfectionLiveNavigation? _navigation;
     internal InfectionTerritoryMap Map => _round.Map;
     internal InfectionLiveNavigation? Navigation => _closed ? null : _navigation;
-    private readonly Dictionary<int, (bool FirstRed, bool SecondRed)> _painted = [];
+    private readonly Dictionary<int, (InfectionTerritorySide First, InfectionTerritorySide Second)> _painted = [];
 
     internal InfectionTerritorySession(InfectionTerritoryMap map, InfectionTerritoryTuning tuning, double now, Random random)
     {
@@ -33,7 +33,7 @@ internal sealed class InfectionTerritorySession
     }
 
     internal void Observe(double now, Func<IReadOnlyDictionary<string, InfectionTerritoryPresence>> sample,
-        Func<InfectionTerritoryPortal, bool> reachable, Action<int, bool, bool> paint, Action<int> warn, bool force = false)
+        Func<InfectionTerritoryPortal, bool> reachable, Action<int, InfectionTerritorySide, InfectionTerritorySide> paint, Action<int> warn, bool force = false)
     {
         if (_closed || (!force && now < _nextSample)) return;
         _nextSample = now + .15;
@@ -62,22 +62,23 @@ internal sealed class InfectionTerritorySession
     internal InfectionPurification Purify(string origin, Func<IEnumerable<string>> nearby) =>
         _paint is { } paint ? Purify(origin, nearby, paint) : InfectionPurification.Unavailable;
 
-    internal InfectionPurification Purify(string origin, Func<IEnumerable<string>> nearby, Action<int, bool, bool> paint)
+    internal InfectionPurification Purify(string origin, Func<IEnumerable<string>> nearby, Action<int, InfectionTerritorySide, InfectionTerritorySide> paint)
     {
         if (_closed || !_round.Map.ById.ContainsKey(origin)) return InfectionPurification.Unavailable;
-        if (!IsRed(origin)) return InfectionPurification.AlreadyGuard;
-        var result = _round.Purify(origin, nearby());
+        var result = _round.Purify(origin, nearby);
         if (result == InfectionPurification.Purified) Paint(paint);
         return result;
     }
 
-    private void Paint(Action<int, bool, bool> paint)
+    private void Paint(Action<int, InfectionTerritorySide, InfectionTerritorySide> paint)
     {
         for (int i = 0; i < _round.Map.Portals.Count; ++i)
         {
             var portal = _round.Map.Portals[i];
-            var next = (IsRed(portal.FirstTerritoryId), IsRed(portal.SecondTerritoryId));
-            if (_painted.TryGetValue(i, out var prior) ? prior != next : next.Item1 != next.Item2)
+            var next = (_round.GetState(portal.FirstTerritoryId).Owner, _round.GetState(portal.SecondTerritoryId).Owner);
+            if (_painted.TryGetValue(i, out var prior)
+                ? prior != next && (prior.First != prior.Second || next.Item1 != next.Item2)
+                : next.Item1 != next.Item2)
                 paint(i, next.Item1, next.Item2);
             _painted[i] = next;
         }
@@ -99,6 +100,9 @@ internal sealed class InfectionTerritorySession
         _painted.Clear();
         clear(); // Also retry previously failed removals; never reopen this session.
     }
+
+    internal InfectionTerritoryState? StateAt(string? id) =>
+        !_closed && id is not null && Map.ById.ContainsKey(id) ? _round.GetState(id) : null;
 
     private bool IsRed(string id) => _round.GetState(id).Owner == InfectionTerritorySide.T;
     private static bool Links(InfectionTerritoryPortal p, string first, string second) =>
@@ -158,6 +162,6 @@ internal static class InfectionMapGate
 {
     internal static bool Allows(InfectionTerritoryMap map, string currentMap, string? navigationSha256,
         Func<InfectionTerritoryMap, bool> liveMatches) =>
-        map.Revision.Map == "de_dust2" && currentMap == map.Revision.Map && navigationSha256 is not null &&
+        InfectionStockMaps.IsKnown(currentMap) && currentMap == map.Revision.Map && navigationSha256 is not null &&
         string.Equals(map.Revision.NavigationSha256, navigationSha256, StringComparison.OrdinalIgnoreCase) && liveMatches(map);
 }

@@ -17,7 +17,7 @@
 
 2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理入口为 `/ca`，玩家 `/cm` 默认打开「本局与常用」。独立开发中的异能新版本不在本轮范围内，2.7 已有的异能模式继续提供。
 
-v2.8.1 新增独立试玩模式 `CaorenCupGamemode_Infection`（`infection`）。首测仅 `de_dust2`，沿用现有桥接与共享契约，菜单／音频工坊仍为 `3810054981`。服务器安装并启用后，管理员可在原版沙二选择该模式；完整多人验收仍待完成。安装文件和回退见[安装说明](../docs/release-installation.md#v281-生化模式待验收)。
+v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaorenCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
 
 规则轮盘在冻结期按双轨分批揭晓，来不及播完的批次在开打后用小窗继续。管理员可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 设每组条数范围，`auto` 恢复按预算自由抽取；互斥、候选限制和影响力预算仍生效。
 

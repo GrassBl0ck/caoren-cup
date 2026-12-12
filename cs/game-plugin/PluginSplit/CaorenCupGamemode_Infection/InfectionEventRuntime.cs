@@ -21,6 +21,8 @@ internal sealed class InfectionEventRuntime
             error => logger.LogError(error, "{Tag} 生化回合事件未完成", CaorenCupChat.Tag));
     }
 
+    internal void VerifyMapSites() => _native.C4.VerifyMapSites();
+
     // Run following the baseline Pulse, so its deadline/settlement wins over a draw or blast.
     internal void AfterPulse(InfectionRoundState? window, double engineNow)
     {

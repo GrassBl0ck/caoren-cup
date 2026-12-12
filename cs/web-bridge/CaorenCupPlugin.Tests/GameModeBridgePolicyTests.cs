@@ -109,7 +109,7 @@ public class GameModeBridgePolicyTests
     }
 
     [Fact]
-    public void Infection_advertises_sand_two_only_and_never_starts_a_missing_provider_or_wrong_map()
+    public void Infection_uses_the_current_supported_map_and_rejects_missing_provider_or_map_mismatch()
     {
         var runtime = new FakeRuntime();
         var none = new Dictionary<string, string>();
@@ -118,9 +118,9 @@ public class GameModeBridgePolicyTests
         var descriptor = Assert.Single(runtime.AvailableModes, mode => mode.Id == "infection");
         Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor with { Available = false }, "de_dust2"));
         Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor, null));
-        Assert.False(GameModeBridgePolicy.IsAdvertised(descriptor, "de_mirage"));
+        Assert.True(GameModeBridgePolicy.IsAdvertised(descriptor, "de_mirage"));
         Assert.True(GameModeBridgePolicy.IsAdvertised(descriptor, "de_dust2"));
-        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "infection", none, currentMap: "de_mirage").Success);
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "infection", none, currentMap: "de_unknown").Success);
         Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, mapName: "de_mirage", currentMap: "de_dust2").Success);
         Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", new Dictionary<string, string> { ["mp_roundtime_defuse"] = "1" }, currentMap: "de_dust2").Success);
         Assert.Equal(0, runtime.Selections);
@@ -128,6 +128,8 @@ public class GameModeBridgePolicyTests
         Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, 15, "de_dust2", "de_dust2").Success);
         Assert.Equal(1, runtime.Starts);
         Assert.Equal("de_dust2", runtime.Map);
+        Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "infection", none, currentMap: "de_mirage").Success);
+        Assert.Equal("de_mirage", runtime.Map);
     }
 
     [Fact]
@@ -182,7 +184,7 @@ public class GameModeBridgePolicyTests
         public ActiveGameModeState State => new(SelectedMode, GameModeLifecycleState.Lobby, 15, 1);
         public IReadOnlyList<GameModeDescriptor> AvailableModes => Loaded ? [
             new("duel", "Duel", "Duel", [], null, 15, [new("mp_freezetime", GameModeCvarType.Integer, "3")]),
-            new("infection", "生化模式", "CaorenCupGamemode_Infection", ["de_dust2"], "de_dust2", 15, []),
+            new("infection", "生化模式", "CaorenCupGamemode_Infection", ["de_dust2", "de_mirage"], null, 15, []),
             new("random", "随机乱斗", "Random", [], null, 15,
             [new("mp_maxrounds", GameModeCvarType.Integer, "24", "24", "24", WebEditable: false, GameEditable: false)])] : [];
         public GameModeResult SelectMode(string modeId) { Selections++; return RejectSelection ? GameModeResult.Fail("blocked") : GameModeResult.Ok("selected"); }

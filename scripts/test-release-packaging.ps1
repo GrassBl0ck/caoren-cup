@@ -30,7 +30,11 @@ Check ($infectionAndBridge.Count -eq 2 -and
     $infectionAndBridge[0].directory -ceq 'CaorenCupGamemodes/CaorenCupGamemode_Infection' -and
     $infectionAndBridge[1].directory -ceq 'CaorenCupWebBridge/CaorenCupPlugin') 'Infection and the existing bridge retain distinct installation paths'
 $infectionFiles = @(Get-InfectionReleaseFiles -RepoRoot $repo -Project $infectionAndBridge[0].project)
-Check (($infectionFiles.Relative -join ',') -ceq 'maps/de_dust2.territory.json,LICENSE.SimpleZombieMode.txt') 'Infection has two exact project-side release inputs'
+Check ($infectionFiles.Count -eq 11 -and $infectionFiles.Relative -ccontains 'LICENSE.SimpleZombieMode.txt') 'Ten stock maps and upstream license'
+foreach ($profile in $infectionFiles | Where-Object { $_.Relative.EndsWith('.territory.json') }) {
+    $map = (Get-Content -LiteralPath $profile.Source -Raw -Encoding UTF8 | ConvertFrom-Json).map
+    Check ($profile.Relative -ceq "maps/$map.territory.json") "Infection profile matches map ID: $map"
+}
 $infectionStage = Resolve-ReleasePath $fixture 'infection-stage'
 $infectionDir = 'addons/counterstrikesharp/plugins/CaorenCup/' + $infectionAndBridge[0].directory
 $infectionRequired = @(Copy-InfectionReleaseFiles -Files $infectionFiles -Stage $infectionStage -PluginDirectory $infectionDir)

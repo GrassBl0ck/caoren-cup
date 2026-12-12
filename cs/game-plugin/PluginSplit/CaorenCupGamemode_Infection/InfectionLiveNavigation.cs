@@ -54,15 +54,25 @@ internal sealed class InfectionLiveNavigation
                 .Select(entity => entity is { IsValid: true, AbsOrigin: { } origin } ? To3(origin) : new Vector3(float.NaN))
                 .ToArray());
 
+    internal string? TerritoryAt(CCSPlayerPawn pawn) =>
+        TryPawnFloor(pawn, out _, out _, out var zone) ? zone : null;
+
+    private bool TryPawnFloor(CCSPlayerPawn pawn, out Vector3 origin, out Vector3 floor, out string zone)
+    {
+        origin = floor = default;
+        zone = string.Empty;
+        if (pawn.AbsOrigin is not { } feet) return false;
+        origin = To3(feet);
+        return TryFloor(origin, 12, 24, out floor, out zone, out _) &&
+            (XYDistanceSquared(origin, floor) <= 4 || Unobstructed(origin, floor, pawn));
+    }
+
     internal IReadOnlyDictionary<string, InfectionTerritoryPresence> Sample(IEnumerable<(CCSPlayerPawn Pawn, InfectionTerritoryPresence Presence)> players, float radius)
     {
         var result = new Dictionary<string, InfectionTerritoryPresence>(StringComparer.Ordinal);
         foreach (var (pawn, side) in players)
         {
-            if (pawn.AbsOrigin is not { } feet) continue;
-            var origin = To3(feet);
-            if (!TryFloor(origin, 12, 24, out var start, out var zone, out _) ||
-                (XYDistanceSquared(origin, start) > 4 && !Unobstructed(origin, start, pawn))) continue;
+            if (!TryPawnFloor(pawn, out var origin, out var start, out var zone)) continue;
             result[zone] = result.GetValueOrDefault(zone) | side;
             if (!NeighborInRange(start, radius, zone)) continue;
             foreach (var direction in Directions)

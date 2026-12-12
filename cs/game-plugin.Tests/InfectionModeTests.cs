@@ -119,7 +119,15 @@ public sealed class InfectionModeTests
         var descriptor = InfectionModePolicy.Descriptor;
         Assert.True(typeof(ICaorenCupLocalGameModeProvider).IsAssignableFrom(typeof(InfectionPlugin)));
         Assert.Equal("infection", descriptor.Id);
-        Assert.Equal("de_dust2", descriptor.RequiredMap);
+        Assert.Null(descriptor.RequiredMap);
+        Assert.False(descriptor.SupportsMap("de_unknown"));
+        foreach (var map in InfectionStockMaps.All)
+        {
+            var start = new GameModeStartRequest("infection", map, 15, new Dictionary<string, string>());
+            Assert.True(descriptor.SupportsMap(map));
+            Assert.True(InfectionModePolicy.Validate(start, map, new()).Success);
+            Assert.False(InfectionModePolicy.Validate(start with { MapName = null }, map, new()).Success);
+        }
         Assert.Equal("CaorenCupGamemode_Infection", descriptor.ModuleKey);
         Assert.False(descriptor.SupportsMap("de_dust2_workshop"));
         Assert.All(descriptor.Cvars, c => Assert.True(c.RestoreOnStop && !c.WebEditable && !c.GameEditable));

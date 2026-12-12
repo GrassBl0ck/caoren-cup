@@ -4,7 +4,7 @@
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.1/CaotaiCupClient-Setup-v2.8.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.1 发行说明](docs/releases/v2.8.1.md)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.1/CaotaiCupClient-Setup-v2.8.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.4 发行说明](docs/releases/v2.8.4.md)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
@@ -30,7 +30,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 单挑 | 管理员在游戏内用 `/gm duel` 选择、`/gm start` 开始；玩家用 `/gm duel help` 查规则。网页只能查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
 | 异能模式 | 网页职业 Ban/Pick、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
-| 生化模式（待验收） | 独立模式，首测仅原版炙热沙城 II（`de_dust2`）。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
+| 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
 | 随机乱斗 | 每回合选择、购买和升级强化，卡池含 73 项 Buff，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
 | 自由死斗与无限热身 | 开机进入不限时的真人自由死斗，用原生购买菜单选本阵营枪械，不买投掷物，备弹无限但仍需换弹。管理员可用 `/gm warmup` 切到无限热身，`/gm stop` 或正式赛结算后也回热身。 |
@@ -63,7 +63,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 第三方游玩地图及其源码只在本地保留，不随仓库和发行包分发。MC 内容、辅助数据包与来源说明见 [MC README](mc/README.md)。
 
-生化的玩家玩法与主持入口见[玩法说明](docs/gameplay.md#生化模式待验收)；正式可用范围以发布验收和房间提示为准。
+生化的玩家玩法与主持入口见[玩法说明](docs/gameplay.md#生化模式待验收)；可用地图见玩法说明和房间提示。
 
 ## 部署与下载
 

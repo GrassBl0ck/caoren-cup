@@ -12,7 +12,8 @@ public enum InfectionRedSpawnState { NotRed, Warning, Open }
 
 public readonly record struct InfectionTerritoryState(
     InfectionTerritorySide Owner, InfectionTerritoryPresence Presence, InfectionRedSpawnState RedSpawnState,
-    TimeSpan WarningRemaining, TimeSpan GuardOnlyProgress);
+    TimeSpan WarningRemaining, TimeSpan GuardOnlyProgress,
+    InfectionTerritorySide? CaptureTarget = null, TimeSpan CaptureProgress = default);
 
 public readonly record struct InfectionExpansionEdge(string SourceId, string TargetId);
 
@@ -35,14 +36,15 @@ public readonly record struct InfectionSpawnSelection(InfectionSpawnTier Tier, I
 /// <summary>A single round on the caller's game thread. No engine calls, callbacks scheduled, or wall clock reads.</summary>
 public sealed class InfectionTerritoryRound
 {
-    public static readonly TimeSpan GuardCaptureDuration = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan CaptureDuration = TimeSpan.FromSeconds(1);
+    public static readonly TimeSpan GuardCaptureDuration = CaptureDuration;
 
     private sealed class Zone(InfectionTerritoryDefinition definition)
     {
         public InfectionTerritoryDefinition Definition { get; } = definition;
         public InfectionTerritorySide Owner = definition.InitialSide;
         public InfectionTerritoryPresence Presence;
-        public TimeSpan? GuardOnlySince;
+        public TimeSpan? CaptureSince;
         public TimeSpan RedSince;
     }
 
@@ -70,7 +72,7 @@ public sealed class InfectionTerritoryRound
         {
             zone.Owner = zone.Definition.InitialSide;
             zone.Presence = InfectionTerritoryPresence.None;
-            zone.GuardOnlySince = null;
+            zone.CaptureSince = null;
             zone.RedSince = TimeSpan.Zero;
         }
     }
@@ -97,21 +99,20 @@ public sealed class InfectionTerritoryRound
             if (zone.Definition.PermanentSide.HasValue)
                 continue;
 
-            if (zone.Presence != InfectionTerritoryPresence.CT)
-                zone.GuardOnlySince = null;
-
-            if (zone.Presence == InfectionTerritoryPresence.T && zone.Owner == InfectionTerritorySide.CT)
-                MakeRed(zone);
-            else if (zone.Presence == InfectionTerritoryPresence.CT && zone.Owner == InfectionTerritorySide.T)
+            var challenger = SoleOccupant(zone.Presence);
+            if (challenger is not { } side || side == zone.Owner)
             {
-                zone.GuardOnlySince ??= Elapsed;
-                if (Elapsed - zone.GuardOnlySince.Value >= GuardCaptureDuration)
-                {
-                    zone.Owner = InfectionTerritorySide.CT;
-                    zone.GuardOnlySince = null;
-                    zone.RedSince = TimeSpan.Zero;
-                }
+                zone.CaptureSince = null;
+                continue;
             }
+
+            if (zone.Owner != InfectionTerritorySide.Neutral)
+            {
+                zone.CaptureSince ??= Elapsed;
+                if (Elapsed - zone.CaptureSince.Value < CaptureDuration) continue;
+            }
+
+            ChangeOwner(zone, side);
         }
     }
 
@@ -121,8 +122,10 @@ public sealed class InfectionTerritoryRound
         var warning = WarningRemaining(zone);
         var spawnState = zone.Owner != InfectionTerritorySide.T ? InfectionRedSpawnState.NotRed :
             warning > TimeSpan.Zero ? InfectionRedSpawnState.Warning : InfectionRedSpawnState.Open;
+        var captureTarget = zone.CaptureSince.HasValue ? SoleOccupant(zone.Presence) : null;
+        var progress = zone.CaptureSince is { } since ? Elapsed - since : TimeSpan.Zero;
         return new InfectionTerritoryState(zone.Owner, zone.Presence, spawnState, warning,
-            zone.GuardOnlySince is { } since ? Elapsed - since : TimeSpan.Zero);
+            captureTarget == InfectionTerritorySide.CT ? progress : TimeSpan.Zero, captureTarget, progress);
     }
 
     /// <summary>Returns eligible edges at the last observation. The caller decides schedule and edge priority.</summary>
@@ -151,7 +154,8 @@ public sealed class InfectionTerritoryRound
             !source.Definition.Neighbors.Contains(edge.TargetId, StringComparer.Ordinal))
             return false;
 
-        MakeRed(target);
+        ChangeOwner(target, InfectionTerritorySide.T);
+        if (target.Presence == InfectionTerritoryPresence.CT) target.CaptureSince = Elapsed;
         return true;
     }
 
@@ -201,26 +205,26 @@ public sealed class InfectionTerritoryRound
         }
     }
 
-    internal InfectionPurification Purify(string origin, IEnumerable<string> nearby)
+    internal InfectionPurification Purify(string origin, Func<IEnumerable<string>> nearby)
     {
         if (!_byId.TryGetValue(origin, out var center)) return InfectionPurification.Unavailable;
-        // A green pickup pays the team instead, even if another zone in reach is red.
+        // Pickup rewards follow the center's ownership, not a neighboring red region.
         if (center.Owner == InfectionTerritorySide.CT) return InfectionPurification.AlreadyGuard;
+        if (center.Owner == InfectionTerritorySide.Neutral) return InfectionPurification.Unavailable;
         bool changed = false;
-        foreach (var id in nearby.Prepend(origin).Distinct(StringComparer.Ordinal))
+        foreach (var id in nearby().Prepend(origin).Distinct(StringComparer.Ordinal))
         {
             if (!_byId.TryGetValue(id, out var zone) || zone.Definition.PermanentSide is not null ||
                 zone.Owner != InfectionTerritorySide.T) continue;
-            zone.Owner = InfectionTerritorySide.CT;
-            zone.GuardOnlySince = null;
-            zone.RedSince = TimeSpan.Zero;
+            ChangeOwner(zone, InfectionTerritorySide.CT);
             changed = true;
         }
         return changed ? InfectionPurification.Purified : InfectionPurification.Unavailable;
     }
 
-    private static bool CanExpandInto(Zone target) => target.Owner == InfectionTerritorySide.CT &&
-        target.Definition.PermanentSide is null && target.Presence != InfectionTerritoryPresence.Contested;
+    private static bool CanExpandInto(Zone target) => target.Owner != InfectionTerritorySide.T &&
+        target.Definition.PermanentSide is null && target.Presence != InfectionTerritoryPresence.Contested &&
+        target.CaptureSince is null;
 
     private TimeSpan WarningRemaining(Zone zone)
     {
@@ -230,10 +234,17 @@ public sealed class InfectionTerritoryRound
         return age < _redWarning ? _redWarning - age : TimeSpan.Zero;
     }
 
-    private void MakeRed(Zone zone)
+    private static InfectionTerritorySide? SoleOccupant(InfectionTerritoryPresence presence) => presence switch
     {
-        zone.Owner = InfectionTerritorySide.T;
-        zone.RedSince = Elapsed;
-        zone.GuardOnlySince = zone.Presence == InfectionTerritoryPresence.CT ? Elapsed : null;
+        InfectionTerritoryPresence.T => InfectionTerritorySide.T,
+        InfectionTerritoryPresence.CT => InfectionTerritorySide.CT,
+        _ => null,
+    };
+
+    private void ChangeOwner(Zone zone, InfectionTerritorySide side)
+    {
+        zone.Owner = side;
+        zone.RedSince = side == InfectionTerritorySide.T ? Elapsed : TimeSpan.Zero;
+        zone.CaptureSince = null;
     }
 }

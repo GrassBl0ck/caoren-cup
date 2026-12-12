@@ -215,6 +215,8 @@ test('infection web routes reject missing provider and wrong map, and make no lo
   assert.deepEqual(commands, []);
   session.availableGameModes = ['infection'];
   assert.equal(post('/api/admin/game-mode', { gameModeId: 'infection', cvarOverrides: { mp_roundtime_defuse: '1' } }), 200);
+  assert.equal(post('/api/admin/game-mode/start'), 400);
+  currentMap = 'de_dust2';
   assert.equal(post('/api/admin/game-mode/start', { mapName: 'de_mirage' }), 400);
   assert.equal(post('/api/admin/game-mode/start'), 200);
   assert.deepEqual(commands.map(({ type }) => type), ['GAME_MODE_SELECT', 'GAME_MODE_START']);

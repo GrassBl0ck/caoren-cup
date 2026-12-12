@@ -26,30 +26,36 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
         _open = true;
         try
         {
-            if (Server.MapName != "de_dust2") throw new InvalidDataException("当前不是原版 de_dust2。");
-            var file = Path.Combine(moduleDirectory, "maps", "de_dust2.territory.json");
-            using var config = File.OpenRead(file);
-            var map = InfectionTerritoryMap.LoadOfflineCandidate(config);
-            config.Position = 0;
-            using var doc = System.Text.Json.JsonDocument.Parse(config);
-            var root = doc.RootElement;
-            int areaCount = root.GetProperty("partition").GetProperty("playerAreas").GetInt32();
-            var buffer = root.GetProperty("tHomeBuffer");
-            var home = new InfectionHomeRules(buffer.GetProperty("territoryId").GetString() ?? "",
-                buffer.GetProperty("fullDepthUnits").GetSingle(), buffer.GetProperty("protectionRangeUnits").GetSingle());
-            if (!map.ById.TryGetValue(home.Territory, out var homeZone) || homeZone.PermanentSide != InfectionTerritorySide.T ||
-                homeZone.Neighbors.Count == 0 || !(home.BufferDepth is >= 32 and <= 512 && home.ProtectionRange is >= 32 and <= 512))
-                throw new InvalidDataException("T 家缓冲带配置无效。");
-            var navHash = InfectionNavigationFile.ReadDust2Hash(Server.GameDirectory);
-            var fileAreas = InfectionNavigationCompatibility.Bind(map, Server.MapName, navHash, areaCount,
-                InfectionSpawnTrace.ReadCurrentMap, areas => InfectionLiveNavigation.Matches(map, areas))
-                ?? throw new InvalidDataException("地图、导航哈希或加载的导航区域与沙二领地配置不符。");
-            var nav = new InfectionLiveNavigation(map, home, fileAreas);
+            var (map, nav) = Bind(moduleDirectory, Server.MapName);
             _session = new(map, tuning, now, Random.Shared);
             _map = map;
             _nav = nav;
         }
         catch (Exception ex) { DisableDynamic(ex); }
+    }
+
+    internal static void VerifyMap(string moduleDirectory, string map) => Bind(moduleDirectory, map);
+
+    private static (InfectionTerritoryMap Map, InfectionLiveNavigation Navigation) Bind(string moduleDirectory, string mapName)
+    {
+        var file = InfectionStockMaps.ReadTerritoryPath(moduleDirectory, mapName);
+        using var config = File.OpenRead(file);
+        var map = InfectionTerritoryMap.LoadOfflineCandidate(config);
+        config.Position = 0;
+        using var doc = System.Text.Json.JsonDocument.Parse(config);
+        var root = doc.RootElement;
+        int areaCount = root.GetProperty("partition").GetProperty("playerAreas").GetInt32();
+        var buffer = root.GetProperty("tHomeBuffer");
+        var home = new InfectionHomeRules(buffer.GetProperty("territoryId").GetString() ?? "",
+            buffer.GetProperty("fullDepthUnits").GetSingle(), buffer.GetProperty("protectionRangeUnits").GetSingle());
+        if (!map.ById.TryGetValue(home.Territory, out var homeZone) || homeZone.PermanentSide != InfectionTerritorySide.T ||
+            homeZone.Neighbors.Count == 0 || !(home.BufferDepth is >= 32 and <= 512 && home.ProtectionRange is >= 32 and <= 512))
+            throw new InvalidDataException("T 家缓冲带配置无效。");
+        var navHash = InfectionNavigationFile.ReadHash(Server.GameDirectory, mapName);
+        var fileAreas = InfectionNavigationCompatibility.Bind(map, mapName, navHash, areaCount,
+            InfectionSpawnTrace.ReadCurrentMap, areas => InfectionLiveNavigation.Matches(map, areas))
+            ?? throw new InvalidDataException($"{mapName} 的导航文件指纹或引擎拓扑与领地配置不符。");
+        return (map, new InfectionLiveNavigation(map, home, fileAreas));
     }
 
     public void Pulse(double now, IReadOnlyList<InfectionPlayer> live)
@@ -199,13 +205,13 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
         {
             session.Observe(now, () => nav.Sample(live.Select(p => (Pawn: Pawn(p), p.Side))
                 .Where(p => p.Pawn is not null).Select(p => (p.Pawn!, p.Side == InfectionSide.Guard
-                    ? InfectionTerritoryPresence.CT : InfectionTerritoryPresence.T)), tuning.Radius), nav.CanUse,
-                (index, firstRed, secondRed) =>
+                    ? InfectionTerritoryPresence.CT : InfectionTerritoryPresence.T)), radius: 0), nav.CanUse,
+                (index, firstSide, secondSide) =>
                 {
                     var portal = map.Portals[index];
-                    IReadOnlyList<CurtainBand> bands = firstRed != secondRed && nav.TryCrossing(portal, out var a, out var b)
-                        ? InfectionCurtainGeometry.MakeBands(a, b, firstRed, secondRed, 56) : [];
-                    _curtains.Set(index.ToString(System.Globalization.CultureInfo.InvariantCulture), bands);
+                    var faces = firstSide != secondSide && nav.CanUse(portal) && nav.TryCrossing(portal, out var a, out var b)
+                        ? InfectionCurtainGeometry.MakeFaces(a, b, firstSide, secondSide) : [];
+                    _curtains.Set(index, faces);
                 }, count => CaorenCupChat.PrintToChatAll($"{count} 处领地被感染，{tuning.WarningSeconds:0.##} 秒后开放感染者候选复活点。"), force);
         }
         catch (Exception ex) { DisableDynamic(ex); }

@@ -1,0 +1,12 @@
+Layer0
+{
+    shader "csgo_complex.vfx"
+    F_TRANSLUCENT 1
+    F_DO_NOT_CAST_SHADOWS 1
+    g_flOpacityScale "0.55"
+    TextureColor "materials/caoren/infection/territory_wall_green_color.tga"
+    TextureNormal "materials/caoren/infection/territory_wall_normal.tga"
+    TextureRoughness "materials/caoren/infection/territory_wall_normal.tga"
+    TextureAmbientOcclusion "materials/caoren/infection/territory_wall_ao.tga"
+    TextureTranslucency "materials/caoren/infection/territory_wall_trans.tga"
+}

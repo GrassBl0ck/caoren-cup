@@ -1,0 +1,18 @@
+version 1
+nodes
+0 "root" -1
+end
+skeleton
+time 0
+0 0 0 0 0 0 0
+end
+triangles
+territory_wall_red.vmat
+0 0 -28 0 1 0 0 0 0 1 0 1
+0 0 28 0 1 0 0 1 0 1 0 1
+0 0 28 80 1 0 0 1 1 1 0 1
+territory_wall_red.vmat
+0 0 -28 0 1 0 0 0 0 1 0 1
+0 0 28 80 1 0 0 1 1 1 0 1
+0 0 -28 80 1 0 0 0 1 1 0 1
+end

@@ -38,7 +38,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   },
   infection: {
     id: 'infection', displayName: '生化模式', pluginKey: 'CaorenCupGamemode_Infection',
-    availability: 'available', requiredMap: 'de_dust2', defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS, cvars: [],
+    availability: 'available', defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS, cvars: [],
   },
   random: {
     id: 'random', displayName: '随机乱斗', pluginKey: 'CaorenCupGamemode_Random',

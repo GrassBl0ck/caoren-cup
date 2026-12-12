@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace CaorenCup.Gamemodes.Infection;
 
-public enum InfectionTerritorySide { T, CT }
+public enum InfectionTerritorySide { T, CT, Neutral }
 
 public sealed record InfectionMapRevision(string Map, string Build, string NavigationSha256);
 public readonly record struct InfectionTerritoryPosition(double X, double Y, double Z);
@@ -36,7 +36,7 @@ public sealed class InfectionTerritoryDefinition
 
     public string Id { get; }
     public InfectionTerritorySide? PermanentSide { get; }
-    public InfectionTerritorySide InitialSide => PermanentSide ?? InfectionTerritorySide.CT;
+    public InfectionTerritorySide InitialSide => PermanentSide ?? InfectionTerritorySide.Neutral;
     public int? AnchorAreaId { get; }
     public IReadOnlyList<int> AreaIds { get; }
     public IReadOnlyList<string> Neighbors { get; }
@@ -108,7 +108,11 @@ public sealed class InfectionTerritoryMap
             Require(!territories.ContainsKey(id), $"Duplicate territory '{id}'.");
             var permanentField = Field(zone, "permanentSide");
             InfectionTerritorySide? permanent = permanentField.ValueKind == JsonValueKind.Null ? null : Side(permanentField, id);
-            Require(Side(Field(zone, "initialSide"), id) == (permanent ?? InfectionTerritorySide.CT), $"Bad initial side for '{id}'.");
+            var initial = Field(zone, "initialSide");
+            // Existing server profiles used CT for every claimable region; ownership now starts neutral.
+            bool validInitial = permanent is { } fixedSide ? Side(initial, id) == fixedSide :
+                initial.ValueKind == JsonValueKind.String && initial.GetString() is "CT" or "neutral";
+            Require(validInitial, $"Bad initial side for '{id}'.");
 
             var areas = Array(Field(zone, "areaIds"), $"{id}.areaIds").Select(x => PositiveInt(x, $"{id}.areaIds")).ToArray();
             Require(areas.Length > 0, $"Territory '{id}' must contain areas.");

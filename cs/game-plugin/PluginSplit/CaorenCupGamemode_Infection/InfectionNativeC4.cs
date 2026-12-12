@@ -27,6 +27,7 @@ internal sealed class InfectionNativeC4(InfectionC4Map map, ILogger logger)
     private readonly InfectionC4Deaths _deaths = new();
 
     internal bool HasEntity => _owned is not null;
+    internal void VerifyMapSites() => CheckSites();
 
     internal static bool ModeRulesAllow() => ReadBool("mp_ignore_round_win_conditions", true) &&
         ReadBool("mp_give_player_c4", false);
@@ -142,7 +143,7 @@ internal sealed class InfectionNativeC4(InfectionC4Map map, ILogger logger)
 
     private (InfectionEventSite A, InfectionEventSite B) CheckSites()
     {
-        map.RequireStock(Server.MapName);
+        var profile = map.RequireStock(Server.MapName);
         if (!ModeRulesAllow() || Utilities.FindAllEntitiesByDesignerName<CPlantedC4>(DesignerName).Any(b => b.IsValid))
             throw new InvalidOperationException("天降 C4 安全门未通过，或已有原生 C4；不接管现有炸弹。");
         var brushes = new List<InfectionEventBrush>(2);
@@ -155,7 +156,8 @@ internal sealed class InfectionNativeC4(InfectionC4Map map, ILogger logger)
             brushes.Add(new(target.IsBombSiteB ? InfectionEventSiteLabel.B : InfectionEventSiteLabel.A,
                 skeleton.ModelState.ModelName, min, max, target.EntityHandle.Raw, target.Index));
         }
-        return InfectionEventSites.Resolve(brushes, ClearFloor);
+        return profile is null ? InfectionEventSites.Resolve(brushes, ClearFloor) :
+            InfectionEventSites.ResolveProfile(brushes, profile, ClearFloor);
     }
 
     private static (Vector3, Vector3) Bounds(CBaseEntity brush)
