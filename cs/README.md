@@ -34,4 +34,8 @@ dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
 dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 ```
 
-构建、打包入口仍在根 `scripts/`。暂停组件、私有性能工具、异能开发工作树及归档内容仍遵守既有边界，不因目录整理自动恢复或发布。各第三方组件保留其原许可，见对应目录。
+构建、打包入口仍在根 `scripts/`。暂停组件、私有性能工具、异能开发工作树及归档内容仍遵守既有边界，不因目录整理自动恢复或发布。
+
+## 许可证
+
+[CaorenCupCore](game-plugin/PluginSplit/CaorenCupCore/README.md) 核心插件采用 [GPL-3.0-only](game-plugin/PluginSplit/CaorenCupCore/LICENSE)。共享契约 `CaorenCupContracts`、共享配置 `ModeConfigs/` 和其他未单独声明许可的自研代码沿用 [MIT](../LICENSE)。第三方组件见[仓库许可说明](../README.md#许可证)。

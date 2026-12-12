@@ -105,6 +105,9 @@ foreach ($plugin in $plugins) {
     $destination = Resolve-ReleasePath $stage $relative
     Copy-ReleasePublishTree $publish $destination
     $required += "$relative/$($plugin.name).dll", "$relative/$($plugin.name).deps.json"
+    if ($plugin.name -eq 'CaorenCupCore') {
+        $required += "$relative/LICENSE", "$relative/README.md"
+    }
     if ($plugin.name -eq 'CaorenCupGamemode_Infection') {
         $required += @(Copy-InfectionReleaseFiles -Files $infectionFiles -Stage $stage -PluginDirectory $relative)
     }
@@ -212,6 +215,12 @@ $sourceText = "Source repository: https://github.com/GrassBl0ck/caoren-cup" + [E
     "Release tag: $Version (verify the published tag before distribution)." + [Environment]::NewLine +
     "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
     "Corresponding source must be available at the release tag; each component retains its own license."
+if ('CaorenCupCore' -in @($plugins.name)) {
+    $sourceText += [Environment]::NewLine +
+        "CaorenCupCore.dll (GPL-3.0-only): cs/game-plugin/PluginSplit/CaorenCupCore/. ModeConfigs/ and CaorenCupContracts remain MIT." + [Environment]::NewLine +
+        "Download the corresponding source and build files: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip"
+    $required += 'SOURCE.md'
+}
 if ($hasInfection) {
     # Only packages carrying the selector receive its installation section.
     Add-Content -LiteralPath (Join-Path $stage 'INSTALL.md') -Encoding UTF8 -NoNewline -Value ("`n" + $selectorGuide.TrimEnd() + "`n")

@@ -111,7 +111,9 @@ Windows 服务端路线尚未验证，Ubuntu 从空机器部署的完整流程�
 
 ### 许可证
 
-草人杯自研部分采用 [MIT License](LICENSE)。第三方组件保留各自许可：
+CS2 核心插件 [CaorenCupCore](cs/game-plugin/PluginSplit/CaorenCupCore/README.md) 采用 [GPL-3.0-only](cs/game-plugin/PluginSplit/CaorenCupCore/LICENSE)。此前按 MIT 发布的版本仍适用原许可。
+
+其余自研部分默认采用 [MIT License](LICENSE)，包括共享契约、共用配置、网页端、桌面客户端和 MC 自研模块。第三方组件保留各自许可：
 
 - CS2MiniGames（含 CS2Snake 派生功能）使用 [GPL-3.0](cs/mini-games-plugin/LICENSE)，见[贪吃蛇来源](cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)。
 - SimpleAdmin 与 FunCommands 派生组件使用 [GPL-3.0](cs/admin-plugin/LICENSE)，见[管理员组件来源](cs/admin-plugin/UPSTREAM.md)。

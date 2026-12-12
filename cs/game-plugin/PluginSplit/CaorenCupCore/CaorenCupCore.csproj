@@ -4,8 +4,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>CaorenCupCore</AssemblyName>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
   <ItemGroup>
+    <None Update="LICENSE;README.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="CounterStrikeSharp.API" Version="1.0.374" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
     <EmbeddedResource Include="ModeConfigs/default_common.cfg" LogicalName="CaorenCup.Core.DefaultCommon" />

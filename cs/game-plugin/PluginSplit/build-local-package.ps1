@@ -58,6 +58,10 @@ foreach ($entry in $projects) {
     }
 }
 
+foreach ($file in 'LICENSE', 'README.md') {
+    Copy-Item -LiteralPath (Join-Path $splitDir "CaorenCupCore/$file") -Destination (Join-Path $group 'CaorenCupCore')
+}
+
 # 换肤插件保留独立的 net8.0 项目及依赖，发布到与源码对应的 QOL 目录。
 $weaponPaintsSource = Join-Path $splitDir 'CaorenCupQOLs\CaorenWeaponPaints'
 $weaponPaintsProject = Join-Path $weaponPaintsSource 'CaorenWeaponPaints.csproj'

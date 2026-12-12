@@ -101,6 +101,20 @@ $null = Put 'boundary/web-command-center/src/identity/identity-types.ts' 'export
 Assert-WebReleaseBoundary $boundary 'v1.10.0'
 Check $true 'clean existing-login fixture accepted'
 
+$coreRoot = Resolve-ReleasePath $repo 'cs/game-plugin/PluginSplit/CaorenCupCore'
+[xml]$coreProject = Get-Content -LiteralPath (Join-Path $coreRoot 'CaorenCupCore.csproj') -Raw -Encoding UTF8
+Check ($coreProject.Project.PropertyGroup.PackageLicenseExpression -ceq 'GPL-3.0-only') 'core project specifies GPL v3 only'
+$coreNotice = Get-Content -LiteralPath (Join-Path $coreRoot 'README.md') -Raw -Encoding UTF8
+Check ($coreNotice.Contains('SPDX-License-Identifier: GPL-3.0-only')) 'core notice specifies GPL v3 only'
+$coreDir = 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCupCore'
+$coreStage = Resolve-ReleasePath $fixture "stage/$coreDir"
+$corePublish = Resolve-ReleasePath $fixture 'core-publish'
+$null = New-Item -ItemType Directory -Path $corePublish
+foreach ($file in 'LICENSE', 'README.md') {
+    Copy-Item -LiteralPath (Join-Path $coreRoot $file) -Destination $corePublish
+}
+Copy-ReleasePublishTree $corePublish $coreStage
+
 $null = Put 'publish/Demo.dll' 'fixture DLL'
 $null = Put 'publish/Demo.deps.json' '{}'
 $null = Put 'publish/CounterStrikeSharp.API.dll' 'must not ship'
@@ -197,6 +211,13 @@ $result = New-PortableReleaseZip $repo $stage $zipRelative
 $zip = [IO.Compression.ZipFile]::OpenRead($result.Path)
 try {
     $names = @($zip.Entries.FullName)
+    foreach ($file in 'LICENSE', 'README.md') {
+        $entry = $zip.GetEntry("$coreDir/$file")
+        $stream = $entry.Open()
+        try { $hash = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash }
+        finally { $stream.Dispose() }
+        Check ($hash -eq (Get-FileHash -LiteralPath (Join-Path $coreRoot $file)).Hash) "core $file preserved in ZIP"
+    }
     Check ($names -contains '安装说明.txt') 'Unicode ZIP entry round trip'
     Check ($names -contains 'addons/counterstrikesharp/plugins/CaorenCup/Demo/Demo.dll') 'ZIP nested installation tree preserved'
     $entry = $zip.GetEntry('package-manifest.json')
