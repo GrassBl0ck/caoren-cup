@@ -71,9 +71,9 @@ public sealed partial class CaorenCupCorePlugin
         var tactical = name == "css_tac";
         var overtime = Math.Max(0, rules.OvertimePlaying);
         var roster = tactical && GameModePause.RosterForSide(player!.Team == CsTeam.CounterTerrorist,
-            ConVar.Find("mp_halftime")?.GetPrimitiveValue<bool>() ?? true, rules.TotalRoundsPlayed,
-            ConVar.Find("mp_maxrounds")?.GetPrimitiveValue<int>() ?? 24, overtime,
-            ConVar.Find("mp_overtime_maxrounds")?.GetPrimitiveValue<int>() ?? 6);
+            ConVar<bool>.Find("mp_halftime")?.Value ?? true, rules.TotalRoundsPlayed,
+            ConVar<int>.Find("mp_maxrounds")?.Value ?? 24, overtime,
+            ConVar<int>.Find("mp_overtime_maxrounds")?.Value ?? 6);
         var result = _gameModePause.Request(tactical, overtime, roster);
         if (!result.Success) return RejectPause(player, result.Message);
 

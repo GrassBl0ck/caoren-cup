@@ -220,7 +220,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         if (IsRunning && _match.RoundOpen && _buyEnd == 0)
         {
             _match.CancelActiveChoices();
-            _buyEnd = Server.CurrentTime + (ConVar.Find("mp_buytime")?.GetPrimitiveValue<float>() ?? 20f);
+            _buyEnd = Server.CurrentTime + (ConVar<float>.Find("mp_buytime")?.Value ?? 20f);
         }
         return HookResult.Continue;
     }

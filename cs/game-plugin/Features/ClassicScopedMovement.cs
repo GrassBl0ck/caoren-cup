@@ -22,7 +22,7 @@ internal sealed partial class ClassicScopedPresets
         int id = s.Selection.Rule.Id;
         if (ClassicPresetRules.Gravity(s.Selection, Server.TickCount) is { } desired)
         {
-            float world = ConVar.Find("sv_gravity")?.GetPrimitiveValue<float>() ?? 800f;
+            float world = ConVar<float>.Find("sv_gravity")?.Value ?? 800f;
             // A zero-gravity world has no acceleration to scale. Never change it for bystanders.
             float scale = world != 0 ? desired / world : 0f;
             pawn.GravityScale = pawn.ActualGravityScale = scale;

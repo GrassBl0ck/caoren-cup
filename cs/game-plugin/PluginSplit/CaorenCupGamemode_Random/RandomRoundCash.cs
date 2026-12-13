@@ -36,7 +36,7 @@ public sealed partial class CaorenCupRandomPlugin
 {
     private void PayRoundCash()
     {
-        var maximum = ConVar.Find("mp_maxmoney")?.GetPrimitiveValue<int>() ?? 16000;
+        var maximum = ConVar<int>.Find("mp_maxmoney")?.Value ?? 16000;
         foreach (var player in Utilities.GetPlayers().Where(Participant))
         {
             if (player.InGameMoneyServices is not { } wallet) continue;

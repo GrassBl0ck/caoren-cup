@@ -248,8 +248,8 @@ public partial class MoneyFeature : ICaorenFeature
     {
         try
         {
-            var cvar = ConVar.Find("mp_maxmoney");
-            int value = cvar?.GetPrimitiveValue<int>() ?? 16000;
+            var cvar = ConVar<int>.Find("mp_maxmoney");
+            int value = cvar?.Value ?? 16000;
             return Math.Max(0, value);
         }
         catch

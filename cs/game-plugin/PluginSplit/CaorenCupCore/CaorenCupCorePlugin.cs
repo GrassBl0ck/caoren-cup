@@ -111,8 +111,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
     {
         if (GameModes is not GameModeRuntime { SuppressAutomaticBots: true }) return;
         // The stock game type config can set a positive quota before waiting mode is reapplied.
-        var quota = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find("bot_quota");
-        if (quota?.GetPrimitiveValue<int>() > 0) quota.SetValue(0);
+        var quota = CounterStrikeSharp.API.Modules.Cvars.ConVar<int>.Find("bot_quota");
+        if (quota?.Value > 0) quota.Value = 0;
     }
 
 
@@ -138,8 +138,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
     private static void ApplyTeamDamagePolicy()
     {
         // The engine groups team-damage and inactivity auto-kicks in this switch.
-        var autoKick = CounterStrikeSharp.API.Modules.Cvars.ConVar.Find("mp_autokick");
-        if (autoKick?.GetPrimitiveValue<bool>() == true) autoKick.SetValue(false);
+        var autoKick = CounterStrikeSharp.API.Modules.Cvars.ConVar<bool>.Find("mp_autokick");
+        if (autoKick?.Value == true) autoKick.Value = false;
     }
 
     public override void Unload(bool hotReload)

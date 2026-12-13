@@ -1,5 +1,5 @@
 using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 
 namespace CaorenCup.Core;
 
@@ -24,7 +24,7 @@ internal static class CommonTeamIntro
     {
         if (!File.Exists(ConfigPath)) return;
         foreach (var (name, value) in FromConfig(File.ReadLines(ConfigPath)))
-            if (ConVar.Find(name) is { } variable && variable.StringValue != value)
-                variable.StringValue = value;
+            if (ManagedCvarScope.FindVariable(name) is { } variable && variable.ValueAsString != value)
+                variable.ValueAsString = value;
     }
 }

@@ -1,5 +1,5 @@
 using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 
 using CaorenCup.Contracts;
 using CaorenCup.Contracts.MatchRuntime;
@@ -126,7 +126,7 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
     {
         try
         {
-            var current = ConVar.Find(name)?.StringValue;
+            var current = ManagedCvarScope.ReadCurrentValue(name);
             return RuntimeCvarValue.TryNormalizeSafeValue(current, out var normalized)
                 ? normalized
                 : fallback;

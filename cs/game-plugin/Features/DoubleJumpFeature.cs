@@ -198,10 +198,10 @@ namespace CaorenCup.Features
                 if (personal is not null)
                 {
                     if (personal.ExtraJumps == 0) continue;
-                    var impulse = ConVar.Find("sv_jump_impulse");
+                    var impulse = ConVar<float>.Find("sv_jump_impulse");
                     if (impulse is null) continue;
                     ProcessPlayerJump(player, personal.ExtraJumps + 1,
-                        impulse.GetPrimitiveValue<float>(), true, personal);
+                        impulse.Value, true, personal);
                     continue;
                 }
                 if (!_settings.Enabled || !IsTeamTarget(_settings.Target) || _settings.MaxJumps <= 1 || player.IsBot) continue;

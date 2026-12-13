@@ -90,7 +90,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (Distance(origin, end) < 1) return false;
         if (limitDrop)
         {
-            var step = ConVar.Find("sv_stepsize")?.GetPrimitiveValue<float>() ?? 18;
+            var step = ConVar<float>.Find("sv_stepsize")?.Value ?? 18;
             var ground = Trace.TraceHullShape(new(end.X, end.Y, end.Z + 1), new(end.X, end.Y, end.Z - step),
                 new(-15, -15, 0), new(15, 15, 2), pawn);
             if (ground.IsAllSolid || ground.Fraction >= 1) return false;
@@ -149,7 +149,7 @@ public sealed partial class CaorenCupRandomPlugin
             // On servers without friendly fire only this explicit team-hitting effect uses self
             // attribution for allied targets. The script-origin marker still excludes kill rewards.
             var ownTeam = includeTeam && Controller(victim) is { } teammate && teammate.TeamNum == attacker.TeamNum;
-            var sourcePawn = ownTeam && ConVar.Find("mp_friendlyfire")?.GetPrimitiveValue<bool>() == false
+            var sourcePawn = ownTeam && ConVar<bool>.Find("mp_friendlyfire")?.Value == false
                 ? victim.EntityHandle.Raw : attacker.PlayerPawn.Raw;
             damage.Attacker.Raw = sourcePawn;
             damage.Inflictor.Raw = sourcePawn;

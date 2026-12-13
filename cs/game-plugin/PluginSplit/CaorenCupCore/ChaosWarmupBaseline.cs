@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using CounterStrikeSharp.API;
+using CaorenCup.Features;
 using CounterStrikeSharp.API.Modules.Cvars;
 
 namespace CaorenCup.Core;
@@ -23,8 +24,8 @@ internal sealed class ChaosWarmupBaseline
         if (!File.Exists(path)) return null;
         var lines = File.ReadAllLines(path);
         if (!IsShippedFile(lines)) return null;
-        return Parse(lines, name => ConVar.Find(name) is { } cvar
-            ? new Variable(cvar.Type, () => cvar.StringValue, value => cvar.StringValue = value)
+        return Parse(lines, name => ManagedCvarScope.FindVariable(name) is { } cvar
+            ? new Variable(cvar.Type, () => cvar.ValueAsString, value => cvar.ValueAsString = value)
             : null);
     }
 

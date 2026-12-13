@@ -148,7 +148,7 @@ internal sealed class ParticleWorld : IEffectsWorld
             var z = position.Z;
             if (effect.State == "shield" && effect.Player?.Pawn == effect.Entity &&
                 anchor.DesignerName == "player")
-                z += TorsoHeight(anchor.Collision.Maxs.Z);
+                z += TorsoHeight(anchor.Collision?.Maxs.Z ?? 0f);
             point = new VisualPoint(position.X, position.Y, z);
         }
         if (point is not { } p) return false;

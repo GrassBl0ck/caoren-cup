@@ -1,4 +1,5 @@
 using CounterStrikeSharp.API;
+using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
 
 namespace CaorenCup.Features;
@@ -41,13 +42,19 @@ public sealed class ManagedCvarScope
         _managed.Clear();
     }
 
+    // 配置快照和规则轮盘按运行时名称查找，读到类型后才能选用对应的 ConVar<T>。
+    public static ConVarBase? FindVariable(string name)
+    {
+        var index = NativeAPI.GetConvarAccessIndexByName(name);
+        return index == 0 ? null : new ConVarBase(index);
+    }
+
     public static string? ReadCurrentValue(string name)
     {
         try
         {
-            ConVar? cvar = ConVar.Find(name);
             // 数字/布尔 CVar 的泛型读取必须匹配原生类型；统一快照使用文本接口。
-            return cvar?.StringValue;
+            return FindVariable(name)?.ValueAsString;
         }
         catch
         {

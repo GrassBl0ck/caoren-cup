@@ -27,7 +27,7 @@ public sealed partial class CaorenCupRandomPlugin
     private HookResult OnReferenceMedicTrace(EventBulletImpact e, GameEventInfo info)
     {
         var player = e.Userid;
-        if (!IsRunning || !_match.RoundOpen || ConVar.Find("mp_friendlyfire")?.GetPrimitiveValue<bool>() != false ||
+        if (!IsRunning || !_match.RoundOpen || ConVar<bool>.Find("mp_friendlyfire")?.Value != false ||
             !Participant(player) || player is not { PawnIsAlive: true } ||
             _match.Level(Id(player), ReferenceBuffs.Medic) == 0 ||
             player.PlayerPawn.Value is not { IsValid: true, AbsOrigin: { } at } pawn ||

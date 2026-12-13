@@ -39,9 +39,9 @@ public static class CaorenCupGrenadeSupply
 
     public static (int Total, int PerType) CarryLimits(string weapon)
     {
-        var typeLimit = ConVar.Find(weapon == "weapon_flashbang" ? "ammo_grenade_limit_flashbang" : "ammo_grenade_limit_default")
-            ?.GetPrimitiveValue<int>() ?? (weapon == "weapon_flashbang" ? 2 : 1);
-        var totalLimit = ConVar.Find("ammo_grenade_limit_total")?.GetPrimitiveValue<int>() ?? 4;
+        var typeLimit = ConVar<int>.Find(weapon == "weapon_flashbang" ? "ammo_grenade_limit_flashbang" : "ammo_grenade_limit_default")
+            ?.Value ?? (weapon == "weapon_flashbang" ? 2 : 1);
+        var totalLimit = ConVar<int>.Find("ammo_grenade_limit_total")?.Value ?? 4;
         return (totalLimit, typeLimit);
     }
 

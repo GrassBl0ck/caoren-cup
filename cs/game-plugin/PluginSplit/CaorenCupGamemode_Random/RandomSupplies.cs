@@ -76,9 +76,9 @@ public sealed partial class CaorenCupRandomPlugin
         {
             if (IsRunning) return;
             var limits = (
-                ConVar.Find("ammo_grenade_limit_total")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultTotal,
-                ConVar.Find("ammo_grenade_limit_flashbang")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultFlashbangs,
-                ConVar.Find("ammo_grenade_limit_default")?.GetPrimitiveValue<int>() ?? RandomGrenadeCapacity.DefaultPerType);
+                ConVar<int>.Find("ammo_grenade_limit_total")?.Value ?? RandomGrenadeCapacity.DefaultTotal,
+                ConVar<int>.Find("ammo_grenade_limit_flashbang")?.Value ?? RandomGrenadeCapacity.DefaultFlashbangs,
+                ConVar<int>.Find("ammo_grenade_limit_default")?.Value ?? RandomGrenadeCapacity.DefaultPerType);
             foreach (var player in Utilities.GetPlayers().Where(OnlineHuman))
                 if (previouslySent.Contains(player.EntityHandle.Raw)) SendGrenadeLimits(player, limits);
         });
