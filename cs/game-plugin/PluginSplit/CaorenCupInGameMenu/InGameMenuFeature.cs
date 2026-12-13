@@ -81,6 +81,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
     public override void Unload(bool hotReload)
     {
+        CaorenCupVisualEffects.HudChanged -= OnHudEffectsChanged;
         _menuWarmup?.Cancel();
         FinishPlayerStatsSession("plugin-unload");
         CaorenCupAdminToolMenuAccess.Withdraw(this);
@@ -257,7 +258,11 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         var steamId = @event.Xuid != 0 ? @event.Xuid.ToString()
             : player?.IsValid == true ? player.SteamID.ToString() : string.Empty;
         if (steamId.Length == 0) return HookResult.Continue;
-        if (player is { IsValid: true }) ForgetCombat(player);
+        if (player is { IsValid: true })
+        {
+            DisconnectHudEffects(player);
+            ForgetCombat(player);
+        }
         if (ulong.TryParse(steamId, out var departed))
         {
             _combatViews.Remove(departed);

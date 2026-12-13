@@ -8,6 +8,8 @@ internal enum ClassicShotKind { Heal, Regen, Immune, Resist }
 
 internal sealed class ClassicHealthShots
 {
+    internal CaorenCupPlugin? Owner { get; set; }
+
     private sealed class Item(ClassicShotKind kind, CBasePlayerWeapon gun, bool temporary)
     {
         public readonly ClassicShotKind Kind = kind;
@@ -110,7 +112,18 @@ internal sealed class ClassicHealthShots
         if (Duration(item.Kind) > 0)
         {
             if (!_doses.TryGetValue(life, out var effects)) _doses[life] = effects = [];
-            effects.Add(new(item.Kind, now, item.Temporary));
+            var dose = new Dose(item.Kind, now, item.Temporary);
+            effects.Add(dose);
+            if (item.Temporary && Owner?.Visuals is { } visuals)
+            {
+                var state = item.Kind switch
+                {
+                    ClassicShotKind.Immune => "shield",
+                    ClassicShotKind.Resist => "resist",
+                    _ => "regen"
+                };
+                visuals.Start("shot", p, state, dose.End, world: item.Kind == ClassicShotKind.Immune);
+            }
             if (item.Temporary && item.Kind == ClassicShotKind.Immune && !p.IsBot)
                 CaorenCup.Contracts.CaorenCupChat.Reply(p, $"无敌针已生效：{Duration(item.Kind):0.00} 秒，不回血。");
         }

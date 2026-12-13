@@ -109,6 +109,8 @@ public interface ICaorenCupRandomApi
     RandomOverviewStats? GetOverviewStats(CCSPlayerController player);
     RandomBlindView? GetBlindView(CCSPlayerController player) => null;
     bool IsTigaWhite(CCSPlayerController player) => false;
+    // Missing/older providers must not turn a private status into a location marker.
+    bool AllowsActorCue(CCSPlayerController viewer, CCSPlayerController actor) => false;
     RandomAdminView? GetAdminView(CCSPlayerController administrator);
     GameModeResult Purchase(CCSPlayerController player, string key, long revision);
     GameModeResult Sell(CCSPlayerController player, string key, long revision);

@@ -17,6 +17,7 @@ public class SmokeFeature : ICaorenFeature
 
     private CaorenCupPlugin _plugin = null!;
     private SmokeSettings _settings = null!;
+    private int _roundEpoch;
 
     private CounterStrikeSharp.API.Modules.Timers.Timer? _effectTimer = null;
     private const string PainSoundPath = "sounds/player/damage/male/pain01.vsnd";
@@ -133,15 +134,20 @@ public class SmokeFeature : ICaorenFeature
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        _roundEpoch++;
         StartEffectTimer();
         return HookResult.Continue;
     }
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
+        _roundEpoch++;
         StopEffectTimer();
         return HookResult.Continue;
     }
+
+    internal static bool SameSmoke(uint expected, uint actual, int epoch, int currentEpoch) =>
+        epoch == currentEpoch && expected is not (0 or uint.MaxValue) && expected == actual;
 
     private HookResult OnSmokeDetonate(EventSmokegrenadeDetonate @event, GameEventInfo info)
     {
@@ -152,37 +158,55 @@ public class SmokeFeature : ICaorenFeature
 
         if (!IsTarget(thrower)) return HookResult.Continue;
 
-        var settings=_settings;
-        Vector pos = new Vector(@event.X, @event.Y, @event.Z);
-
-        _plugin.AddTimer(0.1f, () =>
+        // Capture the exact handle before delaying. A nearby smoke is not a substitute.
+        var settings = _settings;
+        var visuals = _plugin.Visuals;
+        var epoch = _roundEpoch;
+        int index = @event.Entityid;
+        CSmokeGrenadeProjectile? source = null;
+        if (index > 0)
         {
-            if(!ReferenceEquals(settings,_settings) || !settings.Enabled)return;
-            var smokes = Utilities.FindAllEntitiesByDesignerName<CSmokeGrenadeProjectile>("smokegrenade_projectile");
-            CSmokeGrenadeProjectile? targetEntity = null;
-            float minDist = 50.0f;
-
-            foreach (var s in smokes)
+            source = Utilities.GetEntityFromIndex<CSmokeGrenadeProjectile>(index);
+            if (source is not { IsValid: true, DesignerName: "smokegrenade_projectile" })
+                return HookResult.Continue;
+        }
+        else
+        {
+            // With no index, only accept an unambiguous candidate from this thrower.
+            var origin = new Vector(@event.X, @event.Y, @event.Z);
+            foreach (var candidate in Utilities.FindAllEntitiesByDesignerName<CSmokeGrenadeProjectile>("smokegrenade_projectile"))
             {
-                if (s != null && s.IsValid && s.DidSmokeEffect && s.AbsOrigin != null)
-                {
-                    float dist = GetDistance(s.AbsOrigin, pos);
-                    if (dist < minDist) { minDist = dist; targetEntity = s; }
-                }
+                if (candidate is not { IsValid: true, AbsOrigin: { } at } ||
+                    candidate.Thrower.Raw != thrower.PlayerPawn.Raw || GetDistance(at, origin) >= 50) continue;
+                if (source != null) return HookResult.Continue;
+                source = candidate;
             }
-
-            if (targetEntity != null)
+        }
+        if (source == null) return HookResult.Continue;
+        var handle = new CHandle<CSmokeGrenadeProjectile>(source.EntityHandle.Raw);
+        var end = Server.CurrentTime + .1f + settings.Duration;
+        void CheckSmoke(int retries)
+        {
+            if (!ReferenceEquals(settings, _settings) || !settings.Enabled ||
+                handle.Value is not { IsValid: true } smoke ||
+                !SameSmoke(handle.Raw, smoke.EntityHandle.Raw, epoch, _roundEpoch)) return;
+            float remaining = end - Server.CurrentTime;
+            if (remaining <= 0) return;
+            if (!smoke.DidSmokeEffect)
             {
-                var handle=new CHandle<CSmokeGrenadeProjectile>(targetEntity.EntityHandle.Raw);
-                if (_settings.Duration < 21.5f)
-                {
-                    _plugin.AddTimer(_settings.Duration, () =>
-                    {
-                        if(ReferenceEquals(settings,_settings) && settings.Enabled && handle.Value is {IsValid:true} ent) ent.Remove();
-                    });
-                }
+                if (retries > 0) _plugin.AddTimer(.1f, () => CheckSmoke(retries - 1), TimerFlags.STOP_ON_MAPCHANGE);
+                return;
             }
-        });
+            visuals?.Smoke(smoke, remaining);
+            if (settings.Duration >= 21.5f) return;
+            _plugin.AddTimer(remaining, () =>
+            {
+                if (ReferenceEquals(settings, _settings) && settings.Enabled &&
+                    handle.Value is { IsValid: true } active &&
+                    SameSmoke(handle.Raw, active.EntityHandle.Raw, epoch, _roundEpoch)) active.Remove();
+            }, TimerFlags.STOP_ON_MAPCHANGE);
+        }
+        _plugin.AddTimer(.1f, () => CheckSmoke(2), TimerFlags.STOP_ON_MAPCHANGE);
 
         return HookResult.Continue;
     }
@@ -283,6 +307,7 @@ public class SmokeFeature : ICaorenFeature
         {
             CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
             newHp = pawn.Health;
+            _plugin.Visuals?.SmokeContact(player, newHp - currentHp);
 
             // 只有扣血(change < 0)时才播放受伤音效
             if (change < 0 && _settings.PlaySound)

@@ -37,6 +37,7 @@ public sealed partial class CaorenCupRandomPlugin
             return RunManualTest(target, request);
         var result = _match.DebugChange(request);
         if (!result.Success) return result;
+        SyncVisualReservations();
         if (request.Operation == "reset" && !request.TeamScope) ResetPassiveUsage(target, request.BuffKey);
         ApplyPawnAttributes(target);
         if (request.Operation is "give" or "set") GiveRoundSupplies(target, request.BuffKey);

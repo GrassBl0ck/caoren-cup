@@ -147,12 +147,16 @@ public sealed partial class CaorenCupRandomPlugin
         if (_rootedPawns.TryGetValue(raw, out var existing))
         {
             _rootedPawns[raw] = existing with { Until = until };
-            return;
         }
-        if (pawn.MoveType == MoveType_t.MOVETYPE_NONE) return;
-        _rootedPawns.Add(raw, new(new(raw), pawn.MoveType, pawn.ActualMoveType, until));
-        pawn.Teleport(null, null, new Vector(0, 0, 0));
-        SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
+        else
+        {
+            if (pawn.MoveType == MoveType_t.MOVETYPE_NONE) return;
+            _rootedPawns.Add(raw, new(new(raw), pawn.MoveType, pawn.ActualMoveType, until));
+            pawn.Teleport(null, null, new Vector(0, 0, 0));
+            SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
+        }
+        if (Controller(pawn) is { } player)
+            Status(VisualPlayer.From(player), RandomCatalog.RootBomb, "root", until, critical: true, world: true);
     }
 
     private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t move, MoveType_t actual)
@@ -169,6 +173,7 @@ public sealed partial class CaorenCupRandomPlugin
         foreach (var (raw, root) in _rootedPawns.Where(pair => all || pair.Value.Until <= now).ToArray())
         {
             _rootedPawns.Remove(raw);
+            _visuals.End(raw, RandomCatalog.RootBomb);
             if (root.Pawn.Value is { IsValid: true, MoveType: MoveType_t.MOVETYPE_NONE } pawn && pawn.Health > 0)
                 SetMoveType(pawn, root.MoveType, root.ActualMoveType);
         }

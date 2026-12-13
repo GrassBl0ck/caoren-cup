@@ -52,6 +52,7 @@ public sealed partial class CaorenCupRandomPlugin
             _currentSealed = newlySealed;
             var victim = live.First(player => Id(player) == newlySealed);
             DisableDuelEffects(victim);
+            SyncVisualReservations();
             ApplyPawnAttributes(victim);
             if (_duelRestored.Add(newlySealed)) RefillDuelOpponent(victim.PlayerPawn.Value!);
         }

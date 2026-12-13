@@ -78,8 +78,7 @@ public static class CaorenCupCoreAccess
     {
         lock (Gate)
         {
-            // CounterStrikeSharp 1.0.374 的 Capability.Get() 在没有
-            // 注册供应者时会抛 KeyNotFoundException，故先检查登记状态。
+            // 未注册供应者时不调用 Capability.Get()，避免 KeyNotFoundException。
             return _registered ? Capability.Get() : null;
         }
     }

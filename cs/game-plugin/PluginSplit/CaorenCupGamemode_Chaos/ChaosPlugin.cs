@@ -26,6 +26,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
     private readonly ChaosRevealHud _hud = new();
     private readonly ChaosReveal _reveal;
     private bool _newGroup;
+    private ChaosVisualRound? _visuals;
     public ChaosPlugin()
     {
         _reveal = new(_hud, AnnounceDetails, LogHudError);
@@ -56,6 +57,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
                     _warmingUp ? "warmup" : "live", _rotation.LastRound, e.Reason);
             return HookResult.Continue;
         });
+        RegisterEventHandler<EventPlayerSpawn>((e, _) => { _visuals?.Spawn(e.Userid); return HookResult.Continue; });
         _inventory.Init(this);
         CaorenCupGameModeRegistry.Register(this);
         RegisterEventHandler<EventRoundPrestart>((_,_) => { BeginRound(); return HookResult.Continue; },HookMode.Pre);
@@ -80,7 +82,12 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         RegisterEventHandler<EventRoundEnd>((e,_) => {
             _announceAfterTick = null;
             _reveal.EndFreeze();
-            if (_live && e.Winner is 2 or 3) _rounds.Scored();
+            if (_live)
+            {
+                _rotation.RoundEnded();
+                if (e.Winner is 2 or 3) _rounds.Scored();
+            }
+            EndVisuals();
             _clockRunning=false; _inventory.EndRound(); return HookResult.Continue;
         });
         RegisterListener<Listeners.OnTick>(() =>
@@ -186,7 +193,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         var potential=_tags.Concat(_pool.Rules.Where(r=>r.Enabled).SelectMany(r=>r.Supplies)).ToHashSet();
         var valid=_pool.Rules.Where(r=>r.Enabled && r.Requires.All(potential.Contains)
             && (r.Cycle.Length>0 || r.Effects.Any(e=>e.Kind!="cvar" || e.Values.Any(kv=>NumericCvar.Read(kv.Key)!=kv.Value)))
-            && r.Effects.Concat(r.Cycle.SelectMany(s=>s.Effects.Concat(s.OnElapsed))).All(Available)).Select(r=>r.Id).ToHashSet();
+            && r.Effects.Concat(r.Cycle.SelectMany(s=>s.Effects.Concat(s.OnElapsed))).All(e => Available(r.Id, e))).Select(r=>r.Id).ToHashSet();
         return _pool.Draw(_budget,previous,r=>valid.Contains(r.Id),Random.Shared,_tags,requireFollowingGroup,_countRange);
     }
     private static Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>? FeatureService()
@@ -195,8 +202,15 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         return owner?.GetService(typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>))
             as Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>;
     }
-    private bool Available(ChaosEffect e) => e.Kind is "plant" or "firearea" ? EnvironmentCvars(e).All(x=>NumericCvar.Available(x.Key,x.Value)) : _inventory.Handles(e.Kind) ? _inventory.Available(e.Kind) : e.Kind=="cvar" ? e.Values.All(x=>NumericCvar.Available(x.Key,x.Value)) :
-        FeatureService()?.Invoke(e.Kind,e.Values,true)!=null;
+    private bool Available(string ruleId, ChaosEffect effect)
+    {
+        if (effect.Kind is "plant" or "firearea")
+            return EnvironmentCvars(effect).All(pair => NumericCvar.Available(pair.Key, pair.Value));
+        if (_inventory.Handles(effect.Kind)) return _inventory.Available(effect.Kind);
+        if (effect.Kind == "cvar")
+            return effect.Values.All(pair => NumericCvar.Available(pair.Key, pair.Value));
+        return FeatureService()?.Invoke(effect.ServiceKey(ruleId), effect.Values, true) != null;
+    }
 
     private void BeginRound()
     {
@@ -205,13 +219,17 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         if (rules==null || rules.WarmupPeriod) return;
         var round=_rounds.Start(rules.TotalRoundsPlayed+1);
         if (!_rotation.NewRound(round,_interval,out bool replace)) return;
+        EndVisuals();
         _reveal.FinishWithoutHud();
         _newGroup = false;
         _inventory.NewRound();
         _announced=false;
         _clockRunning=false;
         if (!replace) {
-            try { foreach(var clock in _cycles) clock.Reset(); }
+            try {
+                foreach(var clock in _cycles) clock.Reset();
+                _visuals = ChaosVisualRound.Begin(_active, revealed: true);
+            }
             catch(Exception ex){ AbortGroup(ex); }
             return;
         }
@@ -220,13 +238,14 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
             var chosen=Draw(_previous);
             if (chosen==null) { _previous.Clear(); _notice=$"无法抽出符合 {_budget} 点影响力及数量设置的修改，本周期使用基础规则。"; return; }
             foreach(var rule in chosen) {
-                ApplyEffects(rule.Effects,_undo);
+                ApplyEffects(rule.Id, rule.Effects, _undo);
                 if(rule.Cycle.Length==0) continue;
                 var clock=new StageClock(this,rule);
                 _cycles.Add(clock); _undo.Add(clock.Release); clock.Reset();
             }
             _newGroup = true;
             _active=chosen; _previous.Clear(); _previous.UnionWith(chosen.Select(x=>x.Id));
+            _visuals = ChaosVisualRound.Begin(_active, revealed: false);
             _notice=$"本组持续 {_interval} 回合，影响力 {chosen.Sum(r=>r.Impact)}/{_budget}，共 {chosen.Count} 项："+string.Join(" ＋ ",chosen.Select(x=>x.Name));
         } catch(Exception e) {
             _notice=$"本组未生效：{e.Message}";
@@ -240,7 +259,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         new(){["inferno_max_range"]=NumericCvar.Read("inferno_max_range")*e.Values["range"],
               ["inferno_max_range_ct"]=NumericCvar.Read("inferno_max_range_ct")*e.Values["range"],
               ["inferno_damage"]=NumericCvar.Read("inferno_damage")*e.Values["damage"]};
-    private void ApplyEffects(IEnumerable<ChaosEffect> effects,List<Action> undo)
+    private void ApplyEffects(string ruleId, IEnumerable<ChaosEffect> effects, List<Action> undo)
     {
         foreach (var effect in effects) {
             if(_inventory.Handles(effect.Kind)) undo.Add(_inventory.Apply(effect.Kind,(int)effect.Values["value"]));
@@ -248,7 +267,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
                 var entries=effect.Kind=="cvar"?effect.Values:EnvironmentCvars(effect);
                 foreach(var pair in entries) undo.Add(NumericCvar.Set(pair.Key,pair.Value));
             } else {
-                var action=FeatureService()?.Invoke(effect.Kind,effect.Values,false)
+                var action=FeatureService()?.Invoke(effect.ServiceKey(ruleId), effect.Values, false)
                     ?? throw new InvalidOperationException("能力未就绪："+effect.Kind);
                 undo.Add(action);
             }
@@ -259,18 +278,22 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         private readonly List<Action> undo=[];
         private int stage;
         private float next;
-        public void Reset() { Release(); stage=0; host.ApplyEffects(rule.Cycle[0].Effects,undo); }
-        public void Start() => next=Server.CurrentTime+rule.Cycle[stage].Seconds;
+        public void Reset() { Release(); stage=0; host.ApplyEffects(rule.Id, rule.Cycle[0].Effects, undo); }
+        public void Start()
+        {
+            next=Server.CurrentTime+rule.Cycle[stage].Seconds;
+            host._visuals?.Stage(rule, stage, next);
+        }
         private bool warned;
         public void Tick() {
             if(Server.CurrentTime<next) {
                 if(!warned && Server.CurrentTime>=next-1) {
-                    warned=true; ChaosChat.Global(rule.Name+"：1 秒后"+rule.Cycle[(stage+1)%rule.Cycle.Length].Label);
+                    warned=true; ChaosChat.Global(rule.Name+"：1 秒后"+ChaosVisualRound.Warning(rule, stage));
                 }
                 return;
             }
-            host.ApplyEffects(rule.Cycle[stage].OnElapsed,undo);
-            Release(); stage=(stage+1)%rule.Cycle.Length; host.ApplyEffects(rule.Cycle[stage].Effects,undo);
+            host.ApplyEffects(rule.Id, rule.Cycle[stage].OnElapsed, undo);
+            Release(); stage=(stage+1)%rule.Cycle.Length; host.ApplyEffects(rule.Id, rule.Cycle[stage].Effects, undo);
             ChaosChat.Global(rule.Name+"："+rule.Cycle[stage].Label); Start();
         }
         public void Release() { warned=false; UndoAll(undo); }
@@ -303,6 +326,7 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
     private void AnnounceDetails(IReadOnlyList<ChaosRule> group)
     {
         ChaosChat.Global("规则轮盘｜"+_notice);
+        _visuals?.Reveal();
         foreach (var r in group) ChaosChat.Global(r.Name+"："+r.Description);
     }
     internal static void UndoAll(List<Action> undo)
@@ -314,8 +338,15 @@ public sealed class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaore
         }
         if(errors!=null) throw new AggregateException("部分效果尚未撤销，可重试停止。",errors);
     }
+    private void EndVisuals()
+    {
+        _visuals?.Close();
+        _visuals = null;
+    }
+
     private void ClearGroup()
     {
+        EndVisuals();
         _reveal.Cancel();
         UndoAll(_undo);
         _active=[]; _cycles.Clear(); _clockRunning=false;
@@ -358,14 +389,21 @@ public sealed class ChaosRotation
     public int LastRound { get; private set; }
     private int _block=-1;
     private int _first;
+    private bool _ended;
+    public void RoundEnded() => _ended = true;
     public bool NewRound(int number,int interval,out bool replace)
     {
         replace=false;
-        if (number<1 || interval<1 || number==LastRound) return false;
+        if (number<1 || interval<1) return false;
+        // After a real, unscored round_end, restart the retained group's clocks once.
+        // A duplicate prestart/start without an intervening end is still a no-op.
+        if (number==LastRound && !_ended) return false;
+        _ended=false;
+        if (number==LastRound) return true;
         if(LastRound==0 || number<_first) _first=number;
         int next=(number-_first)/interval;
         replace=next!=_block || number<LastRound;
         _block=next; LastRound=number; return true;
     }
-    public void Reset() { _block=-1; LastRound=0; }
+    public void Reset() { _block=-1; LastRound=0; _ended=false; }
 }

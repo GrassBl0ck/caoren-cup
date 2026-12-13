@@ -37,19 +37,36 @@ public sealed partial class HeadSizeFeature
 {
     internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
     {
-        if(_runtime.Mode!=HeadSizeMode.Off || !SupportedExecutable() || !EnsureSchema()) return null;
-        if(probe) return ()=>{};
-        try {
-            var players=ReadPlayers(false,out var error);
-            if(error!=null) throw new InvalidOperationException(error);
-            foreach(var team in new[]{"t","ct"})
-            {
-                var r=_runtime.Execute(new HeadSizeCommand(HeadSizeMode.Manual,Target:team,Scale:(float)v["scale"]),players);
-                if(!r.Success) throw new InvalidOperationException(r.Update.Error ?? string.Join(" ",r.Messages));
-            }
+        if (_runtime.Mode != HeadSizeMode.Off || !CanEnable()) return null;
+        if (probe) return () => { };
+        try
+        {
+            var players = ReadPlayers(false, out var error);
+            if (error != null) throw new InvalidOperationException(error);
+            ApplyHeadRound(_runtime, players, (float)v["scale"]);
             EnableNativeGate();
-        } catch { ResetAll(); throw; }
-        return ()=>{var result=ResetAll();if(!result.Success)throw new InvalidOperationException(result.Error);};
+        }
+        catch
+        {
+            ResetAll();
+            throw;
+        }
+        return () =>
+        {
+            var result = ResetAll();
+            if (!result.Success) throw new InvalidOperationException(result.Error);
+        };
+    }
+
+    internal static void ApplyHeadRound(HeadSizeRuntime runtime, IReadOnlyList<HeadSizePlayer> players, float scale)
+    {
+        foreach (var team in new[] { "t", "ct" })
+        {
+            var command = new HeadSizeCommand(HeadSizeMode.Manual, Target: team, Scale: scale);
+            var result = runtime.Execute(command, players);
+            if (!result.Success)
+                throw new InvalidOperationException(result.Update.Error ?? string.Join(" ", result.Messages));
+        }
     }
 }
 public partial class ArmorFeature

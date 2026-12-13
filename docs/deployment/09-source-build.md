@@ -31,7 +31,7 @@ npm run check
 
 ## 3. CS 插件
 
-安装 .NET 10 与 .NET 8 SDK，重新打开终端，在仓库根目录核对。
+安装 .NET 10 SDK，重新打开终端，在仓库根目录核对。
 
 ```text
 dotnet --list-sdks
@@ -43,7 +43,15 @@ dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
 dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 ```
 
-主体、Core、契约、桥接和单挑使用 net10.0，部分小游戏与换肤工程使用 net8.0。具体以相应版本工程为准。下载 SDK 与运行框架附带的运行时分别核对。[微软 .NET 安装说明](https://learn.microsoft.com/en-us/dotnet/core/install/windows)
+CS 插件和测试统一使用 `net10.0`，包括小游戏与换肤。下载 SDK 与运行框架附带的运行时分别核对。[微软 .NET 安装说明](https://learn.microsoft.com/en-us/dotnet/core/install/windows)
+
+仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.8.5 基线为 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
+
+```text
+dotnet list cs/game-plugin/CaorenCup.csproj package --no-restore
+```
+
+服务器实际加载的框架以[目标服控制台](04-cs.md)为准，不能从 NuGet 版本推断。
 
 构建一个娱乐插件时，在仓库根目录执行。
 

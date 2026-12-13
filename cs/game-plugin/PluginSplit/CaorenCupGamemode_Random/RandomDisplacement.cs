@@ -130,7 +130,11 @@ public sealed partial class CaorenCupRandomPlugin
             })) state.ForwardSince = 0;
     }
 
-    private void DealBuffDamage(CCSPlayerController attacker, CCSPlayerPawn victim, int amount, bool includeTeam = false)
+    // The post hook knows actual HP lost before any emergency recovery.
+    private readonly Dictionary<nint, int> _smokeDamageLevels = [];
+
+    private void DealBuffDamage(CCSPlayerController attacker, CCSPlayerPawn victim, int amount, bool includeTeam = false,
+        int smokeLevel = 0)
     {
         var infoSize = Schema.GetClassSize("CTakeDamageInfo");
         var resultSize = Schema.GetClassSize("CTakeDamageResult");
@@ -156,10 +160,12 @@ public sealed partial class CaorenCupRandomPlugin
             result.HealthLost = result.TotalledHealthLost = amount;
             result.DamageDealt = result.PreModifiedDamage = result.TotalledDamageDealt = amount;
             _scriptDamage.Add(infoMemory);
+            if (smokeLevel > 0) _smokeDamageLevels[infoMemory] = smokeLevel;
             VirtualFunctions.CBaseEntity_TakeDamageOld(victim, damage, result);
         }
         finally
         {
+            if (smokeLevel > 0) _smokeDamageLevels.Remove(infoMemory);
             _scriptDamage.Remove(infoMemory);
             Marshal.FreeHGlobal(infoMemory);
             Marshal.FreeHGlobal(resultMemory);

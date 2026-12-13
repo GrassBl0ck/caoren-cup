@@ -73,7 +73,7 @@ public sealed partial class CaorenCupRandomPlugin
         var attacker = DamageAttacker(damage);
         var weapon = DamageWeapon(damage, attacker);
         if (Participant(attacker) && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon)) && !Generated(damage))
-            _referenceCloak.Remove(attacker!.PlayerPawn.Raw);
+            BreakCloak(attacker!);
         var excluded = ExcludedDamage(damage);
         var generated = Generated(damage);
         if (Participant(attacker) && attacker!.Slot != victim.Slot && !excluded && OldEra(attacker))
@@ -112,9 +112,16 @@ public sealed partial class CaorenCupRandomPlugin
         var countsAsIncoming = RandomBatchCombatRules.CountsAsIncoming(source);
         var originalGun = !generated && !excluded && CaorenCupDamageSources.IsGun(weapon);
         var hitGroup = !originalGun ? 0 : (int)damage.HitGroupId > 0 ? (int)damage.HitGroupId : (int)damage.GetHitGroup();
+        if (RandomReferenceRules.BlocksNonHead(_match.Level(id, ReferenceBuffs.HeadOnly), source, originalGun, hitGroup))
+        {
+            var blocked = damage.Damage;
+            damage.Damage = 0;
+            if (attacker is { PawnIsAlive: true })
+                ShowBlockedHit(attacker, victim, pawn, damage, hitGroup, blocked);
+            return true;
+        }
         if ((originalGun && source == RandomDamageSourceKind.Teammate && Participant(attacker) &&
              TryReferenceMedicalHit(attacker!, pawn)) ||
-            RandomReferenceRules.BlocksNonHead(_match.Level(id, ReferenceBuffs.HeadOnly), source, originalGun, hitGroup) ||
             (RandomReferenceRules.IsIncendiary(weapon) && _match.Level(id, ReferenceBuffs.FireImmune) > 0))
         {
             damage.Damage = 0;
@@ -234,6 +241,8 @@ public sealed partial class CaorenCupRandomPlugin
                     FillClip(victim!);
                     var state = Passive(victim!);
                     state.Insurance = DeathInsuranceWindow.AfterSave(_match.Round, Server.CurrentTime);
+                    Status(VisualPlayer.From(victim), "death_insurance", "shield", state.Insurance.Until,
+                        critical: true, world: true);
                     return true;
                 }, Server.CurrentTime);
             else _match.Cancel(reservation);
@@ -241,15 +250,21 @@ public sealed partial class CaorenCupRandomPlugin
         var actual = RandomBatchCombatRules.ResolveHealthLoss(native?.HealthLost ?? 0, native?.HealthBefore ?? 0, before, pawn.Health,
             native is { WasDamageSuppressed: true });
         if (actual <= 0 && native is not { DamageDealt: > 0 }) return;
-        _referenceCloak.Remove(pawn.EntityHandle.Raw);
+        BreakCloak(victim);
         var incoming = RandomBatchCombatRules.CountsAsIncoming(DamageSource(damage, attacker, victim));
         if (!saved && incoming && actual > 0 && victim.PawnIsAlive && pawn.Health > 0 &&
             ApplyReferenceRewind(victim, actual, measured.Info == damage.Handle ? measured.Armor : 0))
             return;
         if (actual <= 0) return;
+        if (_smokeDamageLevels.TryGetValue(damage.Handle, out var smokeLevel) && victim.PawnIsAlive && pawn.Health > 0)
+            _visuals.Pulse(ReferenceBuffs.ToxicSmoke, "damage", Server.CurrentTime + .65f, VisualPlayer.From(victim),
+                VisualAudience.Affected, smokeLevel, actual);
         if (incoming &&
             _blackHoles.TryGetValue(pawn.EntityHandle.Raw, out var hole))
+        {
             hole.Expires -= 1;
+            if (victim.PawnIsAlive && pawn.Health > 0) UpdateVortex(victim, hole);
+        }
         if (!Enemy(attacker, victim!) || ExcludedDamage(damage)) return;
         var generated = Generated(damage);
         var weapon = DamageWeapon(damage, attacker);

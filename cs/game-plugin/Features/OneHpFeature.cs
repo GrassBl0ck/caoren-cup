@@ -244,9 +244,12 @@ public partial class OneHpFeature : ICaorenFeature
         int epoch=_lifeEpoch;
         var settings=_config;
         uint controller=player.EntityHandle.Raw;
+        var visuals = _plugin.Visuals;
+        var waiting = visuals?.Start("revive", player, "wait", Server.CurrentTime + delay);
         // 开始倒计时转生
         _plugin.AddTimer(delay, () =>
         {
+            visuals?.End(waiting);
             // 如果玩家退出了或者回合已经结束了，取消转生
             if (!player.IsValid || player.EntityHandle.Raw!=controller || player.PawnIsAlive || !_isRoundActive || epoch!=_lifeEpoch || !ReferenceEquals(settings,_config)) return;
 

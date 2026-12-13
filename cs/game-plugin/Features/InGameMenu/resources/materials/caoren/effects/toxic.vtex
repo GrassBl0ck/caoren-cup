@@ -1,0 +1,30 @@
+<!-- dmx encoding keyvalues2_noids 4 format vtex 1 -->
+"CDmeVtex"
+{
+    "m_inputTextureArray" "element_array"
+    [
+        "CDmeInputTexture"
+        {
+            "m_name" "string" "mask"
+            "m_fileName" "string" "materials/caoren/effects/toxic.png"
+            "m_colorSpace" "string" "srgb"
+            "m_typeString" "string" "2D"
+        }
+    ]
+    "m_outputTypeString" "string" "2D"
+    "m_outputFormat" "string" "RGBA8888"
+    "m_textureOutputChannelArray" "element_array"
+    [
+        "CDmeTextureOutputChannel"
+        {
+            "m_inputTextureArray" "string_array" [ "mask" ]
+            "m_srcChannels" "string" "rgba"
+            "m_dstChannels" "string" "rgba"
+            "m_mipAlgorithm" "CDmeImageProcessor"
+            {
+                "m_algorithm" "string" "Box"
+            }
+            "m_outputColorSpace" "string" "srgb"
+        }
+    ]
+}

@@ -1,5 +1,6 @@
 using CaorenCup.FunCommands;
 using CaorenCup.Features;
+using CaorenCup.Gamemodes.Chaos;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
@@ -8,6 +9,44 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class HeadSizeTests
 {
+    [Theory]
+    [InlineData("1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d", true)]
+    [InlineData("03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84", true)]
+    [InlineData("03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a85", false)]
+    [InlineData("03a9bf86", false)]
+    public void Only_verified_server_images_can_enable_head_scaling(string sha256, bool expected)
+        => Assert.Equal(expected, HeadSizeFeature.IsSupportedImage(sha256));
+
+    [Fact]
+    public void M10_scales_both_teams_after_native_resets_and_releases_them_for_automatic_mode()
+    {
+        var pool = ChaosPool.Read(Path.Combine(AppContext.BaseDirectory, "chaos-pool.json"));
+        var effect = Assert.Single(pool.Rules.Single(r => r.Enabled && r.Id == "M10").Effects);
+        Assert.Equal("head", effect.Kind);
+        var runtime = new HeadSizeRuntime();
+        var t = new FakePawn();
+        var ct = new FakePawn();
+        var spectator = new FakePawn();
+        HeadSizePlayer[] players = [
+            Player(1, "T", 2, t, 10), Player(2, "CT", 3, ct, -5), Player(3, "Spec", 1, spectator)
+        ];
+
+        HeadSizeFeature.ApplyHeadRound(runtime, players, (float)effect.Values["scale"]);
+        Assert.Equal(1.5f, t.Scale);
+        Assert.Equal(1.5f, ct.Scale);
+        Assert.Empty(spectator.Writes);
+        ct.ResetByEngine(1);
+        Assert.Equal(1, runtime.Refresh(players).Changed);
+        Assert.Equal(1.5f, ct.Scale);
+        Assert.True(runtime.Stop(players).Success);
+        Assert.Equal(1f, t.Scale);
+        Assert.Equal(1f, ct.Scale);
+
+        Assert.True(runtime.Execute(Parse("1"), players).Success);
+        Assert.Equal(2f, t.Scale);
+        Assert.Equal(0.6f, ct.Scale, 6);
+    }
+
     [Theory]
     [InlineData(-20, 0.09090909f)]
     [InlineData(-10, 0.33333333f)]

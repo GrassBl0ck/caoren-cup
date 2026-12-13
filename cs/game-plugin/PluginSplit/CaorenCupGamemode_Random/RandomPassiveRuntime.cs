@@ -209,6 +209,8 @@ public sealed partial class CaorenCupRandomPlugin
         if (!IsRunning || !_match.RoundOpen) return;
         var combat = Rules() is { WarmupPeriod: false, FreezePeriod: false };
         var players = Utilities.GetPlayers().Where(player => Participant(player) && player.PawnIsAlive).ToArray();
+        _visuals.Expire(now);
+        SyncVisualReservations();
         TickThirdBatch(players, combat, now);
         TickReferenceWeapons(players);
         if (combat)
@@ -271,6 +273,7 @@ public sealed partial class CaorenCupRandomPlugin
                 }
             }
             ApplyMovement(player, state, knife, now);
+            if (combat) SyncPlayerVisuals(player, id, state, now);
         }
     }
 

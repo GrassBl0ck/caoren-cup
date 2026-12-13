@@ -15,17 +15,17 @@
 
 ## 构建与测试
 
-要求 .NET 8 SDK。在仓库根目录运行：
+要求 .NET 10 SDK，CounterStrikeSharp.API 版本由仓库根目录的 `Directory.Build.props` 统一指定。在仓库根目录运行：
 
 ```powershell
-dotnet test .\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\tests\CaorenWeaponPaints.Tests.csproj
-dotnet build .\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\CaorenWeaponPaints.csproj -c Release
+dotnet test .\cs\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\tests\CaorenWeaponPaints.Tests.csproj
+dotnet build .\cs\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\CaorenWeaponPaints.csproj -c Release
 ```
 
 发布：
 
 ```powershell
-dotnet publish .\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\CaorenWeaponPaints.csproj -c Release -o .\release-build\CaorenWeaponPaints
+dotnet publish .\cs\game-plugin\PluginSplit\CaorenCupQOLs\CaorenWeaponPaints\CaorenWeaponPaints.csproj -c Release -o .\release-build\CaorenWeaponPaints
 ```
 
 `release-build/` 是本地构建目录，不应加入 Git。

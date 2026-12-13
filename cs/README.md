@@ -19,6 +19,8 @@
 
 v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaorenCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
 
+2.8.5 的随机乱斗与规则轮盘共用 `CaorenCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
+
 规则轮盘在冻结期按双轨分批揭晓，来不及播完的批次在开打后用小窗继续。管理员可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 设每组条数范围，`auto` 恢复按预算自由抽取；互斥、候选限制和影响力预算仍生效。
 
 自由死斗不等待热身、不计时，只用 CS2 的购买菜单选本阵营枪械，不买投掷物，备弹无限但仍需换弹。出生和重生发全甲与头盔、补足 $160000；击杀回 25 血，并补满护甲和当前弹匣。管理员可通过 `/gm stop` 切回无限热身。

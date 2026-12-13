@@ -1,4 +1,6 @@
 using CaorenCup.Features;
+using CaorenCup.Contracts;
+using BindVisuals = System.Func<long, System.Collections.Generic.IReadOnlyDictionary<string, string>, System.Action<CaorenCup.Contracts.VisualEffect>, System.Action>;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 
@@ -12,11 +14,25 @@ public sealed partial class CaorenCupPlugin
     private readonly Dictionary<string, Action> _temporary = [];
     private bool _changingTemporaryEffect;
     private static readonly Action Available = () => { };
-    public object? GetService(Type type) => type == typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)
+    internal TemporaryVisuals? Visuals { get; private set; }
+    internal FriendlyFireSettings? RoundMedic { get; private set; }
+
+    private Action Observe(long round, IReadOnlyDictionary<string, string> rules, Action<VisualEffect> send)
+    {
+        var session = new TemporaryVisuals(round, rules, send);
+        Visuals = session;
+        return () => { if (ReferenceEquals(Visuals, session)) Visuals = null; };
+    }
+
+    public object? GetService(Type type) => type == typeof(BindVisuals) ? (BindVisuals)Observe
+        : type == typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)
         ? (Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)Temporary : null;
 
     private Action? Temporary(string kind, IReadOnlyDictionary<string,decimal> v, bool probe)
     {
+        // Share the normal friendly-fire lock and /ffire guard, not the administrator's settings.
+        bool roundMedic = kind == "friendly:H11";
+        if (roundMedic) kind = "friendly";
         if (_temporary.ContainsKey(kind)) return probe ? Available : null;
         var temp = new CaorenCupConfig();
         float F(string k) => (float)v[k];
@@ -76,7 +92,12 @@ public sealed partial class CaorenCupPlugin
                 case "aura":
                     temp.Aura.AllowKb=false; temp.Aura.DecayRate=F("decay"); temp.Aura.MinDamage=I("minimum"); undo=Bind<BladeAuraFeature>(Config.Aura.Enabled); break;
                 case "friendly":
-                    temp.FriendlyFire.Multiplier=F("scale"); temp.FriendlyFire.AllowKill=false; undo=Bind<FriendlyFireFeature>(Config.FriendlyFire.Enabled); break;
+                    temp.FriendlyFire.Multiplier = F("scale");
+                    temp.FriendlyFire.AllowKill = false;
+                    undo = Bind<FriendlyFireFeature>(Config.FriendlyFire.Enabled);
+                    if (roundMedic && !probe && undo != null)
+                        RoundMedic = temp.FriendlyFire;
+                    break;
                 case "esp":
                     temp.Esp.MaxRange=I("range"); temp.Esp.Mode=I("aim"); undo=Bind<EspFeature>(Config.Esp.Enabled); break;
                 case "quiz":
@@ -126,7 +147,12 @@ public sealed partial class CaorenCupPlugin
         {
             if (closed) return;
             _changingTemporaryEffect=true;
-            try { undo(); closed=true; _temporary.Remove(kind); }
+            try {
+                undo();
+                if (roundMedic) RoundMedic = null;
+                closed=true;
+                _temporary.Remove(kind);
+            }
             finally { _changingTemporaryEffect=false; }
         }
         _temporary.Add(kind, Release);
@@ -156,6 +182,100 @@ public sealed partial class CaorenCupPlugin
 
     private void ReleaseTemporaryEffects()
     {
+        Visuals = null;
         foreach (var release in _temporary.Values.Reverse().ToArray()) release();
+    }
+}
+
+// Only a successfully applied Chaos group attaches this observer. Delayed callbacks
+// capture the observer, never look up a later round at the time they fire.
+internal sealed class TemporaryVisuals(long round, IReadOnlyDictionary<string, string> rules, Action<VisualEffect> send)
+{
+    private int _sequence;
+    internal long Generation => round;
+    internal string? Rule(string kind) => rules.GetValueOrDefault(kind);
+
+    internal void SmokeContact(CCSPlayerController player, int delta)
+    {
+        if (Rule("smoke") is not { } key || delta == 0) return;
+        try
+        {
+            var state = delta > 0 ? "heal" : "damage";
+            send(new("chaos", round, key, state, state, VisualPhase.Pulse,
+                VisualAudience.Affected, Server.CurrentTime + .65f, VisualPlayer.From(player)));
+        }
+        catch (Exception) { /* An invalidated handle must not interrupt smoke settlement. */ }
+    }
+
+    internal void KnockUp(CCSPlayerController player)
+    {
+        if (Rule("pop") != "M18") return;
+        try
+        {
+            var now = Server.CurrentTime;
+            var who = VisualPlayer.From(player);
+            var effect = new VisualEffect("chaos", round, "M18", "up", "up", VisualPhase.Pulse,
+                VisualAudience.Affected, now + .5f, who);
+            send(effect);
+            if (player.PlayerPawn.Value?.AbsOrigin is { } at)
+                send(effect with { Channel = VisualChannel.World, Audience = VisualAudience.Scene,
+                    ExpiresAt = now + .23f, Position = new(at.X, at.Y, at.Z) });
+        }
+        catch (Exception) { /* Visuals must not affect the movement result. */ }
+    }
+
+    private static VisualEffect World(VisualEffect effect) =>
+        effect with { Channel = VisualChannel.World, Audience = VisualAudience.Scene,
+            Entity = effect.Player!.Value.Pawn };
+
+    internal VisualEffect? Start(string kind, CCSPlayerController player, string state, float end,
+        float value = 0, bool world = false)
+    {
+        if (Rule(kind) is not { } key) return null;
+        try
+        {
+            return Begin(key, VisualPlayer.From(player), state, end, value, world);
+        }
+        catch (Exception) { return null; }
+    }
+
+    internal VisualEffect Begin(string key, VisualPlayer who, string state, float end, float value, bool world)
+    {
+        if (state == "wait") who = who with { Pawn = 0 };
+        var effect = new VisualEffect("chaos", round, key, state, $"{state}:{++_sequence}",
+            VisualPhase.Start, VisualAudience.Self, end, who, Value: value,
+            Critical: state is "shield" or "wait");
+        send(effect);
+        if (world) send(World(effect));
+        return effect;
+    }
+
+    internal void End(VisualEffect? original, bool world = false)
+    {
+        if (original == null || original.Round != round) return;
+        var end = original with { Phase = VisualPhase.End };
+        send(end);
+        if (world) send(World(end));
+    }
+
+    internal void Smoke(CSmokeGrenadeProjectile projectile, float duration)
+    {
+        if (Rule("smoke") is not { } key) return;
+        try
+        {
+            var entity = projectile.EntityHandle.Raw;
+            send(new("chaos", round, key, "smoke", $"smoke:{entity}", VisualPhase.Start,
+                VisualAudience.Scene, Server.CurrentTime + duration, Channel: VisualChannel.World,
+                Entity: entity, PublicWorld: true));
+        }
+        catch (Exception) { }
+    }
+
+    // Playerless HUD records are clock templates. Chaos expands them to live recipients after reveal.
+    internal void Clock(string kind, string state, float end, float value, int level = 0)
+    {
+        if (Rule(kind) is { } key)
+            send(new("chaos", round, key, state, "clock", VisualPhase.Start, VisualAudience.Self,
+                end, Value: value, Level: level));
     }
 }

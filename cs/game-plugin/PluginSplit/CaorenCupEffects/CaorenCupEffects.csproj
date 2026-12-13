@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CaorenCupEffects</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
+    <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
+    <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,5 +1,6 @@
 <Project>
   <PropertyGroup>
+    <CounterStrikeSharpApiVersion>1.0.381</CounterStrikeSharpApiVersion>
     <Version>2.2.3</Version>
     <AssemblyVersion>2.2.3.0</AssemblyVersion>
     <FileVersion>2.2.3.0</FileVersion>

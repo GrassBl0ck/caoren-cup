@@ -17,9 +17,10 @@ public sealed partial class CaorenCupRandomPlugin
     private readonly Dictionary<string, float> _referenceRespawnCooldown = new(StringComparer.Ordinal);
     private float _nextReferenceSmoke;
 
-    private void ClearReferenceLife(CCSPlayerController player)
+    private void ClearReferenceLife(CCSPlayerController player, bool newLife = true)
     {
         var raw = player.PlayerPawn.Raw;
+        if (newLife) _visuals.ClearPlayer(player.EntityHandle.Raw);
         _referencePositions.Remove(raw);
         _referenceCloak.Remove(raw);
         _referenceInsight.Remove(raw);
@@ -31,9 +32,13 @@ public sealed partial class CaorenCupRandomPlugin
     private void ResetReferenceUsage(CCSPlayerController player, string key)
     {
         var raw = player.PlayerPawn.Raw;
+        if (key is "" or ReferenceBuffs.EarthWall)
+            _visuals.End(raw, ReferenceBuffs.EarthWall);
+        if (key is "" or ReferenceBuffs.Respawn)
+            _visuals.End(player.EntityHandle.Raw, ReferenceBuffs.Respawn);
         if (key == "")
         {
-            ClearReferenceLife(player);
+            ClearReferenceLife(player, newLife: false);
             _referenceWallPrepared.Remove(raw);
             _referenceRespawnCooldown.Remove(Id(player));
             return;
@@ -195,6 +200,8 @@ public sealed partial class CaorenCupRandomPlugin
                 pawn.ArmorValue = armorBefore;
                 Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_ArmorValue");
             }
+            if (RandomVisualRules.Arrived(Distance(frame.Origin, pawn.AbsOrigin)))
+                PlayerPulse(pawn, key, "rewind", level);
             return true;
         });
     }
@@ -213,6 +220,12 @@ public sealed partial class CaorenCupRandomPlugin
         {
             first.Teleport(to, null, new Vector(0, 0, 0));
             second.Teleport(from, null, new Vector(0, 0, 0));
+            if (RandomVisualRules.Arrived(Distance(to, first.AbsOrigin)) &&
+                RandomVisualRules.Arrived(Distance(from, second.AbsOrigin)))
+            {
+                PlayerPulse(first, ReferenceBuffs.Swap, "swap", level);
+                PlayerPulse(second, ReferenceBuffs.Swap, "swap", level);
+            }
             return true;
         });
     }
@@ -227,8 +240,22 @@ public sealed partial class CaorenCupRandomPlugin
         var oldPawn = player.PlayerPawn.Raw;
         var side = player.TeamNum;
         var death = SnapshotReferencePosition(location);
+        var visualRound = _visuals.Round;
+        var waiting = VisualPlayer.From(player) with { Pawn = 0 };
+        var due = Server.CurrentTime + 3;
+        // The death hook runs before the engine switches the controller to dead.
+        Server.NextWorldUpdate(() =>
+        {
+            if (visualRound == 0 || visualRound != _visuals.Round || !_match.IsPending(use) ||
+                !player.IsValid || player.EntityHandle.Raw != controller || player.PawnIsAlive ||
+                player.PlayerPawn.Raw != oldPawn || player.TeamNum != side || Server.CurrentTime >= due) return;
+            _pendingVisuals[use] = (controller, ReferenceBuffs.Respawn);
+            _visuals.Track(controller, ReferenceBuffs.Respawn, "wait", due, waiting, critical: true);
+        });
         AddTimer(3, () =>
         {
+            if (visualRound == _visuals.Round && _pendingVisuals.Remove(use))
+                _visuals.End(controller, ReferenceBuffs.Respawn);
             if (!IsRunning || !_match.IsPending(use) || !player.IsValid || player.EntityHandle.Raw != controller ||
                 player.TeamNum != side || player.PawnIsAlive || player.PlayerPawn.Raw != oldPawn ||
                 _match.Level(id, ReferenceBuffs.Respawn) == 0 ||
@@ -266,7 +293,8 @@ public sealed partial class CaorenCupRandomPlugin
         foreach (var owner in players)
         {
             var id = Id(owner);
-            var amount = RandomReferenceRules.Tier(_match.Level(id, ReferenceBuffs.ToxicSmoke), 4, 6, 8);
+            var level = _match.Level(id, ReferenceBuffs.ToxicSmoke);
+            var amount = RandomReferenceRules.Tier(level, 4, 6, 8);
             if (amount == 0) continue;
             var smokes = _manualSmokes.Values.Where(smoke => smoke.Owner == id && smoke.Round == _match.Round)
                 .Select(smoke => smoke.Handle.Value).OfType<CSmokeGrenadeProjectile>()
@@ -276,8 +304,16 @@ public sealed partial class CaorenCupRandomPlugin
                 if (!owner.PawnIsAlive || !target.PawnIsAlive || target.PlayerPawn.Value is not { AbsOrigin: { } origin } pawn) continue;
                 var sample = new Vector(origin.X, origin.Y, origin.Z + 36);
                 if (!smokes.Any(smoke => CaorenCupNativeEngine.SmokeContains(smoke, sample))) continue;
-                if (Enemy(owner, target)) DealBuffDamage(owner, pawn, amount);
-                else if (owner.Slot != target.Slot && owner.TeamNum == target.TeamNum) Heal(pawn, amount);
+                if (Enemy(owner, target))
+                {
+                    DealBuffDamage(owner, pawn, amount, smokeLevel: level);
+                }
+                else if (owner.Slot != target.Slot && owner.TeamNum == target.TeamNum)
+                {
+                    if (Heal(pawn, amount) > 0)
+                        _visuals.Pulse(ReferenceBuffs.ToxicSmoke, "heal", Server.CurrentTime + .65f,
+                            VisualPlayer.From(target), VisualAudience.Affected, level);
+                }
             }
         }
     }

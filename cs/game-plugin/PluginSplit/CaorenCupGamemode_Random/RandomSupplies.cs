@@ -152,7 +152,7 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = e.Weapon.StartsWith("weapon_", StringComparison.Ordinal) ? e.Weapon : "weapon_" + e.Weapon;
         if (!_throws.Add((player.PlayerPawn.Raw, weapon, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
-        _referenceCloak.Remove(player.PlayerPawn.Raw);
+        BreakCloak(player);
         if (weapon == "weapon_hegrenade") PayForBloodGrenade(player);
         if (weapon == "weapon_decoy") TrackPearlThrow(player);
         if ((weapon is "weapon_molotov" or "weapon_incgrenade") && _match.Level(id, RandomCatalog.FireFeast) > 0)
@@ -200,7 +200,7 @@ public sealed partial class CaorenCupRandomPlugin
         var player = e.Userid;
         if (!IsRunning || !_match.RoundOpen || !Participant(player) || !player!.PawnIsAlive)
             return HookResult.Continue;
-        _referenceCloak.Remove(player.PlayerPawn.Raw);
+        BreakCloak(player);
         if (IsKnife(e.Weapon))
         {
             ObserveKnifeSwing(player);

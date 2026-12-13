@@ -189,6 +189,8 @@ public partial class KbFeature : ICaorenFeature
 
         // 4. 施加动能 (通过 Teleport 设置速度矢量)
         victimPawn.Teleport(null, null, newVelocity);
+        if (damage > 0 && attacker.TeamNum != victim.TeamNum && finalHorizontal == 0 && newVelocity.Z > 0)
+            _plugin.Visuals?.KnockUp(victim);
 
         return HookResult.Continue;
     }

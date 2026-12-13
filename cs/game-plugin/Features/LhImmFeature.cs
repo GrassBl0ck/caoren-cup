@@ -36,6 +36,8 @@ public partial class LhImmFeature : ICaorenFeature
     private sealed class ImmuneState
     {
         public float ExpireAt { get; set; }
+        public CaorenCup.Contracts.VisualEffect? Shield;
+        public CaorenCup.Contracts.VisualEffect? Boost;
         public float SpeedMultiplier { get; set; }
         public float RestoreVelocityModifier { get; set; }
     }
@@ -239,7 +241,7 @@ public partial class LhImmFeature : ICaorenFeature
         info.Damage = 0.0f;
         _usedThisLife.Add(idx);
 
-        StartImmune(victim, victimPawn, fromDeathFallback: false);
+        StartImmune(victim, victimPawn, fromDeathFallback: false, _plugin.Visuals);
 
         return HookResult.Continue;
     }
@@ -297,6 +299,7 @@ public partial class LhImmFeature : ICaorenFeature
         LastAliveState? last = null;
         _lastAliveStates.TryGetValue(idx, out last);
 
+        var visuals = _plugin.Visuals;
         _plugin.AddTimer(0.05f, () =>
         {
             if (!_settings.Enabled) return;
@@ -316,7 +319,7 @@ public partial class LhImmFeature : ICaorenFeature
                     pawn.Teleport(last.Position, last.Angle, new Vector(0, 0, 0));
                 }
 
-                StartImmune(victim, pawn, fromDeathFallback: true);
+                StartImmune(victim, pawn, fromDeathFallback: true, visuals);
             });
         });
 
@@ -376,7 +379,7 @@ public partial class LhImmFeature : ICaorenFeature
         return false;
     }
 
-    private void StartImmune(CCSPlayerController player, CCSPlayerPawn pawn, bool fromDeathFallback)
+    private void StartImmune(CCSPlayerController player, CCSPlayerPawn pawn, bool fromDeathFallback, TemporaryVisuals? visuals)
     {
         if (player == null || !player.IsValid || pawn == null || !pawn.IsValid) return;
 
@@ -405,6 +408,10 @@ public partial class LhImmFeature : ICaorenFeature
 
         ApplySpeed(pawn, speedMultiplier);
         EnsureTickTimer();
+        var active = _immunePlayers[idx];
+        active.Shield = visuals?.Start("lastlife", player, "shield", active.ExpireAt, world: true);
+        if (speedMultiplier > 1)
+            active.Boost = visuals?.Start("lastlife", player, "speed", active.ExpireAt, _settings.ExtraSpeedPercent);
         if (pawn.AbsOrigin is { } origin)
             ModifierVisualEffects.Flash(ModifierVisualEffects.ArmorSpark, new Vector(origin.X, origin.Y, origin.Z + 44f));
 
@@ -502,6 +509,8 @@ public partial class LhImmFeature : ICaorenFeature
             return;
 
         _immunePlayers.Remove(idx);
+        _plugin.Visuals?.End(state.Shield, world: true);
+        _plugin.Visuals?.End(state.Boost);
 
         if (player != null && player.IsValid && player.PawnIsAlive)
         {
@@ -540,6 +549,12 @@ public partial class LhImmFeature : ICaorenFeature
             }
         }
 
+        if (_plugin.Visuals is { } visuals)
+            foreach (var state in _immunePlayers.Values)
+            {
+                visuals.End(state.Shield, world: true);
+                visuals.End(state.Boost);
+            }
         _immunePlayers.Clear();
     }
 

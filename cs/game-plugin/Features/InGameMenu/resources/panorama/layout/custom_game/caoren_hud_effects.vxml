@@ -1,0 +1,28 @@
+<root>
+    <styles>
+        <include src="s2r://panorama/styles/csgostyles.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_buff_icons.vcss_c" />
+        <include src="s2r://panorama/styles/custom_game/caoren_hud_effects.vcss_c" />
+    </styles>
+    <Panel class="EffectScreen" hittest="false">
+      <Panel id="dialog" class="EffectStrip" hittest="false">
+        <Panel class="EffectRow" hittest="false">
+            <Panel id="effect_0" class="Effect" hittest="false">
+                <Panel id="effect_0_icon" class="EffectIcon" hittest="false" />
+                <Label class="EffectText" text="{s:effect_0_text}" hittest="false" />
+                <Label class="EffectClock" text="{s:effect_0_clock}" hittest="false" />
+            </Panel>
+            <Panel id="effect_1" class="Effect" hittest="false">
+                <Panel id="effect_1_icon" class="EffectIcon" hittest="false" />
+                <Label class="EffectText" text="{s:effect_1_text}" hittest="false" />
+                <Label class="EffectClock" text="{s:effect_1_clock}" hittest="false" />
+            </Panel>
+            <Panel id="effect_2" class="Effect" hittest="false">
+                <Panel id="effect_2_icon" class="EffectIcon" hittest="false" />
+                <Label class="EffectText" text="{s:effect_2_text}" hittest="false" />
+                <Label class="EffectClock" text="{s:effect_2_clock}" hittest="false" />
+            </Panel>
+        </Panel>
+      </Panel>
+    </Panel>
+</root>

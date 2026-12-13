@@ -7,7 +7,17 @@ namespace CaorenCup.Features;
 
 internal sealed partial class ClassicScopedPresets
 {
-    private static void UpdateMovement(CCSPlayerController player, CCSPlayerPawn pawn, PlayerState s)
+    private int _lastWave = -1;
+    private long _waveSession;
+    private float _lastGravity;
+
+    internal static (int Phase, int TicksLeft) WaveClock(int elapsedTicks)
+    {
+        int elapsed = Math.Max(0, elapsedTicks);
+        return (1 + elapsed / 600 % 36, 600 - elapsed % 600);
+    }
+
+    private void UpdateMovement(CCSPlayerController player, CCSPlayerPawn pawn, PlayerState s)
     {
         int id = s.Selection.Rule.Id;
         if (ClassicPresetRules.Gravity(s.Selection, Server.TickCount) is { } desired)
@@ -19,6 +29,18 @@ internal sealed partial class ClassicScopedPresets
             pawn.GravityDisabled = pawn.GravityActuallyDisabled = desired == 0;
             s.WrittenGravity = scale;
             s.WrittenDisabled = desired == 0;
+            if (id == 25 && _plugin.Visuals is { } visuals && visuals.Rule("classic") == "M20")
+            {
+                var (phase, ticksLeft) = WaveClock(Server.TickCount - s.Selection.Tick);
+                float actual = world == 0 ? 0 : desired;
+                if (_waveSession != visuals.Generation || phase != _lastWave || actual != _lastGravity)
+                {
+                    _waveSession = visuals.Generation;
+                    _lastWave = phase;
+                    _lastGravity = actual;
+                    visuals.Clock("classic", "gravity", Server.CurrentTime + ticksLeft * Server.TickInterval, actual, phase);
+                }
+            }
         }
 
         bool ground = (pawn.Flags & 1) != 0;

@@ -4,6 +4,12 @@
 
 首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。Windows 服务端路线未验证，Linux 新环境及玩法验收范围见指南。
 
+## v2.8.5 随机乱斗与规则轮盘特效
+
+场景特效限于黑洞、击飞、特殊烟雾、定身和无敌。掩体放置预览仅本人可见。个人状态条同时最多显示三项，优先显示影响操作的状态与倒计时，普通回血和加甲沿用原生反馈。
+
+使用同一版本的共享契约、`CaorenCupEffects`、`CaorenCupFunCommands`、`CaorenCupInGameMenu`、随机乱斗和规则轮盘插件。将 `CaorenCupEffects` 安装到与 Core 同级的目录，保留共享契约的唯一安装位置。核对原工坊条目中的特效资源后重新开图，让服务端预加载粒子。仅更新 DLL 不会向玩家分发新贴图和 HUD。
+
 ## v2.8.4 生化领地首测
 
 在 v2.8.1 服务器合集上依次应用 v2.8.3 和 v2.8.4 局部更新。停服备份后，把更新包的 `addons/`、`maps/` 和随包提供的 `cfg/` 按层级合并到 `game/csgo/`，保留已有配置和运行数据。使用网页控制时同步更新网页包。
@@ -80,7 +86,7 @@ examples/ 中的预设仅用于新安装，不自动覆盖现有 module-configs/
 
 ## 框架与资源
 
-MetaMod、CounterStrikeSharp、MultiAddonManager 为独立前置组件，不在服务器合集内自动安装或替换。当前菜单分发验收组合为 MetaMod 2.0 build 1410、CounterStrikeSharp 1.0.374、MAM 1.5.4 SteamRT4；不同组合应单独验证。
+MetaMod、CounterStrikeSharp、MultiAddonManager 为独立前置组件，不在服务器合集内自动安装或替换。2.8.5 的 Linux 参考组合为 MetaMod 2.0.0-dev+1491、CounterStrikeSharp 1.0.381、MultiAddonManager 1.7.5。在目标服控制台执行 `meta version` 核对 MetaMod，执行 `meta list` 记录实际加载的 CounterStrikeSharp 和 MultiAddonManager 版本，再用 `css_plugins list` 核对草台杯插件。源码引用的 API 版本不能代替现场记录。
 
 菜单与音频工坊项目：https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981 。必须先核对资源版本与插件匹配，并验证 MAM 下载及客户端自动分发。GitHub ZIP 不包含生成 VPK、原版 Valve 脚本或完整 OGG 源素材；工坊维护见源码中的 docs/workshop-resource-update-guide.md。
 

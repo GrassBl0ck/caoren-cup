@@ -3,6 +3,7 @@
   "workshopId": "3810054981",
   "plugins": [
     { "name": "CaorenCupCore", "modeConfig": "default_common.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCore.csproj", "directory": "CaorenCupCore" },
+    {"name": "CaorenCupEffects", "project": "cs/game-plugin/PluginSplit/CaorenCupEffects/CaorenCupEffects.csproj", "directory": "CaorenCupEffects"},
     { "name": "CS2-SimpleAdmin", "project": "cs/admin-plugin/CS2-SimpleAdmin/CS2-SimpleAdmin.csproj", "directory": "CaorenCupAdmin/CS2-SimpleAdmin" },
     { "name": "CS2-SimpleAdmin_FunCommands", "project": "cs/admin-plugin/CS2-SimpleAdmin_FunCommands/CS2-SimpleAdmin_FunCommands.csproj", "directory": "CaorenCupAdmin/CS2-SimpleAdmin_FunCommands" },
     { "name": "CaorenCupFunCommands", "project": "cs/game-plugin/CaorenCup.csproj", "directory": "CaorenCupFunCommands" },
@@ -32,9 +33,9 @@
     "project": "cs/admin-plugin/CS2-SimpleAdminApi/CS2-SimpleAdminApi.csproj"
   },
   "externalComponents": [
-    { "name": "CounterStrikeSharp", "status": "prerequisite-not-bundled" },
-    { "name": "MetaMod", "status": "prerequisite-not-bundled" },
-    { "name": "MultiAddonManager", "status": "prerequisite-not-bundled" }
+    { "name": "CounterStrikeSharp", "status": "prerequisite-not-bundled", "referenceVersion": "1.0.381" },
+    { "name": "MetaMod", "status": "prerequisite-not-bundled", "referenceVersion": "2.0.0-dev+1491" },
+    { "name": "MultiAddonManager", "status": "prerequisite-not-bundled", "referenceVersion": "1.7.5" }
   ],
   "excludedComponents": [
     "friberg-game", "ParticleMenu", "Diagnostics", "CaorenCupInterfaceProbe", "Wingman", "Ultimates"

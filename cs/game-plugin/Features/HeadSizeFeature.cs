@@ -35,13 +35,12 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         _mainThread = Environment.CurrentManagedThreadId;
         plugin.AddCommand("css_hd", "管理员头部缩放：/hd 0；/hd 1 [强度]；/hd 2 <玩家名|t|ct> <倍率>", OnCommand);
         plugin.RegisterListener<Listeners.OnServerPostEntityThink>(OnTick);
-        plugin.RegisterListener<Listeners.OnMapEnd>(() => ResetAll());
+        plugin.RegisterListener<Listeners.OnMapEnd>(() => ResetIfActive());
         plugin.RegisterListener<Listeners.OnMapStart>(_ =>
         {
             _schemaSupported = null;
-            ResetAll();
+            ResetIfActive();
         });
-        ResetAll();
     }
 
     public void OnConfigParsed(CaorenCupConfig config) { }
@@ -55,12 +54,18 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         finally
         {
             _nativeResetHooked = false;
-            ResetAll();
+            ResetIfActive();
         }
     }
     public void SetEnabled(bool enabled)
     {
-        if (!enabled) ResetAll();
+        if (!enabled) ResetIfActive();
+    }
+
+    // 冷启动时玩家列表尚未就绪；没有接管过倍率时也不应覆盖其他玩法的设置。
+    private void ResetIfActive()
+    {
+        if (_runtime.Mode != HeadSizeMode.Off || _nativeGate.IsActive) ResetAll();
     }
 
     public string GetHelpEntry() =>
@@ -107,7 +112,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
                 : "头部模块已关闭并清空，但部分头部恢复失败，请检查服务器日志后重试 /hd 0。");
             return;
         }
-        if (!EnsureSchema())
+        if (!CanEnable())
         {
             Reply(player, info, UnsupportedMessage);
             return;
@@ -231,16 +236,29 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         return _schemaSupported.Value;
     }
 
+    // /hd 和轮盘 M10 必须在写玩家倍率之前完成同一套检查。
+    private bool CanEnable() => SupportedExecutable() && EnsureSchema();
+
+    internal static bool IsSupportedImage(string sha256) => sha256 is
+        "1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d" or
+        "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84";
+
     private bool? _verifiedExecutable;
     private bool SupportedExecutable()
     {
-        if (_verifiedExecutable is {} known) return known;
+        if (_verifiedExecutable is { } known) return known;
         if (!OperatingSystem.IsLinux()) return false;
-        try {
-            using var binary=File.OpenRead(Addresses.ServerPath);
-            _verifiedExecutable=Convert.ToHexString(SHA256.HashData(binary)).Equals(
-                "1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d", StringComparison.OrdinalIgnoreCase);
-        } catch(IOException) { _verifiedExecutable=false; }
+        try
+        {
+            using var binary = File.OpenRead(Addresses.ServerPath);
+            _verifiedExecutable = IsSupportedImage(Convert.ToHexStringLower(SHA256.HashData(binary)));
+            if (!_verifiedExecutable.Value) LogFailure("服务端二进制未经核对，已禁用头部缩放。");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            LogFailure($"无法核对服务端版本：{ex.Message}");
+            return false;
+        }
         return _verifiedExecutable.Value;
     }
 
@@ -265,7 +283,8 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
             ?? throw new InvalidOperationException("当前地图的 GameRules 尚未就绪。"));
     }
 
-    // 引擎的玩家处理会把倍率恢复为 1。必须在该函数返回后、后续射击处理前恢复，
+    // 2.8.5 核对的 Linux 版本仍会恢复 1x；原生开关只控制是否采用倍率，
+    // 不替代 /hd 1 的净击杀曲线。必须在该函数返回后、后续射击处理前恢复，
     // 仅在帧尾或 weapon_fire 事件补写无法覆盖原生命中路径。
     private HookResult OnPlayerNativeResetPost(DynamicHook hook)
     {

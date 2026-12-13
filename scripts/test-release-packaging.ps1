@@ -24,7 +24,16 @@ function Put([string]$Relative, [string]$Text) {
 }
 
 $manifest = Read-ServerPackageManifest $repo
-Check (@($manifest.plugins).Count -eq 20) '20 buildable plugin projects and destinations'
+$props = [xml](Get-Content -LiteralPath (Join-Path $repo 'Directory.Build.props') -Raw)
+$cssApi = $props.Project.PropertyGroup.CounterStrikeSharpApiVersion
+$cssRuntime = $manifest.externalComponents | Where-Object name -eq 'CounterStrikeSharp'
+Check ($cssApi -and $cssApi -ceq $cssRuntime.referenceVersion) 'CounterStrikeSharp API and server reference versions agree'
+Check (@($manifest.externalComponents | Where-Object { !$_.referenceVersion -or $_.status -ne 'prerequisite-not-bundled' }).Count -eq 0) 'External frameworks are versioned but not bundled'
+
+Check (@($manifest.plugins).Count -eq 21) '21 buildable plugin projects and destinations'
+$effects = @(Select-ReleaseModules $manifest @('CaorenCupEffects'))
+Check ($effects.Count -eq 1 -and $effects[0].directory -ceq 'CaorenCupEffects' -and
+    $effects[0].project -ceq 'cs/game-plugin/PluginSplit/CaorenCupEffects/CaorenCupEffects.csproj') 'Shared effects plugin is installed alongside Core'
 $infectionAndBridge = @(Select-ReleaseModules $manifest @('CaorenCupGamemode_Infection', 'CaorenCupPlugin'))
 Check ($infectionAndBridge.Count -eq 2 -and
     $infectionAndBridge[0].directory -ceq 'CaorenCupGamemodes/CaorenCupGamemode_Infection' -and

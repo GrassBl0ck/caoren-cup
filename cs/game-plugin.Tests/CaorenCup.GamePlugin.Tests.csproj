@@ -35,6 +35,7 @@
     <ProjectReference Include="..\game-plugin\CaorenCup.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupContracts\CaorenCupContracts.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupCore\CaorenCupCore.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupEffects\CaorenCupEffects.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupInGameMenu\CaorenCupInGameMenu.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupQOL_PlaySound\CaorenCupQOL_PlaySound.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_RUSH\CaorenCupGamemode_RUSH.csproj" />

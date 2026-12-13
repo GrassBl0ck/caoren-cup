@@ -67,6 +67,10 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         RegisterEventHandler<EventDecoyStarted>(OnPearlStarted);
         RegisterListener<Listeners.OnEntityTakeDamagePre>(TrackDamageOrigin);
         RegisterListener<Listeners.OnEntityCreated>(TrackProjectile);
+        RegisterListener<Listeners.OnEntityDeleted>(entity =>
+        {
+            if (_visuals.Round != 0) _visuals.Forget(entity.EntityHandle.Raw);
+        });
         RegisterListener<Listeners.OnEntityTakeDamagePost>(FinishCombatDamage);
         RegisterGrenadeCapacity();
         RegisterSecondBatchWeapons();
@@ -114,6 +118,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
 
     private void ResetReferenceRound()
     {
+        EndVisualRound();
         _referenceBleeding.Clear();
         _referenceMedicHits.Clear();
         _referenceGrenadeDue.Clear();
@@ -186,6 +191,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         if (_match.BeginRound(rules.TotalRoundsPlayed + 1, players.Select(Id)))
         {
             ResetReferenceRound();
+            _visuals.Reset(CaorenCupVisualEffects.BeginRound(RandomVisualSession.Mode));
             ResetSecondBatchState();
             ResetThirdBatch();
             _reloads.Clear(); _damageOrigins.Clear(); _buyEnd = 0;
@@ -198,6 +204,14 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
                 CaorenCupChat.PrintToChat(p, "本回合已获得4张强化券，输入 /randombuffs 选择强化。");
                 GiveRoundSupplies(p);
             }
+        }
+        else if (_match.RoundOpen && _match.Round == rules.TotalRoundsPlayed + 1 &&
+                 CaorenCupVisualEffects.CurrentRound(RandomVisualSession.Mode) == 0)
+        {
+            // GameCommencing may reset the dispatcher without advancing the scoreboard.
+            // Rebind visuals only; never issue coupons or start a second gameplay round.
+            EndVisualRound();
+            _visuals.Reset(CaorenCupVisualEffects.BeginRound(RandomVisualSession.Mode));
         }
         return HookResult.Continue;
     }

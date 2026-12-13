@@ -17,10 +17,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
         public HudPaint Paint { get; } = new();
         public Dictionary<string, CombatHudItem> Items { get; } = new();
         public string Mode = string.Empty;
+        public bool LowerEffects;
     }
 
     private void RegisterCombatHud()
     {
+        RegisterHudEffects();
         AddCommand("css_crchud_open", "按住查看战斗 HUD", (player, _) =>
         {
             if (player is null || !IsHuman(player) || !_enabled || OtherMenuOwnsInput(player)) return;
@@ -41,8 +43,16 @@ public sealed partial class CaorenCupInGameMenuPlugin
         AddTimer(0.5f, () =>
         {
             if (!_enabled) return;
+            var effectsRunning = CaorenCupVisualEffects.CurrentRound("random") != 0 ||
+                CaorenCupVisualEffects.CurrentRound("chaos") != 0;
             foreach (var player in Utilities.GetPlayers())
-                if (IsHuman(player)) RefreshCombatHud(player);
+            {
+                if (!IsHuman(player)) continue;
+                RefreshCombatHud(player);
+                // Recover a pre-existing snapshot after a hot reload or entity recreation.
+                if (effectsRunning && _effectsViews.GetValueOrDefault(player.Slot)?.Active != true)
+                    OnHudEffectsChanged(player.Slot);
+            }
         }, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapEnd>(ClearCombatHud);
     }
@@ -148,6 +158,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             paint.Text(_combat, player, "blind_enemy_distances", blind.Distances);
         }
         var positions = SavedLayout(player);
+        view.LowerEffects = HudEffectsPresentation.UseLowerStrip(positions, blind != null);
         paint.Position(_combat, player, "buffs", positions.Buffs);
         paint.Position(_combat, player, "skills", positions.Skills);
         paint.Position(_combat, player, "intel", positions.Intel);
@@ -223,12 +234,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         ReleaseCombatInput(player);
         // Preserve the delta cache: the shared entity still has this player's per-panel classes.
         var view = _combatViews[player.SteamID];
+        view.LowerEffects = false;
         view.Paint.Style(_combat, player, "dialog", "visible", "");
         view.Items.Clear();
     }
 
     private void ClearCombatHud()
     {
+        ClearHudEffects();
         _combat.RemoveEntity();
         _combatViews.Clear();
         _whiteCombatViews.Clear();

@@ -164,6 +164,7 @@ public sealed partial class CaorenCupRandomPlugin
     {
         var handle = new CHandle<CCSPlayerPawn>(target.EntityHandle.Raw);
         var sourceHandle = new CHandle<CCSPlayerPawn>(source.EntityHandle.Raw);
+        var visualRound = _visuals.Round;
         var round = _match.Round;
         // Apply after the engine's damage and tagging updates.
         Server.NextWorldUpdate(() =>
@@ -172,7 +173,10 @@ public sealed partial class CaorenCupRandomPlugin
                 handle.Value is not { IsValid: true, Health: > 0 } victim || victim.MoveType == MoveType_t.MOVETYPE_NONE ||
                 sourceHandle.Value is not { IsValid: true } attacker || Controller(attacker) is not { } owner ||
                 _match.Level(Id(owner), RandomCatalog.QuickScrape) == 0) return;
-            CaorenCupPlayerMovement.Knockback(victim, attacker, 100, 165, 0.5f, 240, retainUpward: true);
+            var before = SnapshotReferencePosition(victim.AbsVelocity);
+            if (CaorenCupPlayerMovement.Knockback(victim, attacker, 100, 165, 0.5f, 240, retainUpward: true) &&
+                visualRound == _visuals.Round && Distance(before, victim.AbsVelocity) > .01f)
+                PlayerPulse(victim, RandomCatalog.QuickScrape, "up");
         });
     }
 
@@ -211,8 +215,13 @@ public sealed partial class CaorenCupRandomPlugin
         SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
         pawn.Teleport(null, null, new Vector(0, 0, 0));
         SetBlackHolePose(pawn, true);
+        UpdateVortex(owner, state);
         return true;
     }
+
+    private void UpdateVortex(CCSPlayerController owner, BlackHoleState state) =>
+        Status(VisualPlayer.From(owner), RandomCatalog.BlackHole, "vortex", state.Expires,
+            value: state.Kills, critical: true, world: true);
 
     private static void SetBlackHolePose(CCSPlayerPawn pawn, bool duck)
     {
@@ -252,7 +261,11 @@ public sealed partial class CaorenCupRandomPlugin
                 if (distance <= reach && BlackHoleCanTouch(target, pawn))
                 {
                     ExecuteBlackHoleTarget(owner, player, target);
-                    if (!player.PawnIsAlive || target.Health <= 0) state.Kills++;
+                    if (!player.PawnIsAlive || target.Health <= 0)
+                    {
+                        state.Kills++;
+                        if (_blackHoles.ContainsKey(raw)) UpdateVortex(owner, state);
+                    }
                     continue;
                 }
                 if (length < 0.01f || target.MoveType == MoveType_t.MOVETYPE_NONE) continue;
@@ -288,6 +301,7 @@ public sealed partial class CaorenCupRandomPlugin
     private void EndBlackHole(uint raw, BlackHoleState state)
     {
         _blackHoles.Remove(raw);
+        _visuals.End(raw, RandomCatalog.BlackHole);
         if (state.Pawn.Value is not { IsValid: true, Health: > 0 } pawn) return;
         if (pawn.MoveType == MoveType_t.MOVETYPE_NONE) SetMoveType(pawn, state.MoveType, state.ActualMoveType);
         SetBlackHolePose(pawn, state.DuckOverride);

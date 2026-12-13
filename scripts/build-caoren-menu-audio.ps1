@@ -74,7 +74,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $resources 'addoninfo.txt') -Destination $content
     $compilerArgs = @('-game',(Join-Path $Cs2Root 'game\csgo'))
     $expected = @()
-    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_chaos_reveal','caoren_first_round_guide','caoren_infection_hud')) {
+    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_hud_effects','caoren_chaos_reveal','caoren_first_round_guide','caoren_infection_hud')) {
         foreach ($part in @(@{Dir='layout';Ext='vxml'},@{Dir='styles';Ext='vcss'})) {
             $relative = "panorama\$($part.Dir)\custom_game\$name.$($part.Ext)"
             $sourcePath = Join-Path $content $relative
@@ -91,6 +91,23 @@ try {
     foreach ($svg in Get-ChildItem -LiteralPath (Join-Path $content 'panorama\images\custom_game') -Filter '*.svg' -File) {
         $compilerArgs += @('-i',$svg.FullName)
         $expected += "panorama\images\custom_game\$($svg.BaseName).vsvg_c"
+    }
+    # PNG 只作为纹理编译输入。仅把本次特效的编译产物加入分发清单。
+    foreach ($folder in 'materials/caoren/effects', 'particles/caoren/effects') {
+        $inputDir = Join-Path $resources $folder
+        $outputDir = Join-Path $content $folder
+        $null = New-Item -ItemType Directory -Path $outputDir -Force
+        $extension = if ($folder.StartsWith('materials/')) { '.vtex' } else { '.vpcf' }
+        $inputs = @(Get-ChildItem -LiteralPath $inputDir -File | Where-Object Extension -eq $extension | Sort-Object Name)
+        if (-not $inputs.Count) { throw "特效资源缺失：$folder/*$extension" }
+        if ($extension -eq '.vtex') {
+            Get-ChildItem -LiteralPath $inputDir -File -Filter '*.png' | Copy-Item -Destination $outputDir
+        }
+        foreach ($inputFile in $inputs) {
+            Copy-Item -LiteralPath $inputFile.FullName -Destination $outputDir
+            $compilerArgs += @('-i', (Join-Path $outputDir $inputFile.Name))
+            $expected += "$folder/$($inputFile.Name)_c"
+        }
     }
     $runtime = @()
     foreach ($entry in $entries) {
@@ -135,6 +152,7 @@ try {
     }
     & $compiler @compilerArgs *> (Join-Path $OutputDirectory 'resourcecompiler.log')
     if ($LASTEXITCODE -ne 0) { throw 'resourcecompiler 失败；检查日志中的具体文件，上一份产物未覆盖。' }
+    & (Join-Path $PSScriptRoot 'check-caoren-effects.ps1') -Cs2Root $Cs2Root -Compiled $compiled
     foreach ($relative in $expected) {
         $file = Join-Path $compiled $relative
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw "编译产物缺失：$relative" }

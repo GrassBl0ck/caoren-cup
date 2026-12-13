@@ -7,8 +7,8 @@
 ## 环境与源码
 
 - 网页端使用仍受支持的 Node.js LTS 和 npm，新部署教程以 Node 22 为基准。
-- 插件构建：建议同时安装 .NET 10 和 .NET 8 SDK，与仓库 CI 保持一致。主体、拆分插件、桥接和单挑使用 net10.0；CS2MiniGames 与 CaorenWeaponPaints 使用 net8.0。
-- 游戏运行：CS2 Dedicated Server、MetaMod、CounterStrikeSharp；MatchZy 与 MultiAddonManager 等依赖见安装说明。
+- 插件构建：安装 .NET 10 SDK。CS 插件与测试统一使用 net10.0，CounterStrikeSharp.API 由仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一管理。
+- 游戏运行：2.8.5 的 Linux 基线为 MetaMod 2.0.0-dev+1491、CounterStrikeSharp 1.0.381、MultiAddonManager 1.7.5。升级前按[服务端检查步骤](deployment/04-cs.md)记录目标实例的实装版本。
 
 ```bash
 git clone https://github.com/GrassBl0ck/caoren-cup.git

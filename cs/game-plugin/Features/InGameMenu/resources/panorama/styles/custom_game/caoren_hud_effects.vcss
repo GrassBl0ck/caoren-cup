@@ -1,0 +1,54 @@
+.EffectScreen { width: 100%; height: 100%; }
+.EffectStrip {
+    horizontal-align: center;
+    margin-top: 14%;
+    flow-children: down;
+    visibility: collapse;
+}
+.EffectStrip.EffectsVisible { visibility: visible; }
+.EffectStrip.LowerStrip { margin-top: 62%; }
+.EffectRow { horizontal-align: center; flow-children: right; }
+.Effect {
+    height: 30px;
+    margin: 0px 10px;
+    flow-children: right;
+    visibility: collapse;
+}
+.Effect.EffectVisible { visibility: visible; }
+.EffectIcon {
+    width: 22px;
+    height: 22px;
+    vertical-align: center;
+    margin-right: 5px;
+    background-color: #e6f2ff;
+}
+.EffectText, .EffectClock {
+    vertical-align: center;
+    white-space: nowrap;
+    font-size: 19px;
+    font-weight: bold;
+    color: #f4f8ff;
+    text-shadow: 1px 1px 3px 3 #101820;
+}
+.EffectText { max-width: 122px; }
+/* Panorama centers the Latin clock above the Chinese glyphs in these adjacent labels. */
+.EffectClock { margin-left: 5px; width: 53px; color: #ffffff; transform: translateY(3px); }
+.NoClock .EffectClock { visibility: collapse; }
+.Icon_smoke_plus { opacity-mask: url("s2r://panorama/images/custom_game/caoren_smoke_plus.vsvg"); }
+.Icon_smoke_poison { opacity-mask: url("s2r://panorama/images/custom_game/caoren_smoke_poison.vsvg"); }
+.SmokeHeal .EffectIcon { background-color: #48f581; }
+.SmokeHeal .EffectText { color: #93ffbe; }
+.SmokePoison .EffectIcon { background-color: #c5f847; }
+.SmokePoison .EffectText { color: #d9ff86; }
+.Recovery .EffectIcon { background-color: #7df2c4; }
+.Recovery .EffectText { color: #93ffce; }
+.Danger .EffectIcon { background-color: #ff846f; }
+.Danger .EffectText { color: #ffab98; }
+.Guard .EffectIcon { background-color: #ffcb62; }
+.Guard .EffectText { color: #ffdd8a; }
+.Motion .EffectIcon { background-color: #76dfff; }
+.Motion .EffectText { color: #aeeaff; }
+.Frost .EffectIcon { background-color: #87dfff; }
+.Frost .EffectText { color: #bef3ff; }
+.Barrier .EffectIcon { background-color: #51baff; }
+.Barrier .EffectText { color: #a0d9ff; }

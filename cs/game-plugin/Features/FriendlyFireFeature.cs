@@ -13,10 +13,13 @@ public class FriendlyFireFeature : ICaorenFeature
 
     private CaorenCupPlugin _plugin = null!;
     private FriendlyFireSettings _settings = null!;
+    private int _round;
 
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
+        plugin.RegisterEventHandler<EventRoundStart>((_, _) => { _round++; return HookResult.Continue; });
+        plugin.RegisterEventHandler<EventRoundEnd>((_, _) => { _round++; return HookResult.Continue; });
 
         // 注册整合型指令
         plugin.AddCommand("css_ffire", "设置友伤: css_ffire <t/ct/all/0> <倍率> <1/0是否允许击杀>", OnCommandFfire);
@@ -127,10 +130,88 @@ public class FriendlyFireFeature : ICaorenFeature
             "FriendlyFire.OnTakeDamagePre",
             () => OnTakeDamagePreCore(victimPawn, info));
 
+    // Controller.Value wraps a CBasePlayerController in CSS 381. Re-wrap only a
+    // validated player pawn, and require both handles to still point to each other.
+    private static CCSPlayerController? MedicPlayer(CCSPlayerPawn pawn)
+    {
+        if (!pawn.IsValid || pawn.DesignerName != "player" || pawn.Health <= 0) return null;
+        var player = pawn.Controller.Value?.As<CCSPlayerController>();
+        return player is { IsValid: true, IsHLTV: false, Connected: PlayerConnectedState.Connected,
+            PawnIsAlive: true, TeamNum: 2 or 3 } &&
+            player.PlayerPawn.Raw == pawn.EntityHandle.Raw ? player : null;
+    }
+
+    internal readonly record struct MedicTarget(uint Controller, uint Life, byte Team)
+    {
+        internal bool IsTeammate(MedicTarget other) =>
+            Team is 2 or 3 && other.Team == Team && Controller != other.Controller && Life != other.Life;
+
+        internal static MedicTarget From(CCSPlayerController player) =>
+            new(player.EntityHandle.Raw, player.PlayerPawn.Raw, player.TeamNum);
+    }
+
+    internal readonly record struct MedicHeal(MedicTarget Target, FriendlyFireSettings Rule, int Round, int Amount)
+    {
+        internal int HealthAfter(MedicTarget current, FriendlyFireSettings? activeRule, int round, int hp, int limit)
+        {
+            if (current != Target || !ReferenceEquals(Rule, activeRule) || !Rule.Enabled || round != Round ||
+                hp <= 0 || hp >= limit || Amount <= 0) return hp;
+            return hp + Math.Min(Amount, limit - hp);
+        }
+    }
+
+    private void OnMedicHit(CCSPlayerPawn victimPawn, CTakeDamageInfo info)
+    {
+        if (!float.IsFinite(info.Damage) || info.Damage <= 0 ||
+            info.Attacker.Value is not { IsValid: true, DesignerName: "player" } source ||
+            MedicPlayer(victimPawn) is not { } victim ||
+            MedicPlayer(source.As<CCSPlayerPawn>()) is not { } attacker) return;
+
+        var target = MedicTarget.From(victim);
+        if (!target.IsTeammate(MedicTarget.From(attacker)) || !IsTarget(attacker)) return;
+
+        var damage = ScaledDamage(info.Damage, info.Ability.Value?.DesignerName ?? "", _settings.Multiplier);
+        info.Damage = 0;
+        int amount = (int)Math.Round(Math.Abs(damage));
+        if (amount <= 0) return;
+
+        // Only handles survive the delay; a different life, team or rule must never inherit this heal.
+        var heal = new MedicHeal(target, _settings, _round, amount);
+        _plugin.AddTimer(0.1f, () =>
+        {
+            if (!ReferenceEquals(_settings, heal.Rule) ||
+                new CHandle<CCSPlayerPawn>(target.Life).Value is not { } pawn ||
+                MedicPlayer(pawn) is not { } recipient) return;
+
+            int before = pawn.Health;
+            int limit = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
+            int after = heal.HealthAfter(MedicTarget.From(recipient), _plugin.RoundMedic, _round, before, limit);
+            if (after > before)
+                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, after);
+        });
+    }
+
+    internal static float ScaledDamage(float damage, string designerName, float multiplier)
+    {
+        // 还原引擎已折算的友伤，再应用原有倍率。管理员与临时规则沿用同一套系数。
+        float engineCoeff = 0.33f;
+        if (designerName.Contains("grenade") || designerName.Contains("molotov") || designerName.Contains("flash"))
+            engineCoeff = 0.85f;
+        else if (designerName.Contains("knife") || designerName.Contains("taser"))
+            engineCoeff = 0.40f;
+        return damage / engineCoeff * multiplier;
+    }
+
     private HookResult OnTakeDamagePreCore(CCSPlayerPawn victimPawn, CTakeDamageInfo info)
     {
         if (!_settings.Enabled) return HookResult.Continue;
         if (victimPawn == null || !victimPawn.IsValid) return HookResult.Continue;
+
+        if (ReferenceEquals(_settings, _plugin.RoundMedic) && _settings.Multiplier < 0)
+        {
+            OnMedicHit(victimPawn, info);
+            return HookResult.Continue;
+        }
 
         var victim = victimPawn.Controller.Value as CCSPlayerController;
         var attackerPawn = info.Attacker.Value?.As<CCSPlayerPawn>();
@@ -145,22 +226,7 @@ public class FriendlyFireFeature : ICaorenFeature
         // 检查攻击者是否在我们的管控阵营目标内
         if (!IsTarget(attacker)) return HookResult.Continue;
 
-        // 1. 识别官方引擎自带的减伤系数
-        float engineCoeff = 0.33f; // 默认子弹友伤系数
-        var ability = info.Ability.Value;
-        string designerName = ability?.DesignerName ?? "";
-
-        if (designerName.Contains("grenade") || designerName.Contains("molotov") || designerName.Contains("flash"))
-            engineCoeff = 0.85f;
-        else if (designerName.Contains("knife") || designerName.Contains("taser"))
-            engineCoeff = 0.40f;
-
-        // 2. 还原真实的未衰减伤害
-        // 注意：传进来的 info.Damage 已经被引擎乘过 engineCoeff 了
-        float originalRawDmg = info.Damage / engineCoeff;
-
-        // 3. 乘上我们自定义的倍率
-        float realDmg = originalRawDmg * _settings.Multiplier;
+        float realDmg = ScaledDamage(info.Damage, info.Ability.Value?.DesignerName ?? "", _settings.Multiplier);
 
         // --- 处理免疫 (倍率 == 0) ---
         if (_settings.Multiplier == 0)

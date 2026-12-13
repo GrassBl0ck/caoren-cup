@@ -9,6 +9,10 @@ public sealed class ChaosEffect
 {
     public required string Kind { get; init; }
     public Dictionary<string, decimal> Values { get; init; } = [];
+
+    // The temporary medic must work even if the optional visual observer is absent.
+    internal string ServiceKey(string ruleId) =>
+        ruleId == "H11" && Kind == "friendly" ? "friendly:H11" : Kind;
 }
 
 public sealed class ChaosPhase

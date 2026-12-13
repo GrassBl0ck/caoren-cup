@@ -174,6 +174,13 @@ public partial class BleedFeature : ICaorenFeature
             safeInterval,
             () => _plugin.MeasurePerformance("Bleed.Timer", OnTimerTick),
             TimerFlags.REPEAT);
+        PublishNext(safeInterval);
+    }
+
+    private void PublishNext(float interval)
+    {
+        _plugin.Visuals?.Clock("pulse", _settings.Amount > 0 ? "next_heal" : "next_damage",
+            Server.CurrentTime + interval, _settings.Amount);
     }
 
     private void StopTimer()
@@ -197,6 +204,7 @@ public partial class BleedFeature : ICaorenFeature
 
             ApplyChange(player);
         }
+        PublishNext(Math.Max(.1f, _settings.Interval));
     }
 
     public IReadOnlyDictionary<string, long> CapturePerformanceRuntimeCounts() =>

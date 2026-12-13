@@ -16,6 +16,7 @@ public class IncDmgFeature : ICaorenFeature
 
     private float _roundStartTime = 0f;
     private bool _isRoundActive = false;
+    private int _shownInterval = -1;
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -27,6 +28,7 @@ public class IncDmgFeature : ICaorenFeature
 
         // 注册伤害事件进行血量补偿
         _plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
+        _plugin.RegisterListener<Listeners.OnTick>(PublishRamp);
 
         // 注册控制指令
         _plugin.AddCommand("css_incdmg", "控制动态时间伤害", OnIncDmgCommand);
@@ -118,6 +120,7 @@ public class IncDmgFeature : ICaorenFeature
     // --- 核心时间伤害计算逻辑 ---
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        _shownInterval = -1;
         _roundStartTime = Server.CurrentTime;
         _isRoundActive = true;
         return HookResult.Continue;
@@ -127,6 +130,18 @@ public class IncDmgFeature : ICaorenFeature
     {
         _isRoundActive = false;
         return HookResult.Continue;
+    }
+
+    internal static int Intervals(float elapsed) => (int)(elapsed / 5f);
+
+    private void PublishRamp()
+    {
+        if (!_isRoundActive || _plugin.Visuals?.Rule("ramp") != "H08" || !_config.IncDmg.Enabled) return;
+        int intervals = Intervals(Server.CurrentTime - _roundStartTime);
+        if (intervals == 0 || intervals == _shownInterval) return;
+        _shownInterval = intervals;
+        _plugin.Visuals.Clock("ramp", "vulnerability", _roundStartTime + (intervals + 1) * 5f,
+            intervals * _config.IncDmg.Rate * 100);
     }
 
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
@@ -147,7 +162,7 @@ public class IncDmgFeature : ICaorenFeature
         float elapsedTime = Server.CurrentTime - _roundStartTime;
         if (elapsedTime < 5.0f) return HookResult.Continue; // 不足5秒不改变
 
-        int intervals = (int)(elapsedTime / 5.0f);
+        int intervals = Intervals(elapsedTime);
         float multiplier = intervals * _config.IncDmg.Rate; // 如: (15秒/5) * 0.01 = 0.03
 
         if (multiplier == 0) return HookResult.Continue;

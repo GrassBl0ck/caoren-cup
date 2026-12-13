@@ -12,6 +12,7 @@ internal sealed partial class ClassicScopedPresets
     private readonly ClassicPresetRules _rules = new();
     private readonly Dictionary<uint, PlayerState> _players = [];
     private readonly ClassicHealthShots _shots = new();
+    private CaorenCupPlugin _plugin = null!;
 
     private sealed class PlayerState(CCSPlayerPawn pawn, ClassicSelection selection)
     {
@@ -35,6 +36,8 @@ internal sealed partial class ClassicScopedPresets
 
     public void Init(CaorenCupPlugin plugin)
     {
+        _plugin = plugin;
+        _shots.Owner = plugin;
         plugin.RegisterListener<Listeners.OnTick>(Tick);
         plugin.RegisterEventHandler<EventRoundPrestart>((_, _) =>
         {

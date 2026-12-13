@@ -91,6 +91,7 @@ public sealed partial class CaorenCupRandomPlugin
         var next = existing?.Next ?? Server.CurrentTime + 1;
         _referenceBleeding[key] = new(new(attacker.EntityHandle.Raw), attacker.PlayerPawn.Raw,
             new(victim.EntityHandle.Raw), next, RandomReferenceRules.BleedTicks, level, existing?.Carry ?? 0);
+        SyncBleed(victim.EntityHandle.Raw);
         return true;
     }
 
@@ -104,6 +105,7 @@ public sealed partial class CaorenCupRandomPlugin
                 _match.Level(Id(source), ReferenceBuffs.Bleed) == 0)
             {
                 _referenceBleeding.Remove(key);
+                SyncBleed(key.Victim);
                 continue;
             }
             if (now < bleed.Next) continue;
@@ -111,6 +113,7 @@ public sealed partial class CaorenCupRandomPlugin
             if (bleed.Ticks == 1) _referenceBleeding.Remove(key);
             else _referenceBleeding[key] = bleed with { Next = now + 1, Ticks = bleed.Ticks - 1, Carry = carry };
             if (damage > 0) DealBuffDamage(source, pawn, damage);
+            SyncBleed(key.Victim);
         }
     }
 

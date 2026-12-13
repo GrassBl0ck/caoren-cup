@@ -32,11 +32,18 @@ public sealed partial class CaorenCupRandomPlugin
         if (_referenceWallPrepared.GetValueOrDefault(raw) <= now)
         {
             _referenceWallPrepared[raw] = now + 8;
+            PreviewWall(owner, now + 8, level);
             return GameModeResult.Ok("掩体已备好，8 秒内再按一次放置。");
         }
         if (!Effect(Id(owner), ReferenceBuffs.EarthWall, int.MaxValue, cooldown, () => PlaceReferenceWall(owner, level)))
+        {
+            _visuals.End(raw, ReferenceBuffs.EarthWall, VisualChannel.World);
+            Status(VisualPlayer.From(owner), ReferenceBuffs.EarthWall, "invalid", _referenceWallPrepared[raw], level);
             return GameModeResult.Fail("此处无法放置完整掩体，未计冷却。");
+        }
         _referenceWallPrepared.Remove(raw);
+        _visuals.End(raw, ReferenceBuffs.EarthWall);
+        Status(VisualPlayer.From(owner), ReferenceBuffs.EarthWall, "placed", _referenceWalls[^1].Until, level);
         return GameModeResult.Ok("掩体已放置。");
     }
 
@@ -45,12 +52,25 @@ public sealed partial class CaorenCupRandomPlugin
         if (owner.PlayerPawn.Value is not { IsValid: true, MoveType: MoveType_t.MOVETYPE_WALK, AbsOrigin: { } origin } pawn)
             return false;
         var degrees = pawn.EyeAngles.Y;
+        if (!TryWallFootprint(pawn, origin, degrees, out var proposed)) return false;
+        return CreateWall(owner, level, pawn, degrees, proposed);
+    }
+
+    // The live preview can show terrain, but must not act as a detector for hidden players.
+    internal static TraceOptions WallTrace(bool preview) => preview
+        ? new TraceOptions { InteractsWith = Masks.PlayerSolidBrushOnly,
+            InteractsExclude = Contents.Player | Contents.Hitbox | Contents.Npc }
+        : new TraceOptions { InteractsWith = Masks.PlayerSolid };
+
+    private static bool TryWallFootprint(CCSPlayerPawn pawn, Vector origin, float degrees,
+        out List<Vector> proposed, bool preview = false)
+    {
         var yaw = degrees * MathF.PI / 180;
         var facingX = MathF.Cos(yaw);
         var facingY = MathF.Sin(yaw);
         var mid = new Vector(origin.X + 112 * facingX, origin.Y + 112 * facingY, origin.Z);
-        var collision = new TraceOptions { InteractsWith = Masks.PlayerSolid };
-        var proposed = new List<Vector>();
+        var collision = WallTrace(preview);
+        proposed = new(3);
         for (var i = -1; i <= 1; i++)
         {
             var x = mid.X - i * 32 * facingY;
@@ -66,6 +86,15 @@ public sealed partial class CaorenCupRandomPlugin
             proposed.Add(point);
         }
 
+        return true;
+    }
+
+    private bool CreateWall(CCSPlayerController owner, int level, CCSPlayerPawn pawn, float degrees, List<Vector> proposed)
+    {
+        var yaw = degrees * MathF.PI / 180;
+        var facingX = MathF.Cos(yaw);
+        var facingY = MathF.Sin(yaw);
+        var collision = new TraceOptions { InteractsWith = Masks.PlayerSolid };
         var created = new List<CDynamicProp>();
         try
         {
@@ -203,11 +232,23 @@ public sealed partial class CaorenCupRandomPlugin
         if (now < _referenceEntityTick) return;
         _referenceEntityTick = now + .15f;
         EnsureReferenceNeutralChickens(players);
+        if (_visuals.Round != 0)
+        {
+            SyncSmokeVisuals(players);
+            foreach (var player in players)
+            {
+                var raw = player.PlayerPawn.Raw;
+                if (_referenceWallPrepared.TryGetValue(raw, out var until) && until > now)
+                    PreviewWall(player, until, _match.Level(Id(player), ReferenceBuffs.EarthWall));
+            }
+        }
         for (var i = _referenceWalls.Count - 1; i >= 0; i--)
         {
             var construct = _referenceWalls[i];
             if (now < construct.Until && players.Any(owner => owner.PawnIsAlive && owner.PlayerPawn.Raw == construct.Owner &&
-                _match.Level(Id(owner), ReferenceBuffs.EarthWall) > 0)) continue;
+                _match.Level(Id(owner), ReferenceBuffs.EarthWall) > 0))
+                continue;
+            _visuals.End(construct.Owner, ReferenceBuffs.EarthWall);
             if (construct.Handle.Value is { IsValid: true } prop) prop.Remove();
             _referenceWalls.RemoveAt(i);
         }

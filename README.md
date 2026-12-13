@@ -1,10 +1,12 @@
 # Caotai Cup / 草台杯
 
+[![CS2 核心插件：GPL-3.0-only](https://img.shields.io/badge/CS2%20Core-GPL--3.0--only-blue)](cs/game-plugin/PluginSplit/CaorenCupCore/README.md) [![其他自研代码默认许可：MIT](https://img.shields.io/badge/Default-MIT-green)](#许可证)
+
 草台杯是一个面向自定义比赛和朋友间娱乐对局的社区项目，包含 **Counter-Strike 2（CS）** 与 **Minecraft Java（MC）** 两个板块。
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.1/CaotaiCupClient-Setup-v2.8.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.4 发行说明](docs/releases/v2.8.4.md)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.1/CaotaiCupClient-Setup-v2.8.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.5 发行说明](docs/releases/v2.8.5.md)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 

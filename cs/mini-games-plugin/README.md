@@ -7,7 +7,7 @@ CS2 Mini Games 是一个基于 CounterStrikeSharp 的《Counter-Strike 2》服�
 本项目按 [GNU General Public License v3.0](LICENSE)（GPL-3.0）发布。
 
 - 目标框架：.NET 10（`net10.0`）
-- CounterStrikeSharp API：`1.0.374`
+- CounterStrikeSharp API：`1.0.381`（由仓库根目录的 `Directory.Build.props` 统一指定）
 - SQLite 原生依赖：Linux x64
 
 请使用兼容 .NET 10 且能加载上述 API 版本插件的 CounterStrikeSharp 环境。
