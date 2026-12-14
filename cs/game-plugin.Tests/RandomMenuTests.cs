@@ -283,13 +283,61 @@ public sealed class RandomMenuTests
     }
 
     [Fact]
-    public void First_round_numbers_panel_is_present_and_hidden_for_modes_without_rule_text()
+    public void Guide_layout_has_a_collapsible_heading_and_text_slot_for_every_line()
     {
-        var root = FindResourceRoot();
-        var doc = XDocument.Load(Path.Combine(root, "layout", "custom_game", "caoren_first_round_guide.vxml"));
-        var rules = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "guide_rules");
-        Assert.Contains("Hidden", (string)rules.Attribute("class")!);
-        Assert.Contains(rules.Elements("Label"), e => (string?)e.Attribute("text") == "{s:guide_mode_rules}");
+        var doc = XDocument.Load(Path.Combine(FindResourceRoot(), "layout", "custom_game", "caoren_first_round_guide.vxml"));
+        var dialog = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "dialog");
+        Assert.DoesNotContain("StandardMenuFrame", (string)dialog.Attribute("class")!);
+        var rows = dialog.Descendants("Panel").Where(p => ((string?)p.Attribute("id"))?.StartsWith("guide_line_") == true).ToArray();
+        Assert.Equal(CaorenCupInGameMenuPlugin.GuideLineSlots, rows.Length);
+        Assert.All(CaorenCupInGameMenuPlugin.FirstRoundGuideCopy.Values, copy =>
+            Assert.InRange(copy.Lines.Length, 1, rows.Length));
+        for (int i = 0; i < rows.Length; i++)
+        {
+            var row = rows[i];
+            Assert.Equal($"guide_line_{i}", (string?)row.Attribute("id"));
+            Assert.Contains("Hidden", (string)row.Attribute("class")!);
+            var heading = Assert.Single(row.Elements("Label"));
+            Assert.Equal($"guide_heading_{i}", (string?)heading.Attribute("id"));
+            Assert.Contains("Hidden", (string)heading.Attribute("class")!);
+            Assert.Equal(new[] { $"{{s:guide_heading_{i}}}", $"{{s:guide_key_{i}}}", $"{{s:guide_text_{i}}}" },
+                row.Descendants("Label").Select(label => (string?)label.Attribute("text")));
+        }
+    }
+
+    [Fact]
+    public void Undercover_scoreboard_pins_the_header_and_colors_only_signed_points()
+    {
+        var doc = XDocument.Load(Path.Combine(FindResourceRoot(), "layout", "custom_game", "caoren_first_round_guide.vxml"));
+        var table = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "guide_scores");
+        Assert.Contains("Hidden", (string)table.Attribute("class")!);
+        var header = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "guide_score_header");
+        var scroll = Assert.Single(table.Ancestors("Panel"), p => (string?)p.Attribute("class") == "GuideScroll");
+        Assert.Same(header, scroll.ElementsBeforeSelf().Last());
+        Assert.Equal("GuideScrollEnd", (string?)scroll.Elements().Last().Attribute("class"));
+        Assert.Equal("GuideActions", (string?)scroll.ElementsAfterSelf().First().Attribute("class"));
+        Assert.Contains("Hidden", (string)header.Attribute("class")!);
+        var headerRow = Assert.Single(header.Elements("Panel"));
+        Assert.Contains("ScoreRow", (string)headerRow.Attribute("class")!);
+        Assert.Equal(new[] { "计分项目", "士兵", "卧底", "侦探" },
+            headerRow.Elements("Label").Select(cell => (string?)cell.Attribute("text")));
+        Assert.Contains(scroll.Descendants("Label"), e => (string?)e.Attribute("text") == "{s:guide_scroll_hint}");
+        var rows = table.Elements("Panel").ToArray();
+        Assert.Equal(14, rows.Length);
+        foreach (var row in rows)
+        {
+            var cells = row.Elements("Label").ToArray();
+            Assert.Equal(4, cells.Length);
+            foreach (var cell in cells.Skip(1))
+            {
+                var value = (string)cell.Attribute("text")!;
+                var classes = ((string)cell.Attribute("class")!).Split(' ');
+                Assert.Equal(value.StartsWith('+'), classes.Contains("ScoreGain"));
+                Assert.Equal(value.StartsWith('-'), classes.Contains("ScoreLoss"));
+                Assert.Equal(value == "—", classes.Contains("ScoreEmpty"));
+            }
+        }
+        Assert.Contains(table.Elements("Label"), e => ((string)e.Attribute("text")!).Contains("25、45、65 分"));
     }
 
     [Fact]

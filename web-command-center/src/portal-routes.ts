@@ -48,14 +48,31 @@ export function registerBoardPages(app: express.Express, options: {
     const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
     const installerVersion = versionPattern.test(configuredVersion) ? configuredVersion : null;
     const updatePath = options.incrementalUpdatePath ?? process.env.CAOTAI_DESKTOP_PATCH_PATH;
+    const patchInfo = async () => {
+        const file = updatePath ? await stat(updatePath).catch(() => null) : null;
+        return file?.isFile() && file.size > 0 ? file : null;
+    };
     const configuredMinimum = (options.minimumDesktopVersion ?? process.env.CAOTAI_DESKTOP_MIN_VERSION ?? '').trim();
     const minimumVersion = versionPattern.test(configuredMinimum) ? configuredMinimum : null;
     const sendUpdatePage = async (res: express.Response, status: number) => {
         const file = path.join(publicDirectory, 'desktop-update.html');
         res.status(status).set('Cache-Control', 'no-store');
-        if (!updateMirror) return res.sendFile(file);
         try {
-            const html = await readFile(file, 'utf8');
+            const [template, patch] = await Promise.all([readFile(file, 'utf8'), patchInfo()]);
+            if (!patch && !updateMirror) {
+                return res.type('html').send(withDownloadLink(
+                    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>草台杯客户端更新</title>' +
+                    '<p>本站暂未提供增量包，请<a href="/downloads/caotai-cup-setup.msi" download>下载 Windows 客户端安装包</a>。</p></html>',
+                    installerRoute, installerMirror));
+            }
+            const heading = status === 426 ? '草台杯客户端需要更新' : '草台杯客户端更新';
+            const notes = installerVersion === '2.8.6'
+                ? '<p>官网版 2.7.0、2.8.0 和 2.8.2 可直接更新。新版支持在「账户中心 → 游戏键位」分别设置随机乱斗的三个主动键，提供空闲键推荐和冲突提示。</p>'
+                : '';
+            const html = template
+                .replace('{{updateHeading}}', heading + (installerVersion ? ' · v' + installerVersion : ''))
+                .replace('<!-- update-notes -->', notes)
+                .replace('{{updateSize}}', patch ? ' · ' + Math.ceil(patch.size / 1024) + ' KiB' : '');
             return res.type('html').send(withDownloadLink(html, updateRoute, updateMirror));
         } catch {
             return res.status(503).type('text').send('暂时无法读取客户端更新页面。');
@@ -100,11 +117,11 @@ export function registerBoardPages(app: express.Express, options: {
     app.get('/api/public/desktop-installer', async (_req, res) => {
         const file = await stat(installer).catch(() => null);
         const downloadAvailable = !!file?.isFile() && file.size > 0;
-        const update = updatePath ? await stat(updatePath).catch(() => null) : null;
+        const update = await patchInfo();
         res.setHeader('Cache-Control', 'no-store');
         res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable,
             ...(minimumVersion && { minimumVersion }),
-            ...(updatePath && { incrementalAvailable: !!update?.isFile() && update.size > 0 }) });
+            ...(updatePath && { incrementalAvailable: !!update }) });
     });
     app.get(installerRoute, (_req, res) => {
         if (installerMirror) return res.set('Cache-Control', 'no-store').redirect(302, installerMirror);
@@ -129,10 +146,14 @@ export function registerBoardPages(app: express.Express, options: {
         if (home.includes(page)) {
             if (desktop) return res.sendFile(path.join(options.pagesDirectory, 'login.html'), { cacheControl: false });
             try {
-                const [html, file] = await Promise.all([
+                const [template, file, patch] = await Promise.all([
                     readFile(path.join(publicDirectory, 'index.html'), 'utf8'),
                     stat(installer).catch(() => null),
+                    patchInfo(),
                 ]);
+                const html = template.replace('<!-- incremental-update-link -->', patch || updateMirror
+                    ? '<p class="details"><a class="web-entry" href="/desktop-update">已安装客户端？下载增量更新</a></p>'
+                    : '');
                 if (!file?.isFile()) {
                     const fallback = html.replace('{{installerVersion}}', '').replace(' · {{installerSize}}', '')
                         .replace('href="/downloads/caotai-cup-setup.msi" download', 'aria-disabled="true"')

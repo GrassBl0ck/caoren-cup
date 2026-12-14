@@ -1,5 +1,6 @@
 using Caoren;
 using CaorenCup.Contracts;
+using CaorenCup.Features;
 using CaorenCup.Gamemodes.Ability;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -69,10 +70,10 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         _plugin.AddCommand("css_ability_runtime_substitute", "内部异能运行时正式替补", OnRuntimeSubstituteCommand);
         _plugin.AddCommand("css_ability_runtime_round_control", "内部异能运行时回合控制", OnRuntimeRoundControlCommand);
         _plugin.AddCommand("css_ability_runtime_restore", "内部异能运行时恢复检查点", OnRuntimeRestoreCommand);
-        _plugin.AddCommand("css_charge", "购买异能充能：.charge buy", OnChargeCommand);
-        _plugin.AddCommand("charge", "购买异能充能：.charge buy", OnChargeCommand);
-        _plugin.AddCommand("css_ult", "使用职业主动技能：/ult（兼容 .ult）", OnUltCommand);
-        _plugin.AddCommand("ult", "使用职业主动技能：/ult（兼容 .ult）", OnUltCommand);
+        _plugin.AddCommand("css_charge", "购买异能充能：/charge buy", OnChargeCommand);
+        _plugin.AddCommand("charge", "购买异能充能：/charge buy", OnChargeCommand);
+        _plugin.AddCommand("css_ult", "使用职业主动技能：/ult", OnUltCommand);
+        _plugin.AddCommand("ult", "使用职业主动技能：/ult", OnUltCommand);
         _plugin.AddCommand("css_ability_hud_toggle", "切换异能屏幕 HUD", OnAbilityHudToggleCommand);
         _plugin.AddCommand("ability_hud_toggle", "切换异能屏幕 HUD", OnAbilityHudToggleCommand);
         _plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart, HookMode.Post);
@@ -302,7 +303,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     {
         if (!IsRunning()) return HookResult.Continue;
         var round = ResolveEngineRoundSequence() ?? Math.Max(1, _roundSequence);
-        var maxRounds = Math.Max(2, ConVar.Find("mp_maxrounds")?.GetPrimitiveValue<int>() ?? 24);
+        var maxRounds = Math.Max(2, ConVar<int>.Find("mp_maxrounds")?.Value ?? 24);
         var perHalf = Math.Max(1, maxRounds / 2);
         var context = new BalanceRoundContext(round, perHalf, round > maxRounds);
         SynchronizeAllOnlineRolePlayers();
@@ -389,7 +390,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             }
             if (attacker is not null) ObserveCapitalistReward(attacker, EconomySource.KillReward);
             Controller.ScheduleCurrent();
-            Controller.Hud.SetPrompt(victimSeat.SeatId, "死亡，充能 +1", DateTimeOffset.UtcNow);
+            Controller.Hud.SetPrompt(victimSeat.SeatId, "死亡，充能 +2", DateTimeOffset.UtcNow);
             if (attackerSeat is not null && attackerSeat.RosterTeam != victimSeat.RosterTeam)
                 Controller.Hud.SetPrompt(attackerSeat.SeatId, "击杀敌人，充能 +2", DateTimeOffset.UtcNow);
         }
@@ -482,18 +483,16 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
     {
+        // 原生前缀已经通过 OnUltCommand / OnChargeCommand 执行过，不能再处理一次。
         var text = (@event.Text ?? string.Empty).Trim();
-        if (!TryRealPlayer(Utilities.GetPlayerFromUserid(@event.Userid), out var player)) return HookResult.Continue;
-        if (text.Equals("/ult", StringComparison.OrdinalIgnoreCase) || text.Equals(".ult", StringComparison.OrdinalIgnoreCase))
-        {
+        if (!text.StartsWith('.') || CoreConfig.PublicChatTrigger.Contains(".") ||
+            CoreConfig.SilentChatTrigger.Contains(".") ||
+            !TryRealPlayer(Utilities.GetPlayerFromUserid(@event.Userid), out var player))
+            return HookResult.Continue;
+        if (text.Equals(".ult", StringComparison.OrdinalIgnoreCase))
             UseUltimate(player!);
-            return HookResult.Handled;
-        }
-        if (text.Equals(".charge buy", StringComparison.OrdinalIgnoreCase))
-        {
+        else if (text.Equals(".charge buy", StringComparison.OrdinalIgnoreCase))
             BuyCharge(player!);
-            return HookResult.Handled;
-        }
         return HookResult.Continue;
     }
 
@@ -528,7 +527,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         if (player is null) return;
         if (info.ArgCount < 2 || !string.Equals(info.GetArg(1), "buy", StringComparison.OrdinalIgnoreCase))
         {
-            CaorenCupChat.PrintToChat(player, "用法：.charge buy");
+            CaorenCupChat.PrintToChat(player, "用法：/charge buy");
             return;
         }
         BuyCharge(player);
@@ -550,13 +549,14 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             player.PawnIsAlive,
             IsNormalBuyTime(),
             pawn is { IsValid: true } && pawn.InBuyZone);
+        int price = seat.NextChargePrice;
         var result = _commands.BuyCharge(
             seat,
             context,
             new CounterStrikeMoneyAccount(player),
             () => Controller.FlushNowAsync().GetAwaiter().GetResult());
         CaorenCupChat.PrintToChat(player, result.Message);
-        if (result.Ok) Controller.Hud.SetPrompt(seat.SeatId, "购买充能 +1（-$750）", DateTimeOffset.UtcNow);
+        if (result.Ok) Controller.Hud.SetPrompt(seat.SeatId, $"购买充能 +1（-${price}）", DateTimeOffset.UtcNow);
     }
 
     private void OnUltCommand(CCSPlayerController? player, CommandInfo info)
@@ -1023,13 +1023,18 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     private bool IsNormalBuyTime()
     {
-        var freeze = ConVar.Find("mp_freezetime")?.GetPrimitiveValue<int>() ?? 15;
-        var buy = ConVar.Find("mp_buytime")?.GetPrimitiveValue<int>() ?? 20;
+        var freeze = ConVar<int>.Find("mp_freezetime")?.Value ?? 15;
+        var buy = ManagedCvarScope.FindVariable("mp_buytime") switch
+        {
+            { Type: ConVarType.Float32 } cvar => cvar.As<float>().Value,
+            { Type: ConVarType.Int32 } cvar => cvar.As<int>().Value,
+            _ => 20f
+        };
         return Server.CurrentTime - _roundStartedAt <= Math.Max(0, freeze) + Math.Max(0, buy);
     }
 
     private static int GetMaximumMoney() =>
-        Math.Max(0, ConVar.Find("mp_maxmoney")?.GetPrimitiveValue<int>() ?? 16_000);
+        Math.Max(0, ConVar<int>.Find("mp_maxmoney")?.Value ?? 16_000);
 
     private bool IsRunning() => Controller.Runtime.State?.Lifecycle == AbilityRuntimeLifecycle.Running;
 

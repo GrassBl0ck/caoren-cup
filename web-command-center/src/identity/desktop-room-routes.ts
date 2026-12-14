@@ -1,5 +1,6 @@
 import { gameAvatars, syncSavedGameAvatar, validateAvatarJpeg } from '../game-avatars';
 import { profileSyncEnabled } from './game-profile-sync';
+import { updateSkillKeys } from './skill-key-sync';
 import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, roomActionReminder, syncRoomPresence } from '../desktop-formal-room';
@@ -116,6 +117,18 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
                 id: mode.id, name: mode.displayName, available: supportsFormalMatchMode(mode.id),
             })),
         });
+    });
+
+    app.post(`${prefix}/skill-keys`, dep.sameOrigin, async (req, res) => {
+        const account = await dep.authenticate(req, res);
+        if (!account) return;
+        const steamId = req.body?.steamId;
+        const identity = dep.service.getIdentity(account.identityId);
+        if (!identity || !canAuthenticateSteam(steamId) || !isVerifiedSteamIdentity(identity, steamId))
+            return fail(res, 403, 'game_binding_required');
+        if (!updateSkillKeys(dep.service, account.identityId, steamId, req.body.keys))
+            return fail(res, 400, 'invalid_skill_keys');
+        return res.json({ success: true });
     });
 
     app.post(`${prefix}/steam-avatar`, dep.sameOrigin, async (req, res) => {

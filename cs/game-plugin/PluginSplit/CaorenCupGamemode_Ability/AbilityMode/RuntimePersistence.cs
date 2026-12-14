@@ -166,9 +166,19 @@ public sealed class RuntimePersistence : IAsyncDisposable
             CurrentRoundKey = snapshot.CurrentRoundKey,
             RuntimeEpoch = snapshot.RuntimeEpoch,
         };
+        if (snapshot.Purchases is { } purchases)
+        {
+            foreach (var (id, count) in purchases)
+            {
+                if (count < 0 || count >= (int.MaxValue - 1000) / 500) return null;
+                state.Purchases[id] = count;
+            }
+        }
         foreach (var saved in snapshot.Seats)
         {
             var seat = state.Seats[saved.SeatId];
+            if (snapshot.Purchases is null && saved.ChargePurchasedThisRound)
+                state.Purchases[saved.CurrentSteamId] = 1;
             seat.SetCharge(saved.Charge);
             seat.RestorePerRoundFlags(saved.AbilityUsedThisRound, saved.ChargePurchasedThisRound);
             seat.IsConnected = saved.IsConnected;
@@ -294,7 +304,8 @@ public sealed class RuntimePersistence : IAsyncDisposable
             new(seat.RoundTemporaryState, StringComparer.Ordinal),
             new(seat.RecoverableUntil, StringComparer.Ordinal))).ToList(),
         [.. state.SettledLives],
-        [.. state.SettledRounds]);
+        [.. state.SettledRounds],
+        new(state.Purchases, StringComparer.Ordinal));
 
     private static AbilitySyncConfig BuildConfig(RuntimeSnapshot snapshot) => new()
     {
@@ -363,7 +374,8 @@ public sealed class RuntimePersistence : IAsyncDisposable
         string? CurrentRoundKey,
         List<RuntimeSeatSnapshot> Seats,
         List<string> SettledLives,
-        List<string> SettledRounds);
+        List<string> SettledRounds,
+        Dictionary<string, int>? Purchases = null);
 
     private sealed record AbilityModeFile(
         int SchemaVersion,

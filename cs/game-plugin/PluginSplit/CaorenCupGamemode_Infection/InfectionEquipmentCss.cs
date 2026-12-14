@@ -84,7 +84,7 @@ internal sealed partial class InfectionEquipmentCss : IInfectionEquipmentHost
         if (_nativeBuy && (InfectionNative.BindCvar("mp_buy_anywhere").Read() != 3 ||
                            InfectionNative.BindCvar("mp_buytime").Read() < InfectionRound.DurationSeconds + 10))
             throw new InvalidOperationException("原生购买设置尚未由生化模式事务接管。");
-        _bank = ConVar.Find("mp_maxmoney")?.GetPrimitiveValue<int>() ?? 0;
+        _bank = ConVar<int>.Find("mp_maxmoney")?.Value ?? 0;
         if (_bank <= 0) throw new InvalidOperationException("服务器没有可用的原生经济上限。");
         Policy.Open(round);
     }
@@ -93,7 +93,7 @@ internal sealed partial class InfectionEquipmentCss : IInfectionEquipmentHost
     // rather than allowing that setting to refill a T pistol or the loan AK.
     internal static void VerifyAmmoMode()
     {
-        if (ConVar.Find("sv_infinite_ammo")?.GetPrimitiveValue<int>() != 0)
+        if (ConVar<int>.Find("sv_infinite_ammo")?.Value != 0)
             throw new InvalidOperationException("限弹装备要求服务器原有 sv_infinite_ammo 为 0。");
     }
 

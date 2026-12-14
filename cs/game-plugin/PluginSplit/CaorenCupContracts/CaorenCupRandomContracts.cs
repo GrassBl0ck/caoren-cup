@@ -64,17 +64,12 @@ public sealed record RandomPlayerView(long Revision, int Round, int Coupons, boo
     public RandomBaseLevels BaseLevels { get; init; }
     public RandomBuffView? PendingActiveCard { get; init; }
     public IReadOnlyList<RandomActiveBinding> ActiveBindings { get; init; } = [];
+    public RandomSkillKeys SkillKeys { get; init; }
     public IReadOnlyList<RandomSkillView> Skills { get; init; } = [];
 }
 public sealed record RandomActiveBinding(int Slot, RandomBuffView Card)
 {
-    public static string InputLabel(int slot) => slot switch
-    {
-        1 => "自选技能键",
-        2 => "检视键",
-        3 => "开麦键",
-        _ => throw new ArgumentOutOfRangeException(nameof(slot)),
-    };
+    public static string InputLabel(int slot) => default(RandomSkillKeys).Label(slot);
 }
 public sealed record RandomSkillView(string Key, string Name, bool Available, string Status);
 public sealed record RandomBlindView(uint CoveredTiles, string Distances);

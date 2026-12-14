@@ -42,8 +42,6 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         // 事件监听
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
         RegisterEventHandler<EventRoundStart>(OnRoundStart);
-        AddCommandListener("say", OnHpSayCommand, HookMode.Pre);
-        AddCommandListener("say_team", OnHpSayCommand, HookMode.Pre);
         RegisterEventHandler<EventPlayerChat>(OnPlayerChat); // 用于兼容 .hp
     }
 
@@ -119,7 +117,7 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
 
         string deadStr = mustBeDead ? "必须死亡后查询" : "随时可查询";
         CaorenCupChat.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 允许阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} ({deadStr})");
-        CaorenCupChat.PrintToChatAll($" {ChatColors.Default}玩家输入 {ChatColors.Green}.hp{ChatColors.Default} 即可查看伤害信息。");
+        CaorenCupChat.PrintToChatAll($" {ChatColors.Default}玩家输入 {ChatColors.Green}/crhp{ChatColors.Default} 即可查看伤害信息。");
     }
 
     private void PrintUsage(CCSPlayerController? player)
@@ -128,7 +126,7 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         CaorenCupChat.PrintToChat(player, "=== Simple HP 指令说明 ===");
         CaorenCupChat.PrintToChat(player, $" {ChatColors.Green}/hp_set 0{ChatColors.Default} : 一键禁用查询功能");
         CaorenCupChat.PrintToChat(player, $" {ChatColors.Green}/hp_set <t/ct/all> [1/0是否必须死后查询]{ChatColors.Default}");
-        CaorenCupChat.PrintToChat(player, $" 示例: /hp_set all 1 (所有人死亡后可输入 .hp 查询伤害)");
+        CaorenCupChat.PrintToChat(player, $" 示例: /hp_set all 1 (所有人死亡后可输入 /crhp 查询伤害)");
         CaorenCupChat.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
     }
 
@@ -174,45 +172,18 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         if (player != null) PerformHpQuery(player);
     }
 
-    // 普通玩家的 .hp 在被其他插件当作 /hp 设置血量指令前拦截。
-    // 管理员继续原有聊天流程，保留两份回复。
-    private HookResult OnHpSayCommand(CCSPlayerController? player, CommandInfo info)
-    {
-        if (!_settings.Enabled || player == null || !player.IsValid ||
-            !IsHpChatText(info.ArgString) || AdminManager.PlayerHasPermissions(player, "@css/root"))
-            return HookResult.Continue;
-
-        AddTimer(0.1f, () =>
-        {
-            if (player.IsValid) PerformHpQuery(player);
-        });
-        return HookResult.Handled;
-    }
-
-    private static bool IsHpChatText(string? text) =>
-        (text ?? string.Empty).Trim().Trim('"').Equals(".hp", StringComparison.OrdinalIgnoreCase);
-
-    // 兼容玩家输入 ".hp"
+    // 兼容旧的伤害查询别名；聊天原文由引擎按原频道发送。
     private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
     {
-        if (!_settings.Enabled) return HookResult.Continue;
+        if (!_settings.Enabled || !string.Equals(@event.Text?.Trim(), ".hp", StringComparison.OrdinalIgnoreCase))
+            return HookResult.Continue;
 
-        if (IsHpChatText(@event.Text))
-        {
-            var player = Utilities.GetPlayerFromUserid(@event.Userid);
-            if (player != null && player.IsValid)
+        var player = Utilities.GetPlayerFromUserid(@event.Userid);
+        if (player is { IsValid: true })
+            AddTimer(0.1f, () =>
             {
-                // 普通玩家由 say 监听查询；即使引擎继续产生聊天事件，也不重复发送。
-                if (AdminManager.PlayerHasPermissions(player, "@css/root"))
-                {
-                    AddTimer(0.1f, () =>
-                    {
-                        if (player.IsValid) PerformHpQuery(player);
-                    });
-                }
-                return HookResult.Handled; // 拦截消息，不在聊天框里刷屏 .hp
-            }
-        }
+                if (player.IsValid) PerformHpQuery(player);
+            });
         return HookResult.Continue;
     }
 
@@ -318,13 +289,13 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         if (!_settings.Enabled) return null;
         string target = _settings.Target == "all" ? "全员" : $"{_settings.Target.ToUpper()} 阵营";
         string cond = _settings.MustBeDead ? "被击杀后" : "随时";
-        return $"[伤害查询] {target} {cond}输入 .hp 或 /crhp 查看造成的伤害。";
+        return $"[伤害查询] {target} {cond}输入 /crhp 查看造成的伤害。";
     }
 
     public string GetFeatureDescription()
     {
         return " [Simple HP] 伤害信息查询功能。\n" +
-               " - 被授予权限的玩家在游戏内聊天框输入 '.hp' 即可查看本回合对敌人造成的伤害。\n" +
+               " - 被授予权限的玩家在游戏内聊天框输入 '/crhp' 即可查看本回合对敌人造成的伤害。\n" +
                " - 可以统计命中次数、造成的总伤害，以及敌人剩余的血量。";
     }
 }

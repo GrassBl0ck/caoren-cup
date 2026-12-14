@@ -4,6 +4,17 @@ import { createInitialSession } from '../session-manager';
 import { GamePhase } from '../types';
 import { connectedProfileSteamIds, profileHeartbeat } from './game-profile-sync';
 import type { LobbyIdentityService } from './identity-service';
+import { connectedSkillKeys, updateSkillKeys } from './skill-key-sync';
+
+test('key hints are private per Steam account, expire and cannot follow a transfer', () => {
+    const service = {} as LobbyIdentityService;
+    const slots = ['F1', null, ''];
+    updateSkillKeys(service, 'a', 'one', slots, 100);
+    updateSkillKeys(service, 'b', 'two', ['MOUSE5', 'KP_2', 'MWHEELDOWN'], 100);
+    assert.deepEqual(connectedSkillKeys(service, { one: 'a' }, 101), { one: slots });
+    assert.deepEqual(connectedSkillKeys(service, { two: 'a' }, 101), {});
+    assert.deepEqual(connectedSkillKeys(service, { one: 'a', two: 'b' }, 90100), {});
+});
 
 test('profile heartbeat exposes verified identities only and uses a frozen roster fallback during a match', t => {
     const keys = ['CAOREN_CS_PROFILE_SYNC', 'CAOREN_SKIN_GROUPS'];

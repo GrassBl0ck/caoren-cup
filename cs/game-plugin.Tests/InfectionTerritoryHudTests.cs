@@ -13,7 +13,7 @@ public sealed class InfectionTerritoryHudTests
         var hud = new InfectionHudSession(surface);
         var guard = new InfectionHudRecipient(1, 17);
         var infected = new InfectionHudRecipient(2, 18);
-        var round = new InfectionHudRound(30, 1, 0, 10);
+        var round = new InfectionHudRound(30, 1, 0);
         hud.StartRound(0);
         hud.Pulse(0, round, [
             InfectionHudRelay.Player(guard, InfectionSide.Guard, null, InfectionTerritorySide.T),
@@ -68,7 +68,7 @@ public sealed class InfectionTerritoryHudTests
         var surface = new Surface();
         var hud = new InfectionHudSession(surface);
         var player = new InfectionHudRecipient(1, 22);
-        var round = new InfectionHudRound(30, 1, 0, 10);
+        var round = new InfectionHudRound(30, 1, 0);
         const string panel = InfectionHudSession.TerritoryPanel;
         hud.StartRound(0);
         void Show(double now, int blend) => hud.Pulse(now, round, [new(player, InfectionHudRole.Guard,

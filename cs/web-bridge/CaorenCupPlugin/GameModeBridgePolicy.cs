@@ -9,6 +9,10 @@ public static class GameModeBridgePolicy
 {
     private const string InfectionMode = "infection";
 
+    // Server activity is independent of which modes have a tutorial.
+    private static bool IsMatchMode(string? id) => id is
+        "competitive" or "undercover" or "ability" or "rush" or "duel" or "unbalanced" or "chaos" or "random";
+
     public static bool IsAdvertised(GameModeDescriptor descriptor, string? currentMap) =>
         descriptor.Available && GameModeCommandPolicy.IsAllowedMode(descriptor.Id) &&
         (descriptor.Id != InfectionMode || (!string.IsNullOrWhiteSpace(currentMap) && descriptor.SupportsMap(currentMap)));
@@ -21,7 +25,7 @@ public static class GameModeBridgePolicy
         string? hostedMode = null, MatchStage? hostedStage = null)
     {
         if (waitingMode is "deathmatch" or "warmup") return new(waitingMode, "waiting");
-        if (CaorenCupFirstRoundGuideAccess.SupportsMode(hostedMode ?? "") && hostedStage is { } stage)
+        if (IsMatchMode(hostedMode) && hostedStage is { } stage)
         {
             return stage switch
             {
@@ -32,7 +36,7 @@ public static class GameModeBridgePolicy
                 _ => null,
             };
         }
-        if (coreState is not { ModeId: { } id } || (id != InfectionMode && !CaorenCupFirstRoundGuideAccess.SupportsMode(id))) return null;
+        if (coreState is not { ModeId: { } id } || (id != InfectionMode && !IsMatchMode(id))) return null;
         return coreState.Lifecycle switch
         {
             GameModeLifecycleState.Warmup => new(id, "warmup"),

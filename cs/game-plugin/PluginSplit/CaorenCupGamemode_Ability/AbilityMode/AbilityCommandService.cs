@@ -42,7 +42,6 @@ public interface IAbilityEffectHandler
 
 public sealed class AbilityCommandService
 {
-    public const int ChargePurchaseCost = 750;
     private readonly ChargeService _charges;
     private readonly IReadOnlyDictionary<string, IAbilityEffectHandler> _handlers;
 
@@ -66,25 +65,25 @@ public sealed class AbilityCommandService
         if (!context.IsBuyTime) return AbilityCommandResult.Fail("OUTSIDE_BUY_TIME", "当前不在正常购买时间。");
         if (!context.IsInBuyZone) return AbilityCommandResult.Fail("OUTSIDE_BUY_ZONE", "玩家不在购买区。");
         if (seat.ChargePurchasedThisRound) return AbilityCommandResult.Fail("ALREADY_PURCHASED", "本回合已经购买过充能。");
-        if (money.Balance < ChargePurchaseCost) return AbilityCommandResult.Fail("INSUFFICIENT_MONEY", "余额不足 750 美元。");
+        int price = seat.NextChargePrice;
+        if (money.Balance < price) return AbilityCommandResult.Fail("INSUFFICIENT_MONEY", $"余额不足，本次购买需要 ${price}。");
         if (seat.Charge >= seat.Definition.ChargeCap) return AbilityCommandResult.Fail("CHARGE_FULL", "充能已经达到上限。");
-        if (!money.TryDebit(ChargePurchaseCost)) return AbilityCommandResult.Fail("DEBIT_FAILED", "扣款失败，未增加充能。");
+        if (!money.TryDebit(price)) return AbilityCommandResult.Fail("DEBIT_FAILED", "扣款失败，未增加充能。");
 
         var previousCharge = seat.Charge;
-        var previousPurchased = seat.ChargePurchasedThisRound;
         try
         {
             if (_charges.Add(seat, 1, ChargeReason.Purchase) != 1)
                 throw new InvalidOperationException("购买后未能增加 1 点充能。");
             seat.MarkChargePurchased();
             persistImmediately();
-            return AbilityCommandResult.Success();
+            return new(true, "OK", $"充能 +1，花费 ${price}，下次购买需要 ${seat.NextChargePrice}。");
         }
         catch
         {
             _charges.Restore(seat, previousCharge);
-            seat.RestorePerRoundFlags(seat.AbilityUsedThisRound, previousPurchased);
-            return money.TryCredit(ChargePurchaseCost)
+            seat.UndoChargePurchase();
+            return money.TryCredit(price)
                 ? AbilityCommandResult.Fail("PURCHASE_ROLLED_BACK", "购买失败，扣款和充能已经回滚。")
                 : AbilityCommandResult.Fail("PURCHASE_CONSISTENCY_ERROR", "购买失败且退款未确认，需要管理员检查经济状态。");
         }

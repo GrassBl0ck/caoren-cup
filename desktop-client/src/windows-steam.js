@@ -14,14 +14,19 @@ $active = Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam\ActiveProces
 $steamProcess = if ($active.pid) { Get-Process -Id $active.pid -ErrorAction SilentlyContinue }
 $game = Get-CimInstance Win32_Process -Filter "Name = 'cs2.exe'" -ErrorAction Stop | Select-Object -First 1
 $gameStartedAt = $null
+$keyFile = $null
 if ($game.CreationDate) {
   $gameStartedAt = ([DateTimeOffset]$game.CreationDate).ToUnixTimeMilliseconds()
+  if ($game.CommandLine -match '(?i)(?:^|\s|")\+exec"?\s+"?(caorencup_keys_\d{17}\.cfg)(?=\s|"|$)') {
+    $keyFile = $Matches[1]
+  }
 }
 [pscustomobject]@{
   steamExe = $steam.SteamExe
   accountId = if ($steamProcess.ProcessName -ieq 'steam') { [uint32]$active.ActiveUser } else { 0 }
   gameRunning = [bool]$game
   gameStartedAt = $gameStartedAt
+  keyFile = $keyFile
   perfectWorld = [bool]($game.CommandLine -match '(?i)(?:^|\s|")-perfectworld(?:\s|"|$)')
 } | ConvertTo-Json -Compress
 `;
@@ -59,7 +64,7 @@ async function inspectWindowsSteam() {
       if ((await stat(usersFile)).size <= 1024 * 1024) personaName = readPersonaName(await readFile(usersFile, 'utf8'), steamId);
     } catch { /* Show the Steam ID if the local profile name cannot be read. */ }
     return { ok: true, steamId, personaName, steamExe, running: state.gameRunning === true,
-      gameStartedAt: state.gameStartedAt, perfectWorld: state.perfectWorld === true };
+      gameStartedAt: state.gameStartedAt, keyFile: state.keyFile, perfectWorld: state.perfectWorld === true };
   } catch (error) {
     return { ok: false, reason: error?.code === 'ENOENT' ? 'steam_not_installed' : 'steam_detection_failed' };
   }

@@ -33,6 +33,7 @@ const roomEndpoints = new Map([
   ['join', ['/api/player-center/desktop-room/join', 'POST']],
   ['leave', ['/api/player-center/desktop-room/leave', 'POST']],
   ['steamAvatar', ['/api/player-center/desktop-room/steam-avatar', 'POST']],
+  ['skillKeys', ['/api/player-center/desktop-room/skill-keys', 'POST']],
   ['profile', ['/api/player-center/desktop-room/profile', 'POST']],
   ['action', ['/api/player-center/desktop-room/action', 'POST']],
   ['bindings', ['/api/player-center/steam-binding', 'GET']],
@@ -144,7 +145,7 @@ function registerDesktopIpc() {
       if (operation === 'review' || operation === 'save') return await keybinds.change(steam, request, operation === 'save');
       return { error: '无效的键位操作。' };
     } catch (e) {
-      return { error: /[\u3400-\u9fff]/.test(e.message) && !e.code ? e.message : '无法读写键位配置，请检查文件后重试。' };
+      return { error: /[\u3400-\u9fff]/.test(e.message) && !e.code ? e.message : '无法读写键位设置，请重新打开游戏键位后重试。' };
     }
   });
   ipcMain.on('caoren:room:player-action', (event, action) => {
@@ -180,8 +181,9 @@ function registerDesktopIpc() {
     const state = await inspectWindowsSteam();
     if (!state.ok) return state;
     const profile = isLocalRoomEvent(event) && Array.isArray(avatarSteamIds) && avatarSteamIds.includes(state.steamId) ? await steamProfile(state.steamExe, state.steamId) : {};
+    const skillKeys = isLocalRoomEvent(event) ? await keybinds.activeSkillKeys(state) : undefined;
     return { ok: true, steamId: state.steamId, personaName: state.personaName || profile.personaName,
-      avatarSrc: profile.avatarSrc, cs2Running: state.running };
+      avatarSrc: profile.avatarSrc, cs2Running: state.running, skillKeys };
   });
   ipcMain.handle('caoren:room:request', async (event, name, payload) => {
     if (!isLocalRoomEvent(event) || !commandCenterUrl) throw new Error('IPC_SOURCE_NOT_ALLOWED');

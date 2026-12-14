@@ -311,7 +311,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
     private static IReadOnlyCollection<string> BuildDuelAdminHelpLines() =>
     [
         "先用 /gm duel 选择模式，按需用 /duel map 换图；等待玩家重连并选好 T/CT。",
-        "再按需配置（见下方命令），最后用 /gm start 开始热身。",
+        "再按需配置，最后用 /duel start 或 /gm start 开始热身。换图、改回合或人数不足时无需重选。",
         "单挑仅由游戏内管理；/gm stop 终止本局。",
         "/duel status：查看单挑比分、阶段和配置。",
         "/duel rounds <手枪> <步枪> <狙击>：设置各阶段回合数，总和至少 1。",
@@ -402,7 +402,12 @@ public sealed class CaorenDuelPlugin : BasePlugin
     {
         var status = _duelSession.ControlMode == DuelControlMode.GameManaged
             ? $"游戏内管理 / {DuelLifecycleLabel(_duelSession.Lifecycle)}"
-            : modeState?.ToString() ?? "未选择";
+            : modeState switch
+            {
+                GameModeLifecycleState.Lobby => "待开赛，双方选好 T/CT 后用 /duel start 开始",
+                GameModeLifecycleState.Warmup => "热身中",
+                _ => modeState?.ToString() ?? "未选择"
+            };
         var completedRounds = _duelSession.CompletedRounds;
         var scoreT = _duelSession.ScoreT;
         var scoreCt = _duelSession.ScoreCt;

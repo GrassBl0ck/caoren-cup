@@ -79,7 +79,7 @@ public static class MatchCommandParser
         if (arguments.Count == 0) return Success(MatchCommandKind.Start);
         return arguments.Count == 1 && arguments[0] == "confirm"
             ? Success(MatchCommandKind.Start, arguments)
-            : Failure("INVALID_ARGUMENTS", "开赛确认格式应为 .start confirm。");
+            : Failure("INVALID_ARGUMENTS", "开赛确认格式应为 /start confirm。");
     }
 
     private static MatchCommandParseResult ParseRestore(IReadOnlyList<string> arguments, MatchCommandKind kind)
@@ -89,7 +89,7 @@ public static class MatchCommandParser
         var validConfirm = arguments.Count != 2 || arguments[1] == "confirm";
         return validRound && validConfirm
             ? Success(kind, arguments)
-            : Failure("INVALID_ARGUMENTS", "恢复格式应为 .restore <正整数回合> [confirm]。");
+            : Failure("INVALID_ARGUMENTS", "恢复格式应为 /restore <正整数回合> [confirm]。");
     }
 
     private static MatchCommandParseResult ParseCcMatch(IReadOnlyList<string> arguments)

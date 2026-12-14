@@ -1,6 +1,7 @@
 import { GamePhase, type GameSession } from '../types';
 import type { LobbyIdentityService } from './identity-service';
 import { V1333_PLUGIN_ONLINE_TTL_MS } from '../game-constants';
+import { connectedSkillKeys } from './skill-key-sync';
 
 export const profileSyncEnabled = () => process.env.CAOREN_CS_PROFILE_SYNC === '1';
 export const skinGroupsEnabled = () => process.env.CAOREN_SKIN_GROUPS === '1';
@@ -24,6 +25,10 @@ export function profileHeartbeat(session: GameSession, requested: unknown, servi
             .filter(seat => seat.role === 'Player' && seat.steamId && accounts[seat.steamId] && seat.identityId === accounts[seat.steamId])
             .map(seat => [seat.steamId!, seat.name]));
     const groups = skinGroupsEnabled();
-    return { enabled, namesLocked, names, skinAccounts: groups ? accounts
-        : Object.fromEntries(Object.keys(accounts).map(id => [id, null])) };
+    const skillKeys = connectedSkillKeys(service, accounts);
+    return {
+        enabled, namesLocked, names,
+        ...(Object.keys(skillKeys).length > 0 && { skillKeys }),
+        skinAccounts: groups ? accounts : Object.fromEntries(Object.keys(accounts).map(id => [id, null])),
+    };
 }

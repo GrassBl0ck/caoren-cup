@@ -1,11 +1,58 @@
-.FirstRoundGuide { z-index: 25; background-color: #141414f5; }
-.GuideBody { width: 100%; height: 100%; flow-children: down; padding: 24px; }
-.GuideTitle { font-size: 32px; color: #ffffff; font-weight: bold; margin-bottom: 12px; }
+.FirstRoundGuide {
+    horizontal-align: center; vertical-align: center;
+    width: 890px; max-width: 94%; height: 68%;
+    z-index: 25; background-color: #141414f5;
+}
+.GuideBody { width: 100%; height: 100%; flow-children: down; padding: 16px 24px; }
+.GuideTitle { font-size: 28px; color: #ffffff; font-weight: bold; margin-bottom: 6px; }
 .GuideScroll { width: 100%; height: fill-parent-flow(1); overflow: squish scroll; flow-children: down; }
-.GuideRules { width: 100%; height: fit-children; flow-children: down; }
-.GuideRules.Hidden { visibility: collapse; }
-.GuideHeading { font-size: 20px; color: #9cd9fa; font-weight: bold; margin: 12px 0px 4px 0px; }
-.GuideText { width: 100%; font-size: 18px; color: #e1e5e8; white-space: normal; }
-.GuideActions { width: 100%; height: 54px; flow-children: right; margin-top: 12px; }
+/* Leave one extra line of scroll travel for wrapped text above the fixed actions. */
+.GuideScrollEnd { width: 100%; height: 36px; }
+.GuideIntro { width: 100%; height: fit-children; flow-children: right; }
+.GuideIntro .GuideHeading { width: fill-parent-flow(1); }
+.GuideScrollHint { font-size: 17px; font-weight: bold; color: #ffd171; margin: 12px 0px 4px 0px; }
+/* Keep the cue in the scroll track. Its opaque thumb covers the arrow at the bottom. */
+.GuideScroll VerticalScrollBar {
+    width: 16px; height: 100%; margin: 0px; opacity: 1;
+    background-image: url("s2r://panorama/images/control_icons/arrow_solid_down_png.vtex");
+    background-size: 14px 14px; background-position: center bottom; background-repeat: no-repeat;
+}
+.GuideScroll VerticalScrollBar .ScrollThumb {
+    width: 16px; min-height: 32px; background-color: #719aae; opacity: 1; border-radius: 3px;
+}
+.GuideItem { width: 100%; height: fit-children; flow-children: down; }
+.GuideHeading { width: 100%; height: fit-children; font-size: 20px; color: #ffffff; font-weight: bold; margin: 12px 0px 4px 0px; }
+.GuideText { width: 100%; height: fit-children; margin-bottom: 8px; font-size: 18px; color: #e1e5e8; white-space: normal; }
+.GuideActions { width: 100%; height: 44px; flow-children: right; margin-top: 10px; }
 .GuideAction { width: 140px; height: 44px; margin-right: 12px; background-color: #ffffff17; }
 .GuideAction.GuideConfirm { background-color: #315465; }
+.GuideLine, .ScoreRow { width: 100%; height: fit-children; flow-children: right; }
+.GuideLine { margin-top: 8px; }
+.GuideKey, .GuideDetail, .GuideTakeaway, .ScoreNote {
+    height: fit-children; white-space: normal; font-size: 18px; color: #e1e5e8;
+}
+.GuideKey { width: 28%; padding-right: 12px; font-weight: bold; color: #90d7ff; }
+.GuideDetail { width: fill-parent-flow(1); }
+.GuideTakeaway { width: 100%; margin-top: 14px; color: #ffffff; font-weight: bold; }
+.GuideScores { margin-top: 10px; width: 100%; height: fit-children; flow-children: down; }
+/* Panorama sizes percentage columns against the parent before its own padding.
+   Give the header and the scrollable rows identical outer gutters. */
+.ScoreHeaderHost { width: 100%; height: fit-children; }
+.GuideScroll, .ScoreHeaderHost { padding-right: 24px; }
+.ScoreHead { background-color: #ffffff14; }
+.ScoreAlternate { background-color: #ffffff07; }
+.ScoreName, .ScoreNumber {
+    height: fit-children; white-space: normal; font-size: 17px; color: #edf1f4;
+    vertical-align: center; padding: 5px 4px;
+}
+.ScoreHead Label { font-weight: bold; }
+.ScoreName { width: 49%; padding-left: 8px; }
+.ScoreNumber { width: 17%; text-align: center; }
+.ScoreGain { color: #a4e9b5; }
+.ScoreLoss { color: #ffa6a6; }
+.ScoreEmpty { color: #909ca4; }
+.ScoreNote { width: 100%; margin-top: 8px; font-size: 16px; color: #c7cfd6; }
+.UndercoverGuide #guide_line_0 .GuideKey, .InfectionGuide #guide_line_0 .GuideKey, .ScoreSoldier { color: #a5e581; }
+.UndercoverGuide #guide_line_1 .GuideKey, .ScoreSpy { color: #ffd171; }
+.UndercoverGuide #guide_line_2 .GuideKey, .ScoreDetective { color: #83d5ff; }
+.UndercoverGuide #guide_line_3 .GuideKey, .InfectionGuide #guide_line_1 .GuideKey { color: #ff9696; }

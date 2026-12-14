@@ -1,55 +1,105 @@
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
+using CounterStrikeSharp.API.Core.Commands;
+using CounterStrikeSharp.API.Modules.Commands;
+using System.Collections;
+using System.Reflection;
 
 namespace CaorenCup.Features.InGameMenu;
 
 public sealed partial class CaorenCupInGameMenuPlugin
 {
-    private sealed record GuideCopy(string Title, string Flow, string Goals, string Controls, string? Rules = null);
+    internal sealed record GuideLine(string Key, string Text, string? Heading = null);
+    internal sealed record GuideCopy(string Title, string Flow, GuideLine[] Lines,
+        string? Takeaway = null, string? ScrollHint = null);
 
-    private static readonly IReadOnlyDictionary<string, GuideCopy> FirstRoundGuideCopy =
+    internal const int GuideLineSlots = 10;
+    internal static readonly IReadOnlyDictionary<string, GuideCopy> FirstRoundGuideCopy =
         new Dictionary<string, GuideCopy>(StringComparer.OrdinalIgnoreCase)
         {
-            ["competitive"] = new("竞技",
-                "按本场地图和阵营进入对局。每回合交战，按本场设置换边和结算。",
-                "进攻方推进并尝试安包；防守方守点，炸弹安下后及时拆除。回合胜负累积为比赛比分。",
-                "按 CS2 原有键位操作。用 /cm 查看本局可用操作，投票用 /cv。"),
             ["unbalanced"] = new("非对称竞技",
-                "两边人数可以不相等，仍按本场竞技规则打回合并结算比分。",
-                "人数较少的一方可能获得技能点等补偿。和队友一起决定技能点的用途；发起全队购买后按提示确认。",
-                "用 /sp 查技能点、可用项目和操作指令；根据当前时机和剩余额度使用。"),
-            ["rush"] = new("RUSH",
-                "在本场指定地图进行进攻与防守，按赛制打回合、换边并结算比分。",
-                "进攻方尽快突破并完成本图目标；防守方拖延和阻止目标达成。观察本回合地图和服务器提示。",
-                "用 CS2 原有按键移动、攻击和操作目标。用 /cm 查本局可用指令。"),
-            ["duel"] = new("单挑",
-                "在同一地图分武器阶段打回合，完成本场配置的全部回合后按比分结算。",
-                "按当前阶段的枪械规则交战；一些换枪选择只在下一回合生效。双方协商类武器按提示确认。",
-                "用 /duel 查本模式规则，用 /guns 查可选枪械。"),
+                "两队人数不同。少人方开局获得技能点，半场落后的一方也会获得补偿。点数全队共用，队员可以自己出钱为全队买点。",
+                [
+                    new("/sp", "查看本队余额。", Heading: "按键和指令"),
+                    new("/sp 1、/sp 3、/sp 5", "选择固定档，分别花 1、3、5 点。"),
+                    new("/sp r", "随机花 0～5 点。每回合只能抽一次，不能和固定档混用。"),
+                    new("/sp buy", "自己付款，为全队买 1 点，当回合就能用。"),
+                    new("每人每回合限买 2 点", "少人方每点 $1200。多人方每多 1 人，每点就多花 $200。"),
+                    new("例如 3 对 5", "3 人队每点 $1200，5 人队每点 $1600。")
+                ], "全队每回合最多花 5 点。先和队友商量好，再由一人申请。",
+                ScrollHint: "↓ 买点规则见下方"),
+            ["infection"] = new("生化模式",
+                "这局不用下包。CT 是守卫，T 是感染者。倒计时从 5 分钟开始。",
+                [
+                    new("守卫 · CT", "倒计时结束时还有一名守卫存活就赢。守卫只有一条命，阵亡后转为感染者。"),
+                    new("感染者 · T", "阵亡后可反复复活。最后一名守卫战死就赢，同时到时也算感染者赢。"),
+                    new("每次有效击杀 −0.5 秒", "守卫击杀感染者可以缩短倒计时。自杀、坠落和事件爆炸不计入。"),
+                    new("看屏幕四角", "绿区归守卫，红区归感染者，灰区无人占领。半透明墙提示另一侧的颜色，不挡路。"),
+                    new("连续独占 1 秒", "进入敌方区域后，只有己方在场才能夺取。离开或遇到争夺，进度就会重置。双方出生点不能抢。"),
+                    new("守卫补给", "可以随地免费购买装备，普通武器备弹无限。夺回红区能减少前线复活点。深入 T 出生点会减速并降低伤害。", Heading: "注意事项"),
+                    new("感染者复活", "通常持刀，偶尔有额外装备。新红区预警结束后才开放复活。没有合适的前线位置时会在后方复活。"),
+                    new("出生保护", "移动或攻击会解除保护。"),
+                    new("天降 C4", "留意事件提示。看到「天降 C4」时，双方都要离开预警区域。", Heading: "其他帮助")
+                ], ScrollHint: "↓ 事件提示见下方"),
             ["chaos"] = new("规则轮盘",
-                "全场共用一组规则。换组时卡牌分批划过，开打前没播完就用小窗继续；本轮规则已生效。",
-                "看到规则再决定怎么打。卡面给机制摘要，聊天公布细节和实际数值；输赢仍按本场赛制结算。",
-                "用 /chaosinfo 回看当前效果。轮盘自动抽取，没有需要按键选牌的步骤。"),
+                "每次轮换时，轮盘会自动抽取一组规则，对双方同时生效。先看这次改了什么，再决定怎么打。",
+                [
+                    new("本回合规则", "认真阅读规则，确认本回合的玩法。剩下的，爽就行了！", Heading: "你的目标和注意事项"),
+                    new("/chaosinfo", "卡面只写摘要，聊天里会公布细节。没看清或想核对数值，揭晓后输入这条指令回看整组。", Heading: "其他帮助")
+                ]),
             ["random"] = new("随机乱斗",
-                "比赛打满24回合。首回合看完或跳过指引后打开选牌，之后在回合冻结期自动打开。",
-                "每回合最多购买两张强化，同名强化每回合限购一次。买满两张或主动跳过才算选完，关闭选牌不算。",
-                "用 /randombuffs 打开选牌，用 /rbkeys 查看主动技能键。也可以输入 /rbskill 加技能名发动。",
-                "距离：没有加减速时，持刀在平地直走1秒约250单位。\n" +
-                "百分比：未另行说明时按基础值计算。先结算基础属性升级，再按该数值计算强化的百分比加成。\n" +
-                "联动：一个强化的效果可以触发其他强化，但必须满足后者的条件，并遵守牌面明说的限制。效果不会无限循环；牌面明确写出的限次连锁照常结算。"),
+                "比赛打满 24 回合。每回合开始时打开选牌页面，用强化券购买适合自己的卡牌，再和其他玩家展开对抗。",
+                [
+                    new("每回合最多选两张", "同名牌本回合限选一次，侧栏的基础属性升级不占购买次数。"),
+                    new("每回合发 4 券", "击杀敌人 +2，阵亡、助攻、下包、拆包各 +1。每回合表现奖励最多再拿 4 券。", Heading: "强化券的获取"),
+                    new("锁牌和重抽", "品质从 D、C、B、A 到 S，按标价购买。可以免费锁一张牌，重抽时保留。"),
+                    new("下回合重置价格", "重抽依次花 0、1、2…券。每换 1 券依次花 $500、$1000、$1500…。"),
+                    new("距离", "没有加减速时，持刀在平地直走 1 秒约 250 单位。", Heading: "数值和机制规范"),
+                    new("百分比", "先算基础属性升级，再用升级后的基础值算百分比加成，牌面另有说明的除外。"),
+                    new("联动", "一个强化可以触发另一个，但要满足后者的条件和牌面限制。效果不会无限循环，牌面写明的限次连锁照常生效。"),
+                    new("/randombuffs、/cm", "打开选牌。三个主动键在客户端「账户中心 → 游戏键位」分别设置，实战看屏幕提示。", Heading: "按键和指令"),
+                    new("/rbkeys", "查自己的主动技能按键。"),
+                    new("/rbcast 2", "发动第 2 个技能，也可以输入 /rbskill 加技能名。")
+                ], "第四张主动牌：点旧牌就替换它，沿用原键；点新牌则取消购买。",
+                ScrollHint: "↓ 向下滚动查看按键和指令"),
             ["ability"] = new("异能模式",
-                "在房间完成职业禁选和分配，开打前核对自己的职业。比赛仍按本局地图目标、回合和阵营结算。",
-                "不同职业有不同被动与主动效果。看清技能说明、可用时机和充能，再决定何时使用。",
-                "用 /ability_me 查自己的职业，/ult 发动主动技能，在战斗 HUD 看充能；需要时用 /charge buy 购买。"),
+                "各职业分工不同。被动技能满足条件就生效，主动技能攒够充能后手动释放。",
+                [
+                    new("/ability_me", "在房间完成职业禁选和分配后，查看自己的职业。"),
+                    new("职业配合", "根据职业特点和队友分工，选好发动技能的时机。", Heading: "你的目标和注意事项"),
+                    new("击杀或阵亡 +2 点", "回合结束每人再得 1 点。充能有上限，点数和条件看屏幕。", Heading: "数值规范"),
+                    new("/ult", "也可按职业主动键。交战时须存活，每回合最多成功一次。", Heading: "按键和指令"),
+                    new("/charge buy", "存活时在购买时间内到购买区买 1 点充能，每回合限买一次。"),
+                    new("首购 $1000", "每买一次，你的下次价格就涨 $500，不影响队友。")
+                ], "价格不封顶，换边不重置。新比赛从 $1000 重新算。",
+                ScrollHint: "↓ 充能价格见下方"),
             ["undercover"] = new("卧底模式",
-                "分队、选图、选边后获知自己的身份。赛中照常打竞技回合，并在指定阶段处理秘密任务或问答；终局指认后结算角色分。",
-                "士兵帮本队获胜并判断卧底；卧底隐藏身份、完成秘密任务；侦探用问答和线索判断卧底，并于终局指认。",
-                "留意自己的私密提示和网页任务页，按本局提示操作。不要公开身份或任务；角色、问答和计分见客户端手册。"),
+                "先在网页查看自己的身份。每队有士兵和卧底，参赛人数不超过 8 人时不设侦探。不要在公屏透露身份或任务。",
+                [
+                    new("士兵", "帮本队赢下回合，也要留意两边谁在反复做不寻常的事。", Heading: "你的目标和注意事项"),
+                    new("卧底", "在网页查看九宫格任务，尽量把任务藏在正常行动里。横、竖、斜都能连线，差一格可以优先补齐。"),
+                    new("侦探", "第 12 回合结束后有 45 秒向主持人提问。猜任务目标即可，不必猜准次数和细节。"),
+                    new("第二问扣 12 分", "第一问回答「是」或「部分是」，问答就结束。若回答「否」，则进入第二问。主持人回答第二问后才扣分。"),
+                    new("个人得分", "赛后分别指认己方和对方的卧底，按个人总分决定优胜者。下表中负数表示扣分。", Heading: "数值规范")
+                ], ScrollHint: "↓ 向下滚动查看得分表")
         };
 
     private readonly IMenuHudSurface _firstGuideSurface = new CustomHudMenuSurface("panorama/layout/custom_game/caoren_first_round_guide.xml");
-    private readonly Dictionary<ulong, long> _openFirstGuides = [];
+    internal readonly record struct GuideWindow(string ModeId, long? Sequence, bool ReturnToDraft = false)
+    {
+        public bool IsReplay => Sequence is null;
+
+        internal bool Confirm(ulong player, ICaorenCupFirstRoundGuide? service)
+        {
+            if (Sequence is not { } sequence) return true;
+            return service is not null && service.ViewFor(player)?.Sequence == sequence &&
+                service.Acknowledge(player, sequence);
+        }
+    }
+
+    private readonly Dictionary<ulong, GuideWindow> _openFirstGuides = [];
+    private bool _helpAlias;
     private float _nextFirstGuideUpdate;
 
     private bool FirstRoundGuideOwnsInput(CCSPlayerController player) => _openFirstGuides.ContainsKey(player.SteamID);
@@ -59,6 +109,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void RegisterFirstRoundGuideMenu()
     {
+        AddCommand("css_cchelp", "重看本局玩法指引", OnGuideCommand);
         RegisterListener<Listeners.OnTick>(() =>
         {
             if (Server.CurrentTime < _nextFirstGuideUpdate) return;
@@ -69,50 +120,130 @@ public sealed partial class CaorenCupInGameMenuPlugin
         RegisterListener<Listeners.OnMapEnd>(ClearFirstGuides);
     }
 
+    private void RegisterGuideHelpAlias()
+    {
+        if (_helpAlias || !CanRegisterHelp(CommandManager)) return;
+        AddCommand("css_help", "重看本局玩法指引", OnGuideCommand);
+        _helpAlias = true;
+    }
+
+    // CSS 381 exposes registration but no public lookup. If the registry changes, keep /cchelp only.
+    internal static bool CanRegisterHelp(ICommandManager manager)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        var registry = manager.GetType().GetField("_inner", flags)?.GetValue(manager) ?? manager;
+        return registry.GetType().GetField("_commandDefinitions", flags)?.GetValue(registry) is IDictionary commands
+            && !commands.Contains("css_help") && !commands.Contains("help");
+    }
+
+    internal static string? GuideTitle(string? modeId, bool helpAlias) =>
+        modeId is not null && FirstRoundGuideCopy.TryGetValue(modeId, out var copy)
+            ? $"{copy.Title}　·　{(helpAlias ? "/help" : "/cchelp")} 可重看" : null;
+
+    private static string? ActiveGuideMode() =>
+        CaorenCupMatchAdministration.GetActiveGameModeId(CaorenCupCoreAccess.TryGet()?.GameModes);
+
+    private void OnGuideCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (player is null || !IsHuman(player)) return;
+        var automatic = CaorenCupFirstRoundGuideAccess.TryGet()?.ViewFor(player.SteamID);
+        var mode = automatic?.ModeId ?? ActiveGuideMode();
+        if (mode is null || !FirstRoundGuideCopy.ContainsKey(mode))
+        {
+            CaorenCupChat.Reply(player, "当前模式没有赛前指引。用 /helpall 查看指令。");
+            return;
+        }
+        if (FirstRoundGuideOwnsInput(player) && _firstGuideSurface.IsAlive) return;
+        var sid = player.SteamID.ToString();
+        if (IsVoteDraftAwaitingInput(sid) || _chatRelays.ContainsKey(sid))
+        {
+            CaorenCupChat.Reply(player, "请先完成或取消聊天输入，再查看指引。");
+            return;
+        }
+        bool returnToDraft = mode == "random" && _personalViews.GetValueOrDefault(sid) == PersonalView.Random;
+        if (!ShowGuide(player, new(mode, automatic?.Sequence, returnToDraft)))
+            CaorenCupChat.Reply(player, "指引界面暂时无法打开，请稍后重试。");
+    }
+
     private void RefreshFirstGuides()
     {
         var service = CaorenCupFirstRoundGuideAccess.TryGet();
+        var mode = _openFirstGuides.Count == 0 ? null : ActiveGuideMode();
         foreach (var player in VoteHumans().Where(player => player.Connected == PlayerConnectedState.Connected))
         {
             var guide = service?.ViewFor(player.SteamID);
-            if (guide is null || !FirstRoundGuideCopy.TryGetValue(guide.ModeId, out var copy))
+            var open = _openFirstGuides.TryGetValue(player.SteamID, out var current);
+            if (guide is null)
             {
+                if (open && current.IsReplay && current.ModeId == mode)
+                {
+                    if (!_firstGuideSurface.IsAlive) ShowGuide(player, current);
+                    continue;
+                }
                 CloseFirstGuide(player.SteamID, player);
                 continue;
             }
-            if (_openFirstGuides.GetValueOrDefault(player.SteamID) == guide.Sequence && _firstGuideSurface.IsAlive) continue;
-            _firstGuideSurface.EnsureEntity();
-            if (!_firstGuideSurface.IsAlive) continue;
-            var steamId = player.SteamID.ToString();
-            ForgetCombat(player);
-            ClosePersonalMenu(player);
-            CloseVotePage(player);
-            ClosePlayerMenu(player);
-            CloseHeldMatchMenu(steamId, player);
-            _firstGuideSurface.SetVariable(player, "guide_mode_title", copy.Title);
-            _firstGuideSurface.SetVariable(player, "guide_mode_flow", copy.Flow);
-            _firstGuideSurface.SetVariable(player, "guide_mode_goals", copy.Goals);
-            _firstGuideSurface.SetVariable(player, "guide_mode_controls", copy.Controls);
-            _firstGuideSurface.SetVariable(player, "guide_mode_rules", copy.Rules ?? "");
-            _firstGuideSurface.SetClass(player, "guide_rules", "Hidden", copy.Rules is null);
-            _firstGuideSurface.SetClass(player, "dialog", "Hidden", false);
-            _firstGuideSurface.SetInputCapture(player, true);
-            _openFirstGuides[player.SteamID] = guide.Sequence;
+            if (open && current.Sequence == guide.Sequence && _firstGuideSurface.IsAlive) continue;
+            ShowGuide(player, new(guide.ModeId, guide.Sequence));
         }
         if (_openFirstGuides.Count == 0 && _firstGuideSurface.IsAlive) _firstGuideSurface.RemoveEntity();
+    }
+
+    private bool ShowGuide(CCSPlayerController player, GuideWindow window)
+    {
+        if (!_enabled || !FirstRoundGuideCopy.TryGetValue(window.ModeId, out var copy)) return false;
+        _firstGuideSurface.EnsureEntity();
+        if (!_firstGuideSurface.IsAlive) return false;
+        ForgetCombat(player);
+        ClosePersonalMenu(player);
+        CloseVotePage(player);
+        ClosePlayerMenu(player);
+        CloseHeldMatchMenu(player.SteamID.ToString(), player);
+        _firstGuideSurface.SetVariable(player, "guide_mode_title", GuideTitle(window.ModeId, _helpAlias)!);
+        _firstGuideSurface.SetVariable(player, "guide_mode_flow", copy.Flow);
+        // Native labels reflow independently; CustomHud does not allow inline HTML.
+        for (int i = 0; i < GuideLineSlots; i++)
+        {
+            var line = i < copy.Lines.Length ? copy.Lines[i] : null;
+            _firstGuideSurface.SetClass(player, $"guide_line_{i}", "Hidden", line is null);
+            if (line is null) continue;
+            _firstGuideSurface.SetClass(player, $"guide_heading_{i}", "Hidden", line.Heading is null);
+            if (line.Heading is not null)
+                _firstGuideSurface.SetVariable(player, $"guide_heading_{i}", line.Heading);
+            _firstGuideSurface.SetVariable(player, $"guide_key_{i}", line.Key);
+            _firstGuideSurface.SetVariable(player, $"guide_text_{i}", line.Text);
+        }
+        bool undercover = window.ModeId.Equals("undercover", StringComparison.OrdinalIgnoreCase);
+        _firstGuideSurface.SetClass(player, "guide_score_header", "Hidden", !undercover);
+        _firstGuideSurface.SetClass(player, "guide_scores", "Hidden", !undercover);
+        _firstGuideSurface.SetClass(player, "guide_scroll_hint", "Hidden", copy.ScrollHint is null);
+        if (copy.ScrollHint is not null)
+            _firstGuideSurface.SetVariable(player, "guide_scroll_hint", copy.ScrollHint);
+        _firstGuideSurface.SetClass(player, "dialog", "UndercoverGuide", undercover);
+        _firstGuideSurface.SetClass(player, "dialog", "InfectionGuide", window.ModeId.Equals("infection", StringComparison.OrdinalIgnoreCase));
+        _firstGuideSurface.SetClass(player, "guide_takeaway", "Hidden", copy.Takeaway is null);
+        if (copy.Takeaway is not null)
+            _firstGuideSurface.SetVariable(player, "guide_mode_controls", copy.Takeaway);
+        _firstGuideSurface.SetClass(player, "dialog", "Hidden", false);
+        _firstGuideSurface.SetInputCapture(player, true);
+        _openFirstGuides[player.SteamID] = window;
+        return true;
     }
 
     private bool HandleFirstGuideClick(CCSPlayerController player, CCSCustomHudLayout layout, string buttonId)
     {
         if (!_firstGuideSurface.IsOurLayout(layout)) return false;
-        if (buttonId is not ("first_guide_done" or "first_guide_skip") || !_openFirstGuides.TryGetValue(player.SteamID, out var sequence))
-            return true;
-        var service = CaorenCupFirstRoundGuideAccess.TryGet();
-        var guide = service?.ViewFor(player.SteamID);
-        if (guide?.Sequence != sequence || service?.Acknowledge(player.SteamID, sequence) != true) return true;
-        CloseFirstGuide(player.SteamID, player);
-        if (guide.ModeId == "random") OpenRoundRandomMenus(player);
+        if (buttonId is "first_guide_done" or "first_guide_skip") DismissGuide(player);
         return true;
+    }
+
+    private void DismissGuide(CCSPlayerController player)
+    {
+        if (!_openFirstGuides.TryGetValue(player.SteamID, out var window) ||
+            !window.Confirm(player.SteamID, CaorenCupFirstRoundGuideAccess.TryGet())) return;
+        CloseFirstGuide(player.SteamID, player);
+        if (window.ModeId == "random" && (!window.IsReplay || window.ReturnToDraft))
+            OpenRoundRandomMenus(player);
     }
 
     private void CloseFirstGuide(ulong steamId, CCSPlayerController? player)

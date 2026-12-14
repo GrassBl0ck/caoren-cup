@@ -6,6 +6,19 @@ namespace CaorenCupPlugin.Tests;
 
 public class GameModeBridgePolicyTests
 {
+    [Theory]
+    [InlineData("competitive")]
+    [InlineData("rush")]
+    [InlineData("duel")]
+    public void A_mode_without_a_guide_still_reports_its_activity(string id)
+    {
+        Assert.False(CaorenCupFirstRoundGuideAccess.SupportsMode(id));
+        var live = new ActiveGameModeState(id, GameModeLifecycleState.Live, 20, 1);
+        Assert.Equal(new ServerActivityHeartbeat(id, "live"), GameModeBridgePolicy.ToServerActivity(live, null));
+        Assert.Equal(new ServerActivityHeartbeat(id, "warmup"),
+            GameModeBridgePolicy.ToServerActivity(null, null, id, MatchStage.Warmup));
+    }
+
     [Fact]
     public void HeartbeatSerializesLifecycleAsWebProtocolString()
     {

@@ -1,6 +1,6 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
 using CounterStrikeSharp.API.Modules.Utils;
 using CaorenCup.Contracts;
@@ -179,8 +179,7 @@ internal sealed class InfectionNative(InfectionTuning tuning) : IInfectionRoundH
     {
         var (reason, text) = result switch
         {
-            InfectionResult.GuardsByKills => (RoundEndReason.CTsWin, $"守卫获胜：达到有效击杀目标（{kills}）。"),
-            InfectionResult.GuardsByTime => (RoundEndReason.CTsWin, $"守卫获胜：坚守满 5 分钟（有效击杀 {kills}）。"),
+            InfectionResult.GuardsByTime => (RoundEndReason.CTsWin, $"守卫获胜：倒计时结束，仍有守卫存活（有效击杀 {kills}）。"),
             InfectionResult.Infected => (RoundEndReason.TerroristsWin, "感染者获胜：最后一名守卫阵亡。"),
             _ => (RoundEndReason.RoundDraw, "本回合作废：最后一名守卫掉线。"),
         };
@@ -264,12 +263,12 @@ internal sealed class InfectionNative(InfectionTuning tuning) : IInfectionRoundH
 
     internal static InfectionSettingAccess BindCvar(string name)
     {
-        var cvar = ConVar.Find(name) ?? throw new InvalidOperationException($"服务器缺少 {name}。");
+        var cvar = ManagedCvarScope.FindVariable(name) ?? throw new InvalidOperationException($"服务器缺少 {name}。");
         return cvar.Type switch
         {
-            ConVarType.Bool => new(() => cvar.GetPrimitiveValue<bool>() ? 1 : 0, v => cvar.SetValue(v != 0)),
-            ConVarType.Int32 => new(() => cvar.GetPrimitiveValue<int>(), v => cvar.SetValue((int)v)),
-            ConVarType.Float32 => new(() => (decimal)cvar.GetPrimitiveValue<float>(), v => cvar.SetValue((float)v)),
+            ConVarType.Bool => new(() => cvar.As<bool>().Value ? 1 : 0, v => cvar.As<bool>().Value = v != 0),
+            ConVarType.Int32 => new(() => cvar.As<int>().Value, v => cvar.As<int>().Value = (int)v),
+            ConVarType.Float32 => new(() => (decimal)cvar.As<float>().Value, v => cvar.As<float>().Value = (float)v),
             _ => throw new InvalidOperationException($"服务器设置 {name} 的类型不受支持。"),
         };
     }

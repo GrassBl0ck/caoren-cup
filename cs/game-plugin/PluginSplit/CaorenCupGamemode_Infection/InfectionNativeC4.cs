@@ -33,10 +33,10 @@ internal sealed class InfectionNativeC4(InfectionC4Map map, ILogger logger)
         ReadBool("mp_give_player_c4", false);
 
     internal static bool ReleaseRulesAllow() => ModeRulesAllow() &&
-        ConVar.Find("host_timescale") is { Type: ConVarType.Float32 } scale && scale.GetPrimitiveValue<float>() == 1f;
+        ConVar<float>.Find("host_timescale")?.Value == 1f;
 
     private static bool ReadBool(string name, bool expected) =>
-        ConVar.Find(name) is { Type: ConVarType.Bool } cvar && cvar.GetPrimitiveValue<bool>() == expected;
+        ConVar<bool>.Find(name)?.Value == expected;
 
     internal InfectionEventSite Prepare(InfectionEventSiteLabel label)
     {

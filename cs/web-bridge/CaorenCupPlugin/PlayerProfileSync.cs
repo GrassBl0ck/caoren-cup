@@ -12,6 +12,7 @@ public sealed class PlayerProfileHeartbeat
     [JsonPropertyName("namesLocked")] public bool NamesLocked { get; set; }
     [JsonPropertyName("names")] public Dictionary<string, string> Names { get; set; } = new(StringComparer.Ordinal);
     [JsonPropertyName("skinAccounts")] public Dictionary<string, string?>? SkinAccounts { get; set; }
+    [JsonPropertyName("skillKeys")] public Dictionary<string, string?[]>? SkillKeys { get; set; }
 }
 
 public sealed class PlayerProfileNames

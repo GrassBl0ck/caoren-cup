@@ -109,7 +109,27 @@ public sealed class AbilityRuntimeStateTests
 
         Assert.False(seat.AbilityUsedThisRound);
         Assert.False(seat.ChargePurchasedThisRound);
+        Assert.Equal(1500, seat.NextChargePrice);
+        Assert.Equal(1000, runtime.State!.Seats["A2"].NextChargePrice);
+        seat.MarkChargePurchased();
+        Assert.Equal(2000, seat.NextChargePrice);
+        Assert.Equal(1000, RunningRuntime().State!.Seats["A1"].NextChargePrice);
         Assert.Equal(4, seat.Charge);
+    }
+
+    [Fact]
+    public void Charge_price_follows_the_purchaser_when_a_substitute_takes_the_seat()
+    {
+        var runtime = RunningRuntime();
+        var seat = runtime.State!.Seats["A1"];
+        string original = seat.CurrentSteamId;
+        seat.MarkChargePurchased();
+        Assert.True(runtime.QueueSubstitution("A1", "76561198000000099").Ok);
+        runtime.BeginRound("substitute");
+        Assert.Equal(1000, seat.NextChargePrice);
+        Assert.True(runtime.QueueSubstitution("A1", original).Ok);
+        runtime.BeginRound("original");
+        Assert.Equal(1500, seat.NextChargePrice);
     }
 
     [Fact]
@@ -127,7 +147,7 @@ public sealed class AbilityRuntimeStateTests
         Assert.False(duplicate.Counted);
         Assert.True(secondLife.Counted);
         Assert.Equal(4, attacker.Charge);
-        Assert.Equal(2, victim.Charge);
+        Assert.Equal(4, victim.Charge);
     }
 
     [Theory]
@@ -141,7 +161,7 @@ public sealed class AbilityRuntimeStateTests
 
         runtime.RecordDeath("life-a1", victim.SeatId, attackerSeatId);
 
-        Assert.Equal(1, victim.Charge);
+        Assert.Equal(2, victim.Charge);
         if (attackerSeatId is not null && attackerSeatId != victim.SeatId)
             Assert.Equal(0, runtime.State.Seats[attackerSeatId].Charge);
     }
@@ -156,7 +176,7 @@ public sealed class AbilityRuntimeStateTests
         Assert.False(runtime.CompleteRound("round-1", RoundOutcome.TeamAWin).Counted);
 
         Assert.All(runtime.State!.Seats.Values.Where(s => s.RosterTeam == "A"), seat => Assert.Equal(1, seat.Charge));
-        Assert.All(runtime.State.Seats.Values.Where(s => s.RosterTeam == "B"), seat => Assert.Equal(2, seat.Charge));
+        Assert.All(runtime.State.Seats.Values.Where(s => s.RosterTeam == "B"), seat => Assert.Equal(1, seat.Charge));
     }
 
     [Theory]
@@ -172,7 +192,7 @@ public sealed class AbilityRuntimeStateTests
         Assert.All(runtime.State!.Seats.Values, seat => Assert.Equal(0, seat.Charge));
     }
 
-    private static AbilityMatchRuntime RunningRuntime()
+    internal static AbilityMatchRuntime RunningRuntime()
     {
         var runtime = CreateRuntime();
         runtime.ApplyConfirmed(Config());

@@ -202,7 +202,9 @@ internal static class DuelRuntimePolicy
                 || !parts[0].All(c => char.IsAsciiLetterOrDigit(c) || c == '_')
                 || !DuelServerCvarScope.TryNormalizeSafeValue(parts[1], out var value))
                 throw new InvalidOperationException($"Invalid default_duel.cfg entry: {text}");
-            settings.Add(new(parts[0], value, value));
+            // If the server value cannot be read, do not carry zero freeze time into the next mode.
+            var fallback = parts[0] == "mp_freezetime" ? "15" : value;
+            settings.Add(new(parts[0], value, fallback));
         }
         return settings.ToArray();
     });
@@ -242,7 +244,7 @@ internal static class DuelRuntimePolicy
             new("mp_roundtime", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
             new("mp_roundtime_defuse", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
             new("mp_roundtime_hostage", config.RoundTimeMinutes.ToString("0.##", CultureInfo.InvariantCulture), "1.92"),
-            new("mp_freezetime", "12", "15"),
+            Defaults.Value.Single(setting => setting.Name == "mp_freezetime"),
             new("mp_round_restart_delay", "2", "7"),
             new("mp_free_armor", "0", "0"),
             new("mp_halftime", "0", "1"),

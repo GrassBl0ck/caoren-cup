@@ -235,6 +235,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     public override void Unload(bool hotReload)
     {
         SkinAccountDirectory.Clear(ReadSkinAccount);
+        RandomSkillKeyDirectory.Clear(this);
         _skinAccounts = null;
         CleanupAuthority("plugin unload");
         StopDemoRecordingIfNeeded();
@@ -1046,6 +1047,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return HeartbeatResponseDisposition.Expired;
         }
 
+        // Personal key labels do not control the match. They must refresh even when a
+        // locally started mode intentionally ignores the website's match projection.
+        if (state?.PlayerProfiles?.SkillKeys is { } keys)
+            RandomSkillKeyDirectory.Update(this, keys,
+                Environment.TickCount64 + Math.Max(15_000L, (long)(_config.HeartbeatSeconds * 3_000)));
+        else RandomSkillKeyDirectory.Clear(this);
+
         if (localMatchActive)
         {
             ApplyBindingStatus(state?.BindingStatus);
@@ -1142,7 +1150,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         StopDemoRecordingIfNeeded();
         _demoAttemptedMatchId = matchId;
         _demoAttemptedTimeline = mode.RoundTimeline;
-        if (ConVar.Find("tv_enable")?.GetPrimitiveValue<bool>() != true)
+        if (ConVar<bool>.Find("tv_enable")?.Value != true)
         {
             Logger.LogWarning("Cannot start the Gamemode demo: GOTV must be enabled before loading the map (tv_enable 1).");
             return;

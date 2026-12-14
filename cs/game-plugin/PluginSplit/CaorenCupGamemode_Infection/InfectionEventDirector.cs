@@ -73,11 +73,11 @@ internal sealed class InfectionEventDirector(IInfectionEventEffects effects, Tim
     {
         if (!ReferenceEquals(round, _round) || _busy || !double.IsFinite(now)) return;
         var minute = 0;
-        for (int i = 1; i <= 5 && now >= round.Deadline - (InfectionRound.DurationSeconds - 60 * i); i++) minute = i;
+        for (int i = 1; i <= 5 && now >= round.StartedAt + 60 * i; i++) minute = i;
         var due = minute > _minute;
         _minute = Math.Max(_minute, minute); // Consume a crossed slot even if busy, paused, or unavailable.
 
-        if (!accepting || minute == 5)
+        if (!accepting || now >= round.Deadline)
         {
             Close(round); // A closed game cannot become eligible again under the same token.
             return;

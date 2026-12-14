@@ -125,6 +125,7 @@
 
                     <section class="rules-section" aria-labelledby="mode-handbook">
                         <h2 id="mode-handbook">各模式完整玩法</h2>
+                        <p>游戏内开赛时，管理员只需选一次模式。准备期间换图、改设置或开赛检查未通过，处理好后直接开始。例如用 <code>/gm random</code> 选择随机乱斗，再用 <code>/random start</code> 或 <code>/gm start</code> 开始热身。用 <code>/gm stop</code> 取消准备。</p>
                         <div class="rules-card" id="guide-competitive">
                             <h3>竞技</h3>
                             <p>加入候场并准备，按当局安排完成队长、分队、地图 BP 和选边。正式开始后，进攻方尝试安包，防守方守点或拆包；以每个回合的爆破目标或交战结果记分，换边和加时按当局赛制进行。</p>
@@ -143,12 +144,12 @@
                         <div class="rules-card" id="guide-ability">
                             <h3>异能模式</h3>
                             <p>按房间提示完成职业禁选和分配，确认自己的职业后开赛。回合仍按地图目标和交战结果记分；职业各有被动和主动效果，开局前先看自己的技能。</p>
-                            <p>用 <code>/ability_me</code> 查看职业，按个人设定的「释放职业主动技能」键或输入 <code>/ult</code> 发动技能。在战斗 HUD 查看充能，按提示用 <code>/charge buy</code> 购买。</p>
+                            <p>用 <code>/ability_me</code> 查看职业，按个人设定的「释放职业主动技能」键或输入 <code>/ult</code> 发动技能。击杀敌人或阵亡获得 2 点充能，回合结算时每人再得 1 点。存活时可在购买时间内到购买区输入 <code>/charge buy</code>，每回合限买 1 点。首购 $1000，此后本人每次加 $500，不封顶，换边不重置，新比赛重新计价。</p>
                         </div>
                         <div class="rules-card" id="guide-unbalanced">
                             <h3>非对称竞技（不平衡竞技）</h3>
                             <p>双方人数可以不同，正式回合的目标仍是守点或安拆炸弹。人数少的一边可能获得技能点补偿；先核对本队技能点，再商量增益、分配与购买。技能点和效果按服务器回执生效。</p>
-                            <p>输入 <code>/sp</code> 看余额和项目；用 <code>.sp 1</code>、<code>.sp 3</code>、<code>.sp 5</code> 或 <code>.sp r</code> 申请。要全队付费购买，可用 <code>/sp buy 1-5</code>（把 1-5 换成数量），队友按提示投票。没有额外的默认技能键。</p>
+                            <p>输入 <code>/sp</code> 查本队余额；用 <code>/sp 1</code>、<code>/sp 3</code>、<code>/sp 5</code> 或 <code>/sp r</code> 申请。输入 <code>/sp buy</code>，自己付款为全队买 1 点，当回合即可使用。每人每回合限买 2 点，全队每回合最多花 5 点。基础价 $1200，己方每比对方多 1 人，每点多花 $200。没有额外的默认技能键。</p>
                         </div>
                         <div class="rules-card" id="guide-chaos">
                             <h3>规则轮盘</h3>
@@ -157,8 +158,8 @@
                         </div>
                         <div class="rules-card" id="guide-infection">
                             <h3>生化模式（待验收）</h3>
-                            <p>首测支持炙热沙城 II、远古遗迹、阿努比斯、死城之谜、古堡激战、炼狱小镇、荒漠迷城、核子危机、死亡游乐园和列车停放站。少数守卫（CT）撑满 5 分钟或先达成有效击杀目标获胜；守卫倒下会转为感染者（T），感染者可以反复复活。最后一名守卫战死就判感染者胜，同刻也一样；中途加入先观战。</p>
-                            <p>四角显示脚下区域，半透明墙显示另一侧的颜色，不挡路。红色是感染区，绿色是守卫区，灰色是未占领区。双方出生区固定；单独踏入灰区立即占领，夺取敌区需连续独占 1 秒，四角会渐变为己方颜色。看本局 HUD 的计时、人数、击杀目标和出生提示。移动或攻击会解除出生保护。装备、补给和事件仍待实机验收。</p>
+                            <p>首测支持炙热沙城 II、远古遗迹、阿努比斯、死城之谜、古堡激战、炼狱小镇、荒漠迷城、核子危机、死亡游乐园和列车停放站。初始倒计时 5 分钟，守卫（CT）每次有效击杀减少 0.5 秒，倒计时结束仍有守卫存活即获胜；守卫倒下会转为感染者（T），感染者可以反复复活。最后一名守卫战死就判感染者胜，同刻也一样；中途加入先观战。</p>
+                            <p>四角显示脚下区域，半透明墙显示另一侧的颜色，不挡路。红色是感染区，绿色是守卫区，灰色是未占领区。双方出生区固定；单独踏入灰区立即占领，夺取敌区需连续独占 1 秒，四角会渐变为己方颜色。看本局 HUD 的计时、人数、有效击杀和出生提示。移动或攻击会解除出生保护。装备、补给和事件仍待实机验收。</p>
                             <p>玩家用 <code>/gm</code> 查看实际可用模式。切到支持的地图后，主持人可用房间中的可用选项，或使用 <code>/gm infection</code>、<code>/gm start</code>、<code>/gm stop</code>。</p>
                         </div>
                         <div class="rules-card" id="guide-random">
@@ -169,7 +170,8 @@
                         </div>
                         <div class="rules-card" id="guide-duel">
                             <h3>单挑</h3>
-                            <p>管理员用 <code>/gm duel</code> 选择、<code>/gm start</code> 开始。比赛依次按本局设定的手枪、步枪、狙击阶段打回合，打满后结算；新增单挑不能从网页发起。</p>
+                            <p>管理员在游戏内用 <code>/gm duel</code> 选择一次单挑。换图、改回合或等人重连后不用重选。T 和 CT 双方各有真人后，用 <code>/duel start</code> 或 <code>/gm start</code> 开始热身。</p>
+                            <p>比赛依次按本局设定的手枪、步枪、狙击阶段打回合，打满后结算。网页只能查看历史单挑。</p>
                             <p>用 <code>/gm duel help</code> 看玩法、<code>/guns</code> 看当前阶段可选的枪。申请 AWP 时按提示由对方确认，武器选择通常从下回合生效。交战沿用 CS2 键位。</p>
                         </div>
                         <div class="rules-card" id="guide-rush">
@@ -200,7 +202,8 @@
                             <li>建议输入 <code>snd_toolvolume 0.3</code>，推荐范围为 0.3 至 0.5，用于降低自定义音效音量。</li>
                             <li>管理员参赛时，在首页选「玩家身份」，进入房间后点击「加入比赛」。</li>
                             <li>若弹出创意工坊地图下载请求，请选择允许或下载。</li>
-                            <li>正式比赛首回合前有本局玩法指引，先冻结 120 秒；在线真人参赛者都点「看完」或「跳过」后，直接将剩余时间设为 20 秒。不看也可跳过，超时会自动开打。等人模式不弹这份指引。</li>
+                            <li>非对称竞技、规则轮盘、卧底模式、随机乱斗、异能模式和生化模式有首回合指引。输入 <code>/help</code> 或 <code>/cchelp</code> 可单独重看，不影响倒计时。</li>
+                            <li>指引阅读时间为 120 秒，在线真人参赛者都点「看完」或「跳过」后，剩余时间设为 20 秒。生化模式满 3 名真人选队后才开始指引，不占用 5 分钟战斗时间。</li>
                         </ul>
                     </section>
 
@@ -246,12 +249,14 @@
                     <section id="rules-help" class="rules-section" aria-labelledby="rules-help-title">
                         <span class="rules-eyebrow">需要帮助？</span>
                         <h2 id="rules-help-title">常用指令与完整规则</h2>
+                        <p>用 <code>/</code> 开头，聊天栏会隐藏你输入的指令。改用英文句点 <code>.</code>，原消息会保留在当前聊天频道。</p>
                         <dl class="rules-command-list">
+                            <div><dt><code>/help</code>、<code>/cchelp</code></dt><dd>重看本局玩法指引</dd></div>
                             <div><dt><code>/helpall</code></dt><dd>打开游戏内总导航</dd></div>
                             <div><dt><code>/mod</code></dt><dd>查看规则与效果指令目录</dd></div>
                             <div><dt><code>/tac</code></dt><dd>战术暂停</dd></div>
                             <div><dt><code>/tech</code></dt><dd>技术暂停</dd></div>
-                            <div><dt><code>.sp 1</code>、<code>.sp 3</code>、<code>.sp 5</code>、<code>.sp r</code></dt><dd>非对称竞技：按固定或随机点数申请技能</dd></div>
+                            <div><dt><code>/sp 1</code>、<code>/sp 3</code>、<code>/sp 5</code>、<code>/sp r</code></dt><dd>非对称竞技：按固定或随机点数申请技能</dd></div>
                             <div><dt><code>/ws</code></dt><dd>打开换肤界面</dd></div>
                             <div><dt><code>/ccbind</code></dt><dd>获取一次性绑定码。在客户端右上角的账户菜单打开「账户资料」，展开「CS 游戏身份与绑定码」填写。</dd></div>
                         </dl>

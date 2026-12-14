@@ -11,19 +11,26 @@ using System.Windows.Forms;
 
 internal static class IncrementalUpdate
 {
-    const string Product = "{9A46300A-260B-48D1-ACC5-9C74535910A2}";
+    const string UpgradeCode = "{90E789CA-230D-5CA2-80E8-A4BC7C42D42D}";
     const string Exe = "草台杯客户端.exe";
     const string Title = "草台杯客户端增量更新";
 
     [DllImport("msi.dll", CharSet = CharSet.Unicode)]
     static extern uint MsiGetProductInfo(string product, string property, StringBuilder value, ref uint length);
 
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)]
+    static extern uint MsiEnumRelatedProducts(string upgradeCode, uint reserved, uint index, StringBuilder product);
+
     static string ExistingRoot()
     {
-        uint length = 2048;
-        var location = new StringBuilder((int)length);
-        if (MsiGetProductInfo(Product, "InstallLocation", location, ref length) == 0 &&
-            location.Length != 0 && File.Exists(Path.Combine(location.ToString(), Exe))) return location.ToString();
+        var product = new StringBuilder(39);
+        for (uint i = 0; MsiEnumRelatedProducts(UpgradeCode, 0, i, product) == 0; i++)
+        {
+            uint length = 2048;
+            var location = new StringBuilder((int)length);
+            if (MsiGetProductInfo(product.ToString(), "InstallLocation", location, ref length) == 0 &&
+                location.Length != 0 && File.Exists(Path.Combine(location.ToString(), Exe))) return location.ToString();
+        }
         foreach (var baseDir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Apps") })
@@ -51,6 +58,40 @@ internal static class IncrementalUpdate
         return data;
     }
 
+    static string PrepareExecutable(BinaryReader reader, int count, string exe, string nextExe,
+                                    string actualExe, string actualAsar, string newAsar)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            string oldExe = Hex(ReadExact(reader, 32)), newExe = Hex(ReadExact(reader, 32));
+            string oldAsar = Hex(ReadExact(reader, 32));
+            long size = reader.ReadInt64();
+            int blocks = reader.ReadInt32();
+            if (size <= 0 || blocks < 0 || blocks > 128) throw new IOException("增量包格式无效。");
+            bool match = (actualExe == oldExe || actualExe == newExe) &&
+                         (actualAsar == oldAsar || actualAsar == newAsar);
+            bool patch = match && actualExe != newExe;
+            if (patch) File.Copy(exe, nextExe);
+            using (var output = patch ? File.Open(nextExe, FileMode.Open, FileAccess.Write) : null)
+            {
+                for (int j = 0; j < blocks; j++)
+                {
+                    long offset = reader.ReadInt64();
+                    int length = reader.ReadInt32();
+                    if (length <= 0 || length > 65536 || offset < 0 || offset > size - length)
+                        throw new IOException("增量区块无效。");
+                    byte[] block = ReadExact(reader, length);
+                    if (patch) { output.Position = offset; output.Write(block, 0, length); }
+                }
+            }
+            if (!match) continue;
+            if (new FileInfo(exe).Length != size || (patch && Hash(nextExe) != newExe))
+                throw new IOException("客户端程序校验失败，未替换原文件。");
+            return newExe;
+        }
+        throw new IOException("当前客户端与增量包不匹配，未修改原文件。请到官网下载新版 MSI 安装包。");
+    }
+
     static void Apply(string root)
     {
         var exe = Path.Combine(root, Exe);
@@ -63,30 +104,17 @@ internal static class IncrementalUpdate
             using (var raw = Assembly.GetExecutingAssembly().GetManifestResourceStream("WorkshopUpdate"))
             using (var reader = new BinaryReader(new GZipStream(raw, CompressionMode.Decompress)))
             {
-                if (Encoding.ASCII.GetString(ReadExact(reader, 6)) != "CCUPD1") throw new IOException("增量包无效。");
-                string oldExe = Hex(ReadExact(reader, 32)), newExe = Hex(ReadExact(reader, 32));
-                string oldAsar = Hex(ReadExact(reader, 32)), newAsar = Hex(ReadExact(reader, 32));
-                string actualExe = Hash(exe), actualAsar = Hash(asar);
-                if ((actualExe != oldExe && actualExe != newExe) || (actualAsar != oldAsar && actualAsar != newAsar))
-                    throw new IOException("此增量包只适用于官网发布的 2.7.0。你的文件未被修改，请到官网下载适用版本。");
-                if (actualExe == newExe && actualAsar == newAsar) return;
-                long exeSize = reader.ReadInt64();
-                int blocks = reader.ReadInt32(), appSize = reader.ReadInt32();
-                if (new FileInfo(exe).Length != exeSize || blocks < 0 || blocks > 128 || appSize <= 0 || appSize > 16 * 1024 * 1024)
+                if (Encoding.ASCII.GetString(ReadExact(reader, 6)) != "CCUPD2") throw new IOException("增量包无效。");
+                string newAsar = Hex(ReadExact(reader, 32));
+                int appSize = reader.ReadInt32(), count = reader.ReadInt32();
+                if (appSize <= 0 || appSize > 16 * 1024 * 1024 || count <= 0 || count > 32)
                     throw new IOException("增量包格式无效。");
-
-                if (actualExe != newExe) File.Copy(exe, nextExe);
-                using (var output = actualExe != newExe ? File.Open(nextExe, FileMode.Open, FileAccess.Write) : null)
-                    for (int i = 0; i < blocks; i++)
-                    {
-                        long offset = reader.ReadInt64();
-                        int length = reader.ReadInt32();
-                        if (offset < 0 || length <= 0 || length > 65536 || offset > exeSize - length) throw new IOException("增量区块无效。");
-                        byte[] block = ReadExact(reader, length);
-                        if (output != null) { output.Position = offset; output.Write(block, 0, length); }
-                    }
-                File.WriteAllBytes(nextAsar, ReadExact(reader, appSize));
-                if ((actualExe != newExe && Hash(nextExe) != newExe) || Hash(nextAsar) != newAsar)
+                var app = ReadExact(reader, appSize);
+                string actualExe = Hash(exe), actualAsar = Hash(asar);
+                string newExe = PrepareExecutable(reader, count, exe, nextExe, actualExe, actualAsar, newAsar);
+                if (actualExe == newExe && actualAsar == newAsar) return;
+                File.WriteAllBytes(nextAsar, app);
+                if (Hash(nextAsar) != newAsar || Hash(exe) != actualExe || Hash(asar) != actualAsar)
                     throw new IOException("更新文件校验失败，未替换原文件。");
                 if (actualExe != newExe) Replace(nextExe, exe, suffix, backups);
                 if (actualAsar != newAsar) Replace(nextAsar, asar, suffix, backups);

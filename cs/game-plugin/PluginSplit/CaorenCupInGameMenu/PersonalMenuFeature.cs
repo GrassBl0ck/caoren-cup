@@ -31,6 +31,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     public override void OnAllPluginsLoaded(bool hotReload)
     {
+        RegisterGuideHelpAlias();
         if (CaorenCup.Contracts.CaorenCupPreferencesAccess.TryGet() is not { } core) return;
         try { _preferences.EnsureImported(core); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

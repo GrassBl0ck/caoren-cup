@@ -219,7 +219,13 @@ public sealed class ChaosWarmupStartupTests
         using var h = new Harness(modeId);
         h.Runtime.Start(); h.Step();
         h.Values["a"] = "9";
-        if (mapEnd) h.Runtime.CancelPacedWarmupOnMapEnd(); else Assert.True(h.Runtime.Stop().Success);
+        if (mapEnd)
+        {
+            h.Runtime.InterruptWarmupOnMapEnd();
+            Assert.Equal(modeId, h.Runtime.State.ModeId);
+            Assert.Null(h.Runtime.State.MatchId);
+        }
+        else Assert.True(h.Runtime.Stop().Success);
         Assert.Equal("9",h.Values["a"]); Assert.Equal("false",h.Values["b"]);
         h.Runtime.Start();
         var commandCount = h.Commands.Count;

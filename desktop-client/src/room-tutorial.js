@@ -68,7 +68,7 @@
   const extras = {
     keys: {
       title: '设置自己的游戏键位',
-      description: '打开游戏键位，点要设置的动作，再按键。仔细看冲突提示和原用途；确定后才保存。绑键不需要跟队友一样。',
+      description: '打开游戏键位，选择动作，按键或点击键鼠图。先看原用途和冲突提示，再确认保存。按键没反应时，请换一个键试试。',
       target: 'keybinds-open', launcher: 'account-toggle', label: '打开游戏键位',
     },
     skins: {

@@ -16,6 +16,22 @@ internal sealed class FirstRoundGuideClock
     internal bool HoldsRoundPresentation(string modeId) => !_ready && _view?.ModeId == modeId;
 
     internal bool HasOpened(string matchId) => _lastMatchId == matchId;
+    internal bool InfectionWaiting(string matchId) => !HasOpened(matchId) || IsOpen;
+
+    internal float? UpdateInfection(FirstRoundGuideMatch match, float now, IReadOnlyCollection<ulong> players)
+    {
+        if (!HasOpened(match.MatchId))
+        {
+            if (IsOpen) End();
+            return players.Count >= 3 ? Begin(match, now) : null;
+        }
+        return Update(now, players);
+    }
+
+    internal void EndNativeFreeze()
+    {
+        if (_view?.ModeId != "infection") End();
+    }
 
     internal float? Begin(FirstRoundGuideMatch match, float now)
     {
@@ -35,7 +51,7 @@ internal sealed class FirstRoundGuideClock
 
     internal float? Update(float now, IReadOnlyCollection<ulong> onlineParticipants, IReadOnlySet<ulong>? roster = null)
     {
-        if (!IsOpen) return null;
+        if (_view is null) return null;
         if (now >= Deadline)
         {
             End();
@@ -43,7 +59,8 @@ internal sealed class FirstRoundGuideClock
         }
         if (_ready) return null;
         var eligible = roster is null ? onlineParticipants : onlineParticipants.Where(roster.Contains).ToArray();
-        if (eligible.Count == 0 || !eligible.All(_acknowledged.Contains)) return null;
+        int minimum = _view.ModeId == "infection" ? 3 : 1;
+        if (eligible.Count < minimum || !eligible.All(_acknowledged.Contains)) return null;
         _ready = true;
         Deadline = now + ReadySeconds;
         return Deadline;

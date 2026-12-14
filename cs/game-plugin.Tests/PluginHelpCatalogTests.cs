@@ -74,6 +74,7 @@ public sealed class PluginHelpCatalogTests
         Assert.Contains(lines, line => line.StartsWith("影响力总点数：", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("最低BUFF数-最高BUFF数：", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("/gm start"));
+        Assert.Contains(lines, line => line.Contains("/chaos start"));
         Assert.Contains("if (args[0].Equals(\"start\", StringComparison.OrdinalIgnoreCase))", ReadCoreCommands());
     }
 
@@ -99,7 +100,7 @@ public sealed class PluginHelpCatalogTests
             Assert.Matches($"AddCommand\\(\"{name}\", [^\\r\\n]+, OnCommand{handler}\\);", source);
 
         var help = Handler(source, "Help", "Modifications");
-        Assert.Contains("/crhp（或 .hp）", help);
+        Assert.Contains("/crhp", help);
         Assert.Contains("/cm（/crcmenu）", help);
         foreach (var name in new[] { "gm", "gamemode" })
             Assert.Matches($"""AddCommand\("{name}", [^\r\n]+, OnGameModeCommand\);""", source);
@@ -127,6 +128,10 @@ public sealed class PluginHelpCatalogTests
         Assert.Contains("ApplyMatchAdminAction(new(MatchAdminAction.Start))", guardedActions);
         Assert.Contains("ApplyMatchAdminAction(new(MatchAdminAction.Stop))", guardedActions);
         Assert.Contains("ApplyMatchAdminAction(new(MatchAdminAction.SelectMode, ModeId: action))", guardedActions);
+        var modeCommand = modes[modes.IndexOf("private void OnModeCommand(", StringComparison.Ordinal)..];
+        Assert.Matches(
+            @"(?s)if \(!HasRoot\(player\)\)\s*\{[^}]*return;\s*\}.*?StartNamedMode\(modeId, args.Length\)",
+            modeCommand);
         Assert.Matches(
             @"(?s)if \(!HasRoot\(player\)\)\s*\{[^}]*return;\s*\}.*?GameModes\.SetOverride\(name, value, webSource: false\)",
             source[cvarStart..]);

@@ -34,6 +34,7 @@ test('public downloads and existing desktop pages share URLs without sharing pre
         assert.match(html, /下载 Windows 客户端/);
         assert.match(html, /1\.0 MiB/);
         assert.match(html, /客户端 v2\.10\.0/);
+        assert.doesNotMatch(html, /href="\/desktop-update"/);
         assert.doesNotMatch(html, /login-form|board-picker/);
         const client = await get(url, desktop);
         assert.match(await client.text(), /id="login-form"/);
@@ -96,6 +97,9 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.equal((await part.arrayBuffer()).byteLength, 16);
     assert.match(download.headers.get('content-disposition') || '', /attachment/);
     const info = await get('/api/public/desktop-installer');
+    const noPatch = await (await get('/desktop-update')).text();
+    assert.match(noPatch, /caotai-cup-setup\.msi/);
+    assert.doesNotMatch(noPatch, /caotai-cup-update\.exe/);
     assert.equal(info.status, 200);
     assert.match(info.headers.get('cache-control') || '', /no-store/);
     assert.deepEqual(await info.json(), { version: '2.10.0', downloadAvailable: true });
@@ -128,7 +132,11 @@ test('configured installer mirrors are linked directly while an invalid mirror l
     assert.equal(download.status, 302);
     assert.equal(download.headers.get('location'), mirror);
     assert.equal(await (await get('/downloads/caotai-cup-update.exe')).text(), 'test patch');
-    assert.match(await (await get('/desktop-update')).text(), /href="\/downloads\/caotai-cup-update\.exe"/);
+    assert.match(await (await get('/')).text(), /href="\/desktop-update"/);
+    const page = await (await get('/desktop-update')).text();
+    assert.match(page, /href="\/downloads\/caotai-cup-update\.exe"/);
+    assert.match(page, /草台杯客户端更新 · v2\.8\.2/);
+    assert.doesNotMatch(page, /需要更新|\{\{/);
 });
 
 test('minimum client version blocks old desktop requests but keeps browser access and the small installer', async (t) => {

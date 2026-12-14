@@ -55,6 +55,71 @@ test('global and mode-specific actions start unbound and Steam accounts stay sep
   await assert.rejects(f.service.change(other, { steamId: f.steam.steamId, id: 'menu', key: 'F8' }, true), /账号已变化/);
 });
 
+test('key map distinguishes native, shared, protected and unknown keys without overwriting anything', async t => {
+  const f = await fixture(t);
+  await f.setKeys('"scancode8" "+use" "mouse1" "+attack" "scancode89" "slot1" "MWHEELUP" "+jump"');
+  await f.select('rb-1', 'MOUSE5');
+  await f.select('ultimate', 'MOUSE5');
+  const { layout } = await f.service.list(f.steam);
+  assert.equal(layout.E.kind, 'important');
+  assert.equal(layout.E.label, '使用');
+  assert.equal(layout.MOUSE1.kind, 'locked');
+  assert.equal(layout.MOUSE4.kind, 'important');
+  assert.equal(layout.MOUSE5.kind, 'assigned');
+  assert.match(layout.MOUSE5.label, /主动强化 1/);
+  assert.match(layout.MOUSE5.label, /职业主动技能/);
+  assert.equal(layout.KP_1.kind, 'occupied');
+  assert.equal(layout.MWHEELUP.kind, 'important');
+  assert.equal(layout.K.kind, 'free');
+  await assert.rejects(f.review('menu', 'MOUSE1'), /不支持/);
+  await f.write(path.join(f.cfg, 'autoexec.cfg'), 'exec missing.cfg');
+  const unknown = await f.service.list(f.steam);
+  assert.equal(unknown.layout.K.kind, 'unknown');
+  assert.equal(unknown.actions.find(a => a.id === 'rb-1').key, 'MOUSE5');
+  await f.write(path.join(f.cfg, 'user_keys_default.vcfg'), 'not valid');
+  const unreadable = await f.service.list(f.steam);
+  assert.equal(unreadable.layout.E.kind, 'unknown');
+  assert.ok(unreadable.actions.some(a => a.key === 'MOUSE5'));
+});
+
+test('keypad, wheel and side buttons bind independent skills; scroll cannot stand in for holding a key', async t => {
+  const f = await fixture(t);
+  await f.setKeys('"scancode89" "slot1" "mwheeldown" "invnext"');
+  assert.equal((await f.review('rb-2', 'KP_1')).current, 'slot1');
+  await assert.rejects(f.review('inspect', 'MWHEELUP'), /按住/);
+  await f.select('rb-1', 'MOUSE5');
+  await f.select('rb-2', 'KP_1');
+  await f.select('rb-3', 'MWHEELDOWN');
+  const cfg = (await f.cold()).text;
+  assert.match(cfg, /bind "MOUSE5" "css_cckey rb-1"/);
+  assert.match(cfg, /bind "KP_1" "css_cckey rb-2"/);
+  assert.match(cfg, /bind "MWHEELDOWN" "css_cckey rb-3"/);
+});
+
+test('HUD reports the running configuration, not a pending edit or a skipped key', async t => {
+  const f = await fixture(t);
+  assert.equal(await f.service.activeSkillKeys(f.steam), null);
+  await f.select('rb-1', 'MOUSE5');
+  await f.select('ultimate', 'MOUSE5');
+  await f.select('rb-2', 'N');
+  await f.select('rb-3', 'K');
+  await f.setKeys('"K" "+use"');
+  const { file, notice } = await f.cold();
+  assert.match(notice, /K/);
+  const running = { ...f.steam, running: true, gameStartedAt: Date.now() + 1000, keyFile: file };
+  assert.deepEqual(await f.service.activeSkillKeys(running), ['MOUSE5', 'N', '']);
+  await f.select('rb-1', 'J');
+  assert.deepEqual(await f.service.activeSkillKeys(running), ['MOUSE5', 'N', '']);
+  assert.deepEqual(await f.service.activeSkillKeys({ ...running, keyFile: null }), ['', '', '']);
+  assert.deepEqual(await f.service.activeSkillKeys({ ...running, keyFile: 'caorencup_keys_76561197960265731.cfg' }), ['', '', '']);
+  await f.setKeys('"J" "css_cckey rb-1" "MOUSE4" "css_rbcast 2" "F" "css_rbcast 2" "KP_2" "css_cckey rb-3"');
+  const saved = path.join(f.steam.steamExe, '../userdata/1/730/local/cfg/cs2_user_keys_0_slot0.vcfg');
+  await fs.utimes(saved, new Date(), new Date(running.gameStartedAt + 2000));
+  assert.deepEqual(await f.service.activeSkillKeys(running), ['J', null, 'KP_2']);
+  await f.write(path.join(f.cfg, 'autoexec.cfg'), 'exec missing.cfg');
+  assert.deepEqual(await f.service.activeSkillKeys(running), [null, null, null]);
+});
+
 test('review resolves defaults, scancodes, included cfg and launch options in order', async t => {
   const f = await fixture(t);
   assert.equal((await f.review('menu', 'F')).label, '检视武器');

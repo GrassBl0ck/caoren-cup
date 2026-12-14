@@ -10,7 +10,7 @@ internal readonly record struct InfectionHudPlayer(InfectionHudRecipient Recipie
     double? SpawnProtectionSeconds = null, InfectionTerritorySide? Territory = null, int CaptureBlend = 0);
 internal readonly record struct InfectionHudEvent(string? Title, double RemainingSeconds);
 internal readonly record struct InfectionHudRound(double RemainingSeconds, int GuardsRemaining, int GuardKills,
-    int KillGoal, InfectionHudEvent? Event = null);
+    InfectionHudEvent? Event = null);
 
 internal interface IInfectionHudSurface
 {
@@ -124,7 +124,7 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
                 var next = role == InfectionHudRole.Observer ? View.Off with { Territory = player.Territory, CaptureBlend = player.CaptureBlend } : new View(role,
                     clock ??= Clock(WholeSeconds(data.RemainingSeconds)),
                     guards ??= FormattableString.Invariant($"守卫剩 {Math.Max(0, data.GuardsRemaining)} 人"),
-                    kills ??= FormattableString.Invariant($"击杀 {Math.Max(0, data.GuardKills)} / {Math.Max(0, data.KillGoal)}"),
+                    kills ??= FormattableString.Invariant($"有效击杀 {Math.Max(0, data.GuardKills)} · 减时 {Math.Max(0, data.GuardKills) * 0.5:0.#} 秒"),
                     eventSeconds > 0 ? data.Event!.Value.Title! : "",
                     eventSeconds > 0 ? eventClock ??= Clock(eventSeconds) : "",
                     spawnSeconds > 0 ? FormattableString.Invariant($"出生保护 {spawnSeconds} 秒；移动或攻击解除") : "", player.Territory, player.CaptureBlend);

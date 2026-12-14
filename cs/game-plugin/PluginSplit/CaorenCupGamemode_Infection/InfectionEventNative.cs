@@ -33,10 +33,10 @@ internal sealed class InfectionEventNative(Func<uint, uint, InfectionSide> liveS
 
     private static InfectionEventScaleAccess BindScale()
     {
-        var cvar = ConVar.Find("host_timescale");
+        var cvar = ConVar<float>.Find("host_timescale");
         if (cvar is not { Type: ConVarType.Float32 })
             throw new InvalidOperationException("没有可用的 host_timescale Float32 绑定。");
-        return new(() => cvar.GetPrimitiveValue<float>(), v => cvar.SetValue(v));
+        return new(() => cvar.Value, v => cvar.Value = v);
     }
 
     public void Start(InfectionEventCue cue, Func<bool> isCurrent)

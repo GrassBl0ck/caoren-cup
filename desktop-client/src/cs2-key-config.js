@@ -4,18 +4,32 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 
 const scanNames = {
-  39: '0', 40: 'ENTER', 42: 'BACKSPACE', 43: 'TAB', 44: 'SPACE', 73: 'INS', 74: 'HOME',
+  39: '0', 40: 'ENTER', 41: 'ESCAPE', 42: 'BACKSPACE', 43: 'TAB', 44: 'SPACE',
+  45: '-', 46: '=', 47: '[', 48: ']', 49: '\\', 51: 'SEMICOLON', 52: "'", 53: '`',
+  54: ',', 55: '.', 56: '/', 57: 'CAPSLOCK', 73: 'INS', 74: 'HOME',
   75: 'PGUP', 76: 'DEL', 77: 'END', 78: 'PGDN', 79: 'RIGHTARROW', 80: 'LEFTARROW',
-  81: 'DOWNARROW', 82: 'UPARROW', 224: 'CTRL', 225: 'SHIFT', 226: 'ALT',
+  81: 'DOWNARROW', 82: 'UPARROW', 84: 'KP_DIVIDE', 85: 'KP_MULTIPLY', 86: 'KP_MINUS',
+  87: 'KP_PLUS', 88: 'KP_ENTER', 98: 'KP_0', 99: 'KP_DEL',
+  224: 'CTRL', 225: 'SHIFT', 226: 'ALT', 228: 'RCTRL', 229: 'RSHIFT', 230: 'RALT',
 };
 for (let i = 0; i < 26; i++) scanNames[4 + i] = String.fromCharCode(65 + i);
 for (let i = 1; i <= 9; i++) scanNames[29 + i] = String(i);
 for (let i = 1; i <= 12; i++) scanNames[57 + i] = 'F' + i;
-const supported = new Set([...Object.values(scanNames), 'MOUSE3', 'MOUSE4', 'MOUSE5']);
+for (let i = 1; i <= 9; i++) scanNames[88 + i] = 'KP_' + i;
+const visibleKeys = new Set([...Object.values(scanNames), 'MOUSE1', 'MOUSE2', 'MOUSE3', 'MOUSE4', 'MOUSE5', 'MWHEELUP', 'MWHEELDOWN']);
+const viewOnly = new Set(['MOUSE1', 'MOUSE2', 'ESCAPE', '`', '\\']);
+const supported = new Set([...visibleKeys].filter(key => !viewOnly.has(key)));
+const aliasesByName = new Map(Object.entries({
+  LCTRL: 'CTRL', LSHIFT: 'SHIFT', LALT: 'ALT', ';': 'SEMICOLON', KP_SLASH: 'KP_DIVIDE',
+  KP_INS: 'KP_0', KP_END: 'KP_1', KP_DOWNARROW: 'KP_2', KP_PGDN: 'KP_3',
+  KP_LEFTARROW: 'KP_4', KP_RIGHTARROW: 'KP_6', KP_HOME: 'KP_7', KP_UPARROW: 'KP_8', KP_PGUP: 'KP_9',
+}));
 
 function keyName(key) {
   const scan = /^scancode(\d+)$/i.exec(key);
-  return scan ? scanNames[Number(scan[1])] : key.toUpperCase();
+  if (scan) return scanNames[Number(scan[1])];
+  const name = key.toUpperCase();
+  return aliasesByName.get(name) ?? name;
 }
 
 async function readText(file, optional = false) {
@@ -87,7 +101,7 @@ function readKeys(text, keys, defaults) {
   for (const [raw, value] of Object.entries(config.bindings ?? {})) {
     if (typeof value !== 'string') throw Error('键位内容无法识别');
     const key = keyName(raw);
-    if (supported.has(key)) keys.set(key, /^(<unbound>|unbind)$/i.test(value) ? '' : value);
+    if (visibleKeys.has(key)) keys.set(key, /^(<unbound>|unbind)$/i.test(value) ? '' : value);
   }
 }
 
@@ -118,11 +132,13 @@ async function inspectConfig(steam) {
   const root = path.dirname(steam.steamExe);
   const { cfg } = await findCs2Install(root);
   const user = path.join(root, 'userdata', String(account));
-  const keys = new Map([...supported].map(k => [k, '']));
+  const keys = new Map([...visibleKeys].map(k => [k, '']));
   readKeys(await readText(path.join(cfg, 'user_keys_default.vcfg')), keys, true);
-  readKeys(await readText(path.join(user, '730/local/cfg/cs2_user_keys_0_slot0.vcfg')), keys, false);
+  const userKeys = path.join(user, '730/local/cfg/cs2_user_keys_0_slot0.vcfg');
+  const userKeysTime = (await fs.stat(userKeys)).mtimeMs;
+  readKeys(await readText(userKeys), keys, false);
   const aliases = new Map();
-  const unknown = () => { for (const key of supported) keys.set(key, null); };
+  const unknown = () => { for (const key of visibleKeys) keys.set(key, null); };
   let remaining = 8192;
   async function script(name, depth, optional) {
     if (depth > 12 || !/^[\w./ -]+$/.test(name) || name.split('/').some(s => !s || s === '.' || s === '..')) {
@@ -142,10 +158,10 @@ async function inspectConfig(steam) {
       case 'bind': case 'bind_us_standard': case 'unbind': {
         if (!args.length) return;
         const key = keyName(args.shift());
-        if (supported.has(key) && (args.length || cmd === 'unbind')) keys.set(key, cmd === 'unbind' ? '' : args.join(' '));
+        if (visibleKeys.has(key) && (args.length || cmd === 'unbind')) keys.set(key, cmd === 'unbind' ? '' : args.join(' '));
         return;
       }
-      case 'unbindall': for (const key of supported) keys.set(key, ''); return;
+      case 'unbindall': for (const key of visibleKeys) keys.set(key, ''); return;
       case 'alias': if (args.length >= 2) aliases.set(args.shift().toLowerCase(), args.join(' ')); return;
       case 'exec': case 'execifexists': await script(args.join(' '), depth + 1, cmd === 'execifexists'); return;
       case 'echo': return;
@@ -171,7 +187,17 @@ async function inspectConfig(steam) {
       await interpret([op.slice(1), ...args].join(' '), 0);
     }
   }
+  // Only overlay the generated file named on this CS2 process. Later changes in the
+  // client's settings are pending until restart, not proof of this session's keys.
+  if (steam.running && steam.keyFile === 'caorencup_keys_' + steam.steamId + '.cfg' &&
+      Number.isFinite(steam.gameStartedAt) && userKeysTime <= steam.gameStartedAt) {
+    const file = path.join(cfg, steam.keyFile);
+    const scriptText = await readText(file);
+    if (!scriptText.startsWith('// CaorenCup generated key bindings\r\n') ||
+        (await fs.stat(file)).mtimeMs > steam.gameStartedAt) throw Error('无法确认本次启动的键位');
+    for (const line of statements(scriptText)) await interpret(line, 0);
+  }
   return { cfg, keys };
 }
 
-module.exports = { inspectConfig, supported, readVdf, findCs2Install };
+module.exports = { inspectConfig, supported, visibleKeys, readVdf, findCs2Install };

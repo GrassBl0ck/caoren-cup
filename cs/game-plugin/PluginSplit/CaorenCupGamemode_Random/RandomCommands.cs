@@ -113,13 +113,13 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!Human(player) || GetView(player) is not { } view) return;
         var bindings = Enumerable.Range(1, 3).Select(slot =>
-            $"{RandomActiveBinding.InputLabel(slot)}：{view.ActiveBindings.FirstOrDefault(binding => binding.Slot == slot)?.Card.Name ?? "未绑定"}");
+            $"[{view.SkillKeys.Label(slot)}] {view.ActiveBindings.FirstOrDefault(binding => binding.Slot == slot)?.Card.Name ?? "空槽"}");
         CaorenCupChat.PrintToChat(player, string.Join(" · ", bindings) + "。绑键指引：/rbkeys。");
     }
 
     private void CastSlotCommand(CCSPlayerController? player, CommandInfo command)
     {
-        // The two aliases can remain in the player's config without affecting other modes.
+        // Existing direct binds and old aliases still use the same slot commands.
         if (!IsRunning || player is null || !Participant(player) || command.ArgCount != 2 ||
             !int.TryParse(command.GetArg(1), out var slot) || slot is < 1 or > 3 ||
             GetView(player) is not { } view) return;
@@ -132,7 +132,11 @@ public sealed partial class CaorenCupRandomPlugin
         if (player is not { IsValid: true }) return;
         if (command.ArgCount != 4)
         {
-            CaorenCupChat.Reply(player, "/rbkeys <空闲技能键> <当前检视键> <当前开麦键>，例如 /rbkeys Z F K。");
+            var layout = RandomSkillKeyDirectory.Read(player.SteamID);
+            CaorenCupChat.Reply(player, string.Join(" · ", Enumerable.Range(1, 3).Select(slot =>
+                $"主动强化 {slot}：{layout.Label(slot)}")));
+            CaorenCupChat.Reply(player, "在草台杯客户端「账户中心 → 游戏键位」分别选键，下次从客户端启动游戏生效。");
+            CaorenCupChat.Reply(player, "只显示槽位时，键位尚未同步。也可以用编号发动，例如 /rbcast 2 发动第 2 个技能。");
             return;
         }
         var keys = Enumerable.Range(1, 3).Select(command.GetArg).ToArray();
@@ -142,14 +146,9 @@ public sealed partial class CaorenCupRandomPlugin
             CaorenCupChat.Reply(player, "请输入三个不同的键名，例如 Z、F、MOUSE4。");
             return;
         }
-        player.PrintToConsole("[草台杯] 先用 bind 键名查看旧绑定，再粘贴以下命令。检视和开麦的原动作会保留。");
-        player.PrintToConsole("alias +crc_rbinspect \"+lookatweapon; css_rbcast 2\"");
-        player.PrintToConsole("alias -crc_rbinspect \"-lookatweapon\"");
-        player.PrintToConsole("alias +crc_rbvoice \"+voicerecord; css_rbcast 3\"");
-        player.PrintToConsole("alias -crc_rbvoice \"-voicerecord\"");
-        player.PrintToConsole($"bind \"{keys[0]}\" \"css_rbcast 1\"");
-        player.PrintToConsole($"bind \"{keys[1]}\" \"+crc_rbinspect\"");
-        player.PrintToConsole($"bind \"{keys[2]}\" \"+crc_rbvoice\"");
-        CaorenCupChat.Reply(player, "已在控制台显示绑键指引；只需选一个新技能键。");
+        player.PrintToConsole("[草台杯] 以下命令会替换原绑定，请先用 bind 键名确认三个键都空闲。");
+        for (var i = 0; i < keys.Length; i++)
+            player.PrintToConsole($"bind \"{keys[i]}\" \"css_rbcast {i + 1}\"");
+        CaorenCupChat.Reply(player, "已在控制台显示三个独立键位的示例，尚未改变原绑定。");
     }
 }

@@ -66,7 +66,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             AfterNativePreset = action => AddTimer(.1f, action),
             AfterHostedMatch = Server.NextWorldUpdate
         };
-        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).CancelPacedWarmupOnMapEnd());
+        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).InterruptWarmupOnMapEnd());
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);
@@ -79,6 +79,9 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         RegisterListener<Listeners.OnServerHibernationUpdate>(_ => Server.NextWorldUpdate(ApplySharedIntro));
         RegisterMatchZyPracticeStateListeners();
         ScheduleMapSetup();
+        if (!CoreConfig.PublicChatTrigger.Contains(".") || CoreConfig.SilentChatTrigger.Contains(".") ||
+            !CoreConfig.SilentChatTrigger.Contains("/"))
+            Logger.LogWarning("请检查 CounterStrikeSharp configs/core.json：PublicChatTrigger 应包含英文句点，SilentChatTrigger 应包含 / 且不包含句点。修改后重启实例。");
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
         RegisterFirstRoundGuide();

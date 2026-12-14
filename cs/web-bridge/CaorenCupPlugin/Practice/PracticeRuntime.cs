@@ -1,7 +1,7 @@
 using CaorenCup.Contracts.MatchRuntime;
 using CaorenCupPlugin.MatchRuntime;
 using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 
 namespace CaorenCupPlugin.Practice;
 
@@ -139,7 +139,7 @@ public sealed class PracticeRuntime
     {
         try
         {
-            var current = ConVar.Find(name)?.StringValue;
+            var current = ManagedCvarScope.ReadCurrentValue(name);
             return RuntimeCvarValue.TryNormalizeSafeValue(current, out var normalized)
                 ? normalized
                 : fallback;

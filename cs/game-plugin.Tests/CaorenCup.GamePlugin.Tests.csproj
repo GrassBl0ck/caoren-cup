@@ -33,6 +33,7 @@
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Random\CaorenCupGamemode_Random.csproj" />
     <Compile Include="..\game-plugin\PluginSplit\CaorenCupInGameMenu\DevelopmentMenuTransparency.cs" Link="DevelopmentMenuTransparency.cs" />
     <ProjectReference Include="..\game-plugin\CaorenCup.csproj" />
+    <ProjectReference Include="..\duel-plugin\CaorenDuel.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupContracts\CaorenCupContracts.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupCore\CaorenCupCore.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupEffects\CaorenCupEffects.csproj" />

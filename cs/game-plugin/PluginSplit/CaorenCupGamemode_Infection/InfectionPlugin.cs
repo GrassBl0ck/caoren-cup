@@ -10,7 +10,6 @@ namespace CaorenCup.Gamemodes.Infection;
 
 public sealed class InfectionConfig : BasePluginConfig
 {
-    public int KillGoal { get; set; } = 30;
     public int GuardPercent { get; set; } = 25;
     public double RespawnSeconds { get; set; } = 2;
     public int InfectedHealth { get; set; } = 180;
@@ -20,7 +19,7 @@ public sealed class InfectionConfig : BasePluginConfig
     internal bool AddonsValid => SmallBoxIntervalSeconds is >= 10 and <= 300;
     public double TerritoryWarningSeconds { get; set; } = 4;
     internal InfectionTerritoryTuning TerritoryTuning => new(TerritoryExpansionSeconds, TerritoryRadius, TerritoryWarningSeconds);
-    internal InfectionTuning Tuning => new(KillGoal, GuardPercent, RespawnSeconds, InfectedHealth);
+    internal InfectionTuning Tuning => new(GuardPercent, RespawnSeconds, InfectedHealth);
 }
 
 public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvider, IPluginConfig<InfectionConfig>
@@ -292,6 +291,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
             (id, ex) => Logger.LogWarning(ex, "{Tag} 生化补给箱 {Box} 操作失败", CaorenCupChat.Tag, id)), Config.SmallBoxIntervalSeconds);
         _runtime = new(_native, _native, equipment.Policy, tuning, ids => Random.Shared.Shuffle(ids), _territory)
         {
+            WaitingForFirstGuide = () => CaorenCupFirstRoundGuideAccess.TryGet()?.HoldsRoundPresentation("infection") == true,
             RoundOpened = round =>
             {
                 events.RequireClean();
@@ -307,7 +307,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
             EffectiveKill = equipment.Policy.EffectiveKill
         };
         _runtime.Start();
-        return GameModeResult.Ok("生化领地首测已就绪，至少 3 名玩家选队后开打。");
+        return GameModeResult.Ok("生化领地首测已就绪，至少 3 名真人选队后显示首回合指引。");
     }
 
     public GameModeResult OnStopped(GameModeRuntimeContext context)

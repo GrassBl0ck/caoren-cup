@@ -2,24 +2,187 @@
     <styles>
         <include src="s2r://panorama/styles/csgostyles.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_admin_menu.vcss_c" />
-        <include src="s2r://panorama/styles/custom_game/caoren_compact_menus.vcss_c" />
         <include src="s2r://panorama/styles/custom_game/caoren_first_round_guide.vcss_c" />
     </styles>
     <Panel class="CaorenAdminRoot" hittest="false">
-        <Panel id="dialog" class="CaorenSettings StandardMenuFrame FirstRoundGuide Hidden" hittest="true">
+        <Panel id="dialog" class="FirstRoundGuide Hidden" hittest="true">
             <Panel class="GuideBody">
                 <Label class="GuideTitle" text="{s:guide_mode_title}" />
-                <Panel class="GuideScroll">
-                    <Label class="GuideHeading" text="这局怎么打" />
-                    <Label class="GuideText" text="{s:guide_mode_flow}" />
-                    <Label class="GuideHeading" text="你的目标和注意事项" />
-                    <Label class="GuideText" text="{s:guide_mode_goals}" />
-                    <Panel id="guide_rules" class="GuideRules Hidden" hittest="false">
-                        <Label class="GuideHeading" text="数值怎么读" hittest="false" />
-                        <Label class="GuideText" text="{s:guide_mode_rules}" hittest="false" />
+                <Panel id="guide_score_header" class="ScoreHeaderHost Hidden" hittest="false">
+                    <Panel class="ScoreRow ScoreHead" hittest="false">
+                        <Label class="ScoreName" text="计分项目" hittest="false" />
+                        <Label class="ScoreNumber ScoreSoldier" text="士兵" hittest="false" />
+                        <Label class="ScoreNumber ScoreSpy" text="卧底" hittest="false" />
+                        <Label class="ScoreNumber ScoreDetective" text="侦探" hittest="false" />
                     </Panel>
-                    <Label class="GuideHeading" text="按键和指令" />
-                    <Label class="GuideText" text="{s:guide_mode_controls}" />
+                </Panel>
+                <Panel class="GuideScroll">
+                    <Panel class="GuideIntro" hittest="false">
+                        <Label class="GuideHeading" text="游戏简介" hittest="false" />
+                        <Label id="guide_scroll_hint" class="GuideScrollHint Hidden" text="{s:guide_scroll_hint}" hittest="false" />
+                    </Panel>
+                    <Label class="GuideText" text="{s:guide_mode_flow}" />
+                    <Panel id="guide_line_0" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_0" class="GuideHeading Hidden" text="{s:guide_heading_0}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_0}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_0}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_1" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_1" class="GuideHeading Hidden" text="{s:guide_heading_1}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_1}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_1}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_2" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_2" class="GuideHeading Hidden" text="{s:guide_heading_2}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_2}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_2}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_3" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_3" class="GuideHeading Hidden" text="{s:guide_heading_3}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_3}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_3}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_4" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_4" class="GuideHeading Hidden" text="{s:guide_heading_4}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_4}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_4}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_5" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_5" class="GuideHeading Hidden" text="{s:guide_heading_5}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_5}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_5}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_6" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_6" class="GuideHeading Hidden" text="{s:guide_heading_6}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_6}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_6}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_7" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_7" class="GuideHeading Hidden" text="{s:guide_heading_7}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_7}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_7}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_8" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_8" class="GuideHeading Hidden" text="{s:guide_heading_8}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_8}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_8}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Panel id="guide_line_9" class="GuideItem Hidden" hittest="false">
+                        <Label id="guide_heading_9" class="GuideHeading Hidden" text="{s:guide_heading_9}" hittest="false" />
+                        <Panel class="GuideLine" hittest="false">
+                            <Label class="GuideKey" text="{s:guide_key_9}" hittest="false" />
+                            <Label class="GuideDetail" text="{s:guide_text_9}" hittest="false" />
+                        </Panel>
+                    </Panel>
+                    <Label id="guide_takeaway" class="GuideTakeaway Hidden" text="{s:guide_mode_controls}" hittest="false" />
+                    <Panel id="guide_scores" class="GuideScores Hidden" hittest="false">
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="击杀" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+5" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-2" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+4" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="死亡" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-2" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+5" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-2" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="助攻" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+2" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-1" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+2" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="赢得游戏" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+30" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-10" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+30" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="输掉游戏" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-10" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+40" hittest="false" />
+                            <Label class="ScoreNumber" text="0" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="赢得回合" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+10" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-4" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+8" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="输掉回合" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-4" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+10" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-4" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="每满 100 点伤害" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+1" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-0.75" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+0.9" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="每正确指认 1 票" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+15" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+20" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="每被指认 1 票" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-5" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="被指认票数 ≥ 2 × 单边人数（额外）" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-50" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="任务每级得分" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+5" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow ScoreAlternate" hittest="false">
+                            <Label class="ScoreName" text="每完成一条任务连线" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreGain" text="+14" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                        </Panel>
+                        <Panel class="ScoreRow" hittest="false">
+                            <Label class="ScoreName" text="主持人回答第二问" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreEmpty" text="—" hittest="false" />
+                            <Label class="ScoreNumber ScoreLoss" text="-12" hittest="false" />
+                        </Panel>
+                        <Label class="ScoreNote" text="指认己方、对方卧底时，士兵分别计 2、1 票，侦探分别计 4、2 票。" hittest="false" />
+                        <Label class="ScoreNote" text="5/4N：首次计 5 级，每次再加 4 级。累计 5、9、13 级，对应 25、45、65 分。" hittest="false" />
+                        <Label class="ScoreNote" text="平局时整场胜负项记 0 分。伤害按整场累计，不足 100 点的余数不计分。" hittest="false" />
+                    </Panel>
+                    <Panel class="GuideScrollEnd" hittest="false" />
                 </Panel>
                 <Panel class="GuideActions">
                     <Button id="first_guide_skip" class="CaorenMenuButton GuideAction"><Label text="跳过" /></Button>

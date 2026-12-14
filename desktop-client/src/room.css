@@ -311,13 +311,101 @@ dialog::backdrop { background: #080909bf; }
 }
 
 
-#keybinds-dialog { width: min(540px, 92vw); max-height: 90vh; overflow-y: auto; }
-#keybinds-dialog .dialog-actions:not(:has(button:not([hidden]))) { display: none; }
-#keybinds-list h3 { margin: 16px 0 4px; font-size: 14px; color: var(--muted); }
-.keybind-row { display: grid; grid-template-columns: 1fr minmax(90px, auto) 58px; align-items: center; gap: 8px; min-height: 46px; border-bottom: 1px solid var(--line); }
-.keybind-row button { padding: 4px 8px; }
-.keybind-row .listening { border-color: var(--accent); }
-#keybinds-status { color: var(--ink, #f3f0e9); white-space: pre-line; overflow-wrap: anywhere; }
+#keybinds-dialog {
+  width: min(1160px, calc(100vw - 36px)); height: min(760px, calc(100vh - 36px));
+  max-height: none; overflow: auto; --key-height: clamp(25px, 4.3vh, 37px);
+}
+#keybinds-dialog[open] { display: flex; flex-direction: column; }
+#keybinds-dialog .sheet-heading { flex: none; }
+#keybinds-account { margin-right: auto; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+#keybinds-map { flex: none; padding: 14px 20px 16px; background: #151615; border-bottom: 1px solid var(--line); }
+.key-map-bar, .key-legend, .key-legend span { display: flex; align-items: center; }
+.key-map-bar { justify-content: space-between; gap: 12px; font-size: 13px; margin: 0 2px 13px; }
+.key-legend { gap: 16px; color: #d2cfc7; white-space: nowrap; }
+.key-legend span::before { content: ""; margin-right: 6px; width: 8px; height: 8px; background: var(--key-color); border-radius: 50%; }
+#keybinds-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #eee9db; }
+#keybinds-dialog [data-kind="free"] { --key-color: #84d5ac; }
+#keybinds-dialog [data-kind="occupied"] { --key-color: #dfb879; }
+#keybinds-dialog [data-kind="assigned"] { --key-color: #81bfff; }
+#keybinds-dialog [data-kind="important"], #keybinds-dialog [data-kind="changed"] { --key-color: #ff968b; }
+#keybinds-dialog [data-kind="locked"], #keybinds-dialog [data-kind="unknown"] { --key-color: #a2a39e; }
+.key-map-scroll { overflow-x: auto; }
+#keybinds-devices {
+  display: grid; grid-template-columns: 15fr 3fr 4fr 4fr;
+  gap: clamp(8px, 1vw, 15px); min-width: 825px; padding: 2px;
+}
+.key-main, .key-nav, .key-pad {
+  display: grid; grid-template-rows: repeat(6, var(--key-height)); row-gap: 4px;
+}
+.key-main > div { display: flex; margin: 0 -2px; }
+.key-main > div > div { flex-basis: 0; min-width: 0; margin: 0 2px; }
+.key-nav { grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 4px; }
+.key-nav [data-key="UPARROW"] { grid-area: 5 / 2; }
+.key-nav :nth-last-child(-n+3) { grid-row: 6; }
+#keybinds-devices .key-nav button { font-size: clamp(10px, .94vw, 12px); }
+#keybinds-devices .key-nav [data-key="HOME"] { letter-spacing: -.06em; }
+.key-pad { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 4px; }
+.key-pad::before { content: "数字键盘"; grid-column: span 4; align-self: center; text-align: center; color: var(--muted); font-size: 12px; }
+.key-pad [data-key="KP_PLUS"], .key-pad [data-key="KP_ENTER"] { grid-row: span 2; }
+.key-pad [data-key="KP_0"] { grid-column: span 2; }
+#keybinds-devices button {
+  padding: 0; color: var(--key-color); width: 100%; height: 100%; min-width: 0;
+  display: grid; place-items: center; font-size: clamp(10px, 1.03vw, 13px); font-weight: 600;
+  border-radius: 5px; border: 1px solid color-mix(in srgb, var(--key-color) 33%, #222);
+  background: color-mix(in srgb, var(--key-color) 11%, #191a19); box-shadow: inset 0 -2px #0004;
+}
+#keybinds-devices [data-kind="locked"], #keybinds-devices [data-kind="unknown"] { border-style: dashed; background: #202220; }
+#keybinds-devices button:is(:hover, :focus-visible) { border-color: var(--key-color); filter: brightness(1.28); outline-offset: 0; }
+#keybinds-devices button.picked { background: var(--accent); color: #1c120d; border-color: #ffb690; }
+.key-mouse {
+  position: relative; display: grid; grid-template-columns: 1fr .85fr 1fr; grid-template-rows: repeat(6, 1fr);
+  gap: 3px; margin: 0 3% 0 32%; padding: 7% 4%;
+  border: 1px solid #565754; border-radius: 48% 48% 44% 44% / 24% 24% 39% 39%;
+  background: linear-gradient(100deg, #242623, #30312e 48%, #232422);
+}
+#keybinds-devices [data-key="MOUSE1"] { grid-area: 1 / 1 / 4; border-top-left-radius: 95% 45%; }
+#keybinds-devices [data-key="MOUSE2"] { grid-area: 1 / 3 / 4; border-top-right-radius: 95% 45%; }
+.key-mouse [data-key^="MWHEEL"], .key-mouse [data-key="MOUSE3"] { grid-column: 2; }
+#keybinds-devices .key-mouse [data-key="MOUSE4"], #keybinds-devices .key-mouse [data-key="MOUSE5"] {
+  position: absolute; left: -50%; width: 58%; height: 18%; border-radius: 9px 3px 3px 9px;
+}
+.key-mouse [data-key="MOUSE5"] { top: 29%; }
+.key-mouse [data-key="MOUSE4"] { top: 49%; }
+.key-workspace { flex: 1; display: grid; grid-template-columns: 1.1fr 1fr; min-height: 206px; }
+#keybinds-list, .key-guide { min-width: 0; min-height: 0; overflow: auto; padding: 0 22px 12px; scrollbar-color: #575752 transparent; }
+#keybinds-list h3 { padding: 12px 0 4px; font-size: 13px; color: var(--accent); }
+.keybind-row { display: grid; grid-template-columns: 1fr minmax(110px, auto) 50px; align-items: center; gap: 8px; min-height: 43px; border-bottom: 1px solid var(--line); }
+.keybind-row button { padding: 4px 8px; font-size: 13px; }
+.keybind-row small { margin-left: 10px; color: var(--muted); }
+.keybind-row .listening { border-color: var(--accent); color: var(--accent); }
+.keybind-row:has(.listening) > span { color: var(--accent); }
+.key-guide { background: #20211f; border-left: 1px solid var(--line); padding-top: 16px; }
+#keybinds-action { font-size: 17px; }
+#keybinds-instructions { margin-top: 6px; }
+#keybinds-help { margin-top: 6px; color: var(--muted); font-size: 13px; }
+#keybinds-suggestions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; font-size: 13px; color: var(--muted); }
+#keybinds-suggestions button { color: #98dfb9; border-color: #496555; padding: 4px 10px; }
+#keybinds-recommendation-options { display: flex; gap: 6px; align-items: center; margin-top: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+#keybinds-keyboard-only { accent-color: var(--accent); margin: 0; }
+#keybinds-status { white-space: pre-line; overflow-wrap: anywhere; margin-top: 10px; }
+#keybinds-status.warning { color: #ffac9e; }
+.key-actions { display: flex; gap: 8px; margin-top: 14px; }
+.key-actions:not(:has(button:not([hidden]))) { display: none; }
+.key-footnote { flex: none; padding: 10px 22px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+@media (max-height: 700px) {
+  #keybinds-dialog .sheet-heading { padding-block: 4px; }
+  #keybinds-map { padding-block: 9px; }
+  .key-map-bar { margin-bottom: 7px; }
+  .key-guide { padding-top: 10px; }
+  #keybinds-suggestions, .key-actions { margin-top: 8px; }
+  .key-footnote { padding-block: 6px; }
+}
+@media (max-width: 760px) {
+  .key-workspace { grid-template-columns: 1fr; min-height: 390px; grid-template-rows: 185px 1fr; }
+  .key-map-bar { flex-wrap: wrap; }
+  .key-legend { flex-wrap: wrap; gap: 6px 12px; }
+  .key-guide { border: none; border-top: 1px solid var(--line); }
+}
 
 #resources-dialog { width: min(610px, 94vw); max-height: 88vh; overflow: hidden; }
 #resources-dialog[open] { display: flex; flex-direction: column; }

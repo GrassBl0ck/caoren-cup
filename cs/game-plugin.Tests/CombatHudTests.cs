@@ -29,6 +29,33 @@ public sealed class CombatHudTests
     }
 
     [Fact]
+    public void Skill_captions_follow_the_owners_real_slots_not_quality_or_inventory_order()
+    {
+        var first = Buff("one", 13, "D") with { Active = true };
+        var third = Buff("three", 3, "S") with { Active = true };
+        var data = new RandomPlayerView(1, 1, 1, false, false, false, "", [], [third, first])
+        {
+            ActiveBindings = [new(3, third), new(1, first)],
+            SkillKeys = RandomSkillKeys.FromClient(["MOUSE5", "J", "N"]),
+            Skills = [new("one", "one", false, "冷却 1.0 秒"), new("three", "three", true, "可以发动")]
+        };
+        var skills = CombatHudContent.FromRandom(data).Skills;
+        Assert.Equal(2, skills.Count);
+        Assert.StartsWith("[鼠标5]", skills[0].Caption);
+        Assert.Contains("冷却 1.0 秒", skills[0].Caption);
+        Assert.StartsWith("[N]", skills[1].Caption);
+        Assert.Contains("可以发动", skills[1].Caption);
+
+        var replacement = Buff("replacement", 9, "B") with { Active = true };
+        var changed = data with { Owned = [replacement], ActiveBindings = [new(3, replacement)] };
+        Assert.StartsWith("[N]", Assert.Single(CombatHudContent.FromRandom(changed).Skills).Caption);
+        var missing = changed with { SkillKeys = default };
+        Assert.StartsWith("[槽位3]", Assert.Single(CombatHudContent.FromRandom(missing).Skills).Caption);
+        var unbound = changed with { SkillKeys = RandomSkillKeys.FromClient(["N", null, ""]) };
+        Assert.StartsWith("[未绑定]", Assert.Single(CombatHudContent.FromRandom(unbound).Skills).Caption);
+    }
+
+    [Fact]
     public void Ability_status_and_private_intel_use_independent_bars()
     {
         var snapshot = new CombatAbilityView("指挥官", "6/10", "主动技能可用", "", "", "", "最近敌人距离：900 游戏单位");

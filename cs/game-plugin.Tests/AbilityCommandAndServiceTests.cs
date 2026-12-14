@@ -31,6 +31,7 @@ public sealed class AbilityCommandAndServiceTests
         Assert.Equal(1_000, money.Balance);
         Assert.Equal(0, seat.Charge);
         Assert.False(seat.ChargePurchasedThisRound);
+        Assert.Equal(1000, seat.NextChargePrice);
     }
 
     [Fact]
@@ -43,14 +44,34 @@ public sealed class AbilityCommandAndServiceTests
         var valid = new ChargePurchaseContext(true, true, true, true, true);
 
         Assert.True(service.BuyCharge(seat, valid, money, () => { }).Ok);
-        Assert.Equal(1_250, money.Balance);
+        Assert.Equal(1_000, money.Balance);
         Assert.Equal(1, seat.Charge);
         Assert.Equal("ALREADY_PURCHASED", service.BuyCharge(seat, valid, money, () => { }).Code);
 
         var fullSeat = Seat(new("test-full", "测试满充", 2, AbilityReleaseModel.A));
         charges.Add(fullSeat, 10, ChargeReason.Test);
         Assert.Equal("CHARGE_FULL", service.BuyCharge(fullSeat, valid, money, () => { }).Code);
-        Assert.Equal(1_250, money.Balance);
+        Assert.Equal(1_000, money.Balance);
+    }
+
+    [Fact]
+    public void Escalating_price_is_deducted_only_on_success_and_refunded_at_the_current_price()
+    {
+        var runtime = AbilityRuntimeStateTests.RunningRuntime();
+        var seat = runtime.State!.Seats["A1"];
+        var money = new FakeMoney(4000);
+        var service = new AbilityCommandService(runtime.Charges);
+        var valid = new ChargePurchaseContext(true, true, true, true, true);
+        Assert.True(service.BuyCharge(seat, valid, money, () => { }).Ok);
+        runtime.BeginRound("second");
+        Assert.False(service.BuyCharge(seat, valid, money, () => throw new IOException()).Ok);
+        Assert.Equal(3000, money.Balance);
+        Assert.Equal(1500, seat.NextChargePrice);
+        Assert.True(service.BuyCharge(seat, valid, money, () => { }).Ok);
+        Assert.Equal(1500, money.Balance);
+        runtime.BeginRound("third");
+        Assert.Equal("INSUFFICIENT_MONEY", service.BuyCharge(seat, valid, money, () => { }).Code);
+        Assert.Equal(2000, seat.NextChargePrice);
     }
 
     [Fact]
@@ -71,6 +92,7 @@ public sealed class AbilityCommandAndServiceTests
         Assert.Equal(1_000, money.Balance);
         Assert.Equal(0, seat.Charge);
         Assert.False(seat.ChargePurchasedThisRound);
+        Assert.Equal(1000, seat.NextChargePrice);
     }
 
     [Fact]
@@ -87,9 +109,10 @@ public sealed class AbilityCommandAndServiceTests
             () => throw new IOException("disk full"));
 
         Assert.Equal("PURCHASE_CONSISTENCY_ERROR", result.Code);
-        Assert.Equal(250, money.Balance);
+        Assert.Equal(0, money.Balance);
         Assert.Equal(0, seat.Charge);
         Assert.False(seat.ChargePurchasedThisRound);
+        Assert.Equal(1000, seat.NextChargePrice);
     }
 
     [Theory]

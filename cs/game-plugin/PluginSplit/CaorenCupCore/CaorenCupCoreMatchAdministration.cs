@@ -12,8 +12,9 @@ public sealed partial class CaorenCupCorePlugin
 
         var state = GameModes.State;
         var runtime = GameModes as GameModeRuntime;
-        var busy = state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live
+        var busy = state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping
             || runtime?.CleanupPending == true;
+        var canStart = !busy && state.ModeId is not null && !CaorenCupMatchAuthority.IsOwnedOutsideCore;
         var rules = GetLiveMatchRules();
         int? round = rules is null ? null : Math.Clamp(rules.TotalRoundsPlayed + 1, 1, 999);
         var restoring = runtime?.RoundRestorePending == true;
@@ -25,10 +26,10 @@ public sealed partial class CaorenCupCorePlugin
             new(runtime?.MatchId, state.Revision, runtime?.RoundTimeline ?? 0, round),
             ReadCoreMatchStatus(),
             busy || CaorenCupMatchAuthority.IsOwnedOutsideCore ? [] : GameModes.AvailableModes.Where(mode => mode.Available).ToArray(),
-            !busy && state.ModeId is not null && !CaorenCupMatchAuthority.IsOwnedOutsideCore,
+            canStart,
             rules is not null && !restoring,
             rules is not null && (_gameModePause.Active || rules.MatchWaitingForResume),
-            busy,
+            busy || canStart,
             backups);
     }
 

@@ -201,11 +201,13 @@ export const calculateScores = (session: GameSession): void => {
             let taskCellScore = 0, lineCount = 0;
             if (player.taskGrid) {
                 for (const cell of Object.values(player.taskGrid)) {
-                    if (cell.status === 'Complete') {
-                        taskCellScore += cell.level * 5;
-                    } else if (cell.nValue && cell.nValue > 0) {
-                        taskCellScore += cell.baseLevel ? cell.baseLevel + (cell.nValue - 1) * (cell.extraLevel || 0) : cell.level * 5;
-                    }
+                    const count = cell.nValue ?? 0;
+                    if (cell.status !== 'Complete' && count <= 0) continue;
+                    // Completing the last repetition must not reset a progressive task to its first level.
+                    const levels = count > 0 && cell.baseLevel
+                        ? cell.baseLevel + (count - 1) * (cell.extraLevel ?? 0)
+                        : cell.level;
+                    taskCellScore += levels * 5;
                 }
                 lineCount = countLines(player);
             }

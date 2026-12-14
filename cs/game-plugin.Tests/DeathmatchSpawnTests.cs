@@ -2,11 +2,70 @@ using CaorenCup.Gamemodes.Deathmatch;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
+using Vector3 = System.Numerics.Vector3;
 
 namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class DeathmatchSpawnTests
 {
+    private static DeathmatchSpawns.Landing? Clear(Vector3 point) => new(point, 0);
+
+    [Theory]
+    [InlineData(2, 800)]
+    [InlineData(3, 800)]
+    [InlineData(8, 3500)]
+    [InlineData(14, 3500)]
+    public void Population_changes_the_preferred_band_even_when_others_are_dead(int population, float expected)
+    {
+        var spawn = DeathmatchSpawns.Choose([new(800, 0, 0), new(3500, 0, 0)], population,
+            [new(Vector3.Zero, 64)], null, Clear, (_, _) => true);
+        Assert.Equal(expected, spawn?.Position.X);
+    }
+
+    [Fact]
+    public void Everyone_alive_counts_and_cover_beats_an_exposed_nearby_spawn()
+    {
+        var spawn = DeathmatchSpawns.Choose([new(900, 0, 0), new(1800, 0, 0), new(3200, 0, 0)], 3,
+            [new(Vector3.Zero, 64), new(new(1900, 0, 0), 46)], null, Clear,
+            (other, point) => other.EyeHeight == 64 || point.X > 2000);
+        Assert.Equal(3200, spawn?.Position.X);
+    }
+
+    [Fact]
+    public void Solo_player_avoids_previous_area_but_can_reuse_it_when_other_points_are_blocked()
+    {
+        Vector3[] points = [new(100, 0, 0), new(1000, 0, 0)];
+        Assert.Equal(points[1], DeathmatchSpawns.Choose(points, 1, [], Vector3.Zero, Clear, (_, _) => false)?.Position);
+        Assert.Equal(points[0], DeathmatchSpawns.Choose(points, 1, [], Vector3.Zero,
+            point => point.X > 500 ? null : Clear(point), (_, _) => false)?.Position);
+    }
+
+    [Fact]
+    public void Open_map_requires_more_distance_and_never_uses_a_blocked_or_crowded_point()
+    {
+        List<DeathmatchSpawns.Occupant> others = [new(Vector3.Zero, 64)];
+        Assert.Null(DeathmatchSpawns.Choose([new(300, 0, 0)], 2, others, null, Clear, (_, _) => true));
+        Assert.Null(DeathmatchSpawns.Choose([new(400, 0, 0), new(900, 0, 0)], 2, others, null,
+            point => point.X > 500 ? null : Clear(point), (_, _) => false));
+        Assert.Equal(900f, DeathmatchSpawns.Choose([new(400, 0, 0), new(900, 0, 0)], 2, others, null,
+            Clear, (_, _) => false)?.Position.X);
+    }
+
+    [Fact]
+    public void Empty_or_invalid_map_leaves_native_spawn_in_place_with_bounded_probes()
+    {
+        var probes = 0;
+        DeathmatchSpawns.Landing? Blocked(Vector3 point)
+        {
+            probes++;
+            return null;
+        }
+        Assert.Null(DeathmatchSpawns.Choose([], 1, [], null, Blocked, (_, _) => false));
+        var points = Enumerable.Range(0, 5000).Select(i => new Vector3(i, 0, 0)).ToArray();
+        Assert.Null(DeathmatchSpawns.Choose(points, 1, [], null, Blocked, (_, _) => false));
+        Assert.Equal(DeathmatchSpawns.ProbeLimit, probes);
+    }
+
     [Fact]
     public void Restore_only_replaces_the_purchased_slots_and_keeps_native_spawn_gear()
     {

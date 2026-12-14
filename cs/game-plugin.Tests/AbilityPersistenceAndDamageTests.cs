@@ -31,6 +31,7 @@ public sealed class AbilityPersistenceAndDamageTests
         Assert.Equal(7, restored!.Seats["A1"].Charge);
         Assert.True(restored.Seats["A1"].AbilityUsedThisRound);
         Assert.True(restored.Seats["A1"].ChargePurchasedThisRound);
+        Assert.Equal(1500, restored.Seats["A1"].NextChargePrice);
         Assert.Equal("2", restored.Seats["A1"].CrossRoundState["stack"]);
         Assert.Equal(DateTimeOffset.Parse("2026-08-21T12:00:10Z"), restored.Seats["A1"].RecoverableUntil["buff"]);
         Assert.Empty(Directory.GetFiles(directory, "*.tmp"));

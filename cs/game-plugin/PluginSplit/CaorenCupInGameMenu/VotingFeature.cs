@@ -509,6 +509,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private void GoMenuBack(CCSPlayerController player)
     {
+        if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player); return; }
         var sid = player.SteamID.ToString();
         if (HandlePersonalBack(player)) return;
         if (_votePages.ContainsKey(sid)) { ReturnFromVotePage(player); return; }
@@ -552,6 +553,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private void ExitOwnMenus(CCSPlayerController player)
     {
+        if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player); return; }
         _voteDrafts.Remove(player.SteamID.ToString());
         _cancelVoteIds.Remove(player.SteamID.ToString());
         ClosePlayerMenu(player); CloseVotePage(player);

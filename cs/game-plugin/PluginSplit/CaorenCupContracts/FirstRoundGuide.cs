@@ -17,7 +17,7 @@ public interface ICaorenCupFirstRoundGuide
 public static class CaorenCupFirstRoundGuideAccess
 {
     public static bool SupportsMode(string modeId) => modeId is
-        "competitive" or "undercover" or "ability" or "rush" or "duel" or "unbalanced" or "chaos" or "random";
+        "unbalanced" or "chaos" or "undercover" or "random" or "ability" or "infection";
 
     public static ICaorenCupFirstRoundGuide? TryGet() =>
         CaorenCupCoreAccess.TryGet() as ICaorenCupFirstRoundGuide;

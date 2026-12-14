@@ -112,8 +112,10 @@ public sealed class ModeMenuWarmupTests
     [Theory]
     [InlineData("ability", "formal", 6)]
     [InlineData("random", "formal", 6)]
-    [InlineData("rush", "formal", 5)]
-    [InlineData("infection", "formal", 4)]
+    [InlineData("rush", "formal", 4)]
+    [InlineData("competitive", "formal", 4)]
+    [InlineData("duel", "formal", 4)]
+    [InlineData("infection", "formal", 5)]
     [InlineData("deathmatch", null, 4)]
     public async Task Production_steps_prepare_real_callbacks_and_help_without_running_the_engine(string mode, string? match, int expected)
     {

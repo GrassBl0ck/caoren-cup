@@ -9,7 +9,7 @@ public sealed class InfectionModeTests
     [Fact]
     public void Five_minute_deadline_is_measured_from_round_start_not_mode_start()
     {
-        var round = new InfectionRound([1], [2, 3], 5, 20);
+        var round = new InfectionRound([1], [2, 3], 20);
         round.Advance(10, 319.999);
         round.Advance(11, 320);
         Assert.Null(round.Result);
@@ -18,9 +18,9 @@ public sealed class InfectionModeTests
     }
 
     [Fact]
-    public void Goal_wins_on_the_next_tick_and_duplicate_death_does_not_score()
+    public void Effective_kills_shorten_the_clock_once_per_death_without_ending_at_a_quota()
     {
-        var round = new InfectionRound([1], [2, 3], 2, 0);
+        var round = new InfectionRound([1], [2, 3], 0);
         round.Advance(1, 1);
         Assert.True(round.Death(2, 1, InfectionKillCause.Combat));
         Assert.False(round.Death(2, 1, InfectionKillCause.Combat));
@@ -29,14 +29,18 @@ public sealed class InfectionModeTests
         round.Death(3, 1, InfectionKillCause.Combat);
         Assert.Null(round.Result);
         round.Advance(3, 3);
-        Assert.Equal(InfectionResult.GuardsByKills, round.Result);
+        Assert.Null(round.Result);
+        Assert.Equal(299, round.Deadline);
+        round.Advance(4, 299);
+        round.Advance(5, 299.016);
+        Assert.Equal(InfectionResult.GuardsByTime, round.Result);
         Assert.Equal(2, round.Kills);
     }
 
     [Fact]
     public void Killing_the_last_guard_wins_for_infected_without_waiting_for_conversion_spawn()
     {
-        var round = new InfectionRound([1], [2, 3], 99, 0);
+        var round = new InfectionRound([1], [2, 3], 0);
         round.Advance(1, 1);
         round.Death(1, 2, InfectionKillCause.Combat);
         Assert.Equal(InfectionSide.Infected, round.Side(1));
@@ -50,15 +54,15 @@ public sealed class InfectionModeTests
     [InlineData(true, false)]
     [InlineData(false, true)]
     [InlineData(true, true)]
-    public void Last_guard_death_beats_kill_goal_and_deadline_in_the_same_tick(bool guardDiesFirst, bool deadline)
+    public void Last_guard_death_beats_shortened_and_normal_deadline_in_the_same_tick(bool guardDiesFirst, bool deadline)
     {
-        var round = new InfectionRound([1], [2, 3], 1, 0);
-        round.Advance(1, deadline ? 300 : 10);
+        var round = new InfectionRound([1], [2, 3], 0);
+        round.Advance(1, deadline ? 300 : 299.75);
         if (guardDiesFirst) round.Death(1, 2, InfectionKillCause.Combat);
         round.Death(2, 1, InfectionKillCause.Combat);
         if (!guardDiesFirst) round.Death(1, 2, InfectionKillCause.Combat);
         Assert.Null(round.Result);
-        round.Advance(2, deadline ? 300.016 : 10.016);
+        round.Advance(2, deadline ? 300.016 : 299.766);
         Assert.Equal(InfectionResult.Infected, round.Result);
         Assert.Equal(1, round.Kills);
         round.Advance(3, 310);
@@ -68,18 +72,19 @@ public sealed class InfectionModeTests
     [Fact]
     public void Later_tick_death_cannot_overturn_a_committed_guard_win()
     {
-        var round = new InfectionRound([1], [2, 3], 1, 0);
-        round.Advance(1, 1);
+        var round = new InfectionRound([1], [2, 3], 0);
+        round.Advance(1, 299.5);
         round.Death(2, 1, InfectionKillCause.Combat);
-        round.Advance(2, 2);
+        Assert.False(round.CanRespawn);
+        round.Advance(2, 299.516);
         Assert.False(round.Death(1, 3, InfectionKillCause.Combat));
-        Assert.Equal(InfectionResult.GuardsByKills, round.Result);
+        Assert.Equal(InfectionResult.GuardsByTime, round.Result);
     }
 
     [Fact]
     public void Only_guard_combat_against_infected_scores()
     {
-        var round = new InfectionRound([1, 8], [2, 3, 4, 5, 6, 7, 9], 2, 0);
+        var round = new InfectionRound([1, 8], [2, 3, 4, 5, 6, 7, 9], 0);
         round.Advance(1, 1);
         round.Death(2, 3, InfectionKillCause.Combat); // T on T
         round.Death(3, 3, InfectionKillCause.Combat); // suicide
@@ -92,6 +97,7 @@ public sealed class InfectionModeTests
         round.Death(9, 1, InfectionKillCause.Combat); // converted CT projectile in a later tick
         round.Advance(3, 3);
         Assert.Equal(0, round.Kills);
+        Assert.Equal(300, round.Deadline);
         Assert.Null(round.Result);
         Assert.Equal(InfectionKillCause.Combat, InfectionCombat.Classify("weapon_m4a1"));
         Assert.Equal(InfectionKillCause.Other, InfectionCombat.Classify("c4"));
@@ -101,7 +107,7 @@ public sealed class InfectionModeTests
     [Fact]
     public void Last_guard_disconnect_is_void_not_a_conversion_or_timeout_win()
     {
-        var round = new InfectionRound([1, 2], [3, 4, 5], 1, 0);
+        var round = new InfectionRound([1, 2], [3, 4, 5], 0);
         round.Advance(1, 299);
         round.Disconnect(1);
         round.Advance(2, 300);
@@ -139,7 +145,7 @@ public sealed class InfectionModeTests
         var request = new GameModeStartRequest("infection", "de_dust2", 15, new Dictionary<string, string>());
         Assert.False(InfectionModePolicy.Validate(request, "de_mirage", new()).Success);
         Assert.False(InfectionModePolicy.Validate(request with { Overrides = values }, "de_dust2", new()).Success);
-        Assert.False(InfectionModePolicy.Validate(request, "de_dust2", new(KillGoal: 0)).Success);
+        Assert.False(InfectionModePolicy.Validate(request, "de_dust2", new(GuardPercent: 0)).Success);
         Assert.True(InfectionModePolicy.Validate(request, "de_dust2", new()).Success);
     }
 }

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { clearAllFlowTimers } from './game-timers';
 import { createInitialSession, getSession, setSession } from './session-manager';
 import { registerSocketHandlers } from './socket-handlers';
+import { calculateScores } from './scoring';
 import { GamePhase, Player, WsEvents } from './types';
 
 class FakeSocket {
@@ -191,4 +192,23 @@ test('task hints can be revealed only when the selected task has non-empty hint 
     undercover.taskGrid!.A1.hint = 'look at the round timing';
     await socket.trigger(WsEvents.TASK_ACTION, { playerId: undercover.playerId, action: 'REQUEST_HINT', cellId: 'A1' });
     assert.equal(undercover.taskGrid!.A1.isHintUsed, true);
+});
+
+test('progressive task levels are cumulative and worth five points each, including completion', () => {
+    const session = createInitialSession();
+    session.matchOptions.undercoverModeEnabled = true;
+    const player = makePlayer('spy', 'A', {
+        gameRole: 'Undercover',
+        stats: { kills: 0, deaths: 0, assists: 0, damage: 0 },
+    });
+    session.players.spy = player;
+    for (const [count, points] of [0, 25, 45, 65].entries()) {
+        player.taskGrid = {
+            a: { cellId: 'a', description: '5/4N', type: 'count', level: 5, baseLevel: 5, extraLevel: 4,
+                nType: '5_4N_single', nMax: 3, nValue: count, isHintUsed: false,
+                status: count === 3 ? 'Complete' : 'Incomplete' },
+        };
+        calculateScores(session);
+        assert.equal(player.scoreBreakdown?.taskLevel, points);
+    }
 });

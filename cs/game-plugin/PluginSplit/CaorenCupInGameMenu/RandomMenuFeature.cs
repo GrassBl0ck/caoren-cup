@@ -324,7 +324,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             {
                 Text("random_discard_title" + binding.Slot, RandomMenuPresentation.CardTitle(binding.Card));
                 PaintDiscard(binding.Slot, binding.Card);
-                Text("random_discard_key" + binding.Slot, RandomActiveBinding.InputLabel(binding.Slot));
+                Text("random_discard_key" + binding.Slot, data.SkillKeys.Label(binding.Slot));
             }
             Text("random_discard_title4", RandomMenuPresentation.CardTitle(incoming));
             PaintDiscard(4, incoming);
@@ -506,6 +506,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
             Text("random_detail_category", card.CategoryLabel);
             PaintRandomCardArt(player, "random_detail_art", card);
             var skill = data.Skills.FirstOrDefault(skill => skill.Key == card.Key);
+            var binding = data.ActiveBindings.FirstOrDefault(entry => entry.Card.Key == card.Key);
+            var keyHint = binding is null ? "" : $"[{data.SkillKeys.Label(binding.Slot)}] ";
             // Reuse the detail action slot: selling is available only while active skills cannot be cast.
             var saleDelta = CurrentSaleQuote(menu, data);
             var showAction = skill is not null || saleDelta is not null;
@@ -513,7 +515,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             Hide("random_secondary_actions", !showAction && data.LockedKey.Length == 0);
             Text("random_skill_label", saleDelta is { } quote
                 ? RandomMenuPresentation.SaleLabel(quote, data.Coupons >= -quote, menu.SaleConfirmationRevision == data.Revision)
-                : skill is null ? "" : skill.Available ? "发动 · " + skill.Name : skill.Status);
+                : skill is null ? "" : keyHint + (skill.Available ? "发动 · " + skill.Name : skill.Status));
             var pages = RandomDescriptionRendering.Pages(card.Description(descriptionMode), colorNumbers, 36, 7);
             menu.DescriptionPage = Math.Clamp(menu.DescriptionPage, 0, pages.Count - 1);
             Text("random_detail_description", pages[menu.DescriptionPage].Plain);

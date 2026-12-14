@@ -6,11 +6,13 @@ internal readonly record struct InfectionSpawn(uint Player, uint Pawn, Infection
 // The token is minted only for a real, admitted round. This is the same reference for all consumers.
 internal sealed class InfectionRoundId(double deadline)
 {
-    internal double Deadline { get; } = deadline;
+    internal double StartedAt { get; } = deadline - InfectionRound.DurationSeconds;
+    internal double Deadline { get; private set; } = deadline;
+    internal void ReduceTimeForKill() => Deadline -= 0.5;
 }
 
 internal readonly record struct InfectionRoundState(InfectionRoundId Identity, bool Settling,
-    int InitialGuards, int LivingGuards, int Kills, int KillGoal)
+    int InitialGuards, int LivingGuards, int Kills)
 {
     internal double Deadline => Identity.Deadline;
     internal bool Accepting => !Settling;
@@ -46,7 +48,7 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
     private sealed class Session(InfectionRound rules, int initialGuards)
     {
         internal InfectionRound Rules { get; } = rules;
-        internal InfectionRoundId Identity { get; } = new(rules.Deadline);
+        internal InfectionRoundId Identity => Rules.Identity;
         internal int InitialGuards { get; } = initialGuards;
         internal Dictionary<uint, double> Respawns { get; } = [];
         internal Dictionary<uint, InfectionSpawn> Equipment { get; } = [];
@@ -62,12 +64,14 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
     internal bool Active { get; private set; }
     internal bool TeamsLocked => _round is not null;
     private bool _closing;
+    internal Func<bool>? WaitingForFirstGuide { get; init; }
+    private bool _guideCompleted;
     internal Action<InfectionRoundState>? RoundOpened { get; init; }
     internal Action? RoundClosing { get; init; }
     internal Action<uint>? PlayerExited { get; init; }
     internal Action<uint>? EffectiveKill { get; init; }
     internal InfectionRoundState? Round => _round is { } r ? new(r.Identity, _closing || !r.Rules.CanRespawn,
-        r.InitialGuards, r.Rules.LivingGuards, r.Rules.Kills, r.Rules.KillGoal) : null;
+        r.InitialGuards, r.Rules.LivingGuards, r.Rules.Kills) : null;
     internal int Kills => Round?.Kills ?? 0;
     internal double? Deadline => Round?.Deadline;
     internal InfectionSide Side(uint id) => _round?.Rules.Side(id) ?? InfectionSide.Observer;
@@ -77,6 +81,7 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
     internal void Stop()
     {
         Active = false;
+        _guideCompleted = false;
         _awaitingNativeRoundUntil = null;
         _nativeBootstrapAttempted = false;
         _nextRosterCheck = 0;
@@ -160,6 +165,17 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
     internal void Pulse(int tick, double now)
     {
         if (!Active || _closing) return;
+        if (!_guideCompleted)
+        {
+            if (WaitingForFirstGuide?.Invoke() == true)
+            {
+                // Native round events during reading are not playable rounds or bootstrap timeouts.
+                _roundStartTick = null;
+                _awaitingNativeRoundUntil = null;
+                return;
+            }
+            _guideCompleted = true;
+        }
         if (_round is not { } round)
         {
             if (_roundStartTick is int startTick)
@@ -265,7 +281,7 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         var order = roster.Select(p => p.Id).ToArray();
         shuffle(order);
         int guardCount = tuning.GuardCount(order.Length);
-        _round = new(new(order[..guardCount], order[guardCount..], tuning.KillGoal, now), guardCount);
+        _round = new(new(order[..guardCount], order[guardCount..], now), guardCount);
         RoundOpened?.Invoke(Round!.Value);
         foreach (var player in roster)
         {
@@ -282,6 +298,6 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
             foreach (var player in live) effects.Spawned(player, repeat: false, now, Live);
             effects.Pulse(now, live);
         }
-        host.Announce($"生化首测：{guardCount} 名 CT 守卫对 {order.Length - guardCount} 名 T 感染者；守住 5 分钟或有效击杀达到 {tuning.KillGoal} 次即获胜。");
+        host.Announce($"生化首测：{guardCount} 名 CT 守卫对 {order.Length - guardCount} 名 T 感染者；初始 5 分钟，每次有效击杀减 0.5 秒，倒计时结束时仍有守卫存活即获胜。");
     }
 }

@@ -1,6 +1,6 @@
 using System.Globalization;
 using CounterStrikeSharp.API;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 
 namespace CaorenDuel;
 
@@ -117,7 +117,7 @@ public sealed class DuelServerCvarScope
     {
         try
         {
-            var current = ConVar.Find(name)?.StringValue;
+            var current = ManagedCvarScope.ReadCurrentValue(name);
             return TryNormalizeSafeValue(current, out var normalized) ? normalized : fallback;
         }
         catch

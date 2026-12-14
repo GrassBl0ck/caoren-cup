@@ -37,10 +37,11 @@ public sealed class InfectionRuntimeTests
         internal int Tick;
         internal double Now;
 
-        internal Harness(int players, int goal = 100)
+        internal Harness(int players, Func<bool>? waiting = null)
         {
             for (uint i = 1; i <= players; i++) Host.Join(i, i == 1 ? InfectionSide.Guard : InfectionSide.Infected);
-            Runtime = new(Host, Host, Host, new InfectionTuning(KillGoal: goal, GuardPercent: 40), _ => { });
+            Runtime = new(Host, Host, Host, new InfectionTuning(GuardPercent: 40), _ => { })
+                { WaitingForFirstGuide = waiting };
             Runtime.Start();
         }
 
@@ -63,6 +64,33 @@ public sealed class InfectionRuntimeTests
             Host.Kill(victim);
             Runtime.Death(Tick, Now, victim, attacker, InfectionKillCause.Combat);
         }
+    }
+
+    [Fact]
+    public void Reading_never_consumes_combat_time_and_a_disconnect_does_not_bypass_the_live_quorum()
+    {
+        var waiting = true;
+        var h = new Harness(3, waiting: () => waiting);
+        h.Runtime.NativeRoundStarted(h.Tick);
+        h.Pulse(30);
+        h.Runtime.NativeRoundEnded(h.Now);
+        h.Pulse(90);
+        Assert.Null(h.Runtime.Round);
+        Assert.Empty(h.Host.Loadouts);
+        Assert.Equal(0, h.Host.NativeStarts);
+        h.Host.Roster.Remove(3);
+        waiting = false;
+        h.Pulse();
+        Assert.Equal(0, h.Host.NativeStarts);
+        h.Host.Join(3, InfectionSide.Infected);
+        h.Pulse(.3);
+        Assert.Equal(1, h.Host.NativeStarts);
+        h.Open();
+        Assert.Equal(300, h.Runtime.Deadline!.Value - (h.Now - .02), 4);
+        waiting = true;
+        h.Runtime.NativeRoundEnded(h.Now);
+        h.Open();
+        Assert.NotNull(h.Runtime.Round);
     }
 
     [Fact]
@@ -177,9 +205,25 @@ public sealed class InfectionRuntimeTests
     }
 
     [Fact]
+    public void Every_credited_kill_shortens_the_shared_deadline_without_shifting_event_start()
+    {
+        var h = new Harness(3);
+        h.Open();
+        var token = h.Runtime.Round!.Value.Identity;
+        var start = token.StartedAt;
+        h.Kill(2, 1);
+        Assert.Equal(start + 299.5, h.Runtime.Deadline!.Value, 6);
+        Assert.Same(token, h.Runtime.Round.Value.Identity);
+        Assert.Equal(start, token.StartedAt);
+        h.Pulse(299.5);
+        h.Pulse();
+        Assert.Equal(InfectionResult.GuardsByTime, Assert.Single(h.Host.Results));
+    }
+
+    [Fact]
     public void Settlement_is_sent_once_and_never_runs_the_old_respawn()
     {
-        var h = new Harness(players: 3, goal: 1);
+        var h = new Harness(players: 3);
         h.Open();
         h.Kill(2, 1);
         h.Kill(1, 3);
@@ -199,7 +243,7 @@ public sealed class InfectionRuntimeTests
     [Fact]
     public void Last_guard_disconnect_voids_the_round_and_cancels_pending_respawns()
     {
-        var h = new Harness(players: 3, goal: 1);
+        var h = new Harness(players: 3);
         h.Open();
         h.Kill(2, 1);
         h.Host.Roster.Remove(1);

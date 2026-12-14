@@ -13,6 +13,7 @@ import { EmailCodeService, VerificationEmail } from './email-codes';
 import { createTestLoginAccount } from './test-account-helper';
 import { registerBoardPages } from '../portal-routes';
 import { createInitialSession } from '../session-manager';
+import { profileHeartbeat } from './game-profile-sync';
 
 async function fixture() {
     const dir = fs.mkdtempSync(path.resolve(__dirname, '../../runtime/email-http-'));
@@ -240,6 +241,28 @@ test('age declaration precedes registration mail and unlocks existing accounts w
     assert.equal(room.data.state.players.guest.name, '公开昵称');
     assert.equal(room.data.state.players.guest.gameRole, undefined);
     assert.equal(JSON.stringify(room.data).includes('76561198000000041'), false);
+});
+
+test('only the bound account can publish three HUD keys; the room does not expose them', async t => {
+    const f = await fixture(); t.after(f.close);
+    const steamId = '76561198000000651';
+    const { account } = await createTestLoginAccount(f.service, { steamId, nickname: 'Player A' });
+    const session = await f.sessions.create(account.identityId, account.updatedAt);
+    const cookie = 'caoren_player_center=' + session.rawToken;
+    const route = '/api/player-center/desktop-room/skill-keys';
+    const keys = ['MOUSE5', 'N', 'KP_1'];
+    assert.equal((await f.request(route, { steamId, keys })).status, 401);
+    assert.equal((await f.request(route, { steamId: '76561198000000652', keys }, cookie)).status, 403);
+    for (const bad of [['K', 'K', ''], ['A'], ['+use', null, ''], ['MOUSE1', null, null], ['A;quit', 'B', 'C']]) {
+        assert.equal((await f.request(route, { steamId, keys: bad }, cookie)).status, 400);
+    }
+    assert.equal((await f.request(route, { steamId, keys }, cookie)).status, 200);
+    const forPlayer = () => profileHeartbeat(f.matchSession as any, [steamId], f.service)?.skillKeys;
+    assert.deepEqual(forPlayer(), { [steamId]: keys });
+    assert.equal(profileHeartbeat(f.matchSession as any, [], f.service)?.skillKeys, undefined);
+    assert.doesNotMatch((await f.request('/api/player-center/room', undefined, cookie)).text, /skillKeys|MOUSE5/);
+    assert.equal((await f.request(route, { steamId, keys: null }, cookie)).status, 200);
+    assert.equal(forPlayer(), undefined);
 });
 
 test('forgetting a device revokes its rotations and sessions while retaining another computer', async t => {

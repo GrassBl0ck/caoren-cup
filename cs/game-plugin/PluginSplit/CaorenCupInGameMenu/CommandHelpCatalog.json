@@ -2966,21 +2966,21 @@
     "Usage": [
       "/sp <t/ct/all> <整数或+增量/-减量>",
       "/sp swap",
-      "/sp <0|off|false|1|on|true>",
-      "/sp buy <1～5|y|n>",
-      ".sp <1|3|5|rand>"
+      "/sp <0|off|false|on|true>",
+      "/sp buy",
+      "/sp [1|3|5|r]"
     ],
     "Parameters": [
       "t/ct/all选择修改队伍；50 直接设为 50、+10 加 10、-5 扣 5，最低为 0。",
-      "swap交换双方技能点并清理本回合使用／购买状态。",
-      "0/off/false禁用并清空点数；1/on/true启用。",
-      "每点每名队员支付 600 元；购买需队友同意。y 同意，n 拒绝。.sp 消耗本队技能点。"
+      "swap交换双方技能点并清理本回合使用状态。",
+      "0/off/false禁用并清空点数；on/true启用。",
+      "/sp buy 本人付费为全队买 1 点，立即可用。每人每回合限购 2 点，基础价 $1200，己方每多 1 人加 $200。"
     ],
     "Examples": [
       "/sp ct +10"
     ],
     "Notes": [
-      "只在非对称竞技中使用。进入时默认开启，退出后点数和待确认购买清空。"
+      "只在非对称竞技中使用。进入时默认开启，退出后点数清空。"
     ],
     "Sources": [
       "game-plugin/PluginSplit/CaorenCupGamemode_Unbalanced/SkillPoints.cs"
@@ -3025,18 +3025,18 @@
           "Text": " "
         },
         {
-          "Text": "<0|off|false|1|on|true>",
+          "Text": "<0|off|false|on|true>",
           "Parameter": 0
         }
       ],
       [
         {
-          "Text": "/sp buy <1～5|y|n>"
+          "Text": "/sp buy"
         }
       ],
       [
         {
-          "Text": ".sp <1|3|5|rand>"
+          "Text": "/sp [1|3|5|r]"
         }
       ]
     ],
@@ -3063,7 +3063,7 @@
           "Parameter": 0
         },
         {
-          "Text": "交换双方技能点并清理本回合使用／购买状态。"
+          "Text": "交换双方技能点并清理本回合使用状态。"
         }
       ],
       [
@@ -3075,7 +3075,7 @@
           "Text": "禁用并清空点数；"
         },
         {
-          "Text": "1/on/true",
+          "Text": "on/true",
           "Parameter": 0
         },
         {
@@ -3084,7 +3084,7 @@
       ],
       [
         {
-          "Text": "每点每名队员支付 600 元；购买需队友同意。y 同意，n 拒绝。.sp 消耗本队技能点。"
+          "Text": "/sp buy 本人付费为全队买 1 点，立即可用。每人每回合限购 2 点，基础价 $1200，己方每多 1 人加 $200。"
         }
       ]
     ],

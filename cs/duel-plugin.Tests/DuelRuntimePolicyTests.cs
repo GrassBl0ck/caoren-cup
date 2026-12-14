@@ -33,6 +33,22 @@ public sealed class DuelRuntimePolicyTests
     public void Engine_round_limit_allows_native_post_match_at_configured_total() =>
         Assert.Equal(36, DuelRuntimePolicy.EngineRoundLimit(36));
 
+    [Theory]
+    [InlineData("9", "9")]
+    [InlineData(null, "15")]
+    public void Duel_has_no_round_freeze_and_restores_the_previous_server_setting(string? previous, string restored)
+    {
+        var commands = new List<string>();
+        var scope = new DuelServerCvarScope((name, fallback) => name == "mp_freezetime" ? previous ?? fallback : fallback, commands.Add);
+
+        scope.Apply(DuelRuntimePolicy.BuildWarmupCvarPlan(20));
+        scope.Apply(DuelRuntimePolicy.BuildCvarPlan(new DuelGameConfig(0, 16, 0)));
+        scope.RestoreAll();
+
+        Assert.Equal(["mp_freezetime 0", "mp_freezetime 0", $"mp_freezetime {restored}"],
+            commands.Where(command => command.StartsWith("mp_freezetime ", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Cvar_plan_contains_native_post_match_and_duel_safety_settings()
     {

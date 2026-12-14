@@ -257,6 +257,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         {
             CanExchange = view.CanExchange && (p.InGameMoneyServices?.Account ?? 0) >= view.ExchangeCost,
             CanSkip = view.CanSkip && IsDraftFreeze(rules),
+            SkillKeys = RandomSkillKeyDirectory.Read(p.SteamID),
             CanSellBuffs = p.PawnIsAlive && _match.RoundOpen && IsDraftFreeze(rules)
                 && view.PendingActiveCard is null,
             Skills = view.ActiveBindings.Select(binding =>

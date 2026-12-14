@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const net = require('node:net');
 const { createHash, randomUUID } = require('node:crypto');
-const { inspectConfig, supported } = require('./cs2-key-config');
+const { inspectConfig, supported, visibleKeys } = require('./cs2-key-config');
 
 const actions = new Map([
   ['inspect', ['查看战斗 HUD', '+crc_inspect', 'css_crchud_open', 'css_crchud_close']],
@@ -29,10 +29,17 @@ const labels = new Map(Object.entries({
   '+voicerecord': '语音通话', '+lookatweapon': '检视武器', '+use': '使用', '+reload': '换弹',
   '+showscores': '记分板', drop: '丢弃武器', buymenu: '购买菜单', player_ping: '标记',
   lastinv: '上次使用的武器', toggleconsole: '打开控制台', messagemode: '全体聊天', messagemode2: '队内聊天',
+  invnext: '下一件装备', invprev: '上一件装备', radio: '无线电', '+radialradio': '快捷轮盘',
+  '+radialradio2': '快捷轮盘 2', switchhands: '切换持枪手', '+spray_menu': '喷漆',
+  teammenu: '选择队伍', show_loadout_toggle: '显示装备', cancelselect: '取消选择',
+  autobuy: '自动购买', rebuy: '重新购买', jpeg: '截图', cs_quit_prompt: '退出提示', sellbackall: '退款',
 }));
+const important = new Set(['+attack', '+attack2', '+jump', '+duck', '+sprint', '+forward', '+back', '+left',
+  '+right', '+use', '+reload', '+voicerecord', '+showscores', 'toggleconsole', 'messagemode', 'messagemode2']);
 for (const [name, command] of actions.values()) labels.set(command, name);
 
 const modeFor = id => actions.get(id)[4] || null;
+const needsHold = id => Boolean(actions.get(id)[2]);
 const canShare = (a, b) => modeFor(a) && modeFor(b) && modeFor(a) !== modeFor(b);
 const modeCommandPrefix = 'css_cckey ';
 const managedCommand = ids => ids.length === 1 && !modeFor(ids[0])
@@ -59,6 +66,43 @@ function labelFor(cmd) {
   const modeActions = modeCommandActions(normalized);
   return labels.get(normalized) || (modeActions ? actionNames(modeActions)
     : /^slot\d+$/.test(normalized) ? '装备栏 ' + normalized.slice(4) : cmd);
+}
+
+// The map is a preview of saved settings. Review reads the selected key again before any change.
+function describeKey(key, command, row) {
+  const assigned = row?.actions.length ? actionNames(row.actions) : '';
+  const known = restorable(command);
+  const name = known ? labelFor(command) : null;
+  const label = known ? (command && name === command ? '自定义指令' : name || '未绑定') : '无法确认原绑定';
+  if (!supported.has(key)) return { kind: 'locked', label };
+  if (!known) return { kind: 'unknown', label };
+  if (assigned) {
+    const changed = command !== row.original && !owns(row, command);
+    if (changed) return { kind: 'changed', label: label + ' · 与草台杯设置不同，请重新确认' };
+    return { kind: 'assigned', label: assigned + (command && !owns(row, command) ? ' · 原用途：' + label : '') };
+  }
+  if (!command) return { kind: 'free', label };
+  return { kind: important.has(command.toLowerCase()) ? 'important' : 'occupied', label };
+}
+
+function activeSlots(keys) {
+  const matches = [[], [], []];
+  let uncertain = false;
+  for (const key of supported) {
+    const raw = keys.get(key);
+    if (typeof raw !== 'string') { uncertain = true; continue; }
+    const command = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+    const direct = /^css_rbcast ([123])$/.exec(command);
+    const route = modeCommandActions(command)?.find(id => id.startsWith('rb-'));
+    const slot = direct?.[1] || route?.slice(3);
+    if (slot) matches[Number(slot) - 1].push(key);
+    else if (/crc_rb(?:voice|inspect)|css_rbcast|\brb-[123]\b/.test(command)) uncertain = true;
+  }
+  // Null means unknown or ambiguous; an empty string means no bind on any supported key.
+  return matches.map(found => {
+    if (found.length === 1) return found[0];
+    return found.length || uncertain ? null : '';
+  });
 }
 const header = '// CaorenCup generated key bindings';
 const cfgName = id => 'caorencup_keys_' + id + '.cfg';
@@ -136,14 +180,33 @@ class GameKeybinds {
 
   async list(steam) {
     const state = await this.load(steam.steamId);
-    return { steamId: steam.steamId, persona: steam.personaName, running: steam.running, actions: [...actions].map(([id, [name]]) => ({
-      id, name, hold: id === 'inspect' || id === 'match', admin: id === 'admin' || id === 'match',
-      mode: modeFor(id), key: Object.keys(state).find(k => state[k].actions.includes(id)) || null,
-    })) };
+    let keys;
+    try { ({ keys } = await this.inspect(steam)); }
+    catch { keys = new Map(); } // Keep existing assignments visible and clearable even when Steam is unavailable.
+    const layout = Object.fromEntries([...visibleKeys].map(key => [key, describeKey(key, keys.get(key), state[key])]));
+    const live = steam.running && !steam.perfectWorld ? activeSlots(keys) : null;
+    return {
+      steamId: steam.steamId, persona: steam.personaName, running: steam.running, layout, live,
+      actions: [...actions].map(([id, [name]]) => ({
+        id, name, hold: needsHold(id), admin: id === 'admin' || id === 'match',
+        mode: modeFor(id), key: Object.keys(state).find(k => state[k].actions.includes(id)) || null,
+      })),
+    };
+  }
+
+  async activeSkillKeys(steam) {
+    if (!steam.running || steam.perfectWorld) return null;
+    try {
+      const { keys } = await this.inspect(steam);
+      return activeSlots(keys);
+    } catch {
+      return [null, null, null];
+    }
   }
 
   async review(steam, id, key, state) {
     if (!actions.has(id) || (key !== null && !supported.has(key))) throw Error('不支持此动作或按键。');
+    if (key?.startsWith('MWHEEL') && needsHold(id)) throw Error('此操作需要按住，请换一个键。');
     const oldKey = Object.keys(state).find(k => state[k].actions.includes(id));
     if (!key && !oldKey) return { unchanged: true };
     let current = '';
@@ -151,7 +214,7 @@ class GameKeybinds {
     if (key) {
       let snapshot;
       try { snapshot = await this.inspect(steam); }
-      catch { throw Error('无法确认原绑定。请检查 Steam 和 CS2 的配置，或换一个键。'); }
+      catch { throw Error('无法确认原绑定。请确认 Steam 已登录并重新打开游戏键位。'); }
       current = snapshot.keys.get(key);
       if (typeof current !== 'string') throw Error('无法确认这个键的原绑定，请换一个键。');
       if (!restorable(current)) {
@@ -165,7 +228,8 @@ class GameKeybinds {
       }
     }
     const stamp = createHash('sha256').update(JSON.stringify([steam.steamId, id, key, current, state])).digest('hex');
-    return { stamp, current, label: labelFor(current), occupiedBy: actionNames(conflicts), sharedWith: actionNames(shared),
+    return { stamp, current, label: labelFor(current), important: important.has(current.toLowerCase()),
+      occupiedBy: actionNames(conflicts), sharedWith: actionNames(shared),
       oldKey, retained: oldKey ? actionNames(state[oldKey].actions.filter(item => item !== id)) : '',
       restore: oldKey ? state[oldKey].original : null, restoreLabel: oldKey ? labelFor(state[oldKey].original) : null };
   }

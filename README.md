@@ -6,7 +6,7 @@
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.1/CaotaiCupClient-Setup-v2.8.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.5 发行说明](docs/releases/v2.8.5.md)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.6/CaotaiCupClient-Setup-v2.8.6.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.6 发行说明](docs/releases/v2.8.6.md)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
@@ -24,12 +24,14 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ### 游戏模式与娱乐功能
 
+游戏内开赛时，管理员用 `/gm <模式>` 选择一次。准备期间换图、改参数或开赛检查未通过，处理好后直接用 `/gm start` 或 `/<模式名> start` 开始，例如 `/random start`。用 `/gm stop` 取消准备。
+
 | 内容 | 简介 |
 |---|---|
 | 竞技模式 | 切回默认竞技规则，统一管理模式状态与比赛配置。 |
 | 规则轮盘 | 默认每个正式回合抽一组相容的规则，合计 7 点影响力。卡牌在双轨上分批揭晓，`/chaosinfo` 可查本组。主持人可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 限定条数。 |
 | 非对称竞技 | 双方可以人数不同；技能点只在此模式启用时使用。 |
-| 单挑 | 管理员在游戏内用 `/gm duel` 选择、`/gm start` 开始；玩家用 `/gm duel help` 查规则。网页只能查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
+| 单挑 | 管理员用 `/gm duel` 选择一次，换图、改回合后用 `/duel start` 或 `/gm start` 开始。玩家用 `/gm duel help` 查规则。网页只能查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
 | 异能模式 | 网页职业 Ban/Pick、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
 | 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |

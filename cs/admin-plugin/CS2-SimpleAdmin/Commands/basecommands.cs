@@ -5,7 +5,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
-using CounterStrikeSharp.API.Modules.Cvars;
+using CaorenCup.Features;
 using CounterStrikeSharp.API.Modules.Entities;
 using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -1062,7 +1062,7 @@ public partial class CS2_SimpleAdmin
     [RequiresPermissions("@css/cvar")]
     public void OnCvarCommand(CCSPlayerController? caller, CommandInfo command)
     {
-        var cvar = ConVar.Find(command.GetArg(1));
+        var cvar = ManagedCvarScope.FindVariable(command.GetArg(1));
         var callerName = caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
 
         if (cvar == null)

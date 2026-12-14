@@ -14,7 +14,7 @@ internal static class InfectionHudRelay
             _ => null,
         };
         InfectionHudEvent? active = title is not null && effect is { SecondsLeft: > 0 } ev ? new(title, ev.SecondsLeft) : null;
-        return new(round.Deadline - now, round.LivingGuards, round.Kills, round.KillGoal, active);
+        return new(round.Deadline - now, round.LivingGuards, round.Kills, active);
     }
 
     internal static InfectionHudPlayer Player(InfectionHudRecipient recipient, InfectionSide side,

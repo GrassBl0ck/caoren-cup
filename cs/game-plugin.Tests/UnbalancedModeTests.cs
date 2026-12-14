@@ -7,6 +7,42 @@ namespace CaorenCup.GamePlugin.Tests;
 public class UnbalancedModeTests
 {
     [Fact]
+    public void Individual_purchases_use_team_size_and_reset_each_round()
+    {
+        Assert.Equal(1200, SkillPoints.PointPrice(3, 5));
+        Assert.Equal(1200, SkillPoints.PointPrice(4, 4));
+        Assert.Equal(1600, SkillPoints.PointPrice(5, 3));
+        var points = new SkillPoints();
+        points.EnterMode();
+        int cash = 5000;
+        Assert.False(points.TryPurchase(1, 1200, 1199, _ => Assert.Fail()));
+        Assert.True(points.TryPurchase(1, 1200, cash, x => cash = x));
+        Assert.True(points.TryPurchase(1, 1200, cash, x => cash = x));
+        Assert.False(points.TryPurchase(1, 1200, cash, _ => Assert.Fail()));
+        Assert.Equal(2600, cash);
+        Assert.True(points.TryPurchase(2, 1200, 1200, x => Assert.Equal(0, x)));
+        points.BeginLive();
+        Assert.True(points.TryPurchase(1, 1200, cash, x => cash = x));
+    }
+
+    [Theory]
+    [InlineData("1", true)]
+    [InlineData("3", true)]
+    [InlineData("5", true)]
+    [InlineData("r", true)]
+    [InlineData("rand", true)]
+    [InlineData("buy", true)]
+    [InlineData("on", false)]
+    [InlineData("off", false)]
+    [InlineData("swap", false)]
+    [InlineData("ct", false)]
+    public void Chat_spending_does_not_repurpose_console_or_admin_commands(string action, bool playerAction)
+    {
+        Assert.Equal(playerAction, SkillPoints.IsPlayerAction(true, action));
+        Assert.False(SkillPoints.IsPlayerAction(false, action));
+    }
+
+    [Fact]
     public void Selecting_is_inert_and_skill_points_follow_match_lifetime()
     {
         var changes = new List<string>();

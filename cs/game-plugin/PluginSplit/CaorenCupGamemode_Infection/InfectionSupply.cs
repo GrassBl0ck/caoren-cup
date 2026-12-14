@@ -25,7 +25,7 @@ internal sealed class InfectionSupply(InfectionEquipment equipment, IInfectionSu
     {
         Close();
         _round = round;
-        _due = round.Deadline - InfectionRound.DurationSeconds + interval;
+        _due = round.StartedAt + interval;
         _count = 0;
     }
 

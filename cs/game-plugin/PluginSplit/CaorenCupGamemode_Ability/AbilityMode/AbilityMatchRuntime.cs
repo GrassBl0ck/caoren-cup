@@ -97,8 +97,14 @@ public sealed record SeatSyncResult(
 
 public sealed class AbilitySeatState
 {
+    private readonly Dictionary<string, int> _purchases;
+
     public AbilitySeatState(AbilitySyncSeat source, AbilityDefinition definition)
+        : this(source, definition, new(StringComparer.Ordinal)) { }
+
+    internal AbilitySeatState(AbilitySyncSeat source, AbilityDefinition definition, Dictionary<string, int> purchases)
     {
+        _purchases = purchases;
         SeatId = source.PlayerId;
         PlayerId = source.PlayerId;
         CurrentSteamId = source.SteamId;
@@ -129,7 +135,20 @@ public sealed class AbilitySeatState
 
     internal void SetCharge(int value) => Charge = Math.Clamp(value, 0, Definition.ChargeCap);
     public void MarkAbilityUsed() => AbilityUsedThisRound = true;
-    public void MarkChargePurchased() => ChargePurchasedThisRound = true;
+    public int NextChargePrice => checked(1000 + 500 * _purchases.GetValueOrDefault(CurrentSteamId));
+
+    public void MarkChargePurchased()
+    {
+        _purchases[CurrentSteamId] = _purchases.GetValueOrDefault(CurrentSteamId) + 1;
+        ChargePurchasedThisRound = true;
+    }
+
+    internal void UndoChargePurchase()
+    {
+        if (!ChargePurchasedThisRound) return;
+        _purchases[CurrentSteamId]--;
+        ChargePurchasedThisRound = false;
+    }
 
     public string BeginLife(string roundKey)
     {
@@ -163,7 +182,7 @@ public sealed class AbilityMatchState
         ContentDigest = config.ContentDigest;
         Seats = config.Seats.ToDictionary(
             seat => seat.PlayerId,
-            seat => new AbilitySeatState(seat, catalog.Get(seat.AbilityId)),
+            seat => new AbilitySeatState(seat, catalog.Get(seat.AbilityId), Purchases),
             StringComparer.Ordinal);
     }
 
@@ -175,6 +194,8 @@ public sealed class AbilityMatchState
     public AbilityRuntimeLifecycle Lifecycle { get; internal set; } = AbilityRuntimeLifecycle.Armed;
     public string? CurrentRoundKey { get; internal set; }
     public Dictionary<string, AbilitySeatState> Seats { get; }
+    // Prices belong to a participant, not the seat a substitute happens to occupy.
+    internal Dictionary<string, int> Purchases { get; } = new(StringComparer.Ordinal);
     internal HashSet<string> SettledLives { get; } = new(StringComparer.Ordinal);
     internal HashSet<string> SettledRounds { get; } = new(StringComparer.Ordinal);
 }
@@ -304,7 +325,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
             return new(false);
 
         victim.IsAlive = false;
-        Charges.Add(victim, 1, ChargeReason.Death);
+        Charges.Add(victim, 2, ChargeReason.Death);
         if (attackerSeatId is not null
             && attackerSeatId != victimSeatId
             && State.Seats.TryGetValue(attackerSeatId, out var attacker)
@@ -322,7 +343,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
         if (outcome is not (RoundOutcome.TeamAWin or RoundOutcome.TeamBWin)) return new(true);
         var winner = outcome == RoundOutcome.TeamAWin ? "A" : "B";
         foreach (var seat in State.Seats.Values)
-            Charges.Add(seat, seat.RosterTeam == winner ? 1 : 2,
+            Charges.Add(seat, 1,
                 seat.RosterTeam == winner ? ChargeReason.RoundWin : ChargeReason.RoundLoss);
         return new(true);
     }
@@ -363,14 +384,16 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
             if (state.Seats.TryGetValue(seatId, out var existing))
             {
                 if (existing.AbilityId == source.AbilityId && existing.RosterTeam == source.RosterTeam) continue;
-                var replacement = new AbilitySeatState(source, definition);
+                var replacement = new AbilitySeatState(source, definition, state.Purchases);
                 replacement.SetCharge(Math.Min(existing.Charge, definition.ChargeCap));
+                if (replacement.CurrentSteamId == existing.CurrentSteamId)
+                    replacement.RestorePerRoundFlags(existing.AbilityUsedThisRound, existing.ChargePurchasedThisRound);
                 state.Seats[seatId] = replacement;
                 updated.Add(seatId);
                 continue;
             }
 
-            state.Seats[seatId] = new AbilitySeatState(source, definition);
+            state.Seats[seatId] = new AbilitySeatState(source, definition, state.Purchases);
             added.Add(seatId);
         }
 

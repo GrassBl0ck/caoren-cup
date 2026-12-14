@@ -79,7 +79,7 @@ internal static class PluginHelpCatalog
     {
         yield return $"{mode.DisplayName}（/{mode.Id}）指令";
         yield return mode.WaitingOnly ? $"/gm {mode.Id}：由管理员切入，立即运行。"
-            : $"/gm {mode.Id}：由管理员选择；/gm start 开始热身。";
+            : $"/gm {mode.Id}：管理员选择一次，换图或修改设置后用 /{mode.Id} start 或 /gm start 开始热身。";
         switch (mode.Id)
         {
             case "chaos":

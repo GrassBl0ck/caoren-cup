@@ -82,9 +82,10 @@ public sealed partial class CaorenCupCorePlugin
     {
         if (player is null) return;
         CaorenCupChat.PrintHelpToChat(player, "=== 草台杯 总指令菜单 ===");
+        CaorenCupChat.PrintHelpToChat(player, "用 / 开头隐藏指令原文，改用英文句点 . 则保留在当前聊天频道。");
         CaorenCupChat.PrintHelpToChat(player, "/mod（/mods、/modifications）：规则与效果指令目录");
         CaorenCupChat.PrintHelpToChat(player, "/gm（/gamemode）：比赛模式帮助；模式操作仅限管理员");
-        CaorenCupChat.PrintHelpToChat(player, "/crhp（或 .hp）：查询本回合造成的伤害");
+        CaorenCupChat.PrintHelpToChat(player, "/crhp：查询本回合造成的伤害");
         CaorenCupChat.PrintHelpToChat(player, "/cm（/crcmenu）：打开玩家菜单");
         CaorenCupChat.PrintHelpToChat(player, "/status [模块名]：查看模块状态；不填列出已加载的模块");
         CaorenCupChat.PrintHelpToChat(player, "/save_plu：保存配置");
@@ -439,14 +440,15 @@ public sealed partial class CaorenCupCorePlugin
             local?.HandleCommand(["help"], GameModes.State, line => CaorenCupCommandHelp.ReplyLine(player, line));
             return;
         }
-        if (args[0].Equals("start", StringComparison.OrdinalIgnoreCase))
-        {
-            Reply(player, "请先用 /gm <模式> 选择，再用 /gm start 开赛。");
-            return;
-        }
         if (!HasRoot(player))
         {
             Reply(player, "你没有权限修改模式设置。");
+            return;
+        }
+        if (args[0].Equals("start", StringComparison.OrdinalIgnoreCase))
+        {
+            var start = StartNamedMode(modeId, args.Length);
+            if (!start.Success) Reply(player, start.Message);
             return;
         }
         if (local is not null)
@@ -471,6 +473,17 @@ public sealed partial class CaorenCupCorePlugin
         }
         var result = runtime.SetOverrides(modeId, options, webSource: false);
         if (!result.Success) Reply(player, result.Message);
+    }
+
+    internal GameModeResult StartNamedMode(string modeId, int argumentCount)
+    {
+        if (argumentCount != 1) return GameModeResult.Fail($"用法：/{modeId} start");
+        if (CaorenCupGameModeRegistry.Find(modeId) is ICaorenCupWaitingModeProvider)
+            return GameModeResult.Fail($"等人模式用 /gm {modeId} 直接进入，无需开赛。");
+        if (CaorenCupMatchAdministration.Hosted is not null || CaorenCupMatchAuthority.IsOwnedOutsideCore)
+            return GameModeResult.Fail("其他模式正在控制比赛，暂不能开赛。");
+        if (GameModes.State.ModeId != modeId) return GameModeResult.Fail($"请先用 /gm {modeId} 选择该模式。");
+        return ApplyMatchAdminAction(new(MatchAdminAction.Start));
     }
 
     private void OnClientModeKey(CCSPlayerController? player, CommandInfo info)

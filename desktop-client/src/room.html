@@ -141,18 +141,38 @@
   <dialog id="keybinds-dialog" aria-labelledby="keybinds-title">
     <header class="sheet-heading sheet-heading-actions">
       <h2 id="keybinds-title">游戏键位</h2>
+      <span id="keybinds-account"></span>
       <button id="keybinds-close" class="dialog-close" data-room-icon="close" type="button" aria-label="关闭" title="关闭"></button>
     </header>
-    <div class="sheet-content">
-      <p id="keybinds-account"></p>
-      <p>从草台杯客户端下次启动 CS2 时生效。</p>
-      <div id="keybinds-list"></div>
-      <p id="keybinds-status" role="status" aria-live="polite"></p>
+    <div id="keybinds-map" hidden>
+      <div class="key-map-bar">
+        <div class="key-legend">
+          <span data-kind="free">空闲</span><span data-kind="assigned">草台杯</span>
+          <span data-kind="occupied">已占用</span><span data-kind="important">重要操作</span>
+          <span data-kind="unknown">未知或不可选</span>
+        </div>
+        <p id="keybinds-detail"></p>
+      </div>
+      <div class="key-map-scroll">
+        <div id="keybinds-devices" aria-label="键盘和鼠标"></div>
+      </div>
     </div>
-    <div class="dialog-actions">
-      <button id="keybinds-cancel" type="button" hidden>取消选择</button>
-      <button id="keybinds-save" type="button" class="primary" hidden>保存</button>
+    <div class="key-workspace">
+      <div id="keybinds-list" aria-label="可绑定的动作"></div>
+      <section class="key-guide" aria-labelledby="keybinds-action">
+        <h3 id="keybinds-action">选择要绑定的动作</h3>
+        <p id="keybinds-instructions">点击动作旁的按键，再按实体键或点上方键鼠图。三个主动技能键可以分别选择。</p>
+        <p id="keybinds-help">按键没反应？客户端可能没识别到这个键，请换一个键试试。</p>
+        <div id="keybinds-suggestions" hidden></div>
+        <label id="keybinds-recommendation-options" hidden><input type="checkbox" id="keybinds-keyboard-only">只推荐键盘按键</label>
+        <p id="keybinds-status" role="status" aria-live="polite"></p>
+        <div class="key-actions">
+          <button id="keybinds-cancel" type="button" hidden>取消选择</button>
+          <button id="keybinds-save" type="button" class="primary" hidden>保存</button>
+        </div>
+      </section>
     </div>
+    <p class="key-footnote">下次从客户端启动 CS2 时生效。保持登录并绑定 Steam，游戏内会同步显示三个技能键。</p>
   </dialog>
   <dialog id="force-dialog" aria-labelledby="force-title">
     <header class="sheet-heading"><h2 id="force-title">确认强制准备</h2></header>

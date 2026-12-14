@@ -388,6 +388,21 @@ function render() {
   publishPlayerAction();
 }
 
+let lastKeySync;
+async function syncSkillKeys(active) {
+  if (!active?.ok || !account || !bindings?.steamIds?.includes(active.steamId)) return;
+  const payload = { steamId: active.steamId, keys: active.skillKeys ?? null };
+  const signature = JSON.stringify(payload);
+  if (payload.keys === null && lastKeySync?.steamId !== active.steamId) return;
+  if (lastKeySync?.signature === signature && Date.now() - lastKeySync.at < 20000) return;
+  try {
+    const result = await desktop.roomRequest('skillKeys', payload);
+    if (result.body.success && steam === active) {
+      lastKeySync = payload.keys === null ? undefined : { signature, steamId: active.steamId, at: Date.now() };
+    }
+  } catch { /* The next Steam refresh retries; missing hints never block joining. */ }
+}
+
 async function updateSteam() {
   const request = ++steamCheck;
   const epoch = viewEpoch;
@@ -397,6 +412,7 @@ async function updateSteam() {
   if (epoch !== viewEpoch || request !== steamCheck) return;
   const avatarChanged = steam?.avatarSrc !== result.avatarSrc;
   steam = result;
+  void syncSkillKeys(result);
   render();
   if (avatarChanged && avatarMode === 'steam' && byId('profile-dialog').open) void drawProfileAvatar();
   void syncSteamAvatar();
@@ -539,6 +555,7 @@ async function connect() {
     if (matchId !== room?.state.matchId) return;
     if (result.ok) {
       requestedConnectionAt = Date.now();
+      void updateSteam();
       if (pendingJoin || result.keyNotice) feedback(['已发出连接请求，等待游戏服确认入服。', result.keyNotice].filter(Boolean).join(' '));
       return;
     }
@@ -1065,6 +1082,6 @@ byId('onboarding-action').onclick = async () => {
 window.addEventListener('focus', () => { if (account) void updateSteam(); void refresh(); void refreshBulletin(); });
 void refreshBulletin();
 setInterval(refreshBulletin, 30_000);
-setInterval(() => { if (account && !document.hidden) void updateSteam(); }, 30_000);
+setInterval(() => { if (account && (!document.hidden || inRoom || steam?.cs2Running)) void updateSteam(); }, 30_000);
 void refresh();
 setInterval(() => { if (inRoom) void refresh(); }, 2500);

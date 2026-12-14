@@ -466,7 +466,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                         html += ownSeat.onExpectedSide ? '<p>你已准备。</p>' : '<p>已确认，等待你进服并加入指定队伍。</p>';
                     } else {
                         html += '<button class="primary-btn" data-room-icon="ready" onclick="readyForMatch()">准备</button>';
-                        html += '<p>也可以在游戏里输入 <code>.r</code>。</p>';
+                        html += '<p>也可以在游戏里输入 <code>/r</code>。</p>';
                     }
                 }
             }
@@ -1773,21 +1773,21 @@ if (window._caorenModifiersEnabled !== true) {
 
                 if (!undercoverEnabled) {
                     if (state.matchOptions?.matchRuntimeEnabled === true && state.matchOptions?.matchController === 'caoren') {
-                        html += '<p style="text-align:center;color:#607086;">本局由草人杯比赛运行时管理；不使用 MatchZy <code>.start</code>。</p>';
+                        html += '<p style="text-align:center;color:#607086;">本局由草人杯比赛运行时管理；不使用 MatchZy <code>/start</code>。</p>';
                     } else if (abilityPreGameDecision.showMatchStartGuidance) {
                         if (isAdmin) {
-                            html += '<div style="background:#e8f5e9; padding:15px; border:1px solid #a5d6a7; border-radius:8px;"><h4 style="margin-top:0;color:#2e7d32;">普通比赛模式</h4><p>卧底模式已关闭。本局不会分配卧底/侦探身份，不需要发放身份，也不会生成卧底任务。</p><p style="margin-bottom:0;">标准竞技不再要求网页准备；请确认玩家已绑定、分队无误，然后由管理员在游戏内输入 MatchZy <code>.start</code> 开始比赛。</p></div><hr>';
+                            html += '<div style="background:#e8f5e9; padding:15px; border:1px solid #a5d6a7; border-radius:8px;"><h4 style="margin-top:0;color:#2e7d32;">普通比赛模式</h4><p>卧底模式已关闭。本局不会分配卧底/侦探身份，不需要发放身份，也不会生成卧底任务。</p><p style="margin-bottom:0;">标准竞技不再要求网页准备；请确认玩家已绑定、分队无误，然后由管理员在游戏内输入 MatchZy <code>/start</code> 开始比赛。</p></div><hr>';
                         }
 
                         html += '<h3 style="text-align:center; color:#2e7d32;">本局为普通比赛模式</h3>';
-                        html += '<p style="text-align:center; color:#607086;">不会出现卧底任务、侦探问答或赛后指认；玩家绑定并站到对应队伍后，等待管理员在游戏内使用 MatchZy <code>.start</code> 开赛。</p>';
+                        html += '<p style="text-align:center; color:#607086;">不会出现卧底任务、侦探问答或赛后指认；玩家绑定并站到对应队伍后，等待管理员在游戏内使用 MatchZy <code>/start</code> 开赛。</p>';
 
                         html += '<div style="text-align:center; margin-top:30px; border-top:1px dashed #ccc; padding-top:20px;">';
                         if (currentPlayer?.role !== 'Admin' && currentPlayer?.role !== 'Spectator') {
                             html += '<h3 style="color:#1565c0;">请回到游戏内等待管理员开赛</h3>';
-                            html += '<p style="color:#64748b;">不需要输入 <code>.r</code>，也不需要点击网页准备。</p>';
+                            html += '<p style="color:#64748b;">不需要输入 <code>/r</code>，也不需要点击网页准备。</p>';
                         } else {
-                            html += isCompetitiveMatchzyState(state) ? '<h3>确认无误后，在游戏内输入 <code>.start</code></h3>' : '<h3>确认无误后，使用开始 Warmup 或 <code>/gamemode start</code></h3>';
+                            html += isCompetitiveMatchzyState(state) ? '<h3>确认无误后，在游戏内输入 <code>/start</code></h3>' : '<h3>确认无误后，使用开始 Warmup 或 <code>/gamemode start</code></h3>';
                         }
                         html += '<p style="color:#888; font-size:14px; margin-top:15px;">比赛开始后，网页会自动进入正式比赛阶段。</p></div>';
                     }

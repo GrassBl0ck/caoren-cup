@@ -8,6 +8,7 @@ using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Logging;
+using Vector3 = System.Numerics.Vector3;
 
 namespace CaorenCup.Gamemodes.Deathmatch;
 
@@ -19,6 +20,8 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     private const uint HideRoundClock = 1u << 5;
     private readonly PurchasedLoadouts _loadouts = new();
     private readonly HashSet<ulong> _weaponPrompted = [];
+    private readonly Dictionary<ulong, Vector3> _lastSpawn = [];
+    private Vector3[]? _spawnPoints;
     private readonly HashSet<uint> _clockHiddenOn = [];
     private (uint Proxy, int Duration)? _originalClock;
     private int? _originalInfiniteAmmo;
@@ -62,7 +65,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     }
 
     public override string ModuleName => "CaorenCup 死斗";
-    public override string ModuleVersion => "2.8.0";
+    public override string ModuleVersion => "2.8.6";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;
@@ -142,20 +145,21 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
 
     public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
     {
-        var infiniteAmmo = ConVar.Find("sv_infinite_ammo");
+        var infiniteAmmo = ConVar<int>.Find("sv_infinite_ammo");
         if (infiniteAmmo is not { Type: ConVarType.Int32 })
             return GameModeResult.Fail("服务器缺少死斗备弹设置。");
-        int before = infiniteAmmo.GetPrimitiveValue<int>();
+        int before = infiniteAmmo.Value;
         if (before != InfiniteReserve)
         {
             // The console command is cheat-protected. Set this one setting without enabling sv_cheats.
             _originalInfiniteAmmo = before;
-            infiniteAmmo.SetValue(InfiniteReserve);
-            if (infiniteAmmo.GetPrimitiveValue<int>() != InfiniteReserve)
+            infiniteAmmo.Value = InfiniteReserve;
+            if (infiniteAmmo.Value != InfiniteReserve)
                 return GameModeResult.Fail("死斗的无限备弹设置未能生效。");
         }
         _generation++;
         _active = true;
+        ResetSpawns();
         _weaponPrompted.Clear();
         context.ExecuteServerCommand("bot_kick");
         context.ExecuteServerCommand("mp_warmup_end");
@@ -174,15 +178,16 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     private void RestoreInfiniteAmmo()
     {
         if (_originalInfiniteAmmo is { } before &&
-            ConVar.Find("sv_infinite_ammo") is { Type: ConVarType.Int32 } infiniteAmmo &&
-            infiniteAmmo.GetPrimitiveValue<int>() == InfiniteReserve)
-            infiniteAmmo.SetValue(before);
+            ConVar<int>.Find("sv_infinite_ammo") is { Type: ConVarType.Int32 } infiniteAmmo &&
+            infiniteAmmo.Value == InfiniteReserve)
+            infiniteAmmo.Value = before;
         _originalInfiniteAmmo = null;
     }
 
     private void InvalidatePendingActions()
     {
         _generation++;
+        ResetSpawns();
         foreach (var handle in _clockHiddenOn)
         {
             if (new CHandle<CBasePlayerPawn>(handle).Value is not { IsValid: true } pawn) continue;
@@ -296,17 +301,57 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
         return HookResult.Continue;
     }
 
+    private void ResetSpawns()
+    {
+        _spawnPoints = null;
+        _lastSpawn.Clear();
+    }
+
+    private void PlacePlayer(ulong playerId, CCSPlayerPawn pawn)
+    {
+        try
+        {
+            _spawnPoints ??= DeathmatchSpawns.ReadMap();
+            if (_spawnPoints.Length == 0) return;
+            var population = 0;
+            var others = new List<DeathmatchSpawns.Occupant>();
+            foreach (var other in Utilities.GetPlayers())
+            {
+                if (!IsPlaying(other)) continue;
+                population++;
+                if (other.SteamID == playerId || !other.PawnIsAlive) continue;
+                if (other.PlayerPawn.Value is not { IsValid: true } alive || alive.AbsOrigin is not { } feet) return;
+                others.Add(new(new(feet.X, feet.Y, feet.Z), alive.ViewOffset.Z));
+            }
+            var landing = DeathmatchSpawns.Choose(_spawnPoints, population, others,
+                _lastSpawn.TryGetValue(playerId, out var last) ? last : null,
+                point => DeathmatchSpawns.Validate(point, pawn), DeathmatchSpawns.HasCover);
+            if (landing is not { } spawn) return;
+            var pos = spawn.Position;
+            pawn.Teleport(new Vector(pos.X, pos.Y, pos.Z), new QAngle(0, spawn.Yaw, 0), new Vector(0, 0, 0));
+            _lastSpawn[playerId] = pos;
+        }
+        catch (Exception error)
+        {
+            _spawnPoints = [];
+            Logger.LogWarning(error, "自由死斗选点异常，本次死斗暂用地图原生出生点。");
+        }
+    }
+
     private HookResult OnPlayerSpawn(EventPlayerSpawn ev, GameEventInfo info)
     {
         if (!_active || ev.Userid is not { } player || !IsPlaying(player)
             || player.PlayerPawn.Value is not { IsValid: true } spawnedPawn) return HookResult.Continue;
         var playerId = player.SteamID;
         var life = spawnedPawn.EntityHandle.Raw;
+        var team = player.Team;
         var generation = _generation;
         Server.NextFrame(() =>
         {
             if (!_active || generation != _generation || !IsPlaying(player) || player.SteamID != playerId || !player.PawnIsAlive
                 || player.PlayerPawn.Value is not { IsValid: true } pawn || pawn.EntityHandle.Raw != life) return;
+            if (player.Team != team) return;
+            PlacePlayer(playerId, pawn);
             HideClock(pawn);
             var loadout = _loadouts.ForSpawn(playerId, player.Team);
             RestorePurchasedLoadout(player, pawn, loadout);

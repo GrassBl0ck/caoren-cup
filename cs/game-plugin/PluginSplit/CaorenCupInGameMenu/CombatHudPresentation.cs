@@ -17,6 +17,7 @@ public sealed record CombatHudContent(string Mode, IReadOnlyList<CombatHudItem> 
     public static CombatHudContent FromRandom(RandomPlayerView player, RandomDescriptionMode descriptions = RandomDescriptionMode.Detailed)
     {
         var states = player.Skills.ToDictionary(s => s.Key);
+        var slots = player.ActiveBindings.ToDictionary(binding => binding.Card.Key, binding => binding.Slot);
         var buffs = new List<CombatHudItem>();
         var skills = new List<CombatHudItem>();
         foreach (var buff in player.Owned.OrderByDescending(b => "DCBAS".IndexOf(b.Quality, StringComparison.Ordinal))
@@ -26,12 +27,14 @@ public sealed record CombatHudContent(string Mode, IReadOnlyList<CombatHudItem> 
             var title = RandomMenuPresentation.CardTitle(buff);
             var status = states.GetValueOrDefault(buff.Key)?.Status;
             var caption = buff.Active ? Join(title, status) : level;
+            if (buff.Active && slots.TryGetValue(buff.Key, out var slot))
+                caption = $"[{player.SkillKeys.Label(slot)}] {caption}";
             var description = buff.Description(descriptions);
             var item = new CombatHudItem(buff.Key, buff.Key, buff.Quality, caption, title, description, Join(status, description))
                 { ColorNumbers = descriptions != RandomDescriptionMode.Simple };
             (buff.Active ? skills : buffs).Add(item);
         }
-        return new("random", buffs, skills, null);
+        return new("random", buffs, skills.OrderBy(skill => slots.GetValueOrDefault(skill.Key, int.MaxValue)).ToArray(), null);
     }
 
     public static CombatHudContent FromAbility(CombatAbilityView view)

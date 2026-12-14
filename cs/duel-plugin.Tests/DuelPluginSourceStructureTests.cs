@@ -403,7 +403,7 @@ public sealed class DuelPluginSourceStructureTests
         Assert.Contains("/gm stop 终止本局", output);
         Assert.Contains("单挑仅由游戏内管理", output);
         Assert.DoesNotContain("/gm duel map", output, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("/duel start", output, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("/duel start", output);
         Assert.DoesNotContain("替换现有网页管理状态", output);
     }
 
