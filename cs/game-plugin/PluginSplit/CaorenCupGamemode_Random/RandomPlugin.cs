@@ -20,6 +20,30 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
     private string? _nativeError;
     public bool IsRunning => _match.Running;
 
+    private readonly CancellationTokenSource _damageWarmup = new();
+
+    // These listeners receive the server's first hit even outside Random.
+    // Compile their managed code without invoking a callback or touching game state.
+    private void PrepareDamageCallbacks()
+    {
+        var token = _damageWarmup.Token;
+        _ = Task.Run(() =>
+        {
+            Delegate[] methods =
+            [
+                (Listeners.OnEntityTakeDamagePre)TrackDamageOrigin,
+                (Func<CEntityInstance, CTakeDamageInfo, bool>)PrepareCombatDamage,
+                (Listeners.OnEntityTakeDamagePost)FinishCombatDamage
+            ];
+            foreach (var callback in methods)
+            {
+                if (token.IsCancellationRequested) return;
+                try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(callback.Method.MethodHandle); }
+                catch (Exception ex) { Console.Error.WriteLine($"[草台杯] 随机乱斗伤害回调预热跳过：{ex.Message}"); }
+            }
+        }, token);
+    }
+
     public override void Load(bool hotReload)
     {
         try { CaorenCupNativeEngine.Initialize(ModuleDirectory); }
@@ -65,6 +89,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         RegisterEventHandler<EventFlashbangDetonate>(OnFlashExplosion);
         RegisterEventHandler<EventHegrenadeDetonate>(OnHeExplosion);
         RegisterEventHandler<EventDecoyStarted>(OnPearlStarted);
+        PrepareDamageCallbacks();
         RegisterListener<Listeners.OnEntityTakeDamagePre>(TrackDamageOrigin);
         RegisterListener<Listeners.OnEntityCreated>(TrackProjectile);
         RegisterListener<Listeners.OnEntityDeleted>(entity =>
@@ -87,13 +112,8 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         }, HookMode.Pre);
         RegisterEventHandler<EventBombPlanted>((e, _) => { _roundBombPlanted = true; Record(e.Userid, "plant"); Award(e.Userid, RandomPerformanceEvent.Plant, "plant"); return HookResult.Continue; });
         RegisterEventHandler<EventBombDefused>((e, _) => { Record(e.Userid, "defuse"); Award(e.Userid, RandomPerformanceEvent.Defuse, "defuse"); return HookResult.Continue; });
-        RegisterListener<Listeners.OnTick>(TickReloads);
-        RegisterListener<Listeners.OnTick>(TickDraftFreeze);
-        RegisterListener<Listeners.OnTick>(TickPassives);
-        RegisterListener<Listeners.OnTick>(TickBounces);
-        RegisterListener<Listeners.OnTick>(TickInsight);
-        RegisterListener<Listeners.OnTick>(TickBlackHoles);
-        RegisterListener<Listeners.OnTick>(() => ReleaseRoots());
+        TickDispatch.Register(this, TickReloads, TickDraftFreeze, TickPassives,
+            TickBounces, TickInsight, TickBlackHoles, () => ReleaseRoots());
         RegisterListener<Listeners.OnMapEnd>(EndMap);
         CaorenCupModuleRegistry.Register(new CaorenCupModuleDescriptor(this, "random", "随机乱斗", "RandomMode",
             () => "/gamemode random 选择随机乱斗；/randombuffs 查看强化", () => $"随机乱斗2.2 | 回合{_match.Round}/24 | {(IsRunning ? "运行中" : "未启动")}",
@@ -101,6 +121,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
     }
     public override void Unload(bool hotReload)
     {
+        _damageWarmup.Cancel();
         UnregisterGrenadeCapacity();
         UnregisterSecondBatchWeapons();
         EndMap(); CaorenCupRandomAccess.Withdraw(this); CaorenCupGameModeRegistry.Unregister(_provider);
@@ -151,7 +172,7 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
         _generatedProjectiles.Clear();
         _projectileHandles.Clear();
     }
-    private static CCSGameRules? Rules() => Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
+    private static CCSGameRules? Rules() => Utilities.GetGameRules();
     private static bool Human(CCSPlayerController? p) => p is { IsValid: true, IsBot: false, IsHLTV: false } && p.SteamID != 0;
     private static bool OnlineHuman(CCSPlayerController? p) => Human(p) && p!.Connected == PlayerConnectedState.Connected;
     private static bool Actor(CCSPlayerController? p) => p is { IsValid: true, IsHLTV: false } && (p.IsBot || p.SteamID != 0);
@@ -442,11 +463,10 @@ public sealed class RandomGameModeProvider(Func<GameModeResult> validateMap, Act
         Fixed("ammo_grenade_limit_default", RandomGrenadeCapacity.MaximumPerType.ToString()),
         Fixed("mp_match_end_restart", "0", GameModeCvarType.Boolean),
         Fixed("mp_freezetime", "25"),
-        Fixed("sv_voiceenable", "0", GameModeCvarType.Boolean),
         new("mp_roundtime_defuse", GameModeCvarType.Decimal, "1.92", "0.1", "15"),
         new("mp_round_restart_delay", GameModeCvarType.Decimal, "7", "0", "30"),
         new("mp_buytime", GameModeCvarType.Decimal, "20", "0", "99999"),
-    ], ConfigFileName: "default_competitive.cfg");
+    ], ConfigFileName: "default_random.cfg");
     public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => validateMap();
     public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
     { stop(); context.ExecuteServerCommand("css_reset_plu"); return GameModeResult.Ok("随机乱斗热身开始。"); }

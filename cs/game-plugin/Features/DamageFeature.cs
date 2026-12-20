@@ -82,6 +82,7 @@ public class DamageFeature : ICaorenFeature
         }
         if (stop)
         {
+            _plugin.TakeOverTemporary("damage");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -89,6 +90,7 @@ public class DamageFeature : ICaorenFeature
         }
 
         // 应用配置 (后覆盖机制)
+        _plugin.TakeOverTemporary("damage");
         _settings.Target = target;
         _settings.Multiplier = multiplier;
         _settings.Cap = cap;

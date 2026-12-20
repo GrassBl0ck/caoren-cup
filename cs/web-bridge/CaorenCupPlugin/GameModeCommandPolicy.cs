@@ -20,6 +20,7 @@ public static class GameModeCommandPolicy
     {
         "css_chaos_budget",
         "css_chaos_interval",
+        "css_chaos_exclusive",
         "mp_freezetime",
         "mp_roundtime_defuse",
         "mp_round_restart_delay",
@@ -39,5 +40,6 @@ public static class GameModeCommandPolicy
     public static bool IsAllowedMode(string? modeId) => modeId is not null && AllowedModes.Contains(modeId);
 
     public static bool IsAllowedCvar(string name, string value) =>
-        AllowedCvars.Contains(name) && SafeValue.IsMatch(value);
+        AllowedCvars.Contains(name) && SafeValue.IsMatch(value) &&
+        (!name.Equals("css_chaos_exclusive", StringComparison.OrdinalIgnoreCase) || value is "0" or "1" or "true" or "false");
 }

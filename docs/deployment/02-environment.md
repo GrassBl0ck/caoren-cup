@@ -21,9 +21,20 @@ ssh operator@SERVER_IP
 
 首次连接核对云控制台或管理员提供的主机指纹后确认。输入密码时没有字符回显属于正常现象。出现 Linux 提示符后，后续 Linux 命令就在远程机器执行。连接失败时先检查账号、IP、SSH 端口及云安全组。
 
+<a id="wsl2"></a>
+
+### 在 Windows 上用 WSL2 开 CS2 服务器
+
+草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。已有远程 Linux 服务器的服主可直接跳到第 2 节。
+
+1. 在 PowerShell 执行 `wsl -l -v`。已有 Ubuntu 24.04 且 VERSION 为 2 时直接打开该发行版。其他版本先用 `wsl --list --online` 核对可安装的发行版。首次安装时，在管理员 PowerShell 执行 `wsl --install -d Ubuntu-24.04`，按提示重启并设置 Linux 用户名和密码。[微软安装指南](https://learn.microsoft.com/zh-cn/windows/wsl/install)
+2. 在 Ubuntu 终端执行 `uname -m`，确认输出为 `x86_64`。接着在这个终端执行第 2 节的 Ubuntu 命令，使用 `$HOME/caoren` 存放服务端，和 Windows Steam 客户端分开。
+3. 在 Windows 文件资源管理器打开 `\\wsl.localhost\`，进入对应发行版的 `home` → 你的 Linux 用户名 → `caoren/downloads`，复制服务器发行包。同机无需 SSH 或 SCP。
+4. 回到 Ubuntu，按 [CS 开服](04-cs.md)安装 Linux 版 SteamCMD、服务端和插件。邀请朋友前，按[联网指南](07-networking.md)验证 UDP 连接。
+
 ## 2. 准备目录
 
-Ubuntu 的 SSH 终端，任意目录，以普通用户执行。
+Ubuntu 终端（WSL2 或远程 SSH），任意目录，以普通用户执行。
 
 ```bash
 sudo apt update
@@ -33,17 +44,17 @@ mkdir -p "$HOME/caoren/downloads" "$HOME/caoren/web" "$HOME/caoren/cs2" "$HOME/c
 
 软件包安装完成、没有报错后执行 `ls "$HOME/caoren"`，应看到上述子目录。本教程的 `$HOME/caoren` 是示例安装根目录，以登录用户拥有的目录运行。已有相同目录时先核对用途，升级按维护章节进行。
 
-Windows 服务端路线未验证。在开服机器的 PowerShell 执行。
+以下原生 Windows 目录仅用于网站或 MC，部署流程未验证。在开服机器的 PowerShell 执行。
 
 ```powershell
-New-Item -ItemType Directory -Force -Path 'C:\Caoren\downloads','C:\Caoren\web','C:\Caoren\cs2','C:\Caoren\mc','C:\Caoren\backups','C:\Caoren\steamcmd'
+New-Item -ItemType Directory -Force -Path 'C:\Caoren\downloads','C:\Caoren\web','C:\Caoren\mc','C:\Caoren\backups'
 ```
 
 路径以实际安装位置为准。每个程序使用独立目录，游戏和网站的当前工作目录会影响配置与静态资源查找。
 
 ## 3. 上传发行包
 
-Windows 操作端，在自己的下载目录打开 PowerShell，替换文件名和服务器地址。目标 Linux 目录须已创建。
+向远程 Linux 上传时，在 Windows 操作端自己的下载目录打开 PowerShell，替换文件名和服务器地址。目标 Linux 目录须已创建。
 
 ```powershell
 scp '.\CaorenCupWeb-网页端-v2.2.1.zip' operator@SERVER_IP:~/caoren/downloads/

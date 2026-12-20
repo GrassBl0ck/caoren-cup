@@ -14,6 +14,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
     <EmbeddedResource Include="PlayerCommandHelpCatalog.json" LogicalName="CaorenCup.InGameMenu.PlayerCommandHelpCatalog.json" />
+    <Compile Include="..\TickDispatch.cs" Link="Shared\TickDispatch.cs" />
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
     <Content Include="..\..\Features\InGameMenu\resources\**\*" Exclude="..\..\Features\InGameMenu\resources\development\**\*">

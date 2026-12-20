@@ -59,7 +59,7 @@ test('match changes use the live admin connection and reject unauthenticated or 
         enqueuePluginCommand: (kind: string) => commands.push(kind),
         notify: () => { effects++; }, broadcastState: () => { effects++; },
     };
-    registerGameModeRoutes(app as unknown as Express, deps);
+    registerGameModeRoutes(app as unknown as Express, { ...deps, waitForModeCommand: () => ({ success: true, message: '' }) });
     registerMatchOptionsRoutes(app as unknown as Express, deps);
     const initial = structuredClone(f.room.matchOptions);
     let status = 200;

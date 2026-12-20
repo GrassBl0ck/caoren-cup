@@ -16,6 +16,10 @@ if (Test-Path -LiteralPath $outputRoot) { throw 'Package target already exists' 
 & dotnet build $solution -c $Configuration
 if ($LASTEXITCODE -ne 0) { throw 'Solution build failed' }
 
+$adminConsoleSource = 'PluginSplit\CaorenCupQOLs\CaorenCupAdminConsole'
+& dotnet build (Join-Path $gameDir "$adminConsoleSource\CaorenCupAdminConsole.csproj") -c $Configuration
+if ($LASTEXITCODE -ne 0) { throw 'Admin console build failed' }
+
 $duelSource = '..\duel-plugin'
 & dotnet build (Join-Path $gameDir "$duelSource\CaorenDuel.csproj") -c $Configuration
 if ($LASTEXITCODE -ne 0) { throw 'Duel build failed' }
@@ -43,6 +47,7 @@ $projects = @(
     @{ Name = 'CaorenCupGamemode_Ability'; Source = 'PluginSplit\CaorenCupGamemode_Ability'; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Ability' },
     @{ Name = 'CaorenCupGamemode_Duel'; Source = $duelSource; Subdir = 'CaorenCupGamemodes\CaorenCupGamemode_Duel' },
     @{ Name = 'CaorenCupQOL_PlaySound'; Source = 'PluginSplit\CaorenCupQOL_PlaySound'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_PlaySound' },
+    @{ Name = 'CaorenCupAdminConsole'; Source = $adminConsoleSource; Subdir = 'CaorenCupQOLs\CaorenCupAdminConsole' },
     @{ Name = 'CaorenCupQOL_SimpleHP'; Source = 'PluginSplit\CaorenCupQOL_SimpleHP'; Subdir = 'CaorenCupQOLs\CaorenCupQOL_SimpleHP' }
 )
 

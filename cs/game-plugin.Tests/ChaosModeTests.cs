@@ -6,6 +6,40 @@ namespace CaorenCup.Tests;
 public class ChaosModeTests
 {
     [Fact]
+    public void Missing_scheduled_companion_is_replaced_without_losing_the_primary_or_spending_too_few_points()
+    {
+        var main = Rule("G13", "primary", ["G08"], impact: 5);
+        var companion = Rule("T07", "esp", impact: 2);
+        var pool = new ChaosPool { Rules = [main, companion, Rule("G08","fire",impact:2),
+            Rule("M07","fall"), Rule("T06","steps")] };
+        string[] opening = ["G13","T07"];
+        var previous = new HashSet<string>();
+        Assert.Equal(opening, pool.Draw(7, previous, _ => true, new(3), preferred:opening)!.Select(r => r.Id));
+        var replaced = pool.Draw(7, previous, r => r != companion, new(4), preferred:opening)!;
+        Assert.Equal("G13", replaced[0].Id);
+        Assert.Equal(7, replaced.Sum(r => r.Impact));
+        Assert.DoesNotContain(replaced, r => r.Id is "G08" or "T07");
+        Assert.Null(pool.Draw(7, previous, r => r != companion, new(5), countRange:new(2,2), preferred:opening));
+    }
+
+    [Fact]
+    public void Classic_override_preserves_manual_targets_and_handles_disconnects()
+    {
+        var rules = new CaorenCup.Features.ClassicPresetRules();
+        var before = CaorenCup.Features.ClassicPresetRules.Find("headshot")!;
+        var decoy = CaorenCup.Features.ClassicPresetRules.Find("decoy")!;
+        rules.Set(before, new(2), 1);
+        rules.Set(before, new(0, 77), 2);
+        var restore = rules.Override(decoy, 3);
+        Assert.Equal(decoy, rules.For(2, 88)!.Rule);
+        Assert.Equal(decoy, rules.For(3, 77)!.Rule);
+        rules.Disconnect(77);
+        restore();
+        Assert.Equal(before, rules.For(2, 88)!.Rule);
+        Assert.Null(rules.For(3, 77));
+    }
+
+    [Fact]
     public void Shield_window_uses_health_loss_per_life_and_resets_at_one_second_or_round_change()
     {
         var pool = ChaosPool.Read(Path.Combine(AppContext.BaseDirectory, "chaos-pool.json"));

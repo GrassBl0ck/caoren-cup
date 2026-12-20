@@ -130,7 +130,35 @@ export const takeQueuedPluginCommands = () => {
   }));
 };
 
-export const ackPluginCommand = (commandId: unknown): boolean => {
+export interface ModeCommandResult {
+  success: boolean;
+  message: string;
+  pending?: boolean;
+}
+
+const modeReplies = new Map<string, (result: ModeCommandResult) => void>();
+
+// A queue ACK alone means consumed, not necessarily applied. Old bridges and
+// timeouts must not turn a rejection into a success in the lobby.
+export function waitForModeCommand(command: unknown, timeoutMs = 18000): Promise<ModeCommandResult> {
+  const id = (command as BridgeCommand | undefined)?.id;
+  if (!id || !getPluginCommand(id)?.type.startsWith('GAME_MODE_'))
+    return Promise.resolve({ success: false, message: '模式指令未能入队。' });
+  return new Promise(resolve => {
+    const timer = setTimeout(() => {
+      modeReplies.delete(id);
+      cancelPluginCommands(item => item.id === id);
+      resolve({ success: false, message: '未收到游戏服确认，请刷新服务器状态后再试。' });
+    }, timeoutMs);
+    modeReplies.set(id, result => {
+      clearTimeout(timer);
+      modeReplies.delete(id);
+      resolve(result);
+    });
+  });
+}
+
+export const ackPluginCommand = (commandId: unknown, modeResult?: Partial<ModeCommandResult>): boolean => {
   prunePluginCommandQueue();
 
   const id = String(commandId || '').trim();
@@ -142,7 +170,15 @@ export const ackPluginCommand = (commandId: unknown): boolean => {
   const isNewAcknowledgement = cmd.status !== 'acked';
   cmd.status = 'acked';
   cmd.ackedAt = Date.now();
-  if (isNewAcknowledgement) recordGameActivity(getSession(), cmd.ackedAt);
+  if (isNewAcknowledgement) {
+    recordGameActivity(getSession(), cmd.ackedAt);
+    modeReplies.get(id)?.({
+      success: modeResult?.success === true,
+      pending: modeResult?.pending === true,
+      message: typeof modeResult?.message === 'string' && modeResult.message
+        ? modeResult.message.slice(0, 300) : '游戏服没有返回执行结果，请刷新状态。',
+    });
+  }
   return true;
 };
 

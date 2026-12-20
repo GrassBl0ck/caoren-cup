@@ -8,12 +8,16 @@ internal sealed partial class ClassicScopedPresets
     private readonly HashSet<uint> _receivedThisRound = [];
     private ClassicShotKind? _roundShot;
 
-    internal Action? TemporaryRule(int id, bool probe)
+    // G13's RoundInventory owns the loan and every refill, including round cleanup.
+    private bool _managedDecoy;
+
+    internal Action? TemporaryRule(int id, bool probe, bool managedDecoy = false)
     {
-        if (_rules.Active || ClassicPresetRules.Find(id.ToString()) is not {} rule) return null;
+        if (ClassicPresetRules.Find(id.ToString()) is not {} rule) return null;
         if (probe) return () => {};
-        _rules.Set(rule, new ClassicTarget(0), Server.TickCount);
-        return () => { _rules.Remove(rule); Tick(); };
+        var restore = _rules.Override(rule, Server.TickCount);
+        _managedDecoy = managedDecoy && id == 8;
+        return () => { _managedDecoy = false; restore(); Tick(); };
     }
 
     internal Action? TemporaryShots(int value, bool probe)
@@ -23,6 +27,20 @@ internal sealed partial class ClassicScopedPresets
         _roundShot=(ClassicShotKind)value;
         _receivedThisRound.Clear();
         return () => { _roundShot=null; _receivedThisRound.Clear(); _shots.Reclaim(); };
+    }
+
+    internal void ResetChaosShot(CCSPlayerController? player)
+    {
+        if (_roundShot==null) return;
+        if (player==null)
+        {
+            _receivedThisRound.Clear();
+            _shots.Reclaim();
+            return;
+        }
+        _receivedThisRound.Remove(player.EntityHandle.Raw);
+        _shots.EndLife(player.PlayerPawn.Raw);
+        SupplyShot(player);
     }
 
     private void SupplyRoundShots()

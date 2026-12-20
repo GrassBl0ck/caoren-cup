@@ -316,6 +316,25 @@ public sealed class FormalMatchRuntime
             var definition = ParseDefinition(payload);
             var loaded = _runtime.Load(definition);
             if (!loaded.Ok) return loaded;
+            try
+            {
+                var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                if (payload.TryGetProperty("cvarOverrides", out var values))
+                {
+                    foreach (var item in values.EnumerateObject())
+                    {
+                        if (!RuntimeCvarValue.TryNormalizeSafeValue(item.Value.GetString(), out var value)
+                            || !overrides.TryAdd(item.Name, value))
+                            throw new InvalidDataException("正式比赛配置值无效。");
+                    }
+                }
+                _waitingRoomOwner?.ApplyHostedPreset(definition.ModeId, overrides);
+            }
+            catch (Exception ex)
+            {
+                _runtime.Abort("mode preset failed");
+                return Failure("PRESET_FAILED", $"无法应用比赛配置：{ex.Message}");
+            }
             _definition = definition;
             _warmupEndsAt = null;
             _roster = new RosterSeatManager(definition);

@@ -465,7 +465,7 @@ public sealed class AbilityGameModeProvider(CaorenCupAbilityPlugin plugin) : ICa
         "CaorenCupGamemode_Ability",
         Array.Empty<string>(),
         null,
-        15,
+        GameModeDefaults.WarmupSeconds,
         new[]
         {
             new GameModeCvarDefinition("mp_freezetime", GameModeCvarType.Integer, "12", "0", "60"),
@@ -473,7 +473,7 @@ public sealed class AbilityGameModeProvider(CaorenCupAbilityPlugin plugin) : ICa
             new GameModeCvarDefinition("mp_round_restart_delay", GameModeCvarType.Decimal, "7", "0", "30"),
             new GameModeCvarDefinition("mp_maxrounds", GameModeCvarType.Integer, "24", "1", "100"),
             new GameModeCvarDefinition("mp_halftime", GameModeCvarType.Boolean, "1"),
-            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "15", "1", "300", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "20", "1", "300", WarmupOnly: true),
             new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "0", WarmupOnly: true),
             new GameModeCvarDefinition("mp_startmoney", GameModeCvarType.Integer, "800", "0", "65535"),
             new GameModeCvarDefinition("mp_buytime", GameModeCvarType.Decimal, "20", "0", "99999"),

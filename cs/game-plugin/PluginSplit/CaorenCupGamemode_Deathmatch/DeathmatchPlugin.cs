@@ -101,7 +101,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
             Fixed("mp_warmuptime_all_players_connected", "0"),
             Fixed("mp_warmup_pausetimer", "0"),
             Fixed("bot_quota", "0")
-        ]) { WaitingOnly = true };
+        ], ConfigFileName: "default_deathmatch.cfg") { WaitingOnly = true };
 
     private static GameModeCvarDefinition Fixed(string name, string value) =>
         new(name, GameModeCvarType.Integer, value, value, value, WebEditable: false, GameEditable: false);
@@ -122,12 +122,15 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
             Logger.LogWarning(error, "自由死斗的装备购买限制未能完整启用；原生投掷物和宙斯限制仍然生效。");
         }
         AddTimer(0.25f, UpdateClock, TimerFlags.REPEAT);
-        RegisterListener<Listeners.OnMapEnd>(InvalidatePendingActions);
+        RegisterListener<Listeners.OnMapStart>(_ => PrepareSpawns());
+        RegisterListener<Listeners.OnMapEnd>(() => { ClearMap(); InvalidatePendingActions(); });
+        if (hotReload) PrepareSpawns();
     }
 
     public override void Unload(bool hotReload)
     {
         _active = false;
+        ClearMap();
         if (_purchaseHookInstalled)
         {
             VirtualFunctions.CCSPlayer_ItemServices_CanAcquireFunc.Unhook(FilterPurchase, HookMode.Post);
@@ -303,16 +306,37 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
 
     private void ResetSpawns()
     {
-        _spawnPoints = null;
         _lastSpawn.Clear();
+    }
+
+    private int _mapRevision;
+
+    private void ClearMap()
+    {
+        _mapRevision++;
+        _spawnPoints = null;
+    }
+
+    private void PrepareSpawns()
+    {
+        ClearMap();
+        int revision = _mapRevision;
+        Server.NextWorldUpdate(() =>
+        {
+            if (revision != _mapRevision) return;
+            try { _spawnPoints = DeathmatchSpawns.ReadMap(); }
+            catch (Exception error)
+            {
+                Logger.LogWarning(error, "自由死斗地图准备失败，使用原生出生点。");
+            }
+        });
     }
 
     private void PlacePlayer(ulong playerId, CCSPlayerPawn pawn)
     {
         try
         {
-            _spawnPoints ??= DeathmatchSpawns.ReadMap();
-            if (_spawnPoints.Length == 0) return;
+            if (_spawnPoints is not { Length: > 0 }) return;
             var population = 0;
             var others = new List<DeathmatchSpawns.Occupant>();
             foreach (var other in Utilities.GetPlayers())

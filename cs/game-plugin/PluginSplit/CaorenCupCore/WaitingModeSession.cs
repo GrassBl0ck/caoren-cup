@@ -3,7 +3,7 @@ using CaorenCup.Features;
 
 namespace CaorenCup.Core;
 
-internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntimeContext context)
+internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntimeContext context, ModeCvarLayers layers)
 {
     private ICaorenCupWaitingModeProvider? _active;
     internal GameModeDescriptor? Running => _active?.Descriptor;
@@ -40,6 +40,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         GameModeResult result;
         try
         {
+            layers.Begin(provider.Descriptor.ConfigFileName);
             ApplySettings(provider);
             result = provider.OnLiveStarted(context);
             if (result.Success && !result.Pending) return result;
@@ -56,7 +57,8 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         {
             var result = provider.OnStopped(context);
             if (!result.Success || result.Pending) return result;
-            cvars.ResetOwner(Owner(provider));
+            cvars.ResetOwner(Owner(provider), context.ExecuteServerCommand);
+            layers.End();
             _active = null;
             return result;
         }
@@ -72,7 +74,8 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         try
         {
             // The framework has unloaded this provider; do not call its callbacks again.
-            cvars.ResetOwner(Owner(provider));
+            cvars.ResetOwner(Owner(provider), context.ExecuteServerCommand);
+            layers.End();
             _active = null;
             previousMode = provider.Descriptor.Id;
             return GameModeResult.Ok("已释放旧等人模式。");
@@ -88,8 +91,11 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         if (_active is not { } provider) return GameModeResult.Ok("当前没有等人模式。");
         try
         {
+            layers.Reapply();
             ApplySettings(provider);
-            return provider.OnLiveStarted(context);
+            var result = provider.OnLiveStarted(context);
+            if (result.Success) layers.FinishMapChange();
+            return result;
         }
         catch (Exception ex) { return GameModeResult.Fail($"无法恢复{provider.Descriptor.DisplayName}：{ex.Message}"); }
     }
@@ -97,7 +103,11 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
     private void ApplySettings(ICaorenCupWaitingModeProvider provider)
     {
         foreach (var setting in provider.Descriptor.Cvars)
-            cvars.Set(Owner(provider), setting.Name, setting.DefaultValue, setting.DefaultValue);
+        {
+            string value = layers.DefaultFor(setting);
+            layers.Track(setting.Name, value);
+            cvars.Set(Owner(provider), setting.Name, value, setting.DefaultValue, context.ExecuteServerCommand);
+        }
     }
 
     private static string Owner(ICaorenCupWaitingModeProvider provider) => $"waiting:{provider.Descriptor.Id}";

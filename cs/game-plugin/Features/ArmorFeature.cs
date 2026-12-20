@@ -75,6 +75,7 @@ public partial class ArmorFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("armor");
             _settings.Enabled = false;
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}Armor 防弹衣耐久控制{ChatColors.Default} 已禁用，后续购买防弹衣恢复游戏默认耐久。");
             return;
@@ -102,6 +103,7 @@ public partial class ArmorFeature : ICaorenFeature
         // 上限给到 1000，避免误输入特别大的数把属性写爆。
         int clampedValue = Math.Clamp(armorValue, 0, 1000);
 
+        _plugin.TakeOverTemporary("armor");
         _settings.Enabled = true;
         _settings.Target = targetArg;
         _settings.Value = clampedValue;

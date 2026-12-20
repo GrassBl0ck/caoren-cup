@@ -121,6 +121,7 @@ public partial class LhImmFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("lastlife");
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}名刀无敌已禁用。");
             return;
@@ -153,6 +154,7 @@ public partial class LhImmFeature : ICaorenFeature
         immuneTime = Math.Clamp(immuneTime, 0.0f, 60.0f);
         extraSpeed = Math.Clamp(extraSpeed, 0.0f, 500.0f);
 
+        _plugin.TakeOverTemporary("lastlife");
         _settings.Enabled = true;
         _settings.Target = targetArg;
         _settings.ImmuneTime = immuneTime;
@@ -338,11 +340,16 @@ public partial class LhImmFeature : ICaorenFeature
         return HookResult.Continue;
     }
 
-    private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
+    internal void ResetChaosLife()
     {
         ClearImmunePlayers(restoreSpeed: true);
         _usedThisLife.Clear();
         _lastAliveStates.Clear();
+    }
+
+    private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
+    {
+        ResetChaosLife();
 
         if (_settings.Enabled)
             EnsureTickTimer();

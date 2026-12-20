@@ -79,7 +79,12 @@ test('a manually configured room warmup is forwarded unchanged', () => {
     cancelPluginCommands(() => true);
     const current = session();
     current.matchOptions.gameModeWarmupSeconds = 12;
-    assert.equal(enqueueMatchRuntimeCommand(current, 'load')?.payload.warmupSeconds, 12);
+    current.matchOptions.gameModeCvarOverrides = {
+        mp_freezetime: '7', mp_halftime: '1', mp_maxrounds: '32', mp_buytime: '333', sv_cheats: '0',
+    };
+    const definition = enqueueMatchRuntimeCommand(current, 'load')!.payload;
+    assert.equal(definition.warmupSeconds, 12);
+    assert.deepEqual(definition.cvarOverrides, { mp_freezetime: '7', mp_buytime: '333' });
 });
 
 test('runtime actions carry current identity expected stage and caller payload', () => {

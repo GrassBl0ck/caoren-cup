@@ -22,6 +22,15 @@ test('通用比赛设置入口不能绕过轮盘插件加载状态',()=>{
   handler({ body:{ matchOptions:data } },response);
   assert.equal(code,400); assert.equal(writes,0);
 });
+test('轮盘开关默认独占，关闭时仍透传 0，拒绝非布尔输入', () => {
+  const key = 'css_chaos_exclusive';
+  assert.equal(GAME_MODE_MANIFESTS.chaos.cvars.find(c => c.name === key)?.defaultValue, '1');
+  for (const value of ['0', '1', 'true', 'false']) {
+    assert.deepEqual(normalizeGameModeOverrides('chaos', { [key]: value }), { [key]: value });
+  }
+  assert.deepEqual(normalizeGameModeOverrides('chaos', { [key]: '2' }), {});
+  assert.deepEqual(normalizeGameModeOverrides('competitive', { [key]: '1' }), {});
+});
 test('轮盘只透传合法周期与预算，弃用旧数量',()=>{
   assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:'10',css_chaos_interval:'2',mp_freezetime:'0'}),{css_chaos_budget:'10',css_chaos_interval:'2'});
   assert.deepEqual(normalizeGameModeOverrides('chaos',{css_chaos_budget:'1000'}),{css_chaos_budget:'1000'});

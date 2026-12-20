@@ -53,29 +53,17 @@ internal sealed class InfectionReloadCss(Func<uint, bool> transferOwns, Action<s
         Func<InfectionRuntime?> getRuntime, Action<Action> guard)
     {
         smoke?.Invoke($"[草台杯] INFRELOAD_BUILD mvid={typeof(InfectionReloadCss).Assembly.ManifestModule.ModuleVersionId:D}");
-        void Frame(bool post)
-        {
-            if (!inWorld()) { Suspend(); return; }
-            if (getRuntime() is not { Active: true } runtime || runtime.Round is not { } round ||
-                tryRules() is not { WarmupPeriod: false, FreezePeriod: false, GamePaused: false,
-                    MatchWaitingForResume: false, TechnicalTimeOut: false, CTTimeOutActive: false,
-                    TerroristTimeOutActive: false } || !round.IsOpenAt(Server.EngineTime))
-            {
-                DrainWorld("round_unavailable_or_paused");
-                return;
-            }
-            if (post) PostWorldThink(runtime, round);
-            else PreWorldThink(runtime, round);
-        }
-        plugin.RegisterListener<Listeners.OnServerPreEntityThink>(() => guard(() => Frame(post: false)));
-        plugin.RegisterListener<Listeners.OnServerPostEntityThink>(() => guard(() => Frame(post: true)));
+        Action beforeThink = () => ObserveFrame(getRuntime(), inWorld, tryRules, post: false);
+        Action afterThink = () => ObserveFrame(getRuntime(), inWorld, tryRules, post: true);
+        plugin.RegisterListener<Listeners.OnServerPreEntityThink>(() => guard(beforeThink));
+        plugin.RegisterListener<Listeners.OnServerPostEntityThink>(() => guard(afterThink));
         plugin.RegisterListener<Listeners.OnPlayerButtonsChanged>((p, down, up) => guard(() =>
         {
-            if (inWorld()) ButtonsChanged(p, down, up);
+            if ((!Quiescent || HasSmoke) && inWorld()) ButtonsChanged(p, down, up);
         }));
         plugin.RegisterEventHandler<EventItemEquip>((e, _) =>
         {
-            guard(() => { if (inWorld()) Equipped(e.Userid); });
+            guard(() => { if (!Quiescent && inWorld()) Equipped(e.Userid); });
             return HookResult.Continue;
         });
         if (HasSmoke) plugin.RegisterEventHandler<EventWeaponFire>((e, _) =>
@@ -83,6 +71,27 @@ internal sealed class InfectionReloadCss(Func<uint, bool> transferOwns, Action<s
             guard(() => { if (inWorld() && getRuntime() is { Active: true } runtime) Fired(e, runtime); });
             return HookResult.Continue;
         }, HookMode.Post);
+    }
+
+    internal void ObserveFrame(InfectionRuntime? runtime, Func<bool> inWorld, Func<CCSGameRules?> tryRules, bool post)
+    {
+        // The world check resolves cs_gamerules. A stopped mode only needs it
+        // while a previous reload still owns native fields that must be restored.
+        if ((Quiescent && runtime is not { Active: true }) || !inWorld())
+        {
+            Suspend();
+            return;
+        }
+        if (runtime is not { Active: true } || runtime.Round is not { } round ||
+            tryRules() is not { WarmupPeriod: false, FreezePeriod: false, GamePaused: false,
+                MatchWaitingForResume: false, TechnicalTimeOut: false, CTTimeOutActive: false,
+                TerroristTimeOutActive: false } || !round.IsOpenAt(Server.EngineTime))
+        {
+            DrainWorld("round_unavailable_or_paused");
+            return;
+        }
+        if (post) PostWorldThink(runtime, round);
+        else PreWorldThink(runtime, round);
     }
 
     // These three notification methods do not resolve an entity or read a clock.

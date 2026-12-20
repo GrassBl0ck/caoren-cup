@@ -6,6 +6,7 @@
     <AssemblyName>CaorenCupGamemode_Random</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="..\TickDispatch.cs" Link="Shared\TickDispatch.cs" />
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
     <Content Include="catalog-source.json" CopyToOutputDirectory="PreserveNewest" />

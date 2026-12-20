@@ -83,6 +83,7 @@ public class IncDmgFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("ramp");
             SetEnabled(false);
             string msg = "已 \x02禁用\x01 动态时间伤害。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -105,6 +106,7 @@ public class IncDmgFeature : ICaorenFeature
             }
         }
 
+        _plugin.TakeOverTemporary("ramp");
         _config.IncDmg.Enabled = true;
         _config.IncDmg.Target = targetArg;
         _config.IncDmg.Rate = rate;

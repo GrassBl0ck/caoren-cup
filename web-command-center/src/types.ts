@@ -331,6 +331,7 @@ export interface GameModeCvarOverride {
 }
 
 export interface GameModeRuntimeState {
+    cvarOverrides?: Record<string, string>;
     modeId: GameModeId;
     lifecycle: GameModeLifecycle;
     warmupSeconds: number;

@@ -5,7 +5,8 @@ namespace CaorenCup.Gamemodes.Infection;
 internal static class InfectionModePolicy
 {
     internal static GameModeDescriptor Descriptor { get; } = new("infection", "生化（领地首测）",
-        "CaorenCupGamemode_Infection", InfectionStockMaps.All, null, 15, InfectionSettings.Definitions);
+        "CaorenCupGamemode_Infection", InfectionStockMaps.All, null, GameModeDefaults.WarmupSeconds, InfectionSettings.Definitions,
+        ConfigFileName: "default_infection.cfg");
 
     internal static bool SupportsCurrentMap(string? map) =>
         InfectionStockMaps.IsKnown(map);

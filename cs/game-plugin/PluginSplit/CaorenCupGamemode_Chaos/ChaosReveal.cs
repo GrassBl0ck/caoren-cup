@@ -65,7 +65,7 @@ internal interface IRevealSurface
     void Cue();
 }
 
-// Game rules are already applied; this sequence plays each real result exactly once.
+// Details runs once after the final card stops, or immediately on HUD failure.
 internal sealed class ChaosReveal(IRevealSurface surface, Action<IReadOnlyList<ChaosRule>> announce, Action<string> log)
 {
     internal const float NormalSpin = 3.0f, FastSpin = 1.5f;

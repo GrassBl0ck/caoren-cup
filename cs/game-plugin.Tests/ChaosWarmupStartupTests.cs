@@ -18,7 +18,7 @@ public sealed class ChaosWarmupStartupTests
                 "competitive" => [new("mp_roundtime_defuse", GameModeCvarType.Decimal, "1.92")],
                 _ => []
             },
-            ConfigFileName: id is "random" or "competitive" ? "default_competitive.cfg" : null);
+            ConfigFileName: id is "random" or "competitive" ? $"default_{id}.cfg" : null);
         public int Validations, Warmups, LiveStarts;
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
         {
@@ -60,7 +60,7 @@ public sealed class ChaosWarmupStartupTests
                 command =>
                 {
                     Commands.Add(command);
-                    if (deferPreset && command == "exec grass/default_competitive.cfg")
+                    if (deferPreset && command == $"exec grass/{Mode.Descriptor.ConfigFileName}")
                         _nativePresetQueued = true;
                     var split = command.IndexOf(' ');
                     if (split > 0) NativeValues[command[..split]] = command[(split + 1)..];
@@ -141,17 +141,17 @@ public sealed class ChaosWarmupStartupTests
         h.Step();
         h.Step();
         Assert.Equal("4", h.Values["d"]);
-        Assert.DoesNotContain("exec grass/default_competitive.cfg", h.Commands);
+        Assert.DoesNotContain("exec grass/default_random.cfg", h.Commands);
         h.Step();
-        Assert.Single(h.Commands, command => command == "exec grass/default_competitive.cfg");
-        Assert.True(h.Commands.IndexOf("mp_warmup_start") < h.Commands.IndexOf("exec grass/default_competitive.cfg"));
+        Assert.Single(h.Commands, command => command == "exec grass/default_random.cfg");
+        Assert.True(h.Commands.IndexOf("mp_warmup_start") < h.Commands.IndexOf("exec grass/default_random.cfg"));
         Assert.Equal(0, h.Mode.Warmups);
         h.Step();
         Assert.Equal(1, h.Mode.Warmups);
         Assert.Equal(20f, h.NextDeadline);
     }
 
-    [Fact] public void Random_applies_its_fixed_cvars_after_queued_competitive_preset_contents()
+    [Fact] public void Random_applies_its_fixed_cvars_after_queued_mode_preset_contents()
     {
         using var h = new Harness("random", verifyCvars: true, deferPreset: true);
         Assert.True(h.Runtime.Start().Success);
@@ -306,7 +306,7 @@ public sealed class ChaosWarmupStartupTests
             Assert.NotNull(afterNativeCommands);
             afterNativeCommands();
             Assert.Equal(["0"], startupReads);
-            Assert.DoesNotContain("exec grass/default_common.cfg", commands);
+            Assert.Contains("exec grass/default_common.cfg", commands);
         }
         finally
         {
@@ -330,7 +330,7 @@ public sealed class ChaosWarmupStartupTests
         public void HandleCommand(IReadOnlyList<string> args, ActiveGameModeState state, Action<string> reply) { }
     }
 
-    [Fact] public void Locally_managed_warmup_inherits_only_the_shared_presentation()
+    [Fact] public void Locally_managed_warmup_applies_the_common_preset_before_its_provider()
     {
         CaorenCupPracticeState.EnterSleep();
         var steps = new List<string>();
@@ -338,14 +338,10 @@ public sealed class ChaosWarmupStartupTests
         CaorenCupGameModeRegistry.Register(mode);
         try
         {
-            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => {}, steps.Add, () => "de_ancient", _ => {})
-                {
-                    ApplySharedIntro = () => steps.Add("intro"),
-                    AfterNativePreset = _ => throw new InvalidOperationException("No waiting mode or native preset was queued.")
-                };
+            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => {}, steps.Add, () => "de_ancient", _ => {});
             Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
             Assert.True(runtime.Start().Success);
-            Assert.Equal(new[] { "intro", "local-warmup" }, steps);
+            Assert.Equal(new[] { "exec grass/default_common.cfg", "local-warmup" }, steps);
         }
         finally { CaorenCupGameModeRegistry.Unregister(mode); }
     }

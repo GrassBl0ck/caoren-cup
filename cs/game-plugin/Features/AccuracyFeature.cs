@@ -223,6 +223,7 @@ public partial class AccuracyFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("accuracy");
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll("武器精准模块已关闭，已恢复模块托管的武器参数。");
             return;
@@ -264,6 +265,7 @@ public partial class AccuracyFeature : ICaorenFeature
 
         ClearRuntimeCaches();
 
+        _plugin.TakeOverTemporary("accuracy");
         _settings.Enabled = true;
         _settings.Target = target;
         _settings.MovePenaltyMultiplier = movePenaltyMultiplier;

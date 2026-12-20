@@ -11,6 +11,7 @@
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
     <EmbeddedResource Include="ModeConfigs/default_common.cfg" LogicalName="CaorenCup.Core.DefaultCommon" />
+    <EmbeddedResource Include="ModeConfigs/default_*.cfg" Exclude="ModeConfigs/default_common.cfg" LogicalName="CaorenCup.Core.%(Filename)%(Extension)" />
     <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
     <InternalsVisibleTo Include="CaorenCupPlugin.Tests" />
   </ItemGroup>

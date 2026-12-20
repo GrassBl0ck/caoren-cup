@@ -74,6 +74,7 @@ public class BladeAuraFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("aura");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 剑气模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -98,6 +99,7 @@ public class BladeAuraFeature : ICaorenFeature
         if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), decay, out decay)) { PrintUsage(player); return; }
         if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), minDmg, out minDmg)) { PrintUsage(player); return; }
 
+        _plugin.TakeOverTemporary("aura");
         _config.Aura.Enabled = true;
         _config.Aura.Target = targetArg;
         _config.Aura.AllowKb = allowKb;

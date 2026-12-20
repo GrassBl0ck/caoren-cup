@@ -1,0 +1,94 @@
+.Screen { width: 100%; height: 100%; }
+.Stack { horizontal-align: center; margin-top: 116px; flow-children: down; }
+.Progress { visibility: collapse; horizontal-align: center; flow-children: right; }
+.Carnival .Progress { visibility: visible; }
+.Infinity { font-size: 28px; color: #ffb449; font-weight: bold; margin-right: 6px; }
+.Track { vertical-align: center; flow-children: right; height: 5px; background-color: #502d1699; }
+.Step { height: 5px; width: 5px; background-color: #ff972c; }
+.Spent { opacity: 0; }
+.Phase, .Status {
+    horizontal-align: center;
+    font-weight: bold;
+    text-shadow: 0px 2px 3px 3 #10151cff;
+    background-color: #0b101ac9;
+    padding: 2px 12px;
+}
+.Phase { font-size: 22px; color: #ffe1a6; }
+.Status { font-size: 28px; color: #ffffff; }
+.Stop .Status, .Red .Status, .Yellow .Status, .Green .Status { font-size: 34px; }
+.AimDot {
+    visibility: collapse;
+    align: center center;
+    width: 5px;
+    height: 5px;
+    border: 1px solid #111111ff;
+    border-radius: 50%;
+    background-color: #edffecff;
+}
+.ScoutDot .AimDot { visibility: visible; }
+.Edge, .Rush, .Confetti, .Flags { visibility: collapse; }
+.Edge { width: 100%; height: 100%; background-color: gradient(linear, 0% 0%, 100% 0%, from(#ffba3b24), color-stop(0.09, #ffba3b00), color-stop(0.91, #ffba3b00), to(#ffba3b24)); }
+.Carnival.Decor .Edge, .Carnival.Decor .Confetti, .Carnival.Max .Flags, .Recall.Decor .Rush { visibility: visible; }
+.Confetti { color: #ff95bf; font-size: 25px; margin-top: 130px; animation-name: Drift; animation-duration: 3s; animation-iteration-count: infinite; }
+.Left { margin-left: 14px; }
+.Right { horizontal-align: right; margin-right: 14px; }
+.Confetti.Second { color: #ffd970; margin-top: 460px; animation-duration: 3.8s; }
+.Confetti.Second.Right { color: #9cefff; animation-duration: 4.3s; }
+.Flags { color: #64dccd; font-size: 30px; horizontal-align: center; margin-top: 15px; }
+.Rush { align: center center; font-size: 84px; color: #fff1c488; }
+.Pulse .Progress { animation-name: Pulse; animation-duration: 0.6s; animation-iteration-count: infinite; }
+@keyframes 'Pulse' { 0% { opacity: 1; } 50% { opacity: 0.62; } 100% { opacity: 1; } }
+@keyframes 'Drift' { 0% { transform: translateY(0px); opacity: 0; } 45% { opacity: 0.8; } 100% { transform: translateY(150px); opacity: 0; } }
+.Green .Status { color: #8fffa3; }
+.Yellow .Status { color: #ffd263; }
+.Red .Status, .Stop .Status { color: #ff5344; }
+.Ice .Status { color: #87eaff; }
+.Slow .Status { color: #609dff; }
+.Fast .Status { color: #ffa33e; }
+.Cloaked .Status, .Gazed .Status { color: #e2adff; }
+.Expiring .Status { color: #ffb461; }
+.Fast.Decor .Rush { visibility: visible; }
+.StateEdge { width: 100%; height: 100%; }
+.Stop .StateEdge, .Red .StateEdge { background-color: gradient(linear, 0% 0%, 100% 0%, from(#ff321928), color-stop(0.08,#ff321900), color-stop(0.92,#ff321900), to(#ff321928)); }
+.Ice .StateEdge, .Slow .StateEdge { background-color: gradient(linear, 0% 0%, 100% 0%, from(#69c5ff45), color-stop(0.12,#69c5ff00), color-stop(0.88,#69c5ff00), to(#69c5ff45)); }
+.Gazed .StateEdge { background-color: gradient(linear, 0% 0%, 100% 0%, from(#915bff48), color-stop(0.1,#915bff00), color-stop(0.9,#915bff00), to(#915bff48)); }
+.Cloaked .StateEdge { background-color: gradient(linear, 0% 0%, 100% 0%, from(#9662ff94), color-stop(0.15,#787dff00), color-stop(0.85,#787dff00), to(#56bfff94)); }
+.Expiring .StateEdge { background-color: gradient(linear, 0% 0%, 100% 0%, from(#ff943888), color-stop(0.14,#ff943800), color-stop(0.86,#ff943800), to(#ff943888)); }
+.HiddenEye { visibility: collapse; align: center center; margin-top: 172px; width: 50px; height: 30px; border-radius: 14px; background-color: #140e2dad; }
+.Cloaked .HiddenEye, .Expiring .HiddenEye { visibility: visible; }
+.Lid { horizontal-align: center; margin-top: 3px; width: 32px; height: 14px; border-bottom: 3px solid #dabaff; border-radius: 50%; }
+.Lash { horizontal-align: center; margin-top: 15px; width: 3px; height: 7px; background-color: #dabaff; }
+.LeftLash { transform: translate3d(-11px,-2px,0px) rotateZ(32deg); }
+.RightLash { transform: translate3d(11px,-2px,0px) rotateZ(-32deg); }
+.Expiring .Lid { border-bottom: 3px solid #ffb461; }
+.Expiring .Lash { background-color: #ffb461; }
+.GazeMeter { visibility: collapse; horizontal-align: center; flow-children: right; height: 34px; }
+.Gazed .GazeMeter { visibility: visible; }
+.GazeEye { vertical-align: center; width: 38px; height: 22px; margin: 0px 6px; border: 2px solid #ebcaff; border-radius: 50%; }
+.GazeIris { align: center center; width: 16px; height: 16px; border-radius: 50%; background-color: #b975ff; }
+.GazePupil { align: center center; width: 5px; height: 12px; background-color: #241039; border-radius: 50%; }
+.Seal { width: 11px; height: 24px; vertical-align: center; }
+.Shard { width: 4px; height: 8px; horizontal-align: center; background-color: #e6beff; }
+.Upper { margin-top: 4px; }
+.Lower { vertical-align: bottom; margin-bottom: 4px; }
+.Crack1 .S1, .Crack2 .S2, .Crack3 .S3, .Crack4 .S4, .Crack5 .S5, .Crack6 .S6 { opacity: 0.45; }
+.Crack1 .S1 .Upper, .Crack2 .S2 .Upper, .Crack3 .S3 .Upper, .Crack4 .S4 .Upper, .Crack5 .S5 .Upper, .Crack6 .S6 .Upper { transform: translate3d(2px,-3px,0px) rotateZ(30deg); }
+.Crack1 .S1 .Lower, .Crack2 .S2 .Lower, .Crack3 .S3 .Lower, .Crack4 .S4 .Lower, .Crack5 .S5 .Lower, .Crack6 .S6 .Lower { transform: translate3d(-2px,3px,0px) rotateZ(-30deg); }
+.Balloon, .Burst, .GlitchMark { visibility: collapse; }
+.Carnival.Decor .Balloon, .Carnival.Max .Burst, .Glitch .GlitchMark { visibility: visible; }
+.Carnival.Decor .Second { visibility: collapse; }
+.Carnival.More .Second { visibility: visible; }
+.LeftGold { margin-left: 85px; background-color: gradient(radial, 30% 20%, 0% 0%, 80% 80%, from(#fffeeddd), to(#ffbb48bf)); }
+.RightLilac { horizontal-align: right; margin-right: 88px; background-color: gradient(radial, 30% 20%, 0% 0%, 80% 80%, from(#fffaffdd), to(#bb7cffbf)); }
+.Balloon.Second { animation-name: Bob; animation-duration: 4.4s; }
+.Balloon.RightLilac { animation-duration: 5.4s; }
+@keyframes 'Bob' { 0% { transform: translateY(420px); opacity: 0.8; } 43% { transform: translateY(20px); opacity: 0; } 44% { transform: translateY(830px); opacity: 0; } 63% { opacity: 0.7; } 100% { transform: translateY(420px); opacity: 0.8; } }
+.GlitchMark { horizontal-align: right; margin-top: 95px; margin-right: 36px; font-size: 28px; color: #ff7632; }
+.Balloon { width: 35px; height: 43px; border-radius: 50%; animation-name: Float; animation-duration: 5s; animation-iteration-count: infinite; }
+.LeftBalloon { margin-left: 30px; background-color: gradient(radial, 30% 20%, 0% 0%, 80% 80%, from(#fff9f0bb), to(#f45683aa)); }
+.RightBalloon { horizontal-align: right; margin-right: 40px; background-color: gradient(radial, 30% 20%, 0% 0%, 80% 80%, from(#eeffffbb), to(#3feae2aa)); animation-duration: 6s; }
+.Burst { vertical-align: bottom; font-size: 38px; color: #ffbe48; animation-name: Spark; animation-duration: 2.4s; animation-iteration-count: infinite; }
+.BurstLeft { margin-left: 15px; }
+.BurstRight { horizontal-align: right; margin-right: 15px; animation-duration: 2.9s; }
+@keyframes 'Float' { 0% { transform: translateY(830px); opacity: 0; } 20% { opacity: 0.8; } 85% { opacity: 0.65; } 100% { transform: translateY(20px); opacity: 0; } }
+@keyframes 'Spark' { 0% { transform: translateY(-55px); opacity: 0; } 18% { opacity: 0.9; } 70% { transform: translateY(-380px); opacity: 0; } 100% { opacity: 0; } }

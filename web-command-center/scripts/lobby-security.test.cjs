@@ -29,6 +29,48 @@ const renderPhases = between("if (state.phase === 'CaptainSelection')", '\n     
 const helpers = between('function htmlEscape(', 'function renderSafeTaskRichText(') +
     between('const MAP_THUMBNAILS =', 'function getLevelColor(');
 
+test('team-only scoreboard keeps the result and demo without stale scores or import prompts', () => {
+    const state = {
+        phase: 'Scoreboard', personalStatsEnabled: false, matchId: 'match',
+        players: { a: { finalScore: 25, role: 'Player' } },
+        liveGameData: { scoreA: 13, scoreB: 8, winnerTeam: 'A', demoSegments: ['match.dem'] },
+        formalServer: { stage: 'closed' },
+    };
+    const extraDiv = { innerHTML: '' };
+    const ctx = vm.createContext({ state, extraDiv, isAdmin: true, undercoverEnabled: false,
+        isDuel: false, renderPostmatchPanels() {} });
+    vm.runInContext(helpers, ctx);
+    vm.runInContext(renderPhases, ctx);
+    assert.match(extraDiv.innerHTML, /A队 13 : 8 B队/);
+    assert.match(extraDiv.innerHTML, /胜者：A队/);
+    assert.match(extraDiv.innerHTML, /下载 Demo/);
+    assert.doesNotMatch(extraDiv.innerHTML, /score-detail-table|postmatch-panels|导入|等待主裁/);
+});
+
+test('chaos exclusive selection defaults on and keeps an explicit zero through the settings panel', () => {
+    const select = { reportValidity: () => true };
+    const pending = {};
+    const ctx = vm.createContext({
+        state: { availableGameModes: ['chaos'] }, gameModeId: 'chaos', editable: true,
+        document: { getElementById: id => id === 'chaos-exclusive' ? select : null },
+        serverOptions: {}, optionValue: (key, fallback) => pending[key] ?? fallback,
+        setPendingMatchOption: (key, value) => { pending[key] = value; },
+        scheduleMatchOptionsAutosave() {},
+    });
+    const render = new vm.Script('{' + between('const chaosLoaded =', 'gameModeInput.value = gameModeId') + '}');
+    render.runInContext(ctx);
+    assert.equal(select.value, '1');
+    select.value = '0';
+    select.onchange();
+    render.runInContext(ctx);
+    assert.equal(pending.css_chaos_exclusive, '0');
+    assert.equal(select.value, '0');
+    delete pending.css_chaos_exclusive;
+    ctx.serverOptions.gameModeCvarOverrides = { css_chaos_exclusive: 'false' };
+    render.runInContext(ctx);
+    assert.equal(select.value, '0');
+});
+
 for (const isAdmin of [false, true]) test('nicknames remain literal text throughout the ' + (isAdmin ? 'admin' : 'player') + ' view', () => {
     const players = {
         a: { playerId: 'a', name, role: 'Player', rosterTeam: 'A', isReady: true },

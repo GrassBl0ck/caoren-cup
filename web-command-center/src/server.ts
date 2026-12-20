@@ -47,6 +47,7 @@ import {
 import {
     enqueuePluginCommand,
     getPluginCommandQueueSummary,
+    waitForModeCommand,
 } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
 import {
@@ -265,6 +266,8 @@ registerIdentityAuthRoutes(app, {
             current.abilityModeEnabled = modeId === 'ability';
             applyMatchOptions({
                 ...current, gameModeId: modeId, matchMode: 'competitive',
+                gameModeCvarOverrides: current.gameModeId === modeId ? current.gameModeCvarOverrides : {},
+                gameModeWarmupSeconds: current.gameModeId === modeId ? current.gameModeWarmupSeconds : DEFAULT_GAME_MODE_WARMUP_SECONDS,
                 matchController: 'caoren', matchRuntimeEnabled: true,
             });
         },
@@ -439,6 +442,8 @@ registerMatchOptionsRoutes(app, {
 });
 
 registerGameModeRoutes(app, {
+    waitForModeCommand,
+    getRoom: getSession,
     isAbilitySyncConfirmed: () => isCurrentAbilitySyncConfirmed(getSession()),
     isMatchAdmin,
     getPhase: () => getSession().phase,

@@ -77,6 +77,7 @@ public class SmokeFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("smoke");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -111,6 +112,7 @@ public class SmokeFeature : ICaorenFeature
         }
 
         // 应用配置
+        _plugin.TakeOverTemporary("smoke");
         _settings.Target = target;
         _settings.Duration = duration;
         _settings.HealthChangePerSecond = hpChange;

@@ -68,6 +68,8 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         AddCommand("css_ca", "打开管理员游戏内菜单", OnMenuCommand);
         RegisterVotingHooks();
         RegisterPlayerStatsHooks();
+        TickDispatch.Register(this, TickFirstGuide, TickMenuWarmup, RefreshRandomMenus,
+            VoteTick, RefreshAudioMenus, RefreshAbilityMenus, RefreshAdminRandomMenus, OnPlayerStatsTick);
         RegisterListener<Listeners.OnCustomHudClicked>(OnHudClicked);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);

@@ -828,11 +828,17 @@ async function showArchive(match) {
     historyMessage('');
     const stats = textElement('ul', '');
     for (const player of body.players) {
+      const seat = `${player.team} 队 · ${player.name}`;
+      if (body.personalStatsEnabled === false) {
+        stats.append(textElement('li', seat));
+        continue;
+      }
       const values = [player.stats?.kills, player.stats?.deaths, player.stats?.assists]
         .map(value => typeof value === 'number' ? value : '—');
-      stats.append(textElement('li', `${player.team} 队 · ${player.name} · 击杀／死亡／助攻 ${values.join(' / ')}`));
+      stats.append(textElement('li', `${seat} · 击杀／死亡／助攻 ${values.join(' / ')}`));
     }
-    historyResult.append(textElement('h3', scoreLabel(body)), stats);
+    const winner = body.winnerTeam === 'A' || body.winnerTeam === 'B' ? ' · ' + body.winnerTeam + ' 队胜' : '';
+    historyResult.append(textElement('h3', scoreLabel(body) + winner), stats);
     if (body.serverExpiresAt) historyResult.append(textElement('p', '服务器下载截止时间 ' + new Date(body.serverExpiresAt).toLocaleString('zh-CN')));
     body.demos.forEach((file, index) => historyResult.append(demoRow(body.matchId, file, index)));
     setVisible('history-result', true);

@@ -20,6 +20,8 @@ public static class GameModeBridgePolicy
     public static object? ToHeartbeatState(ActiveGameModeState? state) => state is null || !GameModeCommandPolicy.IsAllowedMode(state.ModeId) ? null : new
     {
         state.ModeId, Lifecycle = state.Lifecycle.ToString(), state.WarmupSeconds, state.Revision, state.Error,
+        CvarOverrides = state.CvarOverrides?.Where(pair => GameModeCommandPolicy.IsAllowedCvar(pair.Key, pair.Value))
+            .ToDictionary(pair => pair.Key, pair => pair.Value),
     };
     public static ServerActivityHeartbeat? ToServerActivity(ActiveGameModeState? coreState, string? waitingMode,
         string? hostedMode = null, MatchStage? hostedStage = null)
@@ -97,16 +99,25 @@ public static class GameModeBridgePolicy
         if (warmupSeconds is < 1 or > 300) return GameModeResult.Fail("热身秒数必须在1至300之间。");
         var validation = GameModeCvarValidator.Validate(descriptor, overrides, webSource: true);
         if (!validation.Success) return validation;
-        var selected = runtime.SelectMode(modeId);
-        if (!selected.Success) return selected;
-        foreach (var item in overrides)
+        var state = runtime.State;
+        bool prepared = state.Lifecycle == GameModeLifecycleState.Lobby && state.ModeId == modeId;
+        // A start is not a second selection. The game may have edited the preparation
+        // since the last heartbeat, so never re-send stale room defaults over it.
+        if (type == "GAME_MODE_START" && state is { Lifecycle: GameModeLifecycleState.Lobby, ModeId: not null,
+                CvarOverrides: not null } && !prepared)
+            return GameModeResult.Fail("游戏内已选择其他模式，请刷新后再开赛。");
+        if (!prepared)
         {
-            var result = runtime.SetOverride(item.Key, item.Value, webSource: true);
-            if (!result.Success) return result;
+            var selected = runtime.SelectMode(modeId);
+            if (!selected.Success) return selected;
         }
-        if (type != "GAME_MODE_START") return selected;
+        if (type == "GAME_MODE_SELECT" || !prepared)
+        {
+            var configured = runtime.SetPreparation(overrides, warmupSeconds);
+            if (!configured.Success || type == "GAME_MODE_SELECT") return configured;
+        }
 
-        var started = runtime.Start(modeId == InfectionMode ? currentMap : mapName, warmupSeconds);
+        var started = runtime.Start(modeId == InfectionMode ? currentMap : mapName, prepared ? null : warmupSeconds);
         if (started.Success && modeId == InfectionMode && ReadLocalInfectionMatchId(runtime) is { } matchId)
             webStartedInfectionMatchId = matchId;
         return started;

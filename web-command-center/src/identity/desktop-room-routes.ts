@@ -78,7 +78,11 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             phase: room.phase,
             selectedMap: room.selectedMap,
             selectedSide: room.selectedSide,
-            matchOptions: { gameModeId: room.matchOptions?.gameModeId },
+            matchOptions: {
+                gameModeId: room.matchOptions?.gameModeId,
+                gameModeWarmupSeconds: room.matchOptions?.gameModeWarmupSeconds,
+                gameModeCvarOverrides: room.matchOptions?.gameModeCvarOverrides,
+            },
             players: player ? publicState.players : Object.fromEntries(Object.values(room.players).map(seat => [
                 seat.playerId, { playerId: seat.playerId, name: seat.name, role: seat.role, rosterTeam: seat.rosterTeam,
                     isReady: seat.isReady, lobbyReady: seat.lobbyReady, isOnline: seat.isOnline },

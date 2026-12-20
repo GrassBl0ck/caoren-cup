@@ -74,6 +74,8 @@ public partial class KbFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("push");
+            _plugin.TakeOverTemporary("pop");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 动能打击模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -101,6 +103,8 @@ public partial class KbFeature : ICaorenFeature
         }
         if (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), mult, out mult)) { PrintUsage(player); return; }
 
+        _plugin.TakeOverTemporary("push");
+        _plugin.TakeOverTemporary("pop");
         _config.Kb.Enabled = true;
         _config.Kb.Target = targetArg;
         _config.Kb.Horizontal = horiz;

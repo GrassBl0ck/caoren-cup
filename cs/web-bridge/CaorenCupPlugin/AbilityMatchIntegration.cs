@@ -40,6 +40,8 @@ public sealed partial class CaorenCupPlugin
     private string? _currentWebPhase;
     private bool _webMatchRuntimeEnabled;
     private readonly object _practiceAuthorityOwner = new();
+    private ICaorenCupGameModeRuntime? _practiceModes;
+    private string? _previousWaitingMode;
     private string _runtimeModeId = "competitive";
     private bool RuntimeOwnsMatch => _matchRuntimeBridge?.RequiresAuthority == true
         || MatchRuntimeOwnership.IsRequested(_config.CaorenMatchRuntimeEnabled || IsManagedFormalInstance,
@@ -50,7 +52,11 @@ public sealed partial class CaorenCupPlugin
 
     private void ReleasePracticeAuthorityIfIdle()
     {
-        if (_practiceRuntime?.RequiresAuthority != true) CaorenCupMatchAuthority.Release(_practiceAuthorityOwner);
+        if (_practiceRuntime?.RequiresAuthority == true || !CaorenCupMatchAuthority.IsOwnedBy(_practiceAuthorityOwner)) return;
+        CaorenCupMatchAuthority.Release(_practiceAuthorityOwner);
+        _practiceModes?.ResumeWaitingAfterHostedMatch(_previousWaitingMode);
+        _practiceModes = null;
+        _previousWaitingMode = null;
     }
 
     internal static JsonSerializerOptions CreatePluginJsonOptions()
@@ -134,9 +140,20 @@ public sealed partial class CaorenCupPlugin
                 if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以开启练习模式。"); return; }
                 if (CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle is GameModeLifecycleState.Live or GameModeLifecycleState.Warmup
                     || CaorenCupPracticeState.IsPracticeActive || !CaorenCupMatchAuthority.TryAcquire(_practiceAuthorityOwner)) { ReplyToPlayer(player,"[草人杯] 其他模式正在控制比赛，不能开启练习。"); return; }
-                result = _practiceRuntime.Start(
-                    SafeMapName(),
-                    _matchRuntimeBridge?.RequiresAuthority == true);
+                if (!_practiceRuntime.RequiresAuthority && CaorenCupCoreAccess.TryGet()?.GameModes is { } modes)
+                {
+                    var previous = modes.RunningWaitingMode?.Id;
+                    var stopped = modes.SuspendWaitingForHostedMatch();
+                    if (!stopped.Success || stopped.Pending)
+                    {
+                        result = new(false, "WAITING_MODE_STOP_FAILED", stopped.Message);
+                        break;
+                    }
+                    _practiceModes = modes;
+                    _previousWaitingMode = previous;
+                }
+                result = _practiceRuntime.Start(SafeMapName(), _matchRuntimeBridge?.RequiresAuthority == true,
+                    () => _practiceModes?.ApplyHostedPreset("practice") == true);
                 break;
             case PracticeCommandKind.Stop:
                 if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以退出练习模式。"); return; }

@@ -6,7 +6,7 @@ import { synchronizeGameModeRuntime, updateMatchFinishState, resolveRosterTeamBy
 import { registerGameModeRoutes } from './routes/game-mode-routes';
 import { registerMatchOptionsRoutes } from './routes/match-options-routes';
 import { registerPluginRoutes } from './plugin-api';
-import { enqueuePluginCommand, cancelPluginCommands } from './plugin-command-queue';
+import { enqueuePluginCommand, cancelPluginCommands, ackPluginCommand, waitForModeCommand, takeQueuedPluginCommands, getPluginCommand } from './plugin-command-queue';
 
 test('game-side Random selection replaces old competitive flow and enters formal statistics once', () => {
   const session = createInitialSession();
@@ -63,6 +63,7 @@ test('web refuses Random selection and start when provider is not loaded', () =>
   const session = createInitialSession();
   const commands: unknown[] = [];
   registerGameModeRoutes(app as any, {
+    waitForModeCommand: () => ({ success: true, message: '' }),
     isMatchAdmin: () => true, getPhase: () => GamePhase.Lobby,
     getAvailableGameModes: () => ['competitive'], getMatchOptions: () => session.matchOptions,
     ensureMatchOptions: () => session.matchOptions,
@@ -201,7 +202,7 @@ test('infection web routes reject missing provider and wrong map, and make no lo
     enqueuePluginCommand: (type: string, payload: any) => commands.push({ type, payload }),
     notify() {}, broadcastState() {},
   };
-  registerGameModeRoutes(app as any, deps);
+  registerGameModeRoutes(app as any, { ...deps, waitForModeCommand: () => ({ success: true, message: '' }) });
   registerMatchOptionsRoutes(app as any, deps);
   function post(path: string, body: any = {}) {
     const res = { code: 200, status(code: number) { this.code = code; return this; }, json() {} };
@@ -322,4 +323,108 @@ test('heartbeat route rejects late requests before state mutation or command deq
   assert.equal(session.gameModeRuntime!.revision, 1);
   assert.equal(heartbeat('bridge-two', '200', 2, 1, 'Warmup').code, 200);
   assert.equal(session.phase, GamePhase.PreGameSetup);
+});
+
+test('game-side choices, live state and waiting are reflected for every web mode', () => {
+  for (const modeId of ['competitive', 'rush', 'ability', 'unbalanced', 'infection', 'chaos', 'random'] as const) {
+    const room = createInitialSession();
+    setSession(room);
+    const mode = { modeId, revision: 1, warmupSeconds: 37, cvarOverrides: modeId === 'competitive' ? { mp_freezetime: '7' } : {} };
+    synchronizeGameModeRuntime({ ...mode, lifecycle: 'Lobby' });
+    assert.equal(room.matchOptions.gameModeId, modeId);
+    assert.equal(room.matchOptions.gameModeWarmupSeconds, 37);
+    if (modeId === 'competitive') assert.equal(room.matchOptions.gameModeCvarOverrides?.mp_freezetime, '7');
+    synchronizeGameModeRuntime({ ...mode, lifecycle: 'Warmup', revision: 2 });
+    assert.equal(room.phase, GamePhase.PreGameSetup);
+    synchronizeGameModeRuntime({ ...mode, lifecycle: 'Live', revision: 3 });
+    assert.equal(room.phase, GamePhase.LiveGame, modeId);
+    if (modeId === 'unbalanced') assert.equal(room.liveGameData?.formalStatsStarted, false);
+    synchronizeGameModeRuntime(undefined);
+    assert.equal(room.phase, GamePhase.Lobby);
+    assert.equal(room.matchOptions.gameModeWarmupSeconds, 20);
+    assert.deepEqual(room.matchOptions.gameModeCvarOverrides, {});
+  }
+});
+
+test('only an explicit game-side result confirms a mode command; a rejected save cannot replace room options', async () => {
+  cancelPluginCommands(() => true);
+  const room = createInitialSession();
+  setSession(room);
+  const handlers = new Map<string, (req: any, res: any) => Promise<unknown>>();
+  const app = { get() {}, post(path: string, handler: any) { handlers.set(path, handler); } };
+  registerGameModeRoutes(app as any, {
+    isMatchAdmin: () => true, getPhase: () => room.phase, getMatchOptions: () => room.matchOptions,
+    ensureMatchOptions: () => room.matchOptions, applyMatchOptions: options => Object.assign(room.matchOptions, options),
+    enqueuePluginCommand, waitForModeCommand, notify() {}, broadcastState() {},
+  });
+  const post = (suffix: string, body = {}) => {
+    const res = { code: 200, data: undefined as any, status(code: number) { this.code = code; return this; },
+      json(data: any) { this.data = data; } };
+    const done = handlers.get('/api/admin/game-mode' + suffix)!({ body }, res);
+    return { res, done };
+  };
+  const select = post('', { gameModeId: 'rush' });
+  assert.equal(select.res.data, undefined);
+  assert.equal(post('/start').res.code, 409);
+  const [cmd] = takeQueuedPluginCommands();
+  assert.equal(cmd.type, 'GAME_MODE_SELECT');
+  ackPluginCommand(cmd.id, { success: false, message: '当前比赛尚未结束' });
+  await select.done;
+  assert.equal(select.res.code, 409);
+  assert.equal(select.res.data.error, '当前比赛尚未结束');
+  assert.equal(room.matchOptions.gameModeId, 'competitive');
+  const start = post('/start');
+  assert.equal(start.res.data, undefined);
+  ackPluginCommand(takeQueuedPluginCommands()[0].id, { success: true, message: 'accepted' });
+  await start.done;
+  assert.equal(start.res.data.success, true);
+  const stop = post('/stop');
+  ackPluginCommand(takeQueuedPluginCommands()[0].id);
+  await stop.done;
+  assert.equal(stop.res.code, 409);
+  const delayed = enqueuePluginCommand('GAME_MODE_START', {});
+  assert.equal((await waitForModeCommand(delayed, 5)).success, false);
+  assert.equal(getPluginCommand(delayed.id), undefined);
+});
+
+test('rapid edits and double start wait for the newest save, and failed saves never start', async () => {
+  const fs = await import('node:fs');
+  const vm = await import('node:vm');
+  const source = fs.readFileSync('public/js/lobby-app.js', 'utf8');
+  const calls: string[] = [];
+  const replies: ((accepted: boolean) => void)[] = [];
+  const room: any = { _currentGamePhase: 'Lobby' };
+  let mode = 'random';
+  const ctx = vm.createContext({
+    window: room, clearTimeout, document: { getElementById: (id: string) => id === 'game-mode-id' ? { value: mode } : null },
+    getPendingMatchOptions: () => room.pending, clearPendingMatchOptions() { room.pending = null; },
+    syncMatchOptionsPanel() {}, showLobbyNotice() {},
+    postMatchAdmin(path: string, body: any) {
+      calls.push(path.endsWith('/start') ? 'start:' + body.gameModeId : 'save:' + body.matchOptions.gameModeId);
+      return new Promise(resolve => replies.push(ok => resolve({ ok, json: async () => ({ success: ok }) })));
+    },
+  });
+  vm.runInContext(source.slice(source.indexOf('async function saveMatchOptions('),
+    source.indexOf('function setCaorenModContentVisibility(')), ctx);
+  room.pending = { mode };
+  const first = ctx.saveMatchOptions({ silent: true });
+  mode = 'rush';
+  room.pending = { mode };
+  const start = ctx.startSelectedGameMode();
+  await ctx.startSelectedGameMode();
+  assert.deepEqual(calls, ['save:random']);
+  replies.shift()!(true);
+  await first;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['save:random', 'save:rush']);
+  replies.shift()!(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['save:random', 'save:rush', 'start:rush']);
+  replies.shift()!(true);
+  await start;
+  room.pending = { mode };
+  const failed = ctx.startSelectedGameMode();
+  replies.shift()!(false);
+  await failed;
+  assert.equal(calls.filter(call => call.startsWith('start')).length, 1);
 });

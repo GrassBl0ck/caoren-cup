@@ -27,16 +27,20 @@ internal sealed partial class ClassicScopedPresets
             pawn.RemovePlayerItem(primary);
     }
 
-    private static void UpdateEquipment(CCSPlayerController p, CCSPlayerPawn pawn, PlayerState s, float now)
+    private void UpdateEquipment(CCSPlayerController p, CCSPlayerPawn pawn, PlayerState s, float now)
     {
         int id = s.Selection.Rule.Id;
-        if (!s.SupplyGiven)
+        if (id == 8 && !_managedDecoy && !s.SupplyGiven && now >= s.NextDrain)
+        {
+            s.SupplyGiven = CaorenCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType > 0
+                || CaorenCupGrenadeSupply.TryGive(p, "weapon_decoy");
+        }
+        if (id != 8 && !s.SupplyGiven)
         {
             s.SupplyGiven = true;
             switch (id)
             {
                 case 6: GiveMissing(p, pawn, "weapon_taser"); break;
-                case 8: CaorenCupGrenadeSupply.TryGive(p, "weapon_decoy"); break;
                 case 11:
                     EquipGun(p, pawn, "weapon_mp5sd");
                     CaorenCupGrenadeSupply.TryGive(p, "weapon_smokegrenade");
@@ -117,13 +121,14 @@ internal sealed partial class ClassicScopedPresets
 
     private HookResult Thrown(EventGrenadeThrown e, GameEventInfo _)
     {
-        if (e.Userid is not { IsValid: true } p || Id(p) != 8 || e.Weapon is not ("decoy" or "weapon_decoy"))
+        if (_managedDecoy || e.Userid is not { IsValid: true } p || Id(p) != 8 || e.Weapon is not ("decoy" or "weapon_decoy"))
             return HookResult.Continue;
         var controller = new CHandle<CCSPlayerController>(p.EntityHandle.Raw);
         var life = p.PlayerPawn.Raw;
         Server.NextFrame(() =>
         {
-            if (controller.Value is { IsValid: true, PawnIsAlive: true } current && current.PlayerPawn.Raw == life && Id(current) == 8)
+            if (!_managedDecoy && controller.Value is { IsValid: true, PawnIsAlive: true } current && current.PlayerPawn.Raw == life && Id(current) == 8
+                && current.PlayerPawn.Value is { } pawn && CaorenCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType == 0)
                 CaorenCupGrenadeSupply.TryGive(current, "weapon_decoy");
         });
         return HookResult.Continue;

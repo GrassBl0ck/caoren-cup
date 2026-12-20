@@ -17,6 +17,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 
     internal ClassicScopedPresets ClassicPresets { get; } = new();
 
+    // Random publishes its provider at load, but emits no effects outside a match.
+    // Other providers may supply effects at any time.
+    internal static bool MayHavePersonalEffects =>
+        CaorenCupPlayerEffectsAccess.TryGet() is not (null or ICaorenCupRandomApi { IsRunning: false });
+
     public CaorenCupConfig Config => Core.Config;
     public ManagedCvarScope ManagedCvars => Core.ManagedCvars;
     public string LegacyConfigPath => Core.LegacyConfigPath;
@@ -32,7 +37,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
     {
         _ = Core;
         ClassicPresets.Init(this);
-        ProtectTemporaryCommands();
 
         InitFeatures(new ICaorenFeature[]
         {
@@ -71,7 +75,34 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
         });
 
         CaorenCupPlayerEffectsAccess.RegisterConsumer(this);
+        PrepareEffectCallbacks();
         Console.WriteLine($"[草人杯] FunCommands loaded. Config seed: {LegacyConfigPath}");
+    }
+
+    private readonly CancellationTokenSource _stopPreparing = new();
+
+    // Only compile managed callbacks, never invoke them from the worker.
+    private void PrepareEffectCallbacks()
+    {
+        var token = _stopPreparing.Token;
+        var types = _features.Select(f => f.GetType()).Append(typeof(ClassicScopedPresets))
+            .Append(typeof(CaorenCupPlugin)).ToArray();
+        _ = Task.Run(() =>
+        {
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly |
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance;
+            foreach (var type in types)
+            {
+                foreach (var method in type.GetMethods(flags))
+                {
+                    if (token.IsCancellationRequested) return;
+                    if (method.IsAbstract || method.ContainsGenericParameters) continue;
+                    try { System.Runtime.CompilerServices.RuntimeHelpers.PrepareMethod(method.MethodHandle); }
+                    catch (Exception error) { Console.Error.WriteLine($"[草台杯] {type.Name} 预热跳过：{error.Message}"); }
+                }
+            }
+        }, token);
     }
 
     private void InitFeatures(ICaorenFeature[] features)
@@ -91,12 +122,19 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
                 feature.GetStatusInfo,
                 feature.GetFeatureDescription,
                 feature.GetPublicConfigInfo,
-                () => feature.SetEnabled(false)));
+                () =>
+                {
+                    // Core's authorized global reset must also clear the underlying
+                    // admin settings, not only the temporary object bound this round.
+                    if (_temporary.Count != 0) ReleaseTemporaryEffects();
+                    feature.SetEnabled(false);
+                }));
         }
     }
 
     public override void Unload(bool hotReload)
     {
+        _stopPreparing.Cancel();
         ReleaseTemporaryEffects();
         ClassicPresets.Clear();
         CaorenCupPlayerEffectsAccess.UnregisterConsumer(this);

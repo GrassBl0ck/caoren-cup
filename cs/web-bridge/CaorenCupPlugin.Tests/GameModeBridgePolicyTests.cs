@@ -6,6 +6,15 @@ namespace CaorenCupPlugin.Tests;
 
 public class GameModeBridgePolicyTests
 {
+    [Fact]
+    public void Chaos_exclusive_crosses_the_bridge_as_a_boolean_only()
+    {
+        const string key = "css_chaos_exclusive";
+        foreach (var value in new[] { "0", "1", "true", "false" })
+            Assert.True(GameModeCommandPolicy.IsAllowedCvar(key, value));
+        Assert.False(GameModeCommandPolicy.IsAllowedCvar(key, "2"));
+        Assert.False(GameModeCommandPolicy.IsAllowedCvar(key, "yes"));
+    }
     [Theory]
     [InlineData("competitive")]
     [InlineData("rush")]
@@ -185,6 +194,32 @@ public class GameModeBridgePolicyTests
         runtime.SelectedMode = "random";
         Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_STOP", "", new Dictionary<string, string>()).Success);
         Assert.Equal(1, runtime.Stops);
+    }
+
+    [Fact]
+    public void Web_start_keeps_game_edits_and_uses_the_saved_preparation()
+    {
+        var runtime = new FakeRuntime { Loaded = true, SelectedMode = "random" };
+        var result = GameModeBridgePolicy.Apply(runtime, "GAME_MODE_START", "random", new Dictionary<string, string>(), 20);
+        Assert.True(result.Success);
+        Assert.Equal(0, runtime.Selections);
+        Assert.Equal(1, runtime.Starts);
+        Assert.Null(runtime.Warmup);
+    }
+
+    [Fact]
+    public void Heartbeat_exposes_only_safe_shared_overrides()
+    {
+        var state = new ActiveGameModeState("competitive", GameModeLifecycleState.Lobby, 37, 7)
+        {
+            CvarOverrides = new Dictionary<string, string> { ["mp_freezetime"] = "7", ["sv_cheats"] = "0" }
+        };
+        var heartbeat = System.Text.Json.JsonSerializer.SerializeToElement(
+            GameModeBridgePolicy.ToHeartbeatState(state), CaorenCupPlugin.CreatePluginJsonOptions());
+        Assert.Equal(37, heartbeat.GetProperty("warmupSeconds").GetInt32());
+        var values = heartbeat.GetProperty("cvarOverrides");
+        Assert.Equal("7", values.GetProperty("mp_freezetime").GetString());
+        Assert.False(values.TryGetProperty("sv_cheats", out _));
     }
 
     private sealed class FakeRuntime : ICaorenCupGameModeRuntime

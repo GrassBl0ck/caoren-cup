@@ -26,19 +26,32 @@ public sealed partial class FriendsVineFeature
 {
     internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
     {
-        if(_runtime.IsActive) return null;
         if(probe) return ()=>{};
         var cycle=new FriendsVineCycle((float)v["min"],(float)v["max"],(double)v["seconds"]);
+        var previous = _runtime;
+        previous.RestorePawns();
+        _runtime = new FriendsVineRuntime();
         _runtime.Start(2,cycle,Server.EngineTime); _runtime.Start(3,cycle,Server.EngineTime);
-        return _runtime.StopAll;
+        return () => { try { _runtime.StopAll(); } finally { _runtime = previous; } };
     }
 }
 public sealed partial class HeadSizeFeature
 {
     internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
     {
-        if (_runtime.Mode != HeadSizeMode.Off || !CanEnable()) return null;
+        if (!CanEnable()) return null;
         if (probe) return () => { };
+        var previous = _runtime;
+        _runtime = new HeadSizeRuntime();
+        void Restore()
+        {
+            var reset = ResetAll();
+            _runtime = previous;
+            if (!reset.Success) throw new InvalidOperationException(reset.Error);
+            if (previous.Mode == HeadSizeMode.Off) return;
+            EnableNativeGate();
+            OnTick();
+        }
         try
         {
             var players = ReadPlayers(false, out var error);
@@ -48,14 +61,10 @@ public sealed partial class HeadSizeFeature
         }
         catch
         {
-            ResetAll();
+            Restore();
             throw;
         }
-        return () =>
-        {
-            var result = ResetAll();
-            if (!result.Success) throw new InvalidOperationException(result.Error);
-        };
+        return Restore;
     }
 
     internal static void ApplyHeadRound(HeadSizeRuntime runtime, IReadOnlyList<HeadSizePlayer> players, float scale)
@@ -74,7 +83,6 @@ public partial class ArmorFeature
     private Dictionary<uint,(int Original,int Written)>? _leasedArmor;
     internal Action? Temporary(IReadOnlyDictionary<string,decimal> v,bool probe)
     {
-        if(_settings.Enabled) return null;
         if(probe) return ()=>{};
         var previous=_settings;
         _settings=new(){Enabled=true,Target="all",Value=(int)v["amount"]};

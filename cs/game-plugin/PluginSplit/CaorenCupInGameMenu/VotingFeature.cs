@@ -40,10 +40,6 @@ public sealed partial class CaorenCupInGameMenuPlugin
         // 使用两个不同委托，避免 CSS 按委托记录监听器时覆盖 say 的卸载记录。
         AddCommandListener("say", OnVoteDraftSay, HookMode.Pre);
         AddCommandListener("say_team", OnVoteDraftSayTeam, HookMode.Pre);
-        RegisterListener<Listeners.OnTick>(VoteTick);
-        RegisterListener<Listeners.OnTick>(RefreshAudioMenus);
-        RegisterListener<Listeners.OnTick>(RefreshAbilityMenus);
-        RegisterListener<Listeners.OnTick>(RefreshAdminRandomMenus);
         AddTimer(1f, RefreshShortcutMatches, CounterStrikeSharp.API.Modules.Timers.TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapEnd>(() => CloseAllMenus(VoteEndReason.MapChanged));
     }

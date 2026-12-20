@@ -87,6 +87,28 @@ test('resumes closing a settled instance after web restart without another game 
     assert.deepEqual(stopped, [session.matchId]);
 });
 
+test('incomplete personal telemetry only blocks modes that settle player stats', async () => {
+    for (const gameModeId of ['competitive', 'ability'] as const) {
+        const session = createInitialSession();
+        session.matchOptions.gameModeId = gameModeId;
+        session.phase = GamePhase.Scoreboard;
+        session.matchRuntime = { matchId: session.matchId, stage: 'completed', lastEventSequence: 7 } as MatchRuntimeSnapshot;
+        session.matchRuntimeLastEventSequence = 7;
+        session.liveGameData = { formalTelemetryIncomplete: true } as NonNullable<typeof session.liveGameData>;
+        session.formalServer = { matchId: session.matchId, mapName: 'de_dust2', stage: 'ready' };
+        let archived = false;
+        const lifecycle = new FormalServerLifecycle({
+            async start() { assert.fail('already complete'); },
+            async archive() { archived = true; return true; },
+            async stop() { assert.ok(archived); },
+        });
+        lifecycle.poll(session, () => {});
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(archived, gameModeId === 'ability');
+        assert.equal(session.formalServer.stage, gameModeId === 'ability' ? 'closed' : 'error');
+    }
+});
+
 test('a missing initial game heartbeat allows the administrator to retry launch', async () => {
     const session = createInitialSession();
     session.phase = GamePhase.PreGameSetup;
@@ -144,6 +166,13 @@ test('archive listing and details are available only to an identity that played 
     assert.deepEqual((await readFormalArchive(own, [primary, played]))?.result.demos, [demo]);
     const manifestFile = path.join(root, own, 'match.json');
     const manifest = JSON.parse(await readFile(manifestFile, 'utf8'));
+    manifest.personalStatsEnabled = false;
+    Object.assign(manifest.players[0], { stats: { kills: 20 }, finalScore: 1, scoreBreakdown: { kills: 20 } });
+    await writeFile(manifestFile, JSON.stringify(manifest));
+    const teamOnly = (await readFormalArchive(own, [played]))?.result;
+    assert.equal(teamOnly?.personalStatsEnabled, false);
+    assert.deepEqual(teamOnly?.players, [{ name: '玩家', team: 'A' }]);
+    assert.deepEqual(teamOnly?.demos, [demo]);
     manifest.archivedAt = Date.now() - 180 * 24 * 60 * 60 * 1000;
     await writeFile(manifestFile, JSON.stringify(manifest));
     assert.equal(await readFormalArchive(own, [played]), undefined);

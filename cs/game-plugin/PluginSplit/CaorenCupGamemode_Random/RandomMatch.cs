@@ -59,6 +59,7 @@ public sealed partial class RandomMatch
     private readonly Dictionary<string, Player> _players = new(StringComparer.Ordinal);
     private readonly Dictionary<string, RandomPlayerIdentity> _identities = new(StringComparer.Ordinal);
     private readonly IReadOnlyList<BuffDefinition> _cards;
+    private readonly Dictionary<string, BuffDefinition>? _levelCards;
     private readonly Action<string[]> _shuffle;
     private readonly Func<double> _roll;
     private readonly int _roundCoupons;
@@ -70,6 +71,8 @@ public sealed partial class RandomMatch
         Func<double>? roll = null, int roundCoupons = 4)
     {
         _cards = cards ?? RandomCatalog.Cards;
+        // Only the built-in catalog guarantees immutable, unique keys.
+        if (cards is null) _levelCards = _cards.ToDictionary(card => card.Key, StringComparer.Ordinal);
         _shuffle = shuffle ?? (items => System.Random.Shared.Shuffle(items));
         _roll = roll ?? System.Random.Shared.NextDouble;
         _roundCoupons = roundCoupons;

@@ -13,6 +13,9 @@ public sealed partial class CaorenCupPlugin
     internal delegate Action? TempApply(IReadOnlyDictionary<string, decimal> values, bool probe);
     private readonly Dictionary<string, Action> _temporary = [];
     private bool _changingTemporaryEffect;
+    // Probe-only values are never attached to a feature. Avoid constructing the
+    // entire plugin configuration for each of the hundred cards on every draw.
+    private readonly CaorenCupConfig _probeSettings = new();
     private static readonly Action Available = () => { };
     internal TemporaryVisuals? Visuals { get; private set; }
     internal FriendlyFireSettings? RoundMedic { get; private set; }
@@ -24,7 +27,18 @@ public sealed partial class CaorenCupPlugin
         return () => { if (ReferenceEquals(Visuals, session)) Visuals = null; };
     }
 
-    public object? GetService(Type type) => type == typeof(BindVisuals) ? (BindVisuals)Observe
+    // A null player marks the single handoff; a non-null player has just received a fresh inventory.
+    private void ResetChaosLife(CCSPlayerController? player)
+    {
+        if (player==null && _temporary.ContainsKey("lastlife"))
+            _features.OfType<LhImmFeature>().Single().ResetChaosLife();
+        if (player!=null && _temporary.ContainsKey("death"))
+            _features.OfType<OneHpFeature>().Single().ResetChaosLife(player);
+        if (_temporary.ContainsKey("shot")) ClassicPresets.ResetChaosShot(player);
+    }
+
+    public object? GetService(Type type) => type == typeof(Action<CCSPlayerController>) ? (Action<CCSPlayerController?>)ResetChaosLife
+        : type == typeof(BindVisuals) ? (BindVisuals)Observe
         : type == typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)
         ? (Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>)Temporary : null;
 
@@ -33,22 +47,38 @@ public sealed partial class CaorenCupPlugin
         // Share the normal friendly-fire lock and /ffire guard, not the administrator's settings.
         bool roundMedic = kind == "friendly:H11";
         if (roundMedic) kind = "friendly";
+        bool managedDecoy = kind == "classic:G13";
+        if (managedDecoy) kind = "classic";
         if (_temporary.ContainsKey(kind)) return probe ? Available : null;
-        var temp = new CaorenCupConfig();
+        var temp = probe ? _probeSettings : new CaorenCupConfig();
         float F(string k) => (float)v[k];
         int I(string k) => (int)v[k];
         Action? Bind<T>(bool baselineEnabled) where T : ICaorenFeature
         {
-            if (baselineEnabled || _features.OfType<T>().SingleOrDefault() is not {} feature) return null;
+            if (_features.OfType<T>().SingleOrDefault() is not {} feature) return null;
             if (probe) return Available;
-            try {
-                feature.OnConfigParsed(temp);
+            var original = Config;
+            void Restore()
+            {
+                try { feature.SetEnabled(false); }
+                finally
+                {
+                    feature.OnConfigParsed(original);
+                    if (baselineEnabled) feature.SetEnabled(true);
+                }
+            }
+            feature.OnConfigParsed(temp);
+            try
+            {
+                if (baselineEnabled) feature.SetEnabled(false);
                 feature.SetEnabled(true);
-            } catch {
-                try { feature.SetEnabled(false); } finally { feature.OnConfigParsed(Config); }
+                return Restore;
+            }
+            catch
+            {
+                Restore();
                 throw;
             }
-            return () => { try { feature.SetEnabled(false); } finally { feature.OnConfigParsed(Config); } };
         }
         _changingTemporaryEffect = true;
         Action? undo;
@@ -65,13 +95,13 @@ public sealed partial class CaorenCupPlugin
                     undo=Bind<AmmoFeature>(Config.Ammo.Enabled); break;
                 case "kill":
                     temp.KillHeal.TargetMode=0; temp.KillHeal.HealAmount=I("hp");
-                    undo=Bind<KillHealFeature>(Config.KillHeal.Enabled || Config.HpCap.Enabled); break;
+                    undo=Bind<KillHealFeature>(Config.KillHeal.Enabled); break;
                 case "pulse":
                     temp.Bleed.Interval=F("seconds"); temp.Bleed.Amount=I("hp");
-                    undo=Bind<BleedFeature>(Config.Bleed.Enabled || Config.HpCap.Enabled); break;
+                    undo=Bind<BleedFeature>(Config.Bleed.Enabled); break;
                 case "damage":
                     temp.Damage.Multiplier=F("scale"); temp.Damage.Cap=I("cap"); temp.Damage.CapWindow=F("window");
-                    undo=Bind<DamageFeature>(Config.Damage.Enabled || Config.HpCap.Enabled);
+                    undo=Bind<DamageFeature>(Config.Damage.Enabled);
                     if (!probe && undo != null)
                     {
                         var restore = undo;
@@ -122,7 +152,6 @@ public sealed partial class CaorenCupPlugin
                 case "head": undo=_features.OfType<HeadSizeFeature>().Single().Temporary(v,probe); break;
                 case "bodycycle": undo=_features.OfType<FriendsVineFeature>().Single().Temporary(v,probe); break;
                 case "pulseStep":
-                    if(Config.Bleed.Enabled || Config.HpCap.Enabled) return null;
                     if(!probe) _features.OfType<BleedFeature>().Single().ApplyOnce(I("hp"));
                     return Available;
                 case "pop":
@@ -136,7 +165,7 @@ public sealed partial class CaorenCupPlugin
                 case "speed": undo=_features.OfType<WeaponSpeedFeature>().Single().Temporary(v,probe); break;
                 case "accuracy": undo=_features.OfType<AccuracyFeature>().Single().Temporary(v,probe); break;
                 case "lastlife": undo=_features.OfType<LhImmFeature>().Single().Temporary(v,probe); break;
-                case "classic": undo=ClassicPresets.TemporaryRule(I("id"),probe); break;
+                case "classic": undo=ClassicPresets.TemporaryRule(I("id"),probe,managedDecoy); break;
                 case "shot": undo=ClassicPresets.TemporaryShots(I("kind"),probe); break;
                 default: return null;
             }
@@ -159,25 +188,13 @@ public sealed partial class CaorenCupPlugin
         return Release;
     }
 
-    private void ProtectTemporaryCommands()
+    // Called only at the commit point of a validated, authorized command.
+    // The old group's undo closure becomes a no-op, so the edit survives cleanup.
+    internal void TakeOverTemporary(string kind)
     {
-        var owners=new Dictionary<string,string[]> {
-            ["dj"]=["jump"], ["kb"]=["push","pop"], ["ammo"]=["ammo"], ["kh"]=["kill"],
-            ["bleed"]=["pulse","pulseStep"], ["dmg"]=["damage"], ["fh"]=["fire"], ["smoke"]=["smoke"],
-            ["incdmg"]=["ramp"], ["1hp"]=["death","revive"], ["aura"]=["aura"], ["ffire"]=["friendly"],
-            ["esp"]=["esp"], ["bq"]=["quiz"], ["armor"]=["armor"], ["hd"]=["head"],
-            ["fv"]=["bodycycle"], ["friends_vine"]=["bodycycle"], ["cash"]=["cash"],
-            ["wspd"]=["speed"], ["acc"]=["accuracy"], ["lhimm"]=["lastlife"], ["preset"]=["classic"]
-        };
-        AddCommandListener(null,(p,cmd)=>{
-            if(_temporary.Count==0)return HookResult.Continue;
-            string key=cmd.GetArg(0).ToLowerInvariant();
-            if(key.StartsWith("css_",StringComparison.Ordinal))key=key[4..];
-            if(key!="reset_plu" && (cmd.ArgCount<2 || !owners.TryGetValue(key,out var kinds) || !kinds.Any(_temporary.ContainsKey)))
-                return HookResult.Continue;
-            CaorenCup.Contracts.CaorenCupChat.Reply(p,"此效果正在由规则轮盘临时控制；先停止模式再修改。");
-            return HookResult.Handled;
-        },HookMode.Pre);
+        if (_temporary.TryGetValue(kind, out var release)) release();
+        if (CaorenCupGameModeRegistry.Find("chaos") is IServiceProvider chaos &&
+            chaos.GetService(typeof(Action<string>)) is Action<string> notify) notify(kind);
     }
 
     private void ReleaseTemporaryEffects()

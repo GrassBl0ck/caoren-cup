@@ -29,7 +29,6 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RegisterRandomMenu()
     {
         AddCommand("css_randombuffs", "打开随机乱斗强化菜单", OnRandomMenuCommand);
-        RegisterListener<Listeners.OnTick>(RefreshRandomMenus);
         RegisterEventHandler<EventRoundStart>(OnRandomMenuRoundStart);
         RegisterEventHandler<EventRoundFreezeEnd>(OnRandomMenuFreezeEnd);
         RegisterEventHandler<EventPlayerDeath>(OnRandomMenuPlayerDeath);

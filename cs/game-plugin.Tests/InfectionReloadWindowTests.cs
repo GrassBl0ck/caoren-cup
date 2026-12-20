@@ -12,6 +12,18 @@ public sealed class InfectionReloadWindowTests
 
     private static Gates AtTick(int tick) => new(new(tick, 0), new(tick, 0), tick * Interval);
 
+    [Fact]
+    public void Idle_reload_observer_skips_native_world_checks_before_and_after_think()
+    {
+        var observer = new InfectionReloadCss(_ => false);
+        foreach (var post in new[] { false, true })
+        {
+            observer.ObserveFrame(null,
+                () => throw new InvalidOperationException("Idle observer resolved the native world"),
+                () => throw new InvalidOperationException("Idle observer read game rules"), post);
+        }
+    }
+
     [Theory]
     [InlineData(0.9f, 178)]
     [InlineData(0.8f, 158)]

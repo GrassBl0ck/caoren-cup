@@ -17,7 +17,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
     private const string RulesClass = "CCSGameRules";
     private const string MutatorsField = "m_nActiveMutators";
     private const string UnsupportedMessage = "当前服务端缺少原生头部缩放支持，请检查 CS2 和 CounterStrikeSharp 版本。";
-    private readonly HeadSizeRuntime _runtime = new();
+    private HeadSizeRuntime _runtime = new();
     private readonly HeadSizeNativeGate _nativeGate = new();
     private bool? _schemaSupported;
     private bool _unloaded;
@@ -32,6 +32,14 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
     public void Init(CaorenCupPlugin plugin)
     {
         _logger = plugin.Logger;
+        _plugin = plugin;
+        if (OperatingSystem.IsLinux())
+        {
+            // Resolve CSS paths on the server thread. Only file IO and hashing
+            // run on the worker; a pending or failed check never enables a hook.
+            string path = Addresses.ServerPath;
+            _verification = Task.Run(() => VerifyImage(path));
+        }
         _mainThread = Environment.CurrentManagedThreadId;
         plugin.AddCommand("css_hd", "管理员头部缩放：/hd 0；/hd 1 [强度]；/hd 2 <玩家名|t|ct> <倍率>", OnCommand);
         plugin.RegisterListener<Listeners.OnServerPostEntityThink>(OnTick);
@@ -104,6 +112,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         }
         if (command.Mode == HeadSizeMode.Off)
         {
+            _plugin.TakeOverTemporary("head");
             var reset = ResetAll();
             CaorenCupUtils.PrintToChatAll(reset.Success
                 ? (_schemaSupported == true
@@ -124,6 +133,9 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
             Reply(player, info, "读取玩家数据失败，原设置已保留，请检查服务器日志。");
             return;
         }
+        if (command.Mode != HeadSizeMode.Manual || command.Target.ToLowerInvariant() is "t" or "ct" ||
+            players.Count(p => p.Name.Contains(command.Target, StringComparison.OrdinalIgnoreCase)) == 1)
+            _plugin.TakeOverTemporary("head");
         var result = _runtime.Execute(command, players);
         if (!result.Success && result.Update.Error is null)
         {
@@ -243,24 +255,22 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         "1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d" or
         "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84";
 
-    private bool? _verifiedExecutable;
-    private bool SupportedExecutable()
+    private CaorenCupPlugin _plugin = null!;
+    private Task<bool>? _verification;
+    private static bool VerifyImage(string path)
     {
-        if (_verifiedExecutable is { } known) return known;
-        if (!OperatingSystem.IsLinux()) return false;
         try
         {
-            using var binary = File.OpenRead(Addresses.ServerPath);
-            _verifiedExecutable = IsSupportedImage(Convert.ToHexStringLower(SHA256.HashData(binary)));
-            if (!_verifiedExecutable.Value) LogFailure("服务端二进制未经核对，已禁用头部缩放。");
+            using var binary = File.OpenRead(path);
+            return IsSupportedImage(Convert.ToHexStringLower(SHA256.HashData(binary)));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            LogFailure($"无法核对服务端版本：{ex.Message}");
             return false;
         }
-        return _verifiedExecutable.Value;
     }
+
+    private bool SupportedExecutable() => _verification is { IsCompletedSuccessfully: true, Result: true };
 
     private void EnableNativeGate()
     {

@@ -236,6 +236,13 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private bool HandlePreferenceClick(CCSPlayerController player, string id, IMenuHudSurface surface)
     {
+        if (id.StartsWith("settings_carnival_", StringComparison.Ordinal) && int.TryParse(id["settings_carnival_".Length..],out var level) && level is >=0 and <=3)
+        {
+            if (FestivalPreference()?.Invoke(player.SteamID,level)!=level)
+                Chat(player.SteamID.ToString(),"轮盘装饰设置暂时无法保存。");
+            RenderPersonalSettings(player,surface);
+            return true;
+        }
         if (id.StartsWith("settings_random_", StringComparison.Ordinal))
         {
             var mode = id switch
@@ -272,9 +279,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
         ApplyPersonalAppearance(player, surface, "dialog");
         return true;
     }
+    private static Func<ulong,int,int>? FestivalPreference() =>
+        (CaorenCupGameModeRegistry.Find("chaos") as IServiceProvider)?.GetService(typeof(Func<ulong,int,int>)) as Func<ulong,int,int>;
+
     private void RenderPersonalSettings(CCSPlayerController player, IMenuHudSurface surface)
     {
         var preference = _preferences.Get(player.SteamID.ToString());
+        var level=FestivalPreference()?.Invoke(player.SteamID,-1) ?? 1;
+        for (var n=0;n<=3;n++) surface.SetClass(player, $"settings_carnival_{n}", "CaorenTabSelected", n==level);
         surface.SetVariable(player, "settings_alpha", preference.Transparency + "%");
         surface.SetVariable(player, "settings_volume", preference.Volume + "%");
         surface.SetClass(player, "settings_random_simple", "CaorenTabSelected", preference.RandomDescription == RandomDescriptionMode.Simple);

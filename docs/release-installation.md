@@ -2,13 +2,13 @@
 
 首次安装或升级时，请先按[服主地址配置](deployment/11-server-addresses.md)填写本站网址和游戏地址。
 
-首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。Windows 服务端路线未验证，Linux 新环境及玩法验收范围见指南。
+首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。见[环境准备](deployment/02-environment.md#wsl2)和[验证状态](deployment/10-reference.md)。
 
-## v2.8.6 完整合集
+## v2.8.7 完整合集
 
 新服从本版完整合集安装，跳过下方历史版本的逐版补丁步骤。旧服先停服并备份，在原有目录合并本版 `addons/`、`cfg/` 和 `maps/`，保留自定义配置和数据。旧服若自定义了单挑配置，请核对 `mp_freezetime 0`。使用旧版独立小游戏或管理插件的服务器仍需按下文迁移，避免加载两份。
 
-同步更新原工坊条目 3810054981，重启后检查六模式指引及 `/help`。配套网页提供新版卧底计分和技能键同步接口。自建服 MSI 按安装目录中的 `SERVER-SETUP.md` 配置站点；官网增量包只适用于官网客户端。
+核对原工坊条目 3810054981 已更新，重启后检查轮盘揭晓、狂欢进度和挡板模型。确保服务器能读取本版 `cfg/grass/` 下的通用和各模式配置。网页和桥接配套更新，以便同步独占设置和团队赛果。新增的 `CaorenCupAdminConsole` 放在 `CaorenCupQOLs/` 下，只有具备 `@css/rcon` 权限的管理员可在游戏控制台使用 `r <服务器命令>`。自建服 MSI 按安装目录中的 `SERVER-SETUP.md` 配置站点；官网增量包只适用于官网客户端。
 
 ## v2.8.5 随机乱斗与规则轮盘特效
 

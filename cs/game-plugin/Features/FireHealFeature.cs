@@ -62,12 +62,14 @@ public class FireHealFeature : ICaorenFeature
         }
         if (stop)
         {
+            _plugin.TakeOverTemporary("fire");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
+        _plugin.TakeOverTemporary("fire");
         _settings.Target = target;
         _settings.Scale = scale;
         _settings.Enabled = true;

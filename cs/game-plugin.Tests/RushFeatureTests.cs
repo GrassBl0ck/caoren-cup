@@ -20,13 +20,6 @@ public sealed class RushFeatureTests
     }
 
     [Fact]
-    public void Post_map_start_reapplies_official_rush_config_after_matchzy_sleep()
-    {
-        Assert.Equal(2.0f, RushModePlan.ReapplyDelaySeconds);
-        Assert.Equal(new[] { "exec grass/default_common.cfg", "exec grass/default_rush.cfg", "exec gamemode_rush.cfg" }, RushModePlan.PostMapStartCommands);
-    }
-
-    [Fact]
     public void New_match_restores_official_round_limit_after_early_castle_win()
     {
         Assert.Equal(new[] { "mp_maxrounds 15" }, RushModePlan.NewMatchCommands);

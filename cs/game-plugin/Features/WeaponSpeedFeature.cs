@@ -129,6 +129,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("speed");
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}武器速度控制已禁用。");
             return;
@@ -161,6 +162,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         switchSpeed = Math.Clamp(switchSpeed, 10.0f, 500.0f);
         fireSpeed = Math.Clamp(fireSpeed, 10.0f, 500.0f);
 
+        _plugin.TakeOverTemporary("speed");
         _settings.Enabled = true;
         _settings.Target = target;
         _settings.SwitchSpeedPercent = switchSpeed;
@@ -190,6 +192,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
     private void OnTickCore()
     {
+        if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
         foreach (var player in Utilities.GetPlayers())
         {
             if (player == null || !player.IsValid || player.IsHLTV || !player.PawnIsAlive)

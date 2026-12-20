@@ -64,6 +64,7 @@ public class AmmoFeature : ICaorenFeature
         }
         if (stop)
         {
+            _plugin.TakeOverTemporary("ammo");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 无中生有(弹药)模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -74,6 +75,7 @@ public class AmmoFeature : ICaorenFeature
         bulletProb = Math.Clamp(bulletProb, 0f, 100f);
         nadeProb = Math.Clamp(nadeProb, 0f, 100f);
 
+        _plugin.TakeOverTemporary("ammo");
         _config.Ammo.Enabled = true;
         _config.Ammo.Target = targetArg;
         _config.Ammo.BulletChance = bulletProb;

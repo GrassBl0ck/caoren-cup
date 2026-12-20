@@ -233,12 +233,14 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
 
     public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
     {
-        // The local-mode contract delegates native mode writes to this provider. No formal match
-        // execs/backups, no second mode-state publication, and no gameplay mutations during warmup.
+        // Core has applied the common and Infection presets. The provider still verifies
+        // its required gameplay invariants before the first live round.
         if (!CanRunGameplay) return GameModeResult.Fail("当前地图尚未模拟，不能启动生化热身。");
         _context = context;
         _c4Map.EnsurePrepared(context.GetCurrentMap(), Server.GameDirectory, ModuleDirectory, OperatingSystem.IsLinux());
         _settings.Apply();
+        // Local modes own their warmup; mirror the same countdown reported by Core.
+        context.ExecuteServerCommand($"mp_warmuptime {context.WarmupSeconds}");
         return GameModeResult.Ok("生化领地首测正在热身。");
     }
 
@@ -770,6 +772,9 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     {
         if (!simulating) { SuspendWorld("pre_world_not_simulating"); return; }
         if (!_world.ObserveWorldUpdate(simulating) || _unloading || _inStopWork) return;
+        // Keep the world fence current even while idle. Only skip the native clock
+        // and settlement work when no owner, event cleanup or disconnect remains.
+        if (_context is null && _events is null && _deferredDisconnects.Count == 0) return;
         Guard(() =>
         {
             if (_deferStop && _context is { } stopOwner)

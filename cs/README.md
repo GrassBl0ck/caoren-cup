@@ -1,5 +1,7 @@
 # 草人杯 CS 板块
 
+草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。先[准备环境](../docs/deployment/02-environment.md#wsl2)，再按 [CS 开服指南](../docs/deployment/04-cs.md)安装。Windows 玩家客户端照常使用。
+
 此目录管理既有 CS2 插件源码。网站、通用账户和 CS 大厅页面位于根目录的 `web-command-center/`；登录后通过 `/cs` 进入现有大厅，返回 `/` 可切换 MC。
 
 | 目录 | 内容 |
@@ -21,7 +23,7 @@ v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至�
 
 2.8.5 的随机乱斗与规则轮盘共用 `CaorenCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
 
-规则轮盘在冻结期按双轨分批揭晓，来不及播完的批次在开打后用小窗继续。管理员可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 设每组条数范围，`auto` 恢复按预算自由抽取；互斥、候选限制和影响力预算仍生效。
+2.8.7 新增 16 套完整玩法，默认独占回合。11 套先狂欢、再归位爆破，4 套限时团队击杀，冰封标本单独判胜。规则轮盘在冻结期按双轨分批揭晓，来不及播完的批次在开打后用小窗继续。管理员可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 设每组条数范围，`auto` 恢复按预算自由抽取；互斥、候选限制和影响力预算仍生效。
 
 自由死斗不等待热身、不计时。双方共用全图重生点，人少时适当集中，人多时分散。优先避开其他玩家的视线和自己上次的落点；找不到合适位置时保留游戏原生落点。
 

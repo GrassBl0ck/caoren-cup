@@ -18,7 +18,7 @@ public sealed class WarmupPlugin : BasePlugin, ICaorenCupWaitingModeProvider
             new("mp_warmuptime_all_players_connected", GameModeCvarType.Integer, "300", WebEditable: false, GameEditable: false),
             new("mp_endwarmup_player_count", GameModeCvarType.Integer, "0", WebEditable: false, GameEditable: false),
             new("bot_quota", GameModeCvarType.Integer, "0", WebEditable: false, GameEditable: false),
-        ]) { WaitingOnly = true };
+        ], ConfigFileName: "default_warmup.cfg") { WaitingOnly = true };
 
     public override void Load(bool hotReload) => CaorenCupGameModeRegistry.Register(this);
     public override void Unload(bool hotReload) => CaorenCupGameModeRegistry.Unregister(this);

@@ -1,5 +1,5 @@
 import { isCurrentAbilitySyncConfirmed } from './ability-phase-one-policy';
-import { DEFAULT_GAME_MODE_WARMUP_SECONDS } from './game-mode';
+import { DEFAULT_GAME_MODE_WARMUP_SECONDS, normalizeGameModeOverrides } from './game-mode';
 import type { BridgeCommand } from './plugin-command-queue';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { getGamePlayers } from './player-utils';
@@ -46,6 +46,12 @@ export const buildMatchRuntimeDefinition = (session: GameSession): Record<string
     const players = getGamePlayers(session).filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B');
     if (players.length === 0 || players.some(player => !/^7656119[0-9]{10}$/.test(String(player.steamId || '')))) return null;
     if (!players.some(player => player.rosterTeam === 'A') || !players.some(player => player.rosterTeam === 'B')) return null;
+    const modeId = session.matchOptions.gameModeId || 'competitive';
+    // The hosted controller owns side changes, scoring and the warmup timer.
+    const cvarOverrides = Object.fromEntries(Object.entries(
+        normalizeGameModeOverrides(modeId, session.matchOptions.gameModeCvarOverrides)
+    ).filter(([key]) => ['mp_freezetime', 'mp_roundtime_defuse', 'mp_round_restart_delay',
+        'mp_startmoney', 'mp_buytime', 'mp_buy_anywhere'].includes(key)));
     return {
         action: 'load',
         matchRuntimeEnabled: true,
@@ -56,7 +62,8 @@ export const buildMatchRuntimeDefinition = (session: GameSession): Record<string
                 ? session.abilitySyncState.revision
                 : Math.max(1, Math.floor(Number(session.matchRuntimeRevision || 1))),
         mapName: normalizeMapName(session.selectedMap),
-        modeId: session.matchOptions.gameModeId || 'competitive',
+        modeId,
+        ...(Object.keys(cvarOverrides).length ? { cvarOverrides } : {}),
         warmupSeconds: Math.floor(session.matchOptions.gameModeWarmupSeconds ?? DEFAULT_GAME_MODE_WARMUP_SECONDS),
         teamAName: String(session.matchOptions.teamAName || 'A队').trim().slice(0, 32) || 'A队',
         teamBName: String(session.matchOptions.teamBName || 'B队').trim().slice(0, 32) || 'B队',

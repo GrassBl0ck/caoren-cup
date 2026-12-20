@@ -70,6 +70,7 @@ public class FriendlyFireFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("friendly");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用 (恢复官方默认友伤规则)"));
@@ -105,6 +106,7 @@ public class FriendlyFireFeature : ICaorenFeature
         bool allowKill = (allowKillInt == 1);
 
         // 应用配置 (后覆盖机制)
+        _plugin.TakeOverTemporary("friendly");
         _settings.Target = target;
         _settings.Multiplier = multiplier;
         _settings.AllowKill = allowKill;

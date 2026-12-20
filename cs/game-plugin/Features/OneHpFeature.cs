@@ -103,6 +103,8 @@ public partial class OneHpFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("revive");
+            _plugin.TakeOverTemporary("death");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 秽土转生模块。";
             CaorenCupUtils.PrintToChatAll(msg);
@@ -136,6 +138,8 @@ public partial class OneHpFeature : ICaorenFeature
             return;
         }
 
+        _plugin.TakeOverTemporary("revive");
+        _plugin.TakeOverTemporary("death");
         _config.OneHp.Enabled = true;
         _config.OneHp.Target = targetArg;
         _config.OneHp.Mode = mode;
@@ -172,6 +176,8 @@ public partial class OneHpFeature : ICaorenFeature
     }
 
     // --- 核心事件逻辑 ---
+    internal void ResetChaosLife(CCSPlayerController player) => _triggeredPlayers.Remove(player.Index);
+
     private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
         if (!_config.OneHp.Enabled || !_isRoundActive) return HookResult.Continue;

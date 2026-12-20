@@ -45,7 +45,8 @@ flowchart LR
 |---|---|---|
 | 操作端 | Windows、PowerShell 7、浏览器 | 本机终端与远程终端要分清 |
 | Linux 服务端 | Ubuntu 24.04 x86_64 | 全新环境端到端待实测 |
-| Windows 服务端 | Windows x64、PowerShell 7 | 全部部署流程未验证 |
+| CS2 服务端 | 仅 Linux x86_64 | Windows 电脑推荐 [WSL2 + Ubuntu 24.04](02-environment.md#wsl2) |
+| 原生 Windows 网站或 MC | Windows x64、PowerShell 7 | 相关部署流程未验证 |
 | 网站 | Node.js 22 LTS、完整 npm 依赖 | 原 CI 使用 Node 20，迁到 22 的部署需实测 |
 | CS 运行 | 与当前 CS2 匹配的 MetaMod、CounterStrikeSharp with-runtime | 框架组合见[版本页](10-reference.md)；工坊分发还需 MultiAddonManager |
 | CS 编译 | .NET 10 SDK | 安装发行包时通常使用框架附带运行时 |

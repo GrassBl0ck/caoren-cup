@@ -1,0 +1,8 @@
+Layer0
+{
+    shader "csgo_complex.vfx"
+    TextureColor "materials/caoren/chaos/barricade_full.png"
+    TextureNormal "materials/caoren/infection/territory_wall_normal.tga"
+    TextureRoughness "materials/caoren/infection/territory_wall_ao.tga"
+    TextureAmbientOcclusion "materials/caoren/infection/territory_wall_ao.tga"
+}

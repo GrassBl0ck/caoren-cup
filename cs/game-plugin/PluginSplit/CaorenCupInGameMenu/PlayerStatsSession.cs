@@ -54,7 +54,9 @@ public sealed class PlayerStatsMatchSession
     {
         if (_current is null) return null;
 
-        var export = new PlayerStatsMatchExport(
+        // Keep the in-match view, but never persist a personal CSV for team-only modes.
+        bool teamOnly = _current.ModeId.ToLowerInvariant() is "duel" or "ability" or "chaos" or "random" or "infection";
+        var export = teamOnly ? null : new PlayerStatsMatchExport(
             _current.ModeId,
             _current.MapName,
             _current.StartedAt,

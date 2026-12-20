@@ -8,6 +8,23 @@ public sealed class PlayerStatsMatchSessionTests
 {
     private static readonly DateTimeOffset Start = new(2026, 10, 8, 12, 0, 0, TimeSpan.Zero);
 
+    [Theory]
+    [InlineData("duel")]
+    [InlineData("ability")]
+    [InlineData("chaos")]
+    [InlineData("random")]
+    [InlineData("infection")]
+    public void Team_only_modes_keep_live_stats_but_do_not_export_them(string mode)
+    {
+        var session = new PlayerStatsMatchSession();
+        session.Observe(State(mode, GameModeLifecycleState.Live), "de_dust2", Start);
+        session.Tracker.RegisterPlayer("p1", "Player", 2);
+        Assert.Single(session.Tracker.Snapshot());
+        Assert.Null(session.Observe(State("competitive", GameModeLifecycleState.Live), "de_dust2", Start.AddMinutes(5)));
+        Assert.Empty(session.Tracker.Snapshot());
+        Assert.Equal("competitive", session.End("stopped", Start.AddMinutes(10))!.ModeId);
+    }
+
     [Fact]
     public void Ignores_warmup_and_starts_only_when_runtime_is_live()
     {

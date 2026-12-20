@@ -27,7 +27,6 @@ public sealed partial class CaorenCupInGameMenuPlugin
         _playerStatsSession = new PlayerStatsMatchSession();
         _playerStats = _playerStatsSession.Tracker;
         _playerStats.Changed += RefreshOpenPlayerStatsMenus;
-        RegisterListener<Listeners.OnTick>(OnPlayerStatsTick);
         RegisterEventHandler<EventRoundStart>(OnPlayerStatsRoundStart);
         RegisterEventHandler<EventPlayerHurt>(OnPlayerStatsPlayerHurt);
         RegisterEventHandler<EventWeaponFire>(OnPlayerStatsWeaponFire);
@@ -147,6 +146,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void RefreshOpenPlayerStatsMenus()
     {
+        if (!_personalViews.ContainsValue(PersonalView.Stats)) return;
         foreach (var player in Utilities.GetPlayers())
         {
             if (player == null || !IsHuman(player)) continue;

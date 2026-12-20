@@ -1353,35 +1353,69 @@ export const markGameModeLiveFromRuntime = (modeId: string, roundKey = 'round-1'
 export const synchronizeGameModeRuntime = (runtime: GameModeRuntimeState | undefined) => {
     const session = getSession();
     const previous = session.gameModeRuntime;
+    const wasRunning = previous?.lifecycle === 'Warmup' || previous?.lifecycle === 'Live';
+    const hosted = session.matchOptions.matchRuntimeEnabled === true;
+    const flowPhase = [GamePhase.Lobby, GamePhase.PreGameSetup, GamePhase.LiveGame].includes(session.phase);
+    const resetPreparation = () => {
+        if (!previous || previous.modeId !== session.matchOptions.gameModeId) return;
+        session.matchOptions.gameModeCvarOverrides = {};
+        session.matchOptions.gameModeWarmupSeconds = GAME_MODE_MANIFESTS[previous.modeId].defaultWarmupSeconds;
+    };
+    const clearPhase = (phase: GamePhase) => {
+        clearAllFlowTimers();
+        session.timerEndAt = null;
+        session.timerPhase = null;
+        session.phase = phase;
+    };
     if (!runtime) {
-        if (previous?.modeId === 'infection' && [GamePhase.PreGameSetup, GamePhase.LiveGame].includes(session.phase)) {
-            clearAllFlowTimers();
-            session.timerEndAt = null;
-            session.timerPhase = null;
-            session.phase = GamePhase.Lobby;
+        // A waiting heartbeat has no formal mode. Do not rewind a draft, hosted match or scoreboard.
+        if (!hosted && flowPhase) {
+            if (wasRunning || previous?.lifecycle === 'Lobby') resetPreparation();
+            if (wasRunning) clearPhase(GamePhase.Lobby);
         }
         session.gameModeRuntime = undefined;
         return;
     }
-    if (session.matchOptions.matchRuntimeEnabled === true && runtime.modeId !== 'infection') return;
+    const running = runtime.lifecycle === 'Warmup' || runtime.lifecycle === 'Live';
+    if (hosted && runtime.modeId !== 'infection' && (!running || session.matchRuntime ||
+        session.formalServer || session.phase !== GamePhase.Lobby)) return;
     const changed = !previous || previous.modeId !== runtime.modeId ||
-        previous.revision !== runtime.revision || previous.lifecycle !== runtime.lifecycle;
-    const providerDrivesWebFlow = (modeId: GameModeId | undefined) => modeId === 'random' || modeId === 'infection';
-    if (changed && (providerDrivesWebFlow(runtime.modeId) || providerDrivesWebFlow(previous?.modeId))) {
-        applyMatchOptions({ ...session.matchOptions, gameModeId: runtime.modeId, matchMode: runtime.modeId === 'duel' ? 'duel' : 'competitive' });
-        if (runtime.lifecycle !== 'Error' || runtime.modeId === 'infection') {
-            clearAllFlowTimers();
-            session.timerEndAt = null;
-            session.timerPhase = null;
-            session.phase = runtime.lifecycle === 'Warmup' ? GamePhase.PreGameSetup : GamePhase.Lobby;
-            if (runtime.modeId === 'infection' && runtime.lifecycle === 'Live') {
-                session.phase = GamePhase.LiveGame;
-                session.liveGameData = createEmptyLiveGameData();
-                session.liveGameData.matchController = 'caoren';
-            }
-        }
-    }
+        previous.revision !== runtime.revision || previous.lifecycle !== runtime.lifecycle ||
+        previous.warmupSeconds !== runtime.warmupSeconds;
     session.gameModeRuntime = runtime;
+    if (!flowPhase || runtime.modeId === 'duel') return;
+
+    if (changed) {
+        const sameMode = session.matchOptions.gameModeId === runtime.modeId;
+        const finished = runtime.lifecycle === 'Stopped' || runtime.lifecycle === 'Error';
+        if (runtime.lifecycle === 'Stopped') resetPreparation();
+        // A selection is a preparation, not the activity currently running in the waiting room.
+        if (!finished && (running || session.phase === GamePhase.Lobby || wasRunning)) {
+            applyMatchOptions({
+                ...session.matchOptions,
+                gameModeId: runtime.modeId,
+                matchMode: 'competitive',
+                matchRuntimeEnabled: false,
+                gameModeWarmupSeconds: runtime.warmupSeconds,
+                gameModeCvarOverrides: runtime.cvarOverrides ?? (sameMode ? session.matchOptions.gameModeCvarOverrides : {}),
+            });
+        }
+        if (runtime.lifecycle === 'Warmup') clearPhase(GamePhase.PreGameSetup);
+        else if (runtime.lifecycle === 'Live' && (runtime.modeId === 'infection' ||
+            (runtime.modeId === 'unbalanced' && !validateUnbalancedRosterForTeamLock(session).valid))) {
+            // A local match may already be live without a web roster. Mirror its phase
+            // without claiming a team lock or creating official statistics.
+            clearPhase(GamePhase.LiveGame);
+            session.liveGameData = createEmptyLiveGameData();
+            session.liveGameData.matchController = 'caoren';
+            if (runtime.modeId === 'unbalanced')
+                session.liveGameData.statsUnavailableReason = '游戏服已开赛，网页阵容尚未确认，暂不统计正式比分。';
+        } else if (runtime.lifecycle === 'Live' && session.phase === GamePhase.LiveGame &&
+                   (previous?.modeId !== runtime.modeId || previous.lifecycle !== 'Live' || previous.revision !== runtime.revision)) {
+            // The first observed heartbeat can already be Live, without a preceding Warmup.
+            clearPhase(GamePhase.PreGameSetup);
+        } else if (!running && (wasRunning || finished)) clearPhase(GamePhase.Lobby);
+    }
     if (runtime.lifecycle === 'Live' && runtime.modeId !== 'infection') markGameModeLiveFromRuntime(runtime.modeId);
 };
 

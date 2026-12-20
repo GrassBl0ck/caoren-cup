@@ -69,7 +69,7 @@ public class EspFeature : ICaorenFeature
     {
         if (config == null || config.Esp == null) return;
         _config = config;
-        if (_config.Esp.Enabled)
+        if (!_initialized && _config.Esp.Enabled)
         {
             _config.Esp.Enabled = false;
             _disabledPersistedAutoStart = true;
@@ -164,6 +164,7 @@ public class EspFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("esp");
             SetEnabled(false);
             if (player != null) CaorenCupUtils.PrintToChatAll("已 \x02禁用\x01 ESP 透视模块。");
             return;
@@ -189,6 +190,7 @@ public class EspFeature : ICaorenFeature
             return;
         }
 
+        _plugin.TakeOverTemporary("esp");
         _config.Esp.Enabled = true;
         _config.Esp.Target = targetArg;
         _config.Esp.MaxRange = range;

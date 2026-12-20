@@ -147,11 +147,8 @@ internal sealed class InfectionNative(InfectionTuning tuning) : IInfectionRoundH
     internal static CCSGameRules Rules() =>
         TryRules() ?? throw new InvalidOperationException("找不到 CS2 原生回合规则。");
 
-    internal static CCSGameRules? TryRules()
-    {
-        var proxy = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault();
-        return proxy is { IsValid: true } && proxy.GameRules is { Handle: not 0 } rules ? rules : null;
-    }
+    internal static CCSGameRules? TryRules() =>
+        Utilities.GetGameRules() is { Handle: not 0 } rules ? rules : null;
 
     internal static void CheckSpawns()
     {

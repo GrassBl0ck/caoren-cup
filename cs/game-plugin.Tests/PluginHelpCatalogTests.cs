@@ -73,6 +73,7 @@ public sealed class PluginHelpCatalogTests
         Assert.Contains("/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>", lines);
         Assert.Contains(lines, line => line.StartsWith("影响力总点数：", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.StartsWith("最低BUFF数-最高BUFF数：", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("/chaos exclusive ", StringComparison.Ordinal));
         Assert.Contains(lines, line => line.Contains("/gm start"));
         Assert.Contains(lines, line => line.Contains("/chaos start"));
         Assert.Contains("if (args[0].Equals(\"start\", StringComparison.OrdinalIgnoreCase))", ReadCoreCommands());

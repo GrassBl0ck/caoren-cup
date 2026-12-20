@@ -151,7 +151,8 @@ foreach ($plugin in $plugins) {
     }
 }
 $modeConfigs = @($plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig })
-if (@($plugins | Where-Object { $_.name -like 'CaorenCupGamemode_*' }).Count) { $modeConfigs += 'default_common.cfg' }
+if ('CaorenCupPlugin' -in @($plugins.name)) { $modeConfigs += 'default_competitive.cfg', 'default_ability.cfg' }
+if ($modeConfigs.Count) { $modeConfigs += 'default_common.cfg' }
 if ('CaorenCupCore' -in @($plugins.name)) { $modeConfigs += 'waiting_humans_only.cfg' }
 if ($modeConfigs.Count) {
     $cfgRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs'

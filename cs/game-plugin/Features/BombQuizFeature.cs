@@ -72,6 +72,7 @@ public class BombQuizFeature : ICaorenFeature
         var args = Enumerable.Range(1, info.ArgCount - 1).Select(info.GetArg).ToArray();
         if (args.Length == 1 && args[0].ToLowerInvariant() is "0" or "off" or "false")
         {
+            _plugin.TakeOverTemporary("quiz");
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll("黑客攻防已关闭。");
             return;
@@ -83,6 +84,7 @@ public class BombQuizFeature : ICaorenFeature
             return;
         }
 
+        _plugin.TakeOverTemporary("quiz");
         _settings.Enabled = true;
         _settings.QuizType = type;
         _settings.OverrideTime = overTime;

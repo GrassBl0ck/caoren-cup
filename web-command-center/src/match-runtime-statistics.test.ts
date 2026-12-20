@@ -9,6 +9,8 @@ import { MatchRuntimeEvent, MatchRuntimeSnapshot } from './match-runtime-types';
 import { applyPluginTelemetryBatch, registerPluginRoutes } from './plugin-api';
 import { updateMatchFinishState } from './game-flow-manager';
 import { calculateScores } from './scoring';
+import { sanitizeForPublic } from './player-utils';
+import { formalMatchResult } from './formal-server-lifecycle';
 
 const players = [
     { steamId: '76561198000000001', team: 'CT', isAlive: true, health: 100 },
@@ -34,6 +36,63 @@ const snapshot = (overrides: Partial<MatchRuntimeSnapshot> = {}): MatchRuntimeSn
     overtimeIndex: 0, overtimeRoundInStage: 0, teamAEngineSide: 'counterTerrorist',
     sideSwapPending: false, currentRoundKey: 'runtime-stats:1:round-1', lastEventSequence: 0,
     ...overrides,
+});
+
+test('娱乐模式赛后只保留队伍结果和 Demo，保留局内数据与旧单挑兼容性', () => {
+    for (const mode of ['duel', 'ability', 'chaos', 'random', 'infection', 'legacy-duel'] as const) {
+        const session = setup();
+        session.matchOptions.gameModeId = mode === 'legacy-duel' ? 'competitive' : mode;
+        session.matchOptions.matchMode = mode === 'legacy-duel' ? 'duel' : 'competitive';
+        session.phase = GamePhase.LiveGame;
+        session.matchRuntime = snapshot({ scoreA: 13, scoreB: 8 });
+        const player = session.players.a;
+        player.stats = { kills: 12, deaths: 2, assists: 3, damage: 1250 };
+        player.sideStats = { CT: player.stats, T: player.stats };
+        player.finalScore = 80;
+        player.scoreBreakdown = { kills: 60 };
+        const demos = ['match.dem'];
+        session.liveGameData = {
+            scoreCT: 13, scoreT: 8, currentRound: 21, lastScoredRound: 21,
+            matchFinished: true, winTarget: 13, pluginConnected: true,
+            scoreA: 13, scoreB: 8, winnerTeam: 'A', demoSegments: demos,
+            killMatrix: { [players[0].steamId]: { [players[1].steamId]: 12 } },
+        };
+        assert.equal(sanitizeForPublic(session, 'a').players.a.stats.kills, 12);
+        session.phase = GamePhase.Scoreboard;
+        const view = sanitizeForPublic(session, 'a');
+        assert.equal(view.personalStatsEnabled, false);
+        assert.equal(view.liveGameData.winnerTeam, 'A');
+        assert.equal(view.liveGameData.scoreB, 8);
+        assert.deepEqual(view.liveGameData.demoSegments, demos);
+        assert.equal(view.liveGameData.killMatrix, undefined);
+        const archived = formalMatchResult(session, demos);
+        assert.equal(archived.personalStatsEnabled, false);
+        assert.equal(archived.scoreA, 13);
+        assert.equal(archived.winnerTeam, 'A');
+        assert.equal(archived.players[0].steamId, players[0].steamId);
+        assert.deepEqual(archived.demos, demos);
+        for (const row of [view.players.a, archived.players[0]]) {
+            for (const key of ['stats', 'sideStats', 'finalScore', 'scoreBreakdown']) assert.equal(key in row, false);
+        }
+        calculateScores(session);
+        assert.equal(player.finalScore, undefined);
+        assert.equal(player.scoreBreakdown, undefined);
+    }
+});
+
+test('竞技、RUSH、非对称竞技和卧底保留个人战绩', () => {
+    for (const mode of ['competitive', 'rush', 'unbalanced', 'undercover'] as const) {
+        const session = setup();
+        session.matchOptions.gameModeId = mode;
+        session.matchOptions.undercoverModeEnabled = mode === 'undercover';
+        session.phase = GamePhase.Scoreboard;
+        session.players.a.gameRole = 'Soldier';
+        session.players.a.stats = { kills: 12, deaths: 2, assists: 3, damage: 1250 };
+        calculateScores(session);
+        assert.equal(typeof session.players.a.finalScore, 'number');
+        assert.equal(sanitizeForPublic(session, 'a').players.a.stats.kills, 12);
+        assert.equal(formalMatchResult(session, []).players[0].stats?.kills, 12);
+    }
 });
 const event = (sequence: number, type: string, roundNumber = 1, runtimeEpoch = 1): MatchRuntimeEvent => ({
     sequence, type, matchId: 'runtime-stats', revision: 1, runtimeEpoch,

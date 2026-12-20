@@ -3,6 +3,7 @@ import { isBridgeMatchRuntimeEnabled } from './match-runtime-orchestrator';
 import { GameSession, Player, MatchStats, RosterTeam } from './types';
 import { findPlayerById, getGamePlayers, toNumber, parseCsvLine, getTeamPlayers } from './player-utils';
 import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
+import { settlesPersonalStats } from './game-mode';
 
 // ========== CSV 类型和解析 ==========
 
@@ -81,6 +82,13 @@ export const csvRowToStats = (row: CsvRow) => ({
 // ========== 计分核心 ==========
 
 export const calculateScores = (session: GameSession): void => {
+    if (!settlesPersonalStats(session.matchOptions)) {
+        for (const player of Object.values(session.players)) {
+            delete player.finalScore;
+            delete player.scoreBreakdown;
+        }
+        return;
+    }
     const players = getGamePlayers(session);
     const { accusations, liveGameData, taskTemplate } = session;
     const live = liveGameData;

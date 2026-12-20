@@ -73,6 +73,32 @@ public class ChaosRevealTests
         Assert.False(reveal.Waiting);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Shopping_clock_starts_at_last_pin_or_native_fallback_not_round_start(bool supported)
+    {
+        var events = new List<string>();
+        var shop = new RoundShop();
+        shop.Begin(false, true, 0);
+        float now = 120;
+        var surface = new Surface(events, supported);
+        var draw = new ChaosReveal(surface, _ => shop.Reveal(now), _ => { });
+        var group = Enumerable.Range(1, 5).Select(i => Rule($"r{i}")).ToArray();
+        draw.Start(group, group, now, 15, new Random(287));
+        while (draw.Waiting && now < 145)
+        {
+            Assert.Equal(ShopStage.Draw, shop.Stage(now));
+            now += .0625f;
+            draw.Tick(now);
+        }
+        Assert.Equal(supported ? 3 : 0, events.Count(e => e == "pin"));
+        Assert.Equal(ShopStage.Read, shop.Stage(now));
+        Assert.Equal(ShopStage.Buy, shop.Stage(now + 5));
+        Assert.Equal(15, shop.Remaining(now + 5));
+        Assert.Equal(now + 20, shop.Deadline);
+    }
+
     [Fact]
     public void Early_unfreeze_moves_the_current_spin_without_restarting_and_finishes_the_remaining_batch()
     {

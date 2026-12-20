@@ -59,14 +59,20 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             ResetFeaturesForWarmup)
         {
             LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
-            ApplySharedIntro = ApplySharedIntro,
-            ApplyTeamDamagePolicy = ApplyTeamDamagePolicy,
             ReadWarmupCvar = ManagedCvarScope.ReadCurrentValue,
             // Native exec expands in the engine command buffer, after the caller returns.
             AfterNativePreset = action => AddTimer(.1f, action),
             AfterHostedMatch = Server.NextWorldUpdate
         };
-        RegisterListener<Listeners.OnMapEnd>(() => ((GameModeRuntime)GameModes).InterruptWarmupOnMapEnd());
+        var runtime = (GameModeRuntime)GameModes;
+        var configDirectory = Path.GetDirectoryName(CommonTeamIntro.ConfigPath)!;
+        runtime.Layers.Load = file => ModeCvarLayers.ReadConfig(configDirectory, file);
+        runtime.Layers.Read = ManagedCvarScope.ReadCurrentValue;
+        runtime.Layers.Warn = message => Logger.LogWarning("{ModeCvarMismatch}", message);
+        // Two world updates may run before a buffered exec drains on a long frame.
+        // Read back after the startup commands; never force values over an admin edit.
+        runtime.Layers.AfterCommands = action => AddTimer(.25f, action, TimerFlags.STOP_ON_MAPCHANGE);
+        RegisterListener<Listeners.OnMapEnd>(runtime.OnMapEnd);
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);
@@ -74,9 +80,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         {
             ApplyWaitingBotPolicy();
             ScheduleMapSetup();
-            Server.NextWorldUpdate(() => (GameModes as GameModeRuntime)?.ReapplyWaitingModeAfterMapChange());
+            Server.NextWorldUpdate(runtime.OnMapStart);
         });
-        RegisterListener<Listeners.OnServerHibernationUpdate>(_ => Server.NextWorldUpdate(ApplySharedIntro));
         RegisterMatchZyPracticeStateListeners();
         ScheduleMapSetup();
         if (!CoreConfig.PublicChatTrigger.Contains(".") || CoreConfig.SilentChatTrigger.Contains(".") ||
@@ -85,22 +90,18 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         RegisterCoreCommands();
         RegisterGameModePauseCommands();
         RegisterFirstRoundGuide();
-        AddTimer(1f, () =>
-        {
-            ApplyTeamDamagePolicy();
-            (GameModes as GameModeRuntime)?.RepairWaitingModeRegistration();
-        }, TimerFlags.REPEAT);
+        AddTimer(1f, () => runtime.RepairWaitingModeRegistration(), TimerFlags.REPEAT);
         RegisterEventHandler<EventRoundPrestart>((_, _) =>
         {
-            ApplyWaitingBotPolicy();
+            runtime.Layers.CaptureRoundVoice();
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterEventHandler<EventRoundStart>(ConfirmEngineRoundRestore, HookMode.Pre);
         RegisterEventHandler<EventRoundStart>((_, _) =>
         {
-            ApplyTeamDamagePolicy();
+            runtime.Layers.RestoreRoundVoice();
             return HookResult.Continue;
-        }, HookMode.Pre);
+        }, HookMode.Post);
         RegisterRadarTeammateColors();
     }
 
@@ -118,31 +119,13 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         if (quota?.Value > 0) quota.Value = 0;
     }
 
-
-    private void ApplySharedIntro()
-    {
-        try { CommonTeamIntro.Apply(); }
-        catch (Exception ex) { Logger.LogWarning(ex, "Could not apply the shared team intro settings."); }
-    }
-
     private void ScheduleMapSetup()
     {
-        // A simulation timer can remain suspended until the first player joins.
-        // Apply lineup policy in a world update, even on an empty, hibernating server.
-        Server.NextWorldUpdate(ApplySharedIntro);
-        Server.NextWorldUpdate(ApplyTeamDamagePolicy);
         AddTimer(0.25f, () =>
         {
             // Only suppress the old auto-start on servers that still load the legacy plugin.
             if (CaorenCupPracticeState.IsLegacyMatchZyLoaded) Server.ExecuteCommand("matchzy_autostart_mode 0");
         }, TimerFlags.STOP_ON_MAPCHANGE);
-    }
-
-    private static void ApplyTeamDamagePolicy()
-    {
-        // The engine groups team-damage and inactivity auto-kicks in this switch.
-        var autoKick = CounterStrikeSharp.API.Modules.Cvars.ConVar<bool>.Find("mp_autokick");
-        if (autoKick?.Value == true) autoKick.Value = false;
     }
 
     public override void Unload(bool hotReload)

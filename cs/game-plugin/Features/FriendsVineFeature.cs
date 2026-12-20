@@ -11,14 +11,16 @@ namespace CaorenCup.Features;
 public sealed partial class FriendsVineFeature : ICaorenFeature
 {
     public string FeatureName => "FriendsVine";
-    private readonly FriendsVineRuntime _runtime = new();
+    private CaorenCupPlugin _plugin = null!;
+    private FriendsVineRuntime _runtime = new();
 
     public void Init(CaorenCupPlugin plugin)
     {
+        _plugin = plugin;
         plugin.AddCommand("css_friends_vine", "阵营循环缩放：/friends_vine <最小倍数> <最大倍数> <周期秒数>，0 全场关闭", OnCommand);
         plugin.AddCommand("css_fv", "阵营循环缩放：/fv <最小倍数> <最大倍数> <周期秒数>，0 全场关闭", OnCommand);
         plugin.RegisterListener<Listeners.OnTick>(OnTick);
-        plugin.RegisterListener<Listeners.OnMapEnd>(_runtime.RestorePawns);
+        plugin.RegisterListener<Listeners.OnMapEnd>(() => _runtime.RestorePawns());
     }
 
     public void OnConfigParsed(CaorenCupConfig config) { }
@@ -52,6 +54,7 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         }
         if (stop)
         {
+            _plugin.TakeOverTemporary("bodycycle");
             _runtime.StopAll();
             CaorenCupUtils.PrintToChatAll("已停止所有玩家的循环缩放，并恢复原体型。");
             return;
@@ -63,6 +66,7 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
             return;
         }
 
+        _plugin.TakeOverTemporary("bodycycle");
         _runtime.Start(player.TeamNum, cycle!, Server.EngineTime);
         OnTick();
         var team = player.TeamNum == (byte)CsTeam.Terrorist ? "T" : "CT";

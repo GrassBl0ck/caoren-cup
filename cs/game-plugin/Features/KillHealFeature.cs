@@ -55,6 +55,7 @@ public class KillHealFeature : ICaorenFeature
         }
         if (mode == -1)
         {
+            _plugin.TakeOverTemporary("kill");
             SetEnabled(false);
             CaorenCupUtils.PrintToChatAll("\u0002已禁用\u0001 击杀状态变更模块。");
             return;
@@ -63,6 +64,7 @@ public class KillHealFeature : ICaorenFeature
             CaorenCupCommandHelp.ReplyLine(player, "旧的区间参数已忽略；请用 /hpcap <下限> <上限> 设置血量上下限。");
 
         // 持久化保存
+        _plugin.TakeOverTemporary("kill");
         _settings.Enabled = true;
         _settings.TargetMode = mode;
         _settings.HealAmount = amount;

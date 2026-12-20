@@ -2,7 +2,7 @@
 
 [返回目录](README.md) · [上一章](06-integration.md) · [下一章](08-maintenance.md)
 
-Windows 服务端路线未验证。本章的防火墙规则只对选用的服务添加，先核对机器已有规则和占用端口。
+本章的防火墙规则只对选用的服务添加，先核对机器已有规则和占用端口。
 
 ## 1. 按三层测试
 
@@ -13,6 +13,12 @@ Windows 服务端路线未验证。本章的防火墙规则只对选用的服务
 | 公网朋友 | 公网 IP 或 DNS 域名 | 主机规则、路由器映射或云安全组、公网可达 |
 
 Windows 开服机执行 `ipconfig`，找到当前网络的 IPv4，例如 `192.168.1.20`。这个地址用于同一局域网，公网朋友需要公网地址。不要把示例地址当成自己的地址。
+
+### Windows 主机上的 WSL2 联网
+
+在 Windows 11 22H2 或更高版本上，推荐按照[微软 WSL 网络指南](https://learn.microsoft.com/zh-cn/windows/wsl/networking)使用镜像网络。在 `%UserProfile%\.wslconfig` 的 `[wsl2]` 段设置 `networkingMode=mirrored`，保留其他配置。此设置影响所有 WSL2 发行版。保存工作并停止各发行版的服务后，执行 `wsl --shutdown`，再打开 Ubuntu。
+
+先在 Ubuntu 内检查 CS2 的 UDP 监听，再核对 Windows 和 Hyper-V 防火墙是否允许所需来源访问游戏端口（默认 UDP 27015）。普通 TCP 端口转发不能代替 UDP。用另一台电脑连接宿主机的局域网 IPv4；通过后再测试公网。仅本机能连接不代表外部玩家可加入。
 
 ## 2. 端口和监听
 
@@ -26,17 +32,16 @@ Windows 开服机执行 `ipconfig`，找到当前网络的 IPv4，例如 `192.16
 
 CS2 的额外查询、TV、RCON 等端口根据启用的功能单独核对。公网基础路线只开放上述实际需要的服务。网站 Node 保持 `127.0.0.1`，公网访问使用反向代理。
 
-Ubuntu 在 SSH 终端检查。
+Ubuntu 在 WSL2 或 SSH 终端检查。
 
 ```bash
 ss -lntup
 ```
 
-Windows 开服机 PowerShell 检查。
+原生 Windows 网站或 MC 在 PowerShell 检查。
 
 ```powershell
 Get-NetTCPConnection -State Listen | Where-Object LocalPort -in 3000,25565,80,443
-Get-NetUDPEndpoint | Where-Object LocalPort -eq 27015
 ```
 
 应找到选用程序的端口。多个程序占用相同端口时，调整其中一个程序、网站展示地址和网络规则。`Test-NetConnection -ComputerName SERVER_IP -Port 25565` 可以测试 MC 的 TCP 连接，CS2 的 UDP 可达性使用实际游戏客户端验证。
@@ -56,10 +61,9 @@ sudo ufw status verbose
 
 已有防火墙由原管理方式维护。若 UFW 尚未启用且决定使用它，确认 SSH 放行后执行 `sudo ufw enable`，再验证 SSH 和实际连接。[Ubuntu 防火墙文档](https://documentation.ubuntu.com/server/how-to/security/firewalls/)
 
-Windows 管理员 PowerShell，按所选服务执行对应规则。规则名已存在时检查现有规则。
+原生 Windows 网站或 MC 在管理员 PowerShell 按所选服务执行对应规则。规则名已存在时检查现有规则。
 
 ```powershell
-New-NetFirewallRule -Name 'Caoren-CS2-UDP' -DisplayName 'Caoren CS2 UDP' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 27015
 New-NetFirewallRule -Name 'Caoren-MC-TCP' -DisplayName 'Caoren MC TCP' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 25565
 New-NetFirewallRule -Name 'Caoren-Web-TCP' -DisplayName 'Caoren Web TCP' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 80,443
 ```

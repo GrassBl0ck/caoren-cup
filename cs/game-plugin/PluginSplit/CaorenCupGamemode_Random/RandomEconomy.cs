@@ -29,11 +29,19 @@ public sealed partial class RandomMatch
         return _teamLevels.TryGetValue(player.Team, out var levels) ? levels.GetValueOrDefault(card.Key) : 0;
     }
 
+    private BuffDefinition? LevelCard(string key)
+    {
+        if (_levelCards is not null) return key is null ? null : _levelCards.GetValueOrDefault(key);
+        foreach (var card in _cards)
+            if (card.Key == key) return card;
+        return null;
+    }
+
     public int Level(string id, string key)
     {
         lock (_gate)
         {
-            var card = _cards.FirstOrDefault(item => item.Key == key);
+            var card = LevelCard(key);
             return card is not null && id != _sealedPlayer && _players.TryGetValue(id, out var player) ? Level(player, card) : 0;
         }
     }

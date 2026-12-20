@@ -111,10 +111,9 @@ public sealed partial class CaorenCupRandomPlugin
             SetPassiveHealth(pawn, passive, RandomAttributes.MaxHealth(PlayerBaseHealth(id, passive), false, 0), false);
             return true;
         }
-        var combat = Rules() is { WarmupPeriod: false, FreezePeriod: false };
-        var key = !combat ? null : _match.Level(id, RandomCatalog.OldEra) > 0 ? RandomCatalog.OldEra :
+        var key = _match.Level(id, RandomCatalog.OldEra) > 0 ? RandomCatalog.OldEra :
             _match.Level(id, RandomCatalog.HalfLife) > 0 ? RandomCatalog.HalfLife : null;
-        if (key is null) return false;
+        if (key is null || Rules() is not { WarmupPeriod: false, FreezePeriod: false }) return false;
         if (!_roundHealth.TryGetValue(id, out var special) || special.Key != key)
             _roundHealth[id] = special = new(key,
                 key == RandomCatalog.OldEra ? RandomThirdRules.OldEraHealth : RandomThirdRules.HalfLifeHealth, now + 5);

@@ -132,6 +132,7 @@ namespace CaorenCup.Features
                 CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
                 return;
             }
+            _plugin.TakeOverTemporary("jump");
             ExecuteCommand(args, () => ShowCommandHelp(player), _plugin.SaveConfig, CaorenCupUtils.PrintToChatAll);
         }
 
@@ -188,6 +189,7 @@ namespace CaorenCup.Features
 
         private void OnTickCore()
         {
+            if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
             foreach (var player in Utilities.GetPlayers())
             {
                 // 校验玩家有效性 (替代 PlayerControllerEx.IsValid)

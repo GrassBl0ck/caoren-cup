@@ -15,6 +15,7 @@ public sealed partial class CaorenCupCorePlugin
     private readonly GameModePause _gameModePause = new();
     private long? _pauseMatchRevision;
     private long? _finishedMatchRevision;
+    private long? _returnAfterPanel;
     private double _pauseRequestedAt;
     private bool _awaitingTacticalConfirmation;
 
@@ -31,7 +32,14 @@ public sealed partial class CaorenCupCorePlugin
         RegisterListener<Listeners.OnMapEnd>(FinishCorePauseMatch);
         RegisterEventHandler<EventCsWinPanelMatch>((_, _) =>
         {
-            FinishCorePauseMatch();
+            if (OwnsPauseCommands && GameModes.State.ModeId == "chaos")
+            {
+                // Starting warmup while the native panel is open resets both team
+                // scores and strands clients in the vote screen.
+                _returnAfterPanel = _finishedMatchRevision = GameModes.State.Revision;
+                ClearCorePause(resumeMatch: false);
+            }
+            else FinishCorePauseMatch();
             return HookResult.Continue;
         });
     }
@@ -87,6 +95,13 @@ public sealed partial class CaorenCupCorePlugin
 
     private void TickGameModePause()
     {
+        if (_returnAfterPanel is { } revision)
+        {
+            if (!OwnsPauseCommands || GameModes.State.Revision != revision)
+                _returnAfterPanel = null;
+            else if (ReadGameRules() is { GamePhase: not MatchEndedPhase, GameRestart: false })
+                FinishCorePauseMatch();
+        }
         SynchronizePauseMatch();
         if (!_gameModePause.Active) return;
         var now = Server.EngineTime;
@@ -127,6 +142,7 @@ public sealed partial class CaorenCupCorePlugin
 
     private void FinishCorePauseMatch()
     {
+        _returnAfterPanel = null;
         if (OwnsPauseCommands) _finishedMatchRevision = GameModes.State.Revision;
         ClearCorePause(resumeMatch: false);
         if ((GameModes as GameModeRuntime)?.FinishLiveMatch() is { Success: false } result)

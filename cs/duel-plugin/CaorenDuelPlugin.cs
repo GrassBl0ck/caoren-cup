@@ -342,7 +342,11 @@ public sealed class CaorenDuelPlugin : BasePlugin
     {
         _modeContext = context;
         _activationMap = context.GetCurrentMap();
-        _duelServerCvars.Apply(DuelRuntimePolicy.BuildWarmupCvarPlan(context.WarmupSeconds));
+        // Core already applied the on-disk preset. Keep the embedded settings only
+        // as defaults for older hosts and retain the requested countdown.
+        var plan = DuelRuntimePolicy.BuildWarmupCvarPlan(context.WarmupSeconds);
+        _duelServerCvars.Apply(plan.Where(setting => setting.Name == "mp_warmuptime"
+            || context.ModePreset?.ContainsKey(setting.Name) != true));
         _warmupRequested = true;
         Server.ExecuteCommand("mp_warmup_start");
         return GameModeResult.Ok("单挑进入热身。");
@@ -867,7 +871,9 @@ public sealed class CaorenDuelPlugin : BasePlugin
         _duelLastAnnouncedStage = null;
         ClearDuelEquipmentState();
         var cvarPlan = DuelRuntimePolicy.BuildCvarPlan(config);
-        _duelServerCvars.Apply(cvarPlan);
+        _duelServerCvars.Apply(cvarPlan.Where(setting =>
+            setting.Name is "mp_maxrounds" or "mp_roundtime" or "mp_roundtime_defuse" or "mp_roundtime_hostage"
+            || _modeContext?.ModePreset?.ContainsKey(setting.Name) != true));
         _duelModeEnabled = true;
         Server.ExecuteCommand("mp_warmup_end");
         Server.ExecuteCommand("mp_restartgame 1");

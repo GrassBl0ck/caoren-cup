@@ -11,8 +11,12 @@ public sealed class ChaosEffect
     public Dictionary<string, decimal> Values { get; init; } = [];
 
     // The temporary medic must work even if the optional visual observer is absent.
-    internal string ServiceKey(string ruleId) =>
-        ruleId == "H11" && Kind == "friendly" ? "friendly:H11" : Kind;
+    internal string ServiceKey(string ruleId) => (ruleId, Kind) switch
+    {
+        ("H11", "friendly") => "friendly:H11",
+        ("G13", "classic") => "classic:G13",
+        _ => Kind
+    };
 }
 
 public sealed class ChaosPhase
@@ -43,6 +47,24 @@ public sealed class ChaosRule
     public string[] Supplies { get; init; } = [];
     public ChaosEffect[] Effects { get; init; } = [];
     public ChaosPhase[] Cycle { get; init; } = [];
+    // A shop tag describes the map, not what the current loadout lets a player use.
+    // Check both directions, including custom modifiers and older deployed catalogs.
+    internal bool Blocks(ChaosRule other)
+    {
+        if (Conflicts.Contains(other.Id)) return true;
+        static bool GrenadeTag(string key) => key is "grenades" or "smoke" or "fire" or "he";
+        foreach (var limit in Effects)
+        {
+            if (limit.Kind != "restrict") continue;
+            int mode = (int)limit.Values["value"];
+            if (other.Requires.Any(GrenadeTag) || other.Supplies.Any(GrenadeTag)) return true;
+            if (mode is 2 or 3 && other.Requires.Contains("taser")) return true;
+            if (mode == 3 && (other.Requires.Any(key => key is "shop" or "buyArmor" or "friendlyDamage") ||
+                other.Category is "射击" or "投掷" or "装备" or "生命" || other.Family == "受击位移")) return true;
+        }
+        return false;
+    }
+
     internal IEnumerable<string> Resources() {
         foreach(var e in Effects.Concat(Cycle.SelectMany(s=>s.Effects.Concat(s.OnElapsed)))) {
             if(e.Kind=="cvar") { foreach(var key in e.Values.Keys) yield return "cvar:"+key; }
@@ -115,7 +137,8 @@ public sealed class ChaosPool
     };
 
     public IReadOnlyList<ChaosRule>? Draw(int budget, IReadOnlySet<string> previous, Func<ChaosRule, bool> eligible,
-        Random rng, IReadOnlySet<string>? environment = null, bool requireFollowingGroup = false, ChaosCountRange? countRange = null)
+        Random rng, IReadOnlySet<string>? environment = null, bool requireFollowingGroup = false,
+        ChaosCountRange? countRange = null, bool? ensureDisjointNext = null, IReadOnlyList<string>? preferred = null)
     {
         if (budget < 1) return null;
         int minimum = countRange?.Minimum ?? 1;
@@ -137,36 +160,75 @@ public sealed class ChaosPool
             if (Capacity(rules, 2) < 2L * budget) return null;
             // Start validation needs any disjoint pair, not a random live draw. Build both
             // sides together first, so the first group cannot consume all of the second's options.
-            var conflicts = rules.ToDictionary(r => r.Id, r => rules.Count(other => !Compatible(r, other)));
+            var blocked = rules.ToDictionary(r => r, r => rules.Where(other => !Compatible(r, other)).ToHashSet());
+            // Validation needs a reproducible witness, not a lucky seed from a live draw.
+            var probe = new Random(0);
+            bool Fits(List<ChaosRule> group, ChaosRule candidate) =>
+                group.Count < maximum && !group.Any(blocked[candidate].Contains) &&
+                candidate.Tags.All(t => group.Count(r => r.Tags.Contains(t)) < Limits[t]);
+            bool Complete(List<ChaosRule>[] pair) =>
+                pair.All(g => g.Count >= minimum && g.Sum(r => r.Impact) == budget && HasSupplies(g));
             for (int attempt = 0; attempt < 32; attempt++)
             {
                 var groups = new[] { new List<ChaosRule>(), new List<ChaosRule>() };
                 var remaining = new[] { budget, budget };
                 var order = rules.ToArray();
-                rng.Shuffle(order);
+                probe.Shuffle(order);
                 double price = (attempt % 8) * 0.035;
-                foreach (var candidate in order.OrderByDescending(r => r.Impact / (1 + price * conflicts[r.Id])))
+                var ranked = order.OrderByDescending(r => r.Impact / (1 + price * blocked[r].Count)).ToArray();
+                void Fill(List<ChaosRule>[] pair, int[] free)
                 {
-                    int first = remaining[0] >= remaining[1] ? 0 : 1;
-                    for (int choice = 0; choice < 2; choice++)
+                    foreach (var candidate in ranked)
                     {
-                        int side = choice == 0 ? first : 1 - first;
-                        var group = groups[side];
-                        if (groups[side].Count >= maximum || candidate.Impact > remaining[side] || side == 0 && previous.Contains(candidate.Id)
-                            || group.Any(r => !Compatible(r, candidate))
-                            || candidate.Tags.Any(t => group.Count(r => r.Tags.Contains(t)) >= Limits[t])) continue;
-                        group.Add(candidate);
-                        remaining[side] -= candidate.Impact;
-                        break;
+                        if (pair[0].Contains(candidate) || pair[1].Contains(candidate)) continue;
+                        int first = free[0] >= free[1] ? 0 : 1;
+                        for (int choice = 0; choice < 2; choice++)
+                        {
+                            int side = choice == 0 ? first : 1 - first;
+                            if (candidate.Impact > free[side] || side == 0 && previous.Contains(candidate.Id)
+                                || !Fits(pair[side], candidate)) continue;
+                            pair[side].Add(candidate);
+                            free[side] -= candidate.Impact;
+                            break;
+                        }
                     }
                 }
-                if (remaining[0] == 0 && remaining[1] == 0 && groups.All(g => g.Count >= minimum && HasSupplies(g))) return groups[0];
+                Fill(groups, remaining);
+                if (Complete(groups)) return groups[0];
+
+                // Tight pairs can strand both sides one point short. Move one card,
+                // evict its conflicts and refill both sides without relaxing a limit.
+                if (remaining.Sum() > 10) continue;
+                for (int step = 0; step < 256; step++)
+                {
+                    int side = probe.Next(2);
+                    var card = order[probe.Next(order.Length)];
+                    if (groups[side].Contains(card) || side == 0 && previous.Contains(card.Id)) continue;
+                    List<ChaosRule>[] trial = [[.. groups[0]], [.. groups[1]]];
+                    trial[1 - side].Remove(card);
+                    var target = trial[side];
+                    target.RemoveAll(blocked[card].Contains);
+                    foreach (var tag in card.Tags)
+                    {
+                        var tagged = target.Where(r => r.Tags.Contains(tag)).ToArray();
+                        if (tagged.Length >= Limits[tag]) target.Remove(tagged[probe.Next(tagged.Length)]);
+                    }
+                    while (target.Count >= maximum || target.Sum(r => r.Impact) + card.Impact > budget)
+                        target.RemoveAt(probe.Next(target.Count));
+                    target.Add(card);
+                    var free = trial.Select(g => budget - g.Sum(r => r.Impact)).ToArray();
+                    Fill(trial, free);
+                    if (free.Sum() > remaining.Sum()) continue;
+                    if (Complete(trial)) return trial[0];
+                    groups = trial;
+                    remaining = free;
+                }
             }
         }
-        return FindGroup(source, requireFollowingGroup || countRange.HasValue);
+        return FindGroup(source, requireFollowingGroup || (ensureDisjointNext ?? countRange.HasValue));
 
         bool Compatible(ChaosRule a, ChaosRule b) =>
-            a.Family != b.Family && !a.Conflicts.Contains(b.Id) && !b.Conflicts.Contains(a.Id)
+            a.Family != b.Family && !a.Blocks(b) && !b.Blocks(a)
             && !resources[a.Id].Overlaps(resources[b.Id]);
 
         bool HasSupplies(List<ChaosRule> group) => environment == null || group.All(r =>
@@ -217,12 +279,23 @@ public sealed class ChaosPool
                         Array.Sort(tiers, (a, b) => b[0].Impact.CompareTo(a[0].Impact));
                     else
                         rng.Shuffle(tiers);
+                    // Scheduled openings prefer their original cards in order, but
+                    // use the same legality checks and exact-budget backtracking.
+                    // A missing companion must not discard a playable main card.
+                    int Priority(ChaosRule card)
+                    {
+                        for (int i = 0; i < preferred!.Count; i++)
+                            if (preferred[i] == card.Id) return i;
+                        return int.MaxValue;
+                    }
+                    if (preferred != null) tiers = tiers.OrderBy(t => t.Min(Priority)).ToArray();
                     foreach (var tier in tiers)
                     {
                         // Independent exponential keys give a weighted order without replacement.
                         // Removing dead ends preserves the ticket ratio among the surviving cards.
                         var ordered = tier.OrderBy(r => -Math.Log(1.0 - rng.NextDouble()) /
                             (r.VariantGroup == null ? 1.0 : tickets[r.VariantGroup]));
+                        if (preferred != null) ordered = ordered.OrderBy(Priority);
                         foreach (var next in ordered)
                         {
                             picked.Add(next);

@@ -72,6 +72,7 @@ public sealed class GameModeRuntimeContext
     public required Func<string?> GetCurrentMap { get; init; }
     public required Action<string> Notify { get; init; }
     public int WarmupSeconds { get; init; }
+    public IReadOnlyDictionary<string, string>? ModePreset { get; init; }
     public Func<GameModeResult>? RequestStop { get; init; }
 }
 
@@ -105,11 +106,22 @@ public interface ICaorenCupGameModeRuntime
     ActiveGameModeState State { get; }
     GameModeDescriptor? RunningWaitingMode => null;
     GameModeResult SuspendWaitingForHostedMatch() => GameModeResult.Ok(string.Empty);
+    bool ApplyHostedPreset(string modeId) => false;
+    bool ApplyHostedPreset(string modeId, IReadOnlyDictionary<string, string> overrides) => ApplyHostedPreset(modeId);
     void ResumeWaitingAfterHostedMatch(string? previousWaitingMode) { }
     bool IsLocalMatchActive => false;
     IReadOnlyList<GameModeDescriptor> AvailableModes { get; }
     GameModeResult SelectMode(string modeId);
     GameModeResult SetOverride(string name, string value, bool webSource);
+    GameModeResult SetPreparation(IReadOnlyDictionary<string, string> overrides, int? warmupSeconds)
+    {
+        foreach (var (name, value) in overrides)
+        {
+            var result = SetOverride(name, value, webSource: true);
+            if (!result.Success) return result;
+        }
+        return GameModeResult.Ok(string.Empty);
+    }
     GameModeResult Start(string? mapName = null, int? warmupSeconds = null);
     void ReapplyWarmupSettings(string modeId) { }
     GameModeResult Stop();
@@ -122,6 +134,7 @@ public sealed record ActiveGameModeState(
     long Revision,
     string? Error = null)
 {
+    public IReadOnlyDictionary<string, string>? CvarOverrides { get; init; }
     public string? MatchId { get; init; }
     public long RoundTimeline { get; init; }
 }
@@ -233,7 +246,7 @@ public static class GameModeCvarValidator
                 }
                 return true;
             case GameModeCvarType.Decimal:
-                if (!double.TryParse(value, out var decimalValue))
+                if (!double.TryParse(value, out var decimalValue) || !double.IsFinite(decimalValue))
                 {
                     reason = "必须是数字";
                     return false;

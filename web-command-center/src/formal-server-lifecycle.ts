@@ -1,11 +1,12 @@
 import { publicMatchStats } from './match-stat-fields';
+import { settlesPersonalStats } from './game-mode';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { supportsFormalMatchMode } from './match-runtime-types';
-import { GamePhase, type GameSession } from './types';
+import { GamePhase, type GameSession, type RosterTeam } from './types';
 
 export type FormalServerStage = 'starting' | 'ready' | 'archiving' | 'stopping' | 'closed' | 'error';
 
@@ -116,7 +117,7 @@ export class FormalServerLifecycle {
             || session.liveGameData?.formalTelemetryPending === true)
             return;
 
-        if (session.liveGameData?.formalTelemetryIncomplete === true) {
+        if (session.liveGameData?.formalTelemetryIncomplete === true && settlesPersonalStats(session.matchOptions)) {
             const message = '服务器检测到战斗事件缺失，请管理员核对战绩。';
             if (state.message !== message) {
                 state.stage = 'error';
@@ -135,7 +136,7 @@ export class FormalServerLifecycle {
         try {
             if (state.stage !== 'archiving' && state.stage !== 'stopping') {
                 state.stage = 'archiving';
-                state.message = '正在确认战绩和 Demo。';
+                state.message = settlesPersonalStats(session.matchOptions) ? '正在确认战绩和 Demo。' : '正在确认比分和 Demo。';
                 changed();
             }
             if (!await actions.archive(session)) return;
@@ -231,21 +232,7 @@ const createActions = (): FormalServerActions | undefined => {
                     throw error;
                 }
             }
-            const settlement = () => JSON.stringify({
-                matchId, mapName: session.formalServer?.mapName,
-                scoreA: session.matchRuntime?.scoreA, scoreB: session.matchRuntime?.scoreB,
-                demos: files,
-                players: Object.values(session.players)
-                    .filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B')
-                    .map(player => ({
-                        steamId: player.steamId,
-                        name: player.name,
-                        team: player.rosterTeam,
-                        stats: player.stats,
-                        finalScore: player.finalScore,
-                        scoreBreakdown: player.scoreBreakdown,
-                    })),
-            });
+            const settlement = () => JSON.stringify(formalMatchResult(session, files));
             const result = settlement();
             const fingerprint = JSON.stringify([result, files.map((name, index) =>
                 [name, sourceStats[index].size, sourceStats[index].mtimeMs])]);
@@ -282,12 +269,32 @@ const createActions = (): FormalServerActions | undefined => {
     };
 };
 
+export function formalMatchResult(session: GameSession, demos: string[]) {
+    const personalStatsEnabled = settlesPersonalStats(session.matchOptions);
+    return {
+        matchId: session.matchId, mapName: session.formalServer?.mapName,
+        scoreA: session.matchRuntime?.scoreA, scoreB: session.matchRuntime?.scoreB,
+        winnerTeam: session.liveGameData?.winnerTeam,
+        personalStatsEnabled, demos,
+        players: Object.values(session.players)
+            .filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B')
+            .map(player => ({
+                steamId: player.steamId, name: player.name, team: player.rosterTeam,
+                ...(personalStatsEnabled && {
+                    stats: player.stats, finalScore: player.finalScore, scoreBreakdown: player.scoreBreakdown,
+                }),
+            })),
+    };
+}
+
 interface FormalArchiveManifest {
     matchId: string;
     mapName: string;
     scoreA: number;
     scoreB: number;
     archivedAt: number;
+    personalStatsEnabled?: boolean;
+    winnerTeam?: RosterTeam | null;
     demos: string[];
     players: Array<{ steamId?: string; name: string; team: 'A' | 'B'; stats?: unknown; finalScore?: number; scoreBreakdown?: unknown }>;
 }
@@ -310,14 +317,18 @@ export const readFormalArchive = async (matchId: unknown, steamIds: string | rea
             || !manifest.players.some(player => typeof player.steamId === 'string' && owns.has(player.steamId))) return undefined;
         const demos = Array.isArray(manifest.demos) ? manifest.demos.filter(name =>
             typeof name === 'string' && fileNamePattern.test(name) && name.includes('_' + matchId + '_')) : [];
+        const personalStatsEnabled = manifest.personalStatsEnabled !== false;
         return {
             directory,
             result: {
+                personalStatsEnabled,
+                winnerTeam: manifest.winnerTeam,
                 matchId, mapName: manifest.mapName, scoreA: manifest.scoreA, scoreB: manifest.scoreB,
                 archivedAt: manifest.archivedAt, serverExpiresAt, demos,
                 players: manifest.players.map(({ name, team, stats, finalScore, scoreBreakdown }) => ({
-                    name, team, ...(stats && { stats: publicMatchStats(stats) }), ...(finalScore !== undefined && { finalScore }),
-                    ...(scoreBreakdown && { scoreBreakdown }),
+                    name, team, ...(personalStatsEnabled && stats && { stats: publicMatchStats(stats) }),
+                    ...(personalStatsEnabled && finalScore !== undefined && { finalScore }),
+                    ...(personalStatsEnabled && scoreBreakdown && { scoreBreakdown }),
                 })),
             },
         };

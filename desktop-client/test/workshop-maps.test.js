@@ -94,11 +94,35 @@ test('official join requests only the resource item and waits for the new local 
   const apps = path.join(root, 'steamapps');
   const cache = path.join(apps, 'workshop', 'content', '730', item);
   const steam = { steamExe: path.join(root, 'steam.exe'), running: false };
-  const vpk = Buffer.from([0x34, 0x12, 0xaa, 0x55, 0x02]);
+  const { crc32 } = require('node:zlib');
+  const volume = Buffer.from('new-vpk');
+  const rows = [
+    ['vxml_c', 'panorama/layout/custom_game', 'caoren_carnival'],
+    ['vcss_c', 'panorama/styles/custom_game', 'caoren_carnival'],
+    ['vmdl_c', 'models/caoren/chaos', 'barricade_full', 'barricade_half'],
+  ];
+  const tree = [];
+  for (const [ext, folder, ...files] of rows) {
+    tree.push(Buffer.from(ext + '\0' + folder + '\0'));
+    for (const name of files) {
+      const entry = Buffer.alloc(18);
+      entry.writeUInt32LE(crc32(volume));
+      entry.writeUInt32LE(volume.length, 12);
+      entry.writeUInt16LE(0xffff, 16);
+      tree.push(Buffer.from(name + '\0'), entry);
+    }
+    tree.push(Buffer.alloc(2));
+  }
+  tree.push(Buffer.alloc(1));
+  const vpk = Buffer.concat([Buffer.alloc(28), ...tree]);
+  vpk.writeUInt32LE(0x55aa1234);
+  vpk.writeUInt32LE(2, 4);
+  vpk.writeUInt32LE(vpk.length - 28, 8);
+  const expectedBytes = String(vpk.length + volume.length);
   const requested = [];
   await fs.mkdir(cache, { recursive: true });
   const writeManifest = id => fs.writeFile(path.join(apps, 'workshop', 'appworkshop_730.acf'),
-    `"AppWorkshop" { "WorkshopItemsInstalled" { "${item}" { "size" "12" "manifest" "${id}" } } }`);
+    `"AppWorkshop" { "WorkshopItemsInstalled" { "${item}" { "size" "${expectedBytes}" "manifest" "${id}" } } }`);
   await writeManifest('100');
   await fs.writeFile(path.join(cache, item + '_dir.vpk'), vpk);
   await fs.writeFile(path.join(cache, item + '_000.vpk'), 'old-vpk');
@@ -109,7 +133,7 @@ test('official join requests only the resource item and waits for the new local 
     fetchMetadata: async (_url, options) => {
       assert.equal(options.body.get('publishedfileids[0]'), item);
       return { ok: true, json: async () => ({ response: { publishedfiledetails: [
-        { publishedfileid: item, consumer_app_id: 730, result: 1, file_size: '12', hcontent_file: version },
+        { publishedfileid: item, consumer_app_id: 730, result: 1, file_size: expectedBytes, hcontent_file: version },
       ] } }) };
     },
     wait: async () => {
@@ -133,6 +157,17 @@ test('official join requests only the resource item and waits for the new local 
   assert.deepEqual(requested, [[steam.steamExe, item]]);
   assert.deepEqual(await manager.prepareOfficialResources('play.caorencup.icu:27015', steam), { ok: true });
   assert.equal(requested.length, 1);
+  const running = { ...steam, running: true, gameStartedAt: Date.now() + 5000 };
+  const join = state => manager.prepareOfficialResources('play.caorencup.icu:27015', state);
+  assert.equal((await join(running)).ok, true);
+  assert.equal((await join({ ...running, gameStartedAt: 1 })).reason, 'workshop_close_cs2');
+  await fs.writeFile(path.join(cache, item + '_000.vpk'), 'corrupt');
+  assert.equal((await join(running)).reason, 'workshop_close_cs2');
+  await fs.writeFile(path.join(cache, item + '_000.vpk'), volume);
+  const stale = Buffer.from(vpk);
+  stale[stale.indexOf('caoren_carnival')] = 0x78;
+  await fs.writeFile(path.join(cache, item + '_dir.vpk'), stale);
+  assert.equal((await join(running)).reason, 'workshop_close_cs2');
 });
 
 test('official join refuses to guess when Steam cannot report the latest version', async () => {

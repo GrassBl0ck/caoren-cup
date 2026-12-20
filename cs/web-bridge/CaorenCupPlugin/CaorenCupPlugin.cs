@@ -639,7 +639,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
-        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         var assister = @event.Assister;
@@ -696,7 +696,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
     {
-        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var player = @event.Userid;
         if (!IsRealPlayer(player)) return HookResult.Continue;
 
@@ -765,7 +765,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
     {
-        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         if (!IsRealPlayer(victim) || !IsRealPlayer(attacker)) return HookResult.Continue;
@@ -804,7 +804,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerBlind(EventPlayerBlind @event, GameEventInfo info)
     {
-        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         if (!IsRealPlayer(victim)) return HookResult.Continue;
 
@@ -964,7 +964,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 matchCombatBatch = combatBatch,
                 demoSegments = formalMatch?.DemoSegments.ToArray(),
                 matchRestorePoints = formalMatch?.RestorePoints.ToArray(),
-                gameMode = localMatchActive ? null : GameModeBridgePolicy.ToHeartbeatState(gameModes?.State),
+                gameMode = GameModeBridgePolicy.ToHeartbeatState(gameModes?.State),
                 serverActivity = GameModeBridgePolicy.ToServerActivity(gameModes?.State, waitingMode,
                     formalMatch?.ModeId ?? (formalMatch is null ? null : _runtimeModeId),
                     formalMatch?.RequiresAuthority == true ? formalMatch.Snapshot.Stage : null),
@@ -1460,6 +1460,10 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         (attackerTeam == "CT" || attackerTeam == "T") &&
         attackerTeam == victimTeam;
 
+    private static bool InChaosCarnival() =>
+        CaorenCupGameModeRegistry.Find("chaos") is IServiceProvider provider &&
+        provider.GetService(typeof(Func<bool>)) is Func<bool> inCarnival && inCarnival();
+
     private bool ShouldPublishMatchTelemetry()
     {
         var coreMode = CaorenCupCoreAccess.TryGet()?.GameModes.State;
@@ -1754,6 +1758,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
             if (disposition == PluginCommandTransactionDisposition.Rejected)
             {
+                if (command.Type.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase))
+                    command.ModeResult = GameModeResult.Fail("本地比赛进行中，不能从网页操作。");
                 Logger.LogWarning(
                     "Rejected queued web command: {Type} ({Reason})",
                     command.Type,
@@ -1765,7 +1771,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 return PluginCommandExecutionResult.FinalizedAwaitingAck;
             }
 
-            return await AckCommandAsync(command.Id)
+            return await AckCommandAsync(command)
                 ? PluginCommandExecutionResult.Completed
                 : PluginCommandExecutionResult.FinalizedAwaitingAck;
         }
@@ -1790,13 +1796,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         Logger.LogWarning(
             "Rejected match-control command from an expired or stale heartbeat response: {Type}",
             command.Type);
-        return await AckCommandAsync(command.Id);
+        return await AckCommandAsync(command);
     }
 
     private Task<bool> AckPluginCommandOnlyAsync(PluginCommand command) =>
         string.IsNullOrWhiteSpace(command.Id)
             ? Task.FromResult(true)
-            : AckCommandAsync(command.Id);
+            : AckCommandAsync(command);
 
     private Task DrainDeferredHeartbeatCommandsAsync() =>
         _heartbeatCommandTransactions.DrainAsync(
@@ -1821,6 +1827,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return Task.FromResult(true);
         if (!IsHeartbeatCommandSourceCurrent(heartbeatCommand))
         {
+            if (command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true)
+                command.ModeResult = GameModeResult.Fail("服务器状态已变化，请刷新后重试。");
             Logger.LogWarning(
                 "Rejected queued web command because its heartbeat source is no longer current: " +
                 "{Type} MatchId={MatchId} Generation={Generation}",
@@ -1900,7 +1908,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         else if (command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true)
         {
-            ApplyGameModeCommand(command, readCurrentMap);
+            command.ModeResult = ApplyGameModeCommand(command, readCurrentMap);
         }
         else
         {
@@ -1910,12 +1918,12 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         return Task.FromResult(true);
     }
 
-    private void ApplyGameModeCommand(PluginCommand command, Func<string> readCurrentMap)
+    private GameModeResult ApplyGameModeCommand(PluginCommand command, Func<string> readCurrentMap)
     {
         if (command.Payload.ValueKind != JsonValueKind.Object)
         {
             Logger.LogWarning("Game mode command payload is not an object: {Type}", command.Type);
-            return;
+            return GameModeResult.Fail("模式参数格式错误。");
         }
 
         var modeId = command.Payload.TryGetProperty("modeId", out var mode) && mode.ValueKind == JsonValueKind.String
@@ -1923,17 +1931,17 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var overrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (command.Payload.TryGetProperty("cvarOverrides", out var values))
         {
-            if (values.ValueKind != JsonValueKind.Object) return;
+            if (values.ValueKind != JsonValueKind.Object) return GameModeResult.Fail("模式参数格式错误。");
             foreach (var item in values.EnumerateObject())
             {
                 if (item.Value.ValueKind != JsonValueKind.String || !overrides.TryAdd(item.Name, item.Value.GetString() ?? string.Empty))
-                    return;
+                    return GameModeResult.Fail("模式参数格式错误。");
             }
         }
         int? warmupSeconds = null;
         if (command.Payload.TryGetProperty("warmupSeconds", out var seconds))
         {
-            if (seconds.ValueKind != JsonValueKind.Number || !seconds.TryGetInt32(out var value)) return;
+            if (seconds.ValueKind != JsonValueKind.Number || !seconds.TryGetInt32(out var value)) return GameModeResult.Fail("模式参数格式错误。");
             warmupSeconds = value;
         }
         var mapName = command.Payload.TryGetProperty("mapName", out var map) && map.ValueKind == JsonValueKind.String
@@ -1942,6 +1950,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             command.Type?.ToUpperInvariant() ?? string.Empty, modeId, overrides, ref _webStartedInfectionMatchId,
             warmupSeconds, mapName, readCurrentMap());
         if (!result.Success) Logger.LogWarning("Rejected game mode command: {Reason}", result.Message);
+        return result;
     }
 
     private void ApplyTeamAssignments(JsonElement payload)
@@ -2219,12 +2228,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _scoreT = 0;
     }
 
-    private async Task<bool> AckCommandAsync(string commandId)
+    private async Task<bool> AckCommandAsync(PluginCommand command)
     {
+        var commandId = command.Id;
         if (!ShouldProcessPluginContinuation(_isUnloading)) return false;
         try
         {
-            var response = await _http.PostAsJsonAsync("api/plugin/command-ack", new { commandId }, _jsonOptions);
+            var response = await _http.PostAsJsonAsync("api/plugin/command-ack", new { commandId, modeResult = command.ModeResult }, _jsonOptions);
             if (!ShouldProcessPluginContinuation(_isUnloading)) return false;
             if (IsTerminalCommandAckStatus(response.StatusCode))
             {
@@ -2626,6 +2636,9 @@ public sealed class PluginGameLoginCodeResponse
 
 public sealed class PluginCommand
 {
+    // Retained on the transaction for ACK retries; never trust a result from the request.
+    [JsonIgnore] public GameModeResult? ModeResult { get; set; }
+
     [JsonPropertyName("id")]
     public string? Id { get; set; }
 

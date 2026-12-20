@@ -34,6 +34,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
       { name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 15, max: 15, webEditable: false },
       { name: 'css_chaos_interval', type: 'integer', defaultValue: '1', min: 1, max: 30, webEditable: true },
       { name: 'css_chaos_budget', type: 'integer', defaultValue: '7', min: 1, webEditable: true },
+      { name: 'css_chaos_exclusive', type: 'boolean', defaultValue: '1', webEditable: true },
     ],
   },
   infection: {
@@ -47,10 +48,9 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '24', min: 24, max: 24, webEditable: false },
       { name: 'mp_halftime', type: 'boolean', defaultValue: '1', webEditable: false },
       { name: 'mp_freezetime', type: 'integer', defaultValue: '25', min: 25, max: 25, webEditable: false },
-      { name: 'sv_voiceenable', type: 'boolean', defaultValue: '0', webEditable: false },
       { name: 'mp_match_can_clinch', type: 'boolean', defaultValue: '0', webEditable: false },
       { name: 'mp_overtime_enable', type: 'boolean', defaultValue: '0', webEditable: false },
-      { name: 'mp_startmoney', type: 'integer', defaultValue: '800', min: 800, max: 800, webEditable: false },
+      { name: 'mp_startmoney', type: 'integer', defaultValue: '0', min: 0, max: 0, webEditable: false },
     ],
   },
   competitive: {
@@ -167,7 +167,7 @@ export const normalizeGameModeOverrides = (modeId: GameModeId, raw: unknown): Re
     const definition = allowed.get(name);
     if (!definition || typeof value !== 'string') continue;
     if (!validateModeCvar(definition, value)) continue;
-    result[name] = value;
+    result[name] = name === 'css_chaos_exclusive' ? value.toLowerCase() : value;
   }
   return result;
 };
@@ -187,3 +187,12 @@ export const validateModeCvar = (definition: GameModeCvarDefinition, value: stri
 export const modeUsesUndercoverFlow = (modeId: GameModeId): boolean => modeId === 'undercover';
 export const modeUsesUnbalancedRoster = (modeId: GameModeId): boolean => modeId === 'unbalanced';
 export const modeUsesAbilityFlow = (modeId: GameModeId): boolean => modeId === 'ability';
+
+const teamResultsOnly = new Set<GameModeId>(['duel', 'ability', 'chaos', 'random', 'infection']);
+
+// Older duel rooms can have gameModeId=competitive and matchMode=duel.
+export function settlesPersonalStats(options?: Partial<MatchOptions>): boolean {
+  if (options?.matchMode === 'duel') return false;
+  if (!options?.gameModeId) return !options?.abilityModeEnabled;
+  return !teamResultsOnly.has(options.gameModeId);
+}

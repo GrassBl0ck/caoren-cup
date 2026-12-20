@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs/promises');
+const { crc32 } = require('node:zlib');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { setTimeout: delay } = require('node:timers/promises');
@@ -78,6 +79,59 @@ async function installed(apps, manifest, map) {
   }
 }
 
+// Steam can report a current manifest while a previous directory or an
+// incomplete archive is still on disk. Check the resources CS2 will read.
+async function checkCarnivalResources(directory, index, names) {
+  const required = new Set([
+    'panorama/layout/custom_game/caoren_carnival.vxml_c',
+    'panorama/styles/custom_game/caoren_carnival.vcss_c',
+    'models/caoren/chaos/barricade_full.vmdl_c',
+    'models/caoren/chaos/barricade_half.vmdl_c',
+  ]);
+  const file = path.join(directory, index);
+  if ((await fs.stat(file)).size > 16 * 1024 * 1024) return false;
+  const data = await fs.readFile(file);
+  if (data.length < 28 || data.readUInt32LE(0) !== 0x55aa1234 || data.readUInt32LE(4) !== 2) return false;
+  const end = 28 + data.readUInt32LE(8);
+  if (end > data.length) return false;
+  let pos = 28;
+  function next() {
+    const zero = data.indexOf(0, pos);
+    if (zero < pos || zero >= end) throw Error('工坊目录不完整');
+    const value = data.toString('utf8', pos, zero);
+    pos = zero + 1;
+    return value;
+  }
+  for (let ext = next(); ext; ext = next()) {
+    for (let folder = next(); folder; folder = next()) {
+      for (let stem = next(); stem; stem = next()) {
+        if (pos + 18 > end || data.readUInt16LE(pos + 16) !== 0xffff) return false;
+        const crc = data.readUInt32LE(pos);
+        const preload = data.readUInt16LE(pos + 4);
+        const archive = data.readUInt16LE(pos + 6);
+        const offset = data.readUInt32LE(pos + 8);
+        const size = data.readUInt32LE(pos + 12);
+        pos += 18 + preload;
+        if (pos > end) return false;
+        const volume = menuResourceId + '_' + String(archive).padStart(3, '0') + '.vpk';
+        if (archive !== 0x7fff && !names.has(volume)) return false;
+        const resource = folder + '/' + stem + '.' + ext;
+        if (!required.has(resource)) continue;
+        if (size + preload === 0 || size + preload > 16 * 1024 * 1024) return false;
+        const bytes = Buffer.alloc(size + preload);
+        data.copy(bytes, 0, pos - preload, pos);
+        const handle = await fs.open(path.join(directory, archive === 0x7fff ? index : volume), 'r');
+        try {
+          const at = archive === 0x7fff ? end + offset : offset;
+          if ((await handle.read(bytes, preload, size, at)).bytesRead !== size || crc32(bytes) !== crc) return false;
+        } finally { await handle.close(); }
+        required.delete(resource);
+      }
+    }
+  }
+  return pos === end && required.size === 0;
+}
+
 async function menuPackageOnDisk(apps, expected) {
   const manifest = await readManifest(apps);
   const record = manifest.workshopitemsinstalled?.[menuResourceId];
@@ -89,12 +143,11 @@ async function menuPackageOnDisk(apps, expected) {
   if (!names.has(index) || !names.has(menuResourceId + '_000.vpk') || entries.some(file => !file.isFile())) return;
   const files = await Promise.all(entries.map(entry => fs.stat(path.join(directory, entry.name))));
   if (files.some(file => file.size <= 0) || files.reduce((sum, file) => sum + file.size, 0) !== expected.bytes) return;
-  const handle = await fs.open(path.join(directory, index), 'r');
-  try {
-    const header = Buffer.alloc(4);
-    if ((await handle.read(header)).bytesRead !== 4 || header.readUInt32LE() !== 0x55aa1234) return;
-  } finally { await handle.close(); }
-  if ((await readManifest(apps)).workshopitemsinstalled?.[menuResourceId]?.manifest !== expected.manifest) return;
+  if (!await checkCarnivalResources(directory, index, names)) return;
+  const recheck = await readManifest(apps);
+  const latest = recheck.workshopitemdetails?.[menuResourceId]?.latest_manifest;
+  if (recheck.workshopitemsinstalled?.[menuResourceId]?.manifest !== expected.manifest ||
+      (latest && latest !== expected.manifest)) return;
   return { changedAt: Math.max(...files.map(file => Math.max(file.mtimeMs, file.ctimeMs, file.birthtimeMs))) };
 }
 
@@ -242,7 +295,7 @@ class WorkshopMaps {
     catch { return workshopFailure('library_unavailable', '找不到 CS2 的 Steam 游戏库。请确认已安装 CS2，再点进服。'); }
     signal?.throwIfAborted();
     const local = await menuPackageOnDisk(apps, expected).catch(() => undefined);
-    if (steam.running && (!local || (steam.gameStartedAt && local.changedAt > steam.gameStartedAt))) {
+    if (steam.running && (!local || !steam.gameStartedAt || local.changedAt > steam.gameStartedAt)) {
       return workshopFailure('close_cs2', '菜单资源需要更新。请退出 CS2，保持 Steam 打开，再点一次进服。');
     }
     if (local) return { ok: true };

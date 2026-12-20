@@ -37,10 +37,20 @@ internal sealed class ClassicPresetRules
     ];
 
     private readonly List<ClassicSelection> _entries = [];
-    public bool Active => _entries.Count != 0;
+    private ClassicSelection? _temporary;
+    internal bool Overrides(ClassicRule rule) => _temporary?.Rule == rule;
+    public bool Active => _temporary != null || _entries.Count != 0;
+
+    public Action Override(ClassicRule rule, int tick)
+    {
+        var selected = new ClassicSelection(rule, new ClassicTarget(0), tick);
+        _temporary = selected;
+        return () => { if (ReferenceEquals(_temporary, selected)) _temporary = null; };
+    }
     public static ClassicRule? Find(string key) => Catalog.FirstOrDefault(r =>
         r.Key.Equals(key, StringComparison.OrdinalIgnoreCase) || r.Id.ToString() == key);
     public ClassicSelection? For(byte team, uint controller) =>
+        _temporary is { } active && active.Target.Matches(team, controller) ? active :
         _entries.FindLast(entry => entry.Target.Matches(team, controller));
     public void Set(ClassicRule rule, ClassicTarget target, int tick)
     {
@@ -49,7 +59,7 @@ internal sealed class ClassicPresetRules
     }
     public bool Remove(ClassicRule rule) => _entries.RemoveAll(entry => entry.Rule.Id == rule.Id) > 0;
     public void Disconnect(uint controller) => _entries.RemoveAll(e => e.Target.Controller == controller && controller != 0);
-    public void Clear() => _entries.Clear();
+    public void Clear() { _temporary = null; _entries.Clear(); }
 
     // 36 phases; the extra phases are endpoint dwells (600 simulation ticks per phase).
     public static int WaveGravity(int elapsedTicks)

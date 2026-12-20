@@ -1,0 +1,112 @@
+<root>
+  <styles>
+    <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_carnival.vcss_c"/>
+  </styles>
+  <Panel class="Screen" hittest="false">
+  <Panel id="festival" class="Screen" hittest="false">
+    <Panel class="AimDot" hittest="false"/>
+    <Panel class="Edge" hittest="false"/>
+    <Panel class="StateEdge" hittest="false"/>
+    <Panel class="HiddenEye" hittest="false">
+      <Panel class="Lid" hittest="false"/>
+      <Panel class="Lash CenterLash" hittest="false"/>
+      <Panel class="Lash LeftLash" hittest="false"/>
+      <Panel class="Lash RightLash" hittest="false"/>
+    </Panel>
+    <Panel class="Balloon LeftBalloon" hittest="false"/>
+    <Panel class="Balloon RightBalloon" hittest="false"/>
+    <Panel class="Balloon Second LeftGold" hittest="false"/>
+    <Panel class="Balloon Second RightLilac" hittest="false"/>
+    <Label class="Burst BurstLeft" text="✧  ✦  ╱  ✧" hittest="false"/>
+    <Label class="Burst BurstRight" text="✧  ╲  ✦  ✧" hittest="false"/>
+    <Label class="GlitchMark" text="▥  !" hittest="false"/>
+    <Label class="Confetti Left" text="✦   •  ◇   ✧   •    ✦" hittest="false"/>
+    <Label class="Confetti Right" text="✦   •  ◇   ✧   •    ✦" hittest="false"/>
+    <Label class="Confetti Second Left" text="◇   ✧    •   ✦  ◇   •" hittest="false"/>
+    <Label class="Confetti Second Right" text="•    ✦  ◇    ✧   •   ✦" hittest="false"/>
+    <Label class="Flags" text="▼ ▾ ▼ ▾ ▼                         ▼ ▾ ▼ ▾ ▼" hittest="false"/>
+    <Label class="Rush" text="╲  ╲                              ╱  ╱" hittest="false"/>
+    <Panel class="Stack" hittest="false">
+      <Panel class="Progress" hittest="false">
+        <Label class="Infinity" text="∞" hittest="false"/>
+        <Panel class="Track" hittest="false">
+          <Panel id="step0" class="Step" hittest="false"/>
+          <Panel id="step1" class="Step" hittest="false"/>
+          <Panel id="step2" class="Step" hittest="false"/>
+          <Panel id="step3" class="Step" hittest="false"/>
+          <Panel id="step4" class="Step" hittest="false"/>
+          <Panel id="step5" class="Step" hittest="false"/>
+          <Panel id="step6" class="Step" hittest="false"/>
+          <Panel id="step7" class="Step" hittest="false"/>
+          <Panel id="step8" class="Step" hittest="false"/>
+          <Panel id="step9" class="Step" hittest="false"/>
+          <Panel id="step10" class="Step" hittest="false"/>
+          <Panel id="step11" class="Step" hittest="false"/>
+          <Panel id="step12" class="Step" hittest="false"/>
+          <Panel id="step13" class="Step" hittest="false"/>
+          <Panel id="step14" class="Step" hittest="false"/>
+          <Panel id="step15" class="Step" hittest="false"/>
+          <Panel id="step16" class="Step" hittest="false"/>
+          <Panel id="step17" class="Step" hittest="false"/>
+          <Panel id="step18" class="Step" hittest="false"/>
+          <Panel id="step19" class="Step" hittest="false"/>
+          <Panel id="step20" class="Step" hittest="false"/>
+          <Panel id="step21" class="Step" hittest="false"/>
+          <Panel id="step22" class="Step" hittest="false"/>
+          <Panel id="step23" class="Step" hittest="false"/>
+          <Panel id="step24" class="Step" hittest="false"/>
+          <Panel id="step25" class="Step" hittest="false"/>
+          <Panel id="step26" class="Step" hittest="false"/>
+          <Panel id="step27" class="Step" hittest="false"/>
+          <Panel id="step28" class="Step" hittest="false"/>
+          <Panel id="step29" class="Step" hittest="false"/>
+          <Panel id="step30" class="Step" hittest="false"/>
+          <Panel id="step31" class="Step" hittest="false"/>
+          <Panel id="step32" class="Step" hittest="false"/>
+          <Panel id="step33" class="Step" hittest="false"/>
+          <Panel id="step34" class="Step" hittest="false"/>
+          <Panel id="step35" class="Step" hittest="false"/>
+          <Panel id="step36" class="Step" hittest="false"/>
+          <Panel id="step37" class="Step" hittest="false"/>
+          <Panel id="step38" class="Step" hittest="false"/>
+          <Panel id="step39" class="Step" hittest="false"/>
+        </Panel>
+      </Panel>
+      <Panel class="GazeMeter" hittest="false">
+        <Panel class="Seal S5" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+        <Panel class="Seal S3" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+        <Panel class="Seal S1" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+        <Panel class="GazeEye" hittest="false">
+          <Panel class="GazeIris" hittest="false">
+            <Panel class="GazePupil" hittest="false"/>
+          </Panel>
+        </Panel>
+        <Panel class="Seal S2" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+        <Panel class="Seal S4" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+        <Panel class="Seal S6" hittest="false">
+          <Panel class="Shard Upper" hittest="false"/>
+          <Panel class="Shard Lower" hittest="false"/>
+        </Panel>
+      </Panel>
+      <Label class="Phase" text="{s:phase}" hittest="false"/>
+      <Label class="Status" text="{s:signal}" hittest="false"/>
+    </Panel>
+  </Panel>
+  </Panel>
+</root>

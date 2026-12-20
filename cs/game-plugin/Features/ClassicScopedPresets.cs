@@ -149,7 +149,9 @@ internal sealed partial class ClassicScopedPresets
     {
         if (raw == "0")
         {
-            if (!_rules.Remove(rule)) { CaorenCupCommandHelp.ReplyLine(caller, $"{rule.Title}未开启。"); return; }
+            bool activeCard = _rules.Overrides(rule);
+            if (activeCard) _plugin.TakeOverTemporary("classic");
+            if (!_rules.Remove(rule) && !activeCard) { CaorenCupCommandHelp.ReplyLine(caller, $"{rule.Title}未开启。"); return; }
             Tick();
             CaorenCupChat.PrintToChatAll($"已关闭「{rule.Title}」的目标规则。");
             return;
@@ -159,6 +161,7 @@ internal sealed partial class ClassicScopedPresets
             CaorenCupCommandHelp.ReplyLine(caller, "目标应为 t、ct、all 或唯一匹配的在线玩家；0 关闭该项。");
             return;
         }
+        _plugin.TakeOverTemporary("classic");
         _rules.Set(rule, target, Server.TickCount);
         Tick();
         CaorenCupChat.PrintToChatAll($"「{rule.Title}」已应用于{name}；阵营规则随换队和重生生效。");

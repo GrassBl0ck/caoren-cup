@@ -51,7 +51,8 @@ public static class CaorenCupNativeEngine
             var (weaponOffset, weaponCall) = hash switch
             {
                 "ee0cc32a4b83c4a11bdd6bc32c5347000165ee236b5c6ff0b1901f49827405e3" => (0x41fa0, "21 C3 1A 00"),
-                "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84" => (0x42620, "E1 C8 1A 00"),
+                "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84" or
+                "dd8056de261ea692f7b7b9fff26a0591ee13db3cd126fc851321dfd86ad29942" => (0x42620, "E1 C8 1A 00"),
                 _ => throw new InvalidOperationException("游戏引擎已更新，需要重新验证随机乱斗原生接口。")
             };
             var weaponSignature = AccuracyEntry + weaponCall + " 48 85 C0";

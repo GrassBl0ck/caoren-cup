@@ -110,14 +110,15 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RegisterFirstRoundGuideMenu()
     {
         AddCommand("css_cchelp", "重看本局玩法指引", OnGuideCommand);
-        RegisterListener<Listeners.OnTick>(() =>
-        {
-            if (Server.CurrentTime < _nextFirstGuideUpdate) return;
-            _nextFirstGuideUpdate = Server.CurrentTime + .1f;
-            RefreshFirstGuides();
-        });
         RegisterListener<Listeners.OnMapStart>(_ => _nextFirstGuideUpdate = 0);
         RegisterListener<Listeners.OnMapEnd>(ClearFirstGuides);
+    }
+
+    private void TickFirstGuide()
+    {
+        if (Server.CurrentTime < _nextFirstGuideUpdate) return;
+        _nextFirstGuideUpdate = Server.CurrentTime + .1f;
+        RefreshFirstGuides();
     }
 
     private void RegisterGuideHelpAlias()

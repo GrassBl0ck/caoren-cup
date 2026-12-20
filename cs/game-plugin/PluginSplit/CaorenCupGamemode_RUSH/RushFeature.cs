@@ -19,7 +19,6 @@ public sealed class CaorenCupRushPlugin : BasePlugin
     public override void Load(bool hotReload)
     {
         _loaded = true;
-        RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterEventHandler<EventBeginNewMatch>(OnBeginNewMatch, HookMode.Post);
         CaorenCupGameModeRegistry.Register(_provider);
         CaorenCupModuleRegistry.Register(new CaorenCupModuleDescriptor(
@@ -41,32 +40,15 @@ public sealed class CaorenCupRushPlugin : BasePlugin
         CaorenCupModuleRegistry.Unregister(this);
     }
 
-    private void OnMapStart(string mapName)
-    {
-        if (!_loaded || !RushModePlan.IsRushMap(mapName)) return;
-
-        AddTimer(RushModePlan.ReapplyDelaySeconds, ReapplyRushConfig);
-    }
-
-    private void ReapplyRushConfig()
-    {
-        if (!RushModePlan.IsRushMap(Server.MapName)) return;
-
-        foreach (string command in RushModePlan.PostMapStartCommands)
-            Server.ExecuteCommand(command);
-        CaorenCupCoreAccess.TryGet()?.GameModes.ReapplyWarmupSettings("rush");
-
-        Console.WriteLine("[草人杯] RUSH map loaded; official gamemode_rush.cfg reapplied.");
-    }
-
     private HookResult OnBeginNewMatch(EventBeginNewMatch @event, GameEventInfo info)
     {
-        if (!_loaded || !RushModePlan.IsRushMap(Server.MapName)) return HookResult.Continue;
+        if (!_loaded || !RushModePlan.IsRushMap(Server.MapName) ||
+            CaorenCupCoreAccess.TryGet()?.GameModes.State is not
+                { ModeId: "rush", Lifecycle: GameModeLifecycleState.Live } state) return HookResult.Continue;
 
-        foreach (string command in RushModePlan.NewMatchCommands)
-            Server.ExecuteCommand(command);
-
-        Console.WriteLine("[草人杯] RUSH new match; restored mp_maxrounds 15.");
+        // Castle wins can reset the native limit. Restore this match's limit, not a hardcoded 15.
+        var limit = _provider.RoundLimit(state);
+        Server.ExecuteCommand(RushModePlan.RoundLimitCommand(limit));
         return HookResult.Continue;
     }
 
@@ -101,11 +83,20 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
         return GameModeResult.Ok("RUSH 地图和配置检查通过。");
     }
 
+    private int _presetRoundLimit = 15;
+
+    public int RoundLimit(ActiveGameModeState state) =>
+        int.TryParse(state.CvarOverrides?.GetValueOrDefault("mp_maxrounds"), out var rounds) && rounds is >= 1 and <= 100
+            ? rounds : _presetRoundLimit;
+
     public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
     {
+        _presetRoundLimit = int.TryParse(context.ModePreset?.GetValueOrDefault("mp_maxrounds"), out var rounds)
+            && rounds is >= 1 and <= 100 ? rounds : 15;
         context.ExecuteServerCommand("css_reset_plu");
-        context.ExecuteServerCommand("game_type 0");
-        context.ExecuteServerCommand("game_mode 6");
+        // Older Core versions do not apply the engine-mode keys from the preset.
+        if (context.ModePreset?.ContainsKey("game_type") != true) context.ExecuteServerCommand("game_type 0");
+        if (context.ModePreset?.ContainsKey("game_mode") != true) context.ExecuteServerCommand("game_mode 6");
         if (!RushModePlan.IsRushMap(context.GetCurrentMap()))
             context.ExecuteServerCommand($"changelevel {RushModePlan.MapName}");
         return GameModeResult.Ok("RUSH Warmup 已启动。");
@@ -124,7 +115,6 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
 public static class RushModePlan
 {
     public const string MapName = "rush_001";
-    public const float ReapplyDelaySeconds = 2.0f;
 
     public static IReadOnlyList<string> StartCommands { get; } = new[]
     {
@@ -134,17 +124,8 @@ public static class RushModePlan
         "changelevel rush_001",
     };
 
-    public static IReadOnlyList<string> PostMapStartCommands { get; } = new[]
-    {
-        "exec grass/default_common.cfg",
-        "exec grass/default_rush.cfg",
-        "exec gamemode_rush.cfg",
-    };
-
-    public static IReadOnlyList<string> NewMatchCommands { get; } = new[]
-    {
-        "mp_maxrounds 15",
-    };
+    public static IReadOnlyList<string> NewMatchCommands { get; } = [RoundLimitCommand(15)];
+    internal static string RoundLimitCommand(int rounds) => $"mp_maxrounds {rounds}";
 
     public static bool IsRushMap(string? mapName) =>
         string.Equals(mapName?.Trim(), MapName, StringComparison.OrdinalIgnoreCase);

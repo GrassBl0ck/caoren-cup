@@ -873,11 +873,18 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 const chaosLoaded = state?.availableGameModes?.includes('chaos') === true;
                 const chaosPanel = document.getElementById('chaos-options');
                 if (chaosPanel) chaosPanel.hidden = gameModeId !== 'chaos' || !chaosLoaded;
-                for (const [elementId, key, fallback] of [['chaos-interval', 'css_chaos_interval', '1'], ['chaos-budget', 'css_chaos_budget', '7']]) {
+                for (const [elementId, key, fallback] of [
+                    ['chaos-interval', 'css_chaos_interval', '1'],
+                    ['chaos-budget', 'css_chaos_budget', '7'],
+                    ['chaos-exclusive', 'css_chaos_exclusive', '1'],
+                ]) {
                     const input = document.getElementById(elementId);
                     if (!input) continue;
                     input.disabled = !editable || !chaosLoaded || gameModeId !== 'chaos';
-                    if (document.activeElement !== input) input.value = String(optionValue(key, serverOptions.gameModeCvarOverrides?.[key] ?? fallback));
+                    const value = String(optionValue(key, serverOptions.gameModeCvarOverrides?.[key] ?? fallback));
+                    if (document.activeElement !== input) {
+                        input.value = elementId === 'chaos-exclusive' ? (['0', 'false'].includes(value.toLowerCase()) ? '0' : '1') : value;
+                    }
                     input.onchange = () => {
                         if (!input.reportValidity()) return;
                         setPendingMatchOption(key, input.value);
@@ -901,7 +908,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     scheduleMatchOptionsAutosave(100);
                 };
             }
-            if (startModeBtn) startModeBtn.disabled = !editable || isSavedDuel || infectionUnavailable;
+            if (startModeBtn) startModeBtn.disabled = !['Lobby', 'PreGameSetup'].includes(phase) ||
+                isSavedDuel || infectionUnavailable || state?.gameModeRuntime?.lifecycle === 'Warmup' ||
+                (serverOptions.matchRuntimeEnabled === true && ['competitive', 'ability'].includes(gameModeId));
             if (stopModeBtn) stopModeBtn.disabled = false;
             if (status) {
                 status.innerHTML = `\u5f53\u524d\u9636\u6bb5\uff1a<b>` + phaseDisplayName(phase) + `</b>\uff0c` + (editable ? `\u53ef\u4ee5\u4fee\u6539\u672c\u5c40\u6a21\u5f0f\u3002` : `\u672c\u5c40\u6a21\u5f0f\u5df2\u9501\u5b9a\u3002`);
@@ -986,7 +995,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 const res = await fetch('/api/match-options', { headers: { Accept: 'application/json' } });
                 const data = await res.json();
                 if (!data.success) throw new Error(data.error || '\u8bfb\u53d6\u672c\u5c40\u6a21\u5f0f\u5931\u8d25');
-                const pseudoState = { phase: data.phase, matchOptions: data.matchOptions };
+                const pseudoState = { ...window._currentGameState, phase: data.phase, matchOptions: data.matchOptions };
                 syncMatchOptionsPanel(pseudoState, window._currentPlayer?.role === 'Admin');
             } catch (err) {
                 showLobbyNotice(err.message || '\u8bfb\u53d6\u672c\u5c40\u6a21\u5f0f\u5931\u8d25', 'error');
@@ -1005,6 +1014,24 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         async function saveMatchOptions(options = {}) {
+            clearTimeout(window._matchOptionsAutosaveTimer);
+            // An edit made during a save replaces the pending object. Keep the newer
+            // edit and drain it before allowing a start, even if autosave is delayed.
+            while (window._modeSave) {
+                if (!await window._modeSave) return false;
+                if (!getPendingMatchOptions()) return true;
+            }
+            const pending = getPendingMatchOptions();
+            const save = persistMatchOptions(options, pending);
+            window._modeSave = save;
+            try {
+                return await save;
+            } finally {
+                if (window._modeSave === save) window._modeSave = null;
+            }
+        }
+
+        async function persistMatchOptions(options, pending) {
             const silent = options?.silent === true;
             const phase = window._currentGamePhase || 'Lobby';
             if (phase !== 'Lobby') {
@@ -1020,6 +1047,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 gameModeCvarOverrides: selectedGameMode === 'chaos' ? {
                     css_chaos_interval: document.getElementById('chaos-interval')?.value || '1',
                     css_chaos_budget: document.getElementById('chaos-budget')?.value || '7',
+                    css_chaos_exclusive: document.getElementById('chaos-exclusive')?.value || '1',
                 } : {},
                 undercoverModeEnabled: selectedGameMode === 'undercover',
 
@@ -1044,34 +1072,53 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error || '\u4fdd\u5b58\u672c\u5c40\u6a21\u5f0f\u5931\u8d25');
+                if (pending !== getPendingMatchOptions()) return true;
                 clearPendingMatchOptions();
                 if (!silent) showLobbyNotice('\u672c\u5c40\u6a21\u5f0f\u5df2\u4fdd\u5b58\u3002', 'success');
                 if (silent && status) status.innerHTML = '\u672c\u5c40\u6a21\u5f0f\u5df2\u81ea\u52a8\u4fdd\u5b58\u3002';
-                syncMatchOptionsPanel({ phase: data.phase, matchOptions: data.matchOptions }, true);
+                syncMatchOptionsPanel({ ...window._currentGameState, phase: data.phase, matchOptions: data.matchOptions }, true);
+                return true;
             } catch (err) {
                 if (silent && status) status.innerHTML = '\u81ea\u52a8\u4fdd\u5b58\u5931\u8d25\uff1a' + htmlEscape(err.message || '\u4fdd\u5b58\u672c\u5c40\u6a21\u5f0f\u5931\u8d25');
                 else showLobbyNotice(err.message || '\u4fdd\u5b58\u672c\u5c40\u6a21\u5f0f\u5931\u8d25', 'error');
+                return false;
             }
         }
+
         async function startSelectedGameMode() {
+            if (window._modeAction) return;
+            window._modeAction = true;
             try {
-                const res = await postMatchAdmin('/api/admin/game-mode/start');
+                while (window._modeSave || getPendingMatchOptions()) {
+                    if (!await saveMatchOptions({ silent: true })) throw new Error('本局设置尚未保存，请重试。');
+                }
+                const gameModeId = document.getElementById('game-mode-id')?.value;
+                const res = await postMatchAdmin('/api/admin/game-mode/start', { gameModeId });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error || '启动游戏模式失败');
-                showLobbyNotice('Gamemode 已进入 Warmup。', 'success');
+                showLobbyNotice('游戏服已接受开赛请求，正在准备。', 'success');
             } catch (err) {
                 showLobbyNotice(err.message || '启动游戏模式失败', 'error');
+            } finally {
+                window._modeAction = false;
             }
         }
 
         async function stopSelectedGameMode() {
+            if (window._modeAction) return;
+            window._modeAction = true;
             try {
+                clearTimeout(window._matchOptionsAutosaveTimer);
+                if (window._modeSave) await window._modeSave;
+                clearPendingMatchOptions();
                 const res = await postMatchAdmin('/api/admin/game-mode/stop');
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error || '停止游戏模式失败');
-                showLobbyNotice('Gamemode 已停止。', 'success');
+                showLobbyNotice(data.pending ? '正在停止模式。' : '游戏服已确认停止。', 'success');
             } catch (err) {
                 showLobbyNotice(err.message || '停止游戏模式失败', 'error');
+            } finally {
+                window._modeAction = false;
             }
         }
 
@@ -1913,7 +1960,9 @@ if (window._caorenModifiersEnabled !== true) {
                 const winnerText = live.winnerTeam ? `｜胜者：${live.winnerTeam}队` : '';
                 let html = `<h2 style="color:#fbc02d; text-align:center; font-size:32px;">🏆 最终结算</h2><p style="text-align:center;font-size:18px;">最终比分：A队 ${live.scoreA || 0} : ${live.scoreB || 0} B队 ${winnerText}</p>`;
 
-                if (Object.values(state.players).some(p => p.finalScore !== undefined)) {
+                if (state.personalStatsEnabled === false) {
+                    html += '<p class="score-rule-note">本模式只结算队伍胜负，不计个人战绩。</p>';
+                } else if (Object.values(state.players).some(p => p.finalScore !== undefined)) {
                     const sortedPlayers = Object.values(state.players)
                         .filter(p => p.role !== 'Admin')
                         .sort((a, b) => (b.finalScore || 0) - (a.finalScore || 0));
@@ -1942,14 +1991,14 @@ if (window._caorenModifiersEnabled !== true) {
 
                 if (state.formalServer?.stage === 'closed') {
                     const archive = '/api/player-center/match/archive/' + encodeURIComponent(state.matchId);
-                    html += '<p><a href="' + archive + '">查看归档战绩</a></p>';
+                    html += '<p><a href="' + archive + '">查看对局记录</a></p>';
                     for (const [index, demo] of (live.demoSegments || []).entries()) {
                         html += '<p><a data-room-icon="download" href="' + archive + '/demo/' + encodeURIComponent(demo) + '">下载 Demo ' + (index + 1) + '</a></p>';
                     }
                 } else if (state.formalServer) {
-                    html += '<p>' + htmlEscape(state.formalServer.message || '等待保存本场战绩和 Demo。') + '</p>';
+                    html += '<p>' + htmlEscape(state.formalServer.message || '等待保存对局记录和 Demo。') + '</p>';
                 }
-                html += '<div id="postmatch-panels"></div>';
+                if (state.personalStatsEnabled !== false) html += '<div id="postmatch-panels"></div>';
 
                 if (undercoverEnabled && state.accusations && Object.keys(state.accusations).length > 0) {
                     html += '<h4 style="margin-top:20px;">🕵️ 赛后复盘：全员指认记录</h4><div style="background:#fafafa; padding:15px; border:1px solid #ddd; border-radius:5px; column-count:2; font-size:13px;">';
@@ -2950,6 +2999,10 @@ if (window._caorenModifiersEnabled !== true) {
         function renderPostmatchPanels(state) {
             const host = document.getElementById('postmatch-panels');
             if (!host) return;
+            if (state.personalStatsEnabled === false) {
+                host.replaceChildren();
+                return;
+            }
             let html = '<div class="postmatch-panel"><h3 style="margin-top:0;">赛后战绩</h3>' + renderHltvStatsTable(state) + '</div>';
             html += '<div class="postmatch-panel"><h3 style="margin-top:0;">对位矩阵</h3>' + renderKillMatrixTable(state) + '</div>';
             if (isUndercoverModeEnabledFromState(state)) html += renderUndercoverTaskReview(state);
@@ -3147,7 +3200,7 @@ if (window._caorenModifiersEnabled !== true) {
                 });
                 if (!ok) return;
             }
-            if (window._currentGamePhase === 'Scoreboard') {
+            if (window._currentGamePhase === 'Scoreboard' && window._currentGameState?.personalStatsEnabled !== false) {
                 const hasScores = Object.values(window._allPlayers || {}).some(p => p.finalScore !== undefined);
                 if (!hasScores) {
                     const ok = await caorenConfirm('当前尚未导入 CSV 进行计分。继续后会清空现场并退回大厅。', {

@@ -44,7 +44,7 @@ import { lobbyIdentityService } from './identity/identity-runtime';
 import { applyMembershipToPlayer } from './identity/session-integration';
 import { validateUnbalancedRosterForTeamLock } from './unbalanced-roster';
 import { getGameModeRoundRules } from './game-mode-rounds';
-import { GAME_MODE_MANIFESTS } from './game-mode';
+import { GAME_MODE_MANIFESTS, normalizeGameModeOverrides } from './game-mode';
 import { normalizeServerActivity, applyServerHeartbeatObservation } from './server-activity';
 import { PluginHeartbeatOrder } from './plugin-heartbeat-order';
 import { saveSessionSnapshotNow, scheduleSessionSnapshotSave } from './session-persistence';
@@ -313,6 +313,8 @@ export function registerPluginRoutes(app: express.Express, deps: {
                 lifecycle: runtime.lifecycle as GameModeLifecycle,
                 warmupSeconds: Math.max(1, Math.floor(Number(runtime.warmupSeconds))),
                 revision: Math.max(0, Math.floor(Number(runtime.revision))),
+                ...(runtime.cvarOverrides && typeof runtime.cvarOverrides === 'object'
+                    ? { cvarOverrides: normalizeGameModeOverrides(runtime.modeId, runtime.cvarOverrides) } : {}),
                 ...(typeof runtime.error === 'string' ? { error: runtime.error } : {}),
             };
             if (activity?.phase === 'waiting' && [GamePhase.Scoreboard, GamePhase.PostGameAccusation].includes(session.phase))
@@ -371,7 +373,7 @@ export function registerPluginRoutes(app: express.Express, deps: {
     app.post('/api/plugin/command-ack', requirePluginAuth, (req, res) => {
         const commandId = req.body?.commandId;
         const command = getPluginCommand(commandId);
-        const ok = ackPluginCommand(commandId);
+        const ok = ackPluginCommand(commandId, req.body?.modeResult);
         if (!ok) return res.status(404).json({ success: false, error: '未找到要确认的插件命令' });
         const session = getSession();
         if (command?.type === 'ABILITY_SYNC') {

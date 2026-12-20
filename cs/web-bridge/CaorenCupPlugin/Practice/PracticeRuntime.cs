@@ -22,6 +22,9 @@ public sealed class PracticeRuntime
         _cvars = new MatchServerCvarScope(readCurrentValue, execute);
     }
 
+    internal bool KeepCheatsEnabled { get; init; } =
+        Environment.GetEnvironmentVariable("CAOREN_KEEP_SV_CHEATS") == "1";
+
     public PracticeStage Stage { get; private set; }
 
     public string? MapName { get; private set; }
@@ -30,7 +33,7 @@ public sealed class PracticeRuntime
 
     public bool RequiresAuthority => Stage != PracticeStage.Inactive || !_cvars.IsReadyForNewMatch;
 
-    public MatchCommandResult Start(string mapName, bool formalMatchActive)
+    public MatchCommandResult Start(string mapName, bool formalMatchActive, Func<bool>? applyPreset = null)
     {
         if (formalMatchActive) return new(false, "FORMAL_MATCH_ACTIVE", "正式比赛运行时活动时不能进入练习模式。");
         if (Stage == PracticeStage.Active) return new(true, "ALREADY_ACTIVE");
@@ -40,21 +43,9 @@ public sealed class PracticeRuntime
         Stage = PracticeStage.Starting;
         try
         {
-            _cvars.Apply(
-            [
-                new("sv_cheats", "1", "0"),
-                new("sv_infinite_ammo", "1", "0"),
-                new("mp_roundtime", "60", "1.92"),
-                new("mp_roundtime_defuse", "60", "1.92"),
-                new("mp_buytime", "3600", "20"),
-                new("mp_buy_anywhere", "1", "0"),
-                new("mp_freezetime", "0", "15"),
-                new("mp_autoteambalance", "0", "1"),
-                new("mp_limitteams", "0", "2"),
-                new("ammo_grenade_limit_total", "5", "4"),
-                new("sv_grenade_trajectory_prac_pipreview", "1", "0"),
-                new("sv_showimpacts", "1", "0"),
-            ]);
+            // Older hosts without the shared mode lifecycle still need the standalone preset.
+            if (applyPreset?.Invoke() != true) ApplyStandalonePreset();
+
             _execute("mp_warmup_end");
             _execute("mp_restartgame 1");
             MapName = mapName;
@@ -68,6 +59,30 @@ public sealed class PracticeRuntime
             MapName = restored ? null : mapName;
             return new(false, "START_FAILED", ex.Message);
         }
+    }
+
+    private void ApplyStandalonePreset()
+    {
+        // The cup server owns this switch. Even a failed start must not restore an old zero.
+        if (KeepCheatsEnabled)
+            _execute("sv_cheats 1");
+        else
+            _cvars.Set("sv_cheats", "1", "0");
+
+        _cvars.Apply(
+        [
+            new("sv_infinite_ammo", "1", "0"),
+            new("mp_roundtime", "60", "1.92"),
+            new("mp_roundtime_defuse", "60", "1.92"),
+            new("mp_buytime", "3600", "20"),
+            new("mp_buy_anywhere", "1", "0"),
+            new("mp_freezetime", "0", "15"),
+            new("mp_autoteambalance", "0", "1"),
+            new("mp_limitteams", "0", "2"),
+            new("ammo_grenade_limit_total", "5", "4"),
+            new("sv_grenade_trajectory_prac_pipreview", "1", "0"),
+            new("sv_showimpacts", "1", "0"),
+        ]);
     }
 
     public MatchCommandResult Stop()

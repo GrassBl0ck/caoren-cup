@@ -1,4 +1,5 @@
 import { publicMatchStats } from './match-stat-fields';
+import { settlesPersonalStats } from './game-mode';
 // player-utils.ts
 import { formalServerLifecycle } from './formal-server-lifecycle';
 import {
@@ -171,7 +172,7 @@ const sanitizeAbilityDraftState = (
     };
 };
 
-function publicLiveData(session: GameSession) {
+function publicLiveData(session: GameSession, personalStats: boolean) {
     const live = session.liveGameData;
     if (!live) return;
     const result: Record<string, unknown> = {};
@@ -182,6 +183,7 @@ function publicLiveData(session: GameSession) {
     ]) result[key] = live[key];
     if (session.phase !== GamePhase.Scoreboard) return result;
     result.demoSegments = live.demoSegments;
+    if (!personalStats) return result;
     const seats = new Map(Object.values(session.players).filter(p => p.steamId).map(p => [p.steamId, p.playerId]));
     for (const key of ['killMatrix', 'awpKillMatrix', 'openingKillMatrix'] as const) {
         const matrix: Record<string, Record<string, number>> = {};
@@ -204,6 +206,9 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
     const viewer = viewerId ? session.players[viewerId] : undefined;
     const revealAllPostgame = !!viewer && session.phase === GamePhase.Scoreboard;
     const s: Record<string, any> = {};
+    const personalStats = settlesPersonalStats(session.matchOptions);
+    const showStats = session.phase !== GamePhase.Scoreboard || personalStats;
+    s.personalStatsEnabled = personalStats;
     for (const key of [
         'sessionId', 'matchId', 'phase', 'desktopFormalRoom', 'matchOptions', 'availableGameModes', 'gameModeRuntime',
         'formalServer', 'abilitySyncState', 'playerOrder', 'teams', 'captains', 'rollValues', 'draftOrder',
@@ -225,7 +230,7 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
     s.accusations = Object.fromEntries(Object.entries(session.accusations || {}).map(([id, vote]) => [
         id, viewer?.role === 'Admin' || id === viewerId || revealAllPostgame ? vote : { own: !!vote.own, enemy: !!vote.enemy },
     ]));
-    s.liveGameData = publicLiveData(session);
+    s.liveGameData = publicLiveData(session, personalStats);
     s.serverNow = Date.now();
     s.formalServerAvailable = formalServerLifecycle.isAvailableFor(session);
     s.abilityCatalog = getAbilityCatalog().map((ability) => ({
@@ -253,9 +258,11 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
             rosterTeam: p.rosterTeam, team: p.team, isReady: p.isReady, lobbyReady: p.lobbyReady, isOnline: p.isOnline,
             undercoverTaskAckStage: revealRole ? p.undercoverTaskAckStage : undefined,
             steamIdBound: !!p.steamId,
-            finalScore: p.finalScore, scoreBreakdown: p.scoreBreakdown,
-            stats: publicMatchStats(p.stats),
-            sideStats: p.sideStats && { CT: publicMatchStats(p.sideStats.CT), T: publicMatchStats(p.sideStats.T) },
+            ...(personalStats && { finalScore: p.finalScore, scoreBreakdown: p.scoreBreakdown }),
+            ...(showStats && {
+                stats: publicMatchStats(p.stats),
+                sideStats: p.sideStats && { CT: publicMatchStats(p.sideStats.CT), T: publicMatchStats(p.sideStats.T) },
+            }),
             detectiveQuestionCount: revealAllPostgame || viewer?.role === 'Admin' || p.playerId === viewerId ? p.detectiveQuestionCount : undefined,
             taskGrid: revealTaskGrid ? p.taskGrid : undefined,
             taskActionLog: revealTaskActionLog ? p.taskActionLog : undefined,

@@ -70,6 +70,7 @@ public partial class MoneyFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("cash");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -106,6 +107,7 @@ public partial class MoneyFeature : ICaorenFeature
         }
 
         // 应用配置 (后覆盖机制)
+        _plugin.TakeOverTemporary("cash");
         _settings.Target = target;
         _settings.Multiplier = multiplier;
         _settings.EnableRoundBonus = enableRoundBonus;

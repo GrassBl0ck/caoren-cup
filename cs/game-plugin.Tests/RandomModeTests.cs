@@ -235,14 +235,14 @@ public sealed class RandomModeTests
         var commands=new List<string>();var context=new GameModeRuntimeContext{ExecuteServerCommand=commands.Add,GetCurrentMap=()=>"custom",Notify=_=>{}};
         p.OnWarmupStarted(context);p.OnLiveStarted(context);p.OnStopped(context);Assert.Equal(1,starts);Assert.Equal(2,stops);Assert.Contains("mp_warmup_end",commands);
     }
-    [Theory]
-    [InlineData("mp_freezetime", "25")]
-    [InlineData("sv_voiceenable", "0")]
-    public void Random_mode_has_fixed_freeze_time_and_disables_voice_only_in_its_cvar_scope(string name, string expected)
+    [Fact]
+    public void Random_mode_uses_its_own_preset_for_voice_and_keeps_fixed_freeze_time()
     {
         var provider = new RandomGameModeProvider(() => GameModeResult.Ok("ok"), () => { }, () => { });
-        var setting = provider.Descriptor.Cvars.Single(cvar => cvar.Name == name);
-        Assert.Equal(expected, setting.DefaultValue);
+        Assert.Equal("default_random.cfg", provider.Descriptor.ConfigFileName);
+        Assert.DoesNotContain(provider.Descriptor.Cvars, item => item.Name == "sv_voiceenable");
+        var setting = provider.Descriptor.Cvars.Single(cvar => cvar.Name == "mp_freezetime");
+        Assert.Equal("25", setting.DefaultValue);
         Assert.False(setting.WebEditable);
         Assert.False(setting.GameEditable);
         Assert.True(setting.RestoreOnStop);

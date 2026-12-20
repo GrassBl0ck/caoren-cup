@@ -30,7 +30,7 @@ $cssRuntime = $manifest.externalComponents | Where-Object name -eq 'CounterStrik
 Check ($cssApi -and $cssApi -ceq $cssRuntime.referenceVersion) 'CounterStrikeSharp API and server reference versions agree'
 Check (@($manifest.externalComponents | Where-Object { !$_.referenceVersion -or $_.status -ne 'prerequisite-not-bundled' }).Count -eq 0) 'External frameworks are versioned but not bundled'
 
-Check (@($manifest.plugins).Count -eq 21) '21 buildable plugin projects and destinations'
+Check (@($manifest.plugins).Count -eq 22) '22 buildable plugin projects and destinations'
 $effects = @(Select-ReleaseModules $manifest @('CaorenCupEffects'))
 Check ($effects.Count -eq 1 -and $effects[0].directory -ceq 'CaorenCupEffects' -and
     $effects[0].project -ceq 'cs/game-plugin/PluginSplit/CaorenCupEffects/CaorenCupEffects.csproj') 'Shared effects plugin is installed alongside Core'
@@ -55,7 +55,7 @@ foreach ($file in $infectionFiles) {
 $null = Put "infection-stage/$infectionDir/maps/de_dust2.nav" 'must not ship'
 Reject { Assert-ReleaseTree $infectionStage $infectionRequired } 'original Dust2 NAV blocked from release stage'
 $cfgs = @($manifest.plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig } | Sort-Object -Unique)
-Check (($cfgs -join ',') -eq 'default_ability.cfg,default_common.cfg,default_competitive.cfg,default_duel.cfg,default_rush.cfg,default_unbalanced.cfg') 'full server package includes every registered mode configuration'
+Check (($cfgs -join ',') -eq 'default_ability.cfg,default_chaos.cfg,default_common.cfg,default_competitive.cfg,default_deathmatch.cfg,default_duel.cfg,default_infection.cfg,default_practice.cfg,default_random.cfg,default_rush.cfg,default_unbalanced.cfg,default_warmup.cfg') 'full server package includes every registered mode configuration'
 foreach ($cfg in $cfgs) {
     Check (Test-Path -LiteralPath (Join-Path $repo "cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs/$cfg") -PathType Leaf) "mode CFG exists: $cfg"
 }

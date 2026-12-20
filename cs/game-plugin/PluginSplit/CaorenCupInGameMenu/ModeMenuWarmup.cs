@@ -104,7 +104,6 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RegisterMenuWarmup()
     {
         _menuWarmup = new(CreateCommonWarmupSteps, reportFailure: error => Logger.LogWarning(error, "部分菜单预热未完成，将按正常流程加载菜单。"));
-        RegisterListener<Listeners.OnTick>(TickMenuWarmup);
         RegisterListener<Listeners.OnMapEnd>(() =>
         {
             _menuWarmupMapEnded = true;

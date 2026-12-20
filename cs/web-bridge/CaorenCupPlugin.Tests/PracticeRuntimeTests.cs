@@ -51,6 +51,29 @@ public sealed class PracticeRuntimeTests
         Assert.Equal(PracticeStage.Inactive, runtime.Stage);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Server_owned_cheats_are_not_snapshotted_on_stop_or_failed_start(bool failStart)
+    {
+        var commands = new List<string>();
+        var reads = new List<string>();
+        var runtime = new PracticeRuntime((key, fallback) =>
+        {
+            reads.Add(key);
+            return key == "sv_cheats" ? "0" : fallback;
+        }, command =>
+        {
+            commands.Add(command);
+            if (failStart && command == "mp_warmup_end") throw new InvalidOperationException();
+        }) { KeepCheatsEnabled = true };
+        Assert.Equal(!failStart, runtime.Start("de_dust2", false).Ok);
+        Assert.True(runtime.Stop().Ok);
+        Assert.DoesNotContain("sv_cheats", reads);
+        Assert.Equal("sv_cheats 1", Assert.Single(commands, c => c.StartsWith("sv_cheats ", StringComparison.OrdinalIgnoreCase)));
+        Assert.Contains("sv_infinite_ammo 0", commands);
+    }
+
     [Fact]
     public void Practice_actions_emit_only_fixed_server_commands()
     {

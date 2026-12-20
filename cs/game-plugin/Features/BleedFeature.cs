@@ -80,6 +80,8 @@ public partial class BleedFeature : ICaorenFeature
                 return;
             }
 
+            _plugin.TakeOverTemporary("pulse");
+            _plugin.TakeOverTemporary("pulseStep");
             SetEnabled(false);
             _plugin.SaveConfig();
             CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
@@ -119,6 +121,8 @@ public partial class BleedFeature : ICaorenFeature
         }
 
         // 保存配置
+        _plugin.TakeOverTemporary("pulse");
+        _plugin.TakeOverTemporary("pulseStep");
         _settings.TargetTeam = target;
         _settings.Interval = interval;
         _settings.Amount = amount;

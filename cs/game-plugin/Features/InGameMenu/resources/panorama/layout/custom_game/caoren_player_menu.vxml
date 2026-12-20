@@ -1043,6 +1043,25 @@
                                     </Panel>
                                 </Panel>
                                 <Panel class="RbDescriptionSettings">
+                                    <Label text="狂欢装饰" class="RbPreferenceName" hittest="false" />
+                                    <Panel id="settings_carnival_0_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_carnival_0" class="CaorenMenuButton RbDescriptionChoice"><Label text="无" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="只保留必要提示" hittest="false" /></Panel>
+                                    </Panel>
+                                    <Panel id="settings_carnival_1_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_carnival_1" class="CaorenMenuButton RbDescriptionChoice"><Label text="少" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="淡金边光和金屑" hittest="false" /></Panel>
+                                    </Panel>
+                                    <Panel id="settings_carnival_2_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_carnival_2" class="CaorenMenuButton RbDescriptionChoice"><Label text="多" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="增加彩纸" hittest="false" /></Panel>
+                                    </Panel>
+                                    <Panel id="settings_carnival_3_host" class="CaorenButtonHost RbDescriptionChoiceHost">
+                                        <Button id="settings_carnival_3" class="CaorenMenuButton RbDescriptionChoice"><Label text="极多" hittest="false" /></Button>
+                                        <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label class="CaorenHoverHintText" text="增加彩纸和彩旗" hittest="false" /></Panel>
+                                    </Panel>
+                                </Panel>
+                                <Panel class="RbDescriptionSettings">
                                     <Label text="BUFF 描述" class="RbPreferenceName" hittest="false" />
                                     <Panel id="settings_random_simple_host" class="CaorenButtonHost RbDescriptionChoiceHost">
                                         <Button id="settings_random_simple" class="CaorenMenuButton RbDescriptionChoice"><Label text="简单" hittest="false" /></Button>
