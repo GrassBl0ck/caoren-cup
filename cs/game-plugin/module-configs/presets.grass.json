@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedFrom": "D:/OpenSourcework/grass",
+  "generatedFrom": "grass",
   "generatedAt": "2026-05-24T07:16:34.296Z",
   "defaultPlayablePermission": "@css/changemap",
   "defaultRestrictedPermission": "@css/root",
