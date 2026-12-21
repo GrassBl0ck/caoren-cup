@@ -15,6 +15,7 @@ async function page({ bridge, signedIn = false, responses = {}, hash = '', pathn
   function element() {
     return {
       hidden: false, textContent: '', dataset: {}, handlers: {}, disabled: false, fields: {},
+      remove() { this.removed = true; },
       scrollIntoView() { this.scrolled = true; },
       addEventListener(event, handler) { this.handlers[event] = handler; },
       querySelector() { return this.submit || (this.submit = element()); },
@@ -57,7 +58,8 @@ async function page({ bridge, signedIn = false, responses = {}, hash = '', pathn
     constructor(form) { this.form = form; }
     forEach(callback) { for (const [name, input] of Object.entries(this.form.fields)) if (input.type !== 'checkbox' || input.checked) callback(input.value, name); }
   }
-  const window = { caorenDesktop: bridge, location: { search, pathname, hash, replace: (url) => redirects.push(url) } };
+  const events = {};
+  const window = { caorenDesktop: bridge, addEventListener(name, fn) { events[name] = fn; }, location: { search, pathname, hash, replace: (url) => redirects.push(url) } };
   vm.runInNewContext(source, {
     window, fetch, FormData, WeakSet, URLSearchParams, setInterval() { return 1; }, clearInterval() {}, setTimeout,
     document: {
@@ -74,7 +76,7 @@ async function page({ bridge, signedIn = false, responses = {}, hash = '', pathn
     rememberDevice: { value: 'on', type: 'checkbox', checked: !!bridge },
   };
   return {
-    requests, redirects, elements, login, codeButtons, submit: () => login.handlers.submit({ preventDefault() {} }),
+    requests, redirects, elements, login, codeButtons, events, submit: () => login.handlers.submit({ preventDefault() {} }),
     async submitForm(id, input) {
       const form = elements.get(id);
       assert.ok(form, `Missing real HTML form: ${id}`);
@@ -180,4 +182,48 @@ for (const ready of [false, true]) test('linked registration retries only login 
   assert.equal(form.fields.password.value, '');
   assert.equal(p.login.fields.email.value, 'new@example.com');
   if (!ready) assert.match(p.elements.get('auth-message').textContent, /同步/);
+});
+
+test('one desktop binding covers play and preferences; joining links history without a second prompt', async () => {
+  const profile = { desktopPlayEnabled: true, hasSteamBinding: false };
+  const p = await page({ profilePage: true, signedIn: true, bridge: {}, responses: {
+    '/api/player-center/me': { status: 200, data: { success: true, profile } },
+  } });
+  const status = p.elements.get('steam-status');
+  assert.match(status.textContent, /账户中心.*绑定此账号/);
+  assert.ok(p.elements.get('bind-steam-form').hidden);
+  for (const verified of [false, true]) {
+    Object.assign(profile, { hasSteamBinding: true, hasPendingDesktopBinding: true, hasVerifiedSteamBinding: verified });
+    p.events.focus();
+    await new Promise(setImmediate);
+    assert.match(status.textContent, /头像和键位.*从客户端进服.*自动关联/);
+    assert.ok(p.elements.get('bind-steam-form').hidden);
+  }
+  Object.assign(profile, { hasPendingDesktopBinding: false, hasLinkedSteamProfile: true });
+  p.events.focus();
+  await new Promise(setImmediate);
+  assert.match(status.textContent, /已关联游戏档案/);
+  assert.doesNotMatch(status.textContent, /绑定此账号|绑定码|验证/);
+  assert.ok(!p.requests.some(r => r.url.includes('account/steam')));
+});
+
+test('self-hosted binding stays available, while pending web players are not asked to bind again', async () => {
+  for (const desktopPlayEnabled of [false, true]) {
+    const profile = { desktopPlayEnabled, hasPendingDesktopBinding: true, hasVerifiedSteamBinding: false };
+    const p = await page({ profilePage: true, signedIn: true, bridge: desktopPlayEnabled ? undefined : {}, responses: {
+      '/api/player-center/me': { status: 200, data: { success: true, profile } },
+    } });
+    assert.equal(p.elements.get('bind-steam-form').hidden, desktopPlayEnabled);
+    if (desktopPlayEnabled) assert.match(p.elements.get('steam-status').textContent, /从客户端进服/);
+  }
+});
+
+test('a conflicting web game login directs the player back to the account, not another code', async () => {
+  const p = await page({ pathname: '/login', responses: {
+    '/api/account-auth/game-login': { status: 409, data: { error: 'steam_identity_in_use' } },
+  } });
+  await p.submitForm('game-login-form', { code: 'CONFLICT' });
+  const text = p.elements.get('auth-message').textContent;
+  assert.match(text, /原邮箱登录.*客户端连接/);
+  assert.doesNotMatch(text, /ccbind|绑定码/);
 });

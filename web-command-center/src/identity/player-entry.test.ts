@@ -273,19 +273,25 @@ test('opt-in desktop shortcut is scoped to age-confirmed sessions and only accep
         const before = await call(path, undefined, hostCookie);
         assert.deepEqual(before.data.boundSteamIds, [first]);
         assert.deepEqual(before.data.verifiedSteamIds, []);
+        assert.deepEqual(before.data.profileSteamIds, [first]);
+        assert.deepEqual(before.data.linkedSteamIds, []);
     }
     const before = await call('/api/player-center/me', undefined, hostCookie);
     assert.equal(before.data.profile.hasVerifiedSteamBinding, false);
     assert.equal(before.data.profile.hasPendingDesktopBinding, true);
     assert.deepEqual((await call(binding, undefined, webCookie)).data.steamIds, []);
     assert.equal((await call('/api/player-center/me', undefined, webCookie)).data.profile.hasSteamBinding, false);
-    assert.equal((await call(prefix + '/skill-keys', { steamId: first, keys: ['q', 'w', 'e'] }, hostCookie)).status, 403);
-    assert.equal((await call(prefix + '/steam-avatar', { steamId: first }, hostCookie)).status, 403);
+    assert.equal((await call(prefix + '/skill-keys', { steamId: first, keys: ['q', 'w', 'e'] }, hostCookie)).status, 400);
+    assert.equal((await call(prefix + '/skill-keys', { steamId: first, keys: ['Q', 'W', 'E'] }, hostCookie)).status, 200);
+    assert.equal((await call(prefix + '/skill-keys', { steamId: first, keys: ['Q', 'W', 'E'] }, webCookie)).status, 403);
+    assert.equal((await call(prefix + '/steam-avatar', { steamId: first }, webCookie)).status, 403);
     assert.ok((await call(binding + '/start', { mode: 'browser' }, webCookie)).data.authUrl);
     await service.linkVerifiedSteamIdentity(guest.identity.identityId, second);
     await service.findOrCreateSteamAccount(third, {});
     const proof = await claim(hostCookie, third);
-    assert.ok(proof.data.authUrl && !proof.data.alreadyBound);
+    assert.equal(proof.data.authUrl, undefined);
+    assert.equal(proof.data.pendingProfile, true);
+    assert.equal((await call(prefix + '/account', undefined, hostCookie)).data.pendingProfileSteamId, third);
     const join = (as: string, steamId: string, c: string) =>
         call(prefix + '/join', { sessionId: room.sessionId, as, steamId }, c);
     assert.equal((await join('admin', first, webCookie)).status, 409);
@@ -323,7 +329,8 @@ test('opt-in desktop shortcut is scoped to age-confirmed sessions and only accep
     }
     const after = await call('/api/player-center/me', undefined, hostCookie);
     assert.equal(after.data.profile.hasVerifiedSteamBinding, true);
-    assert.equal(after.data.profile.hasPendingDesktopBinding, false);
+    assert.equal(after.data.profile.hasPendingDesktopBinding, true); // Third ID is still awaiting its own arrival.
+    assert.equal(after.data.profile.hasLinkedSteamProfile, true);
     const keys = ['Z', 'S', 'SPACE'];
     assert.equal((await call(prefix + '/skill-keys', { steamId: first, keys }, hostCookie)).status, 200);
     assert.deepEqual(profileHeartbeat(room, [first, second], service).skillKeys, { [first]: keys });

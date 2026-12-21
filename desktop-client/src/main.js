@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { createPopupManager, showNotice, noticePage } = require('./popup-windows');
-const { resolveServer } = require('./client-config');
+const { resolveServer, installSiteHeaders } = require('./client-config');
 const { fetchUpdate, launchUpdater } = require('./auto-update');
 const { createHash } = require('node:crypto');
 const { DeviceCredentialStore } = require('./device-credentials');
@@ -170,6 +170,17 @@ function registerDesktopIpc() {
     });
     return response.ok ? response.json() : null;
   }
+  async function preparePlay(sender, identityId, steamId, signal) {
+    if (!/^7656119[0-9]{10}$/.test(steamId)) return;
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(1800)]);
+    const account = await roomRequest(sender.session, roomEndpoints.get('account'), undefined, deadline);
+    const current = account.body;
+    if (!current.success || current.identityId !== identityId ||
+        !(current.boundSteamIds?.includes(steamId) || current.pendingProfileSteamId === steamId)) return;
+    // Only the server may match a real arrival. No client request confirms ownership.
+    await roomRequest(sender.session, ['/api/player-center/steam-binding/prepare-play', 'POST'],
+      { steamId, identityId }, deadline);
+  }
   ipcMain.handle('caoren:game:casual-target', async event => {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     return casualTarget(() => readCasualStatus(event.sender));
@@ -194,6 +205,9 @@ function registerDesktopIpc() {
         inspect: inspectWindowsSteam, prepareKeys: state => keybinds.prepare(state), launchWorldwide, waitForGame: waitForCs2Window,
         prepareWorkshop: (state, address, signal) => workshop.prepareOfficialResources(address, state, signal),
       };
+      if (isLocalRoomEvent(event) && typeof payload?.identityId === 'string' && payload.identityId) {
+        steam.preparePlay = steamId => preparePlay(sender, payload.identityId, steamId, controller.signal);
+      }
       if (casual) {
         const readStatus = () => readCasualStatus(sender, controller.signal);
         return await connectCasualGame(shell, readStatus, steam, controller.signal);
@@ -219,11 +233,13 @@ function registerDesktopIpc() {
     const route = name === 'archive' && typeof payload?.matchId === 'string' && archiveIdPattern.test(payload.matchId)
       ? ['/api/player-center/match/archive/' + payload.matchId, 'GET'] : roomEndpoints.get(name);
     if (!route) throw new Error('ROOM_OPERATION_NOT_ALLOWED');
+    return roomRequest(event.sender.session, route, payload);
+  });
+  async function roomRequest(session, route, payload, signal = AbortSignal.timeout(8000)) {
     const [endpoint, method] = route;
     const url = new URL(endpoint, commandCenterUrl);
-    const session = event.sender.session;
     const options = {
-      method, credentials: 'include', redirect: 'error', signal: AbortSignal.timeout(8000),
+      method, credentials: 'include', redirect: 'error', cache: 'no-store', signal,
       headers: { 'X-Caoren-Desktop-Version': app.getVersion(), ...(method === 'POST' && { 'content-type': 'application/json' }) },
       ...(method === 'POST' && { body: JSON.stringify(payload ?? {}) }),
     };
@@ -232,7 +248,7 @@ function registerDesktopIpc() {
       return { status: response.status, body: { success: false, error: 'server_response_unavailable' } };
     }
     return { status: response.status, body: await response.json(), origin: url.origin };
-  });
+  }
   ipcMain.handle('caoren:room:steam-authorization', async (event, target) => {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     const url = new URL(target);
@@ -470,8 +486,17 @@ async function openCommandCenterSubwindow(route) {
   return win.loadURL(target.href).then(() => true, () => false);
 }
 
+// Node fetch does not pass through Electron's session hooks.
+function requestSite(url, options) {
+  if (!isSameCommandCenterUrl(url)) throw new Error('SITE_REQUEST_NOT_ALLOWED');
+  return fetch(url, {
+    ...options, redirect: 'error',
+    headers: { ...options.headers, 'X-Caoren-Desktop-Version': app.getVersion() },
+  });
+}
+
 async function checkClientVersion() {
-  const response = await fetch(new URL('/api/public/desktop-installer', commandCenterUrl), {
+  const response = await requestSite(new URL('/api/public/desktop-installer', commandCenterUrl), {
     redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error('Version check failed');
@@ -523,7 +548,7 @@ async function allowClientStartup(win) {
           win.setTitle('正在更新草台杯 · ' + Math.floor(100 * fraction) + '%');
           win.setProgressBar(fraction);
         }
-      });
+      }, requestSite);
       if (win.isDestroyed()) return false;
       await launchUpdater(file, path.dirname(app.getPath('exe')), process.pid);
       return false;
@@ -541,6 +566,7 @@ async function allowClientStartup(win) {
 }
 
 app.whenReady().then(async () => {
+  if (commandCenterUrl) installSiteHeaders(session.defaultSession, commandCenterUrl, app.getVersion());
   session.defaultSession.setPermissionCheckHandler(() => false);
   session.defaultSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
   if (process.platform === 'win32') {
@@ -568,7 +594,7 @@ app.whenReady().then(async () => {
   });
   desktopAuthClient = new DesktopAuthClient({
     baseUrl: commandCenterUrl || '',
-    fetch: globalThis.fetch,
+    fetch: requestSite,
     credentialStore: deviceCredentialStore,
   });
   registerDesktopIpc();

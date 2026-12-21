@@ -1,19 +1,24 @@
 import { playIds, validSteam } from './desktop-play';
+import { registerDesktopArrivals } from './desktop-arrival';
+import type { PlayerCenterSessionStore } from './player-center-session-store';
+import type { GameSession } from '../types';
 import { randomBytes } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import type { LobbyIdentityService } from './identity-service';
 import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord } from './identity-types';
 import { steamProvider, steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
 
-type CenterSession = { identityId: string; sessionId: string; playerOnly?: true; accountUpdatedAt?: number };
+export type CenterSession = { identityId: string; sessionId: string; playerOnly?: true; accountUpdatedAt?: number; currentDeviceTokenId?: string };
 type BindingFlow = CenterSession & { steamId?: string; browser: boolean; expiresAt: number; verified: boolean };
 
-interface BindingDependencies {
+export interface BindingDependencies {
     service: LobbyIdentityService;
     authenticate: (req: Request, res: Response) => Promise<CenterSession | undefined>;
     sameOrigin: RequestHandler;
     publicOrigin?: string;
     desktopPlay?: boolean;
+    sessions?: PlayerCenterSessionStore;
+    getSession?: () => GameSession;
     proxyUrl?: string;
     verify?: typeof verifySteamOpenIdAssertion;
     onBound?: (identity: IdentityRecord) => Promise<boolean>;
@@ -40,15 +45,19 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
     const verify = dependencies.verify ?? verifySteamOpenIdAssertion;
     const callbackUrl = (flowId: string) => `${origin}${PREFIX}/callback?flow=${flowId}`;
 
-    const authorizedOrigin = (req: Request) => available && req.secure && `${req.protocol}://${req.get('host')}` === origin;
+    const matchesSite = (req: Request) => !!origin && req.secure && `${req.protocol}://${req.get('host')}` === origin;
+    const authorizedOrigin = (req: Request) => available && matchesSite(req);
     const desktop = (req: Request, session: CenterSession) => dependencies.desktopPlay &&
-        authorizedOrigin(req) && !session.playerOnly && /^\d+\.\d+\.\d+$/.test(req.get('X-Caoren-Desktop-Version') || '');
+        matchesSite(req) && !session.playerOnly && /^\d+\.\d+\.\d+$/.test(req.get('X-Caoren-Desktop-Version') || '');
     const error = (res: Response, status: number, code: string) =>
         res.status(status).json({ success: false, error: code });
     app.use(PREFIX, (_req, res, next) => {
         res.setHeader('Cache-Control', 'no-store');
         next();
     });
+    if (dependencies.desktopPlay && dependencies.sessions && dependencies.getSession) {
+        registerDesktopArrivals(app, dependencies, dependencies.sessions, dependencies.getSession, desktop);
+    }
 
     function expireFlows(now: number): void {
         for (const [id, flow] of flows) if (flow.expiresAt <= now) flows.delete(id);
@@ -62,30 +71,29 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
     });
 
     app.post(`${PREFIX}/start`, dependencies.sameOrigin, async (req, res) => {
-        if (!authorizedOrigin(req)) return error(res, 503, 'steam_binding_unavailable');
+        if (!matchesSite(req)) return error(res, 503, 'steam_binding_unavailable');
         const session = await dependencies.authenticate(req, res);
         if (!session) return;
         const steamId: unknown = req.body?.steamId;
+        if (req.body?.identityId !== undefined && req.body.identityId !== session.identityId)
+            return error(res, 403, 'account_unavailable');
         const browser = req.body?.mode === 'browser' && steamId === undefined;
+        if ((!dependencies.desktopPlay || browser) && !available) return error(res, 503, 'steam_binding_unavailable');
         if (!browser && (typeof steamId !== 'string' || !STEAM_ID.test(steamId))) return error(res, 400, 'steam_id_invalid');
         const identity = dependencies.service.getIdentity(session.identityId);
         if (identity && typeof steamId === 'string' && isVerifiedSteamIdentity(identity, steamId)) return res.json({ success: true, alreadyBound: true });
         if (dependencies.desktopPlay && !browser) {
             if (!desktop(req, session)) return error(res, 403, 'desktop_required');
             if (!validSteam(steamId)) return error(res, 400, 'steam_id_invalid');
-            const existing = dependencies.service.findIdentityBySteamId(steamId);
-            // A web-first player must prove the same Steam account. Never merge from a local declaration.
-            if (!existing || dependencies.service.getLoginAccount(existing.identityId)?.passwordState !== 'steam_only') {
-                try {
-                    await dependencies.service.claimDesktopSteam(session.identityId, session.accountUpdatedAt, steamId);
-                    for (const [id, flow] of flows) if (flow.identityId === session.identityId) flows.delete(id);
-                    return res.json({ success: true, alreadyBound: true, source: 'desktop' });
-                } catch (err) {
-                    const reason = err instanceof Error ? err.message : '';
-                    if (reason === 'steam_identity_in_use') return error(res, 409, reason);
-                    if (reason === 'account_unavailable' || reason === 'age_confirmation_required') return error(res, 403, reason);
-                    return error(res, 503, 'steam_binding_unavailable');
-                }
+            try {
+                const pendingProfile = await dependencies.service.claimDesktopSteam(session.identityId, session.accountUpdatedAt, steamId, true);
+                for (const [id, flow] of flows) if (flow.identityId === session.identityId) flows.delete(id);
+                return res.json({ success: true, alreadyBound: true, source: 'desktop', pendingProfile });
+            } catch (err) {
+                const reason = err instanceof Error ? err.message : '';
+                if (reason === 'steam_identity_in_use') return error(res, 409, reason);
+                if (reason === 'account_unavailable' || reason === 'age_confirmation_required') return error(res, 403, reason);
+                return error(res, 503, 'steam_binding_unavailable');
             }
         }
         const now = Date.now();

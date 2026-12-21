@@ -4,16 +4,56 @@ import {
 } from './identity-types';
 import type { IdentityStore } from './identity-store';
 
-// Local desktop selection grants a seat, never sign-in, ownership, key or avatar privileges.
+// Desktop selection permits a seat and personal settings. Only a matched
+// arrival can open past game data; neither path grants account credentials.
 export const validSteam = (id: unknown): id is string =>
     typeof id === 'string' && /^7656119\d{10}$/.test(id) && BigInt(id) > 76561197960265728n;
-export const declared = (profile: IdentityRecord | undefined, id: string) => !!profile?.desktopSteamIds?.includes(id);
+export const declared = (profile: IdentityRecord | undefined, id: string) =>
+    !!profile?.desktopSteamIds?.includes(id) || profile?.webProfileLink?.steamId === id;
 export const canPlay = (profile: IdentityRecord | undefined, id: string) =>
     !!profile && (isVerifiedSteamIdentity(profile, id) || declared(profile, id));
-export const playIds = (profile?: IdentityRecord) => [...verifiedSteamIds(profile), ...(profile?.desktopSteamIds ?? [])];
+export function playIds(profile?: IdentityRecord) {
+    const ids = [...verifiedSteamIds(profile), ...(profile?.desktopSteamIds ?? [])];
+    if (profile?.webProfileLink) ids.push(profile.webProfileLink.steamId);
+    return ids;
+}
+
+export function linkedProfileIds(profile?: IdentityRecord) {
+    const ids = [...verifiedSteamIds(profile), ...(profile?.linkedDesktopSteamIds ?? [])];
+    if (profile?.webProfileLink) ids.push(profile.webProfileLink.steamId);
+    return ids;
+}
+
+export function removeDesktopClaim(profile: IdentityRecord, steamId: string) {
+    if (profile.desktopSteamIds) profile.desktopSteamIds = profile.desktopSteamIds.filter(id => id !== steamId);
+    if (profile.linkedDesktopSteamIds) profile.linkedDesktopSteamIds = profile.linkedDesktopSteamIds.filter(id => id !== steamId);
+    if (profile.pendingProfileSteamId === steamId) delete profile.pendingProfileSteamId;
+    if (profile.webProfileLink?.steamId === steamId) delete profile.webProfileLink;
+}
+
+// Keep a pre-existing Steam-only account intact. A desktop login may use its
+// game data after arrival, but never its sessions or account privileges.
+function isWebProfile(data: IdentityStoreData, identity: IdentityRecord | undefined, steamId: string) {
+    if (!identity || identity.steamId !== steamId || !identity.gameBoundAt || identity.additionalSteamIds?.length ||
+        identity.desktopSteamIds?.length || identity.webProfileLink || data.friendLinks?.[identity.identityId]) return false;
+    const account = data.accounts[identity.identityId];
+    return account?.enabled && account.passwordState === 'steam_only' && !account.password && !account.email;
+}
+
+export function webProfileOwner(data: IdentityStoreData, steamId: string) {
+    return Object.values(data.identities).find(i => isWebProfile(data, i, steamId));
+}
+
+export function revokeObsoleteLinks(data: IdentityStoreData) {
+    for (const identity of Object.values(data.identities)) {
+        const link = identity.webProfileLink;
+        if (link && !isWebProfile(data, data.identities[link.identityId], link.steamId)) delete identity.webProfileLink;
+    }
+}
 
 export function validatePlayIdentities(data: IdentityStoreData) {
     const occupied = new Set<string>();
+    const shared = new Set<string>();
     const profiles = new Set<string>();
     for (const identity of Object.values(data.identities)) {
         const profileId = identity.playerProfileId ?? identity.identityId;
@@ -24,6 +64,19 @@ export function validatePlayIdentities(data: IdentityStoreData) {
         profiles.add(profileId);
         if (identity.desktopSteamIds !== undefined && !Array.isArray(identity.desktopSteamIds))
             throw new Error('invalid desktop binding');
+        if (identity.linkedDesktopSteamIds !== undefined && (!Array.isArray(identity.linkedDesktopSteamIds)
+            || new Set(identity.linkedDesktopSteamIds).size !== identity.linkedDesktopSteamIds.length
+            || identity.linkedDesktopSteamIds.some(id => !identity.desktopSteamIds?.includes(id))))
+            throw new Error('invalid desktop arrival');
+        if (identity.pendingProfileSteamId !== undefined && !validSteam(identity.pendingProfileSteamId))
+            throw new Error('invalid pending profile');
+        if (identity.webProfileLink !== undefined) {
+            const link = identity.webProfileLink;
+            if (!link || !validSteam(link.steamId) || !link.identityId || link.identityId === identity.identityId ||
+                !isWebProfile(data, data.identities[link.identityId], link.steamId) ||
+                shared.has(link.steamId)) throw new Error('invalid linked game profile');
+            shared.add(link.steamId);
+        }
         for (const id of [identity.steamId, ...(identity.additionalSteamIds ?? [])]) {
             if (id) occupied.add(id);
         }
@@ -42,7 +95,7 @@ export function validatePlayIdentities(data: IdentityStoreData) {
     }
 }
 
-export function claimDesktopSeat(data: IdentityStoreData, id: string, updatedAt: number, steamId: string) {
+export function claimDesktopSeat(data: IdentityStoreData, id: string, updatedAt: number, steamId: string, allowWebProfile = false) {
     if (!validSteam(steamId)) throw new Error('steam_id_invalid');
     const account = data.accounts[id];
     const profile = data.identities[id];
@@ -50,6 +103,12 @@ export function claimDesktopSeat(data: IdentityStoreData, id: string, updatedAt:
         throw new Error('account_unavailable');
     if (!account.age14ConfirmedAt) throw new Error('age_confirmation_required');
     if (canPlay(profile, steamId)) return;
+    if (allowWebProfile && webProfileOwner(data, steamId) && !profile.webProfileLink &&
+        !Object.values(data.identities).some(i => i.webProfileLink?.steamId === steamId)) {
+        // A request is not a reservation and does not lock the original owner out.
+        profile.pendingProfileSteamId = steamId;
+        return;
+    }
     if (Object.values(data.identities).some(i => ownsSteamIdentity(i, steamId) || declared(i, steamId)))
         throw new Error('steam_identity_in_use');
     (profile.desktopSteamIds ??= []).push(steamId);
@@ -59,7 +118,7 @@ export function claimDesktopSeat(data: IdentityStoreData, id: string, updatedAt:
 export type ArchiveKey = string | { matchId: string; steamId: string };
 export function archiveKeys(data: IdentityStoreData, identityId: string): ArchiveKey[] {
     const identity = data.identities[identityId];
-    const keys: ArchiveKey[] = verifiedSteamIds(identity);
+    const keys: ArchiveKey[] = linkedProfileIds(identity);
     for (const m of Object.values(data.memberships)) {
         if (m.identityId === identityId && !m.blockedAt && m.desktopSteamId && m.playedMatchId &&
             declared(identity, m.desktopSteamId) && m.confirmationState === 'confirmed')

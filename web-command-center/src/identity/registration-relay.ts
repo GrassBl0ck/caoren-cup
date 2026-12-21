@@ -1,6 +1,7 @@
 import type { Express, RequestHandler } from 'express';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { LobbyIdentityService } from './identity-service';
+import { desktopVersion, webPlayersEnabled } from '../web-player-access';
 
 export interface RegistrationLink {
     origin: string;
@@ -32,7 +33,8 @@ export function registerLinkedSignup(app: Express, link: RegistrationLink, servi
         next();
     };
     app.get('/api/public/account-capabilities', guard, (_req, res) => {
-        res.json({ success: true, emailRegistrationAvailable: link.ready(), accountChangesAvailable: false, steamQuickLoginAvailable: false });
+        res.json({ success: true, emailRegistrationAvailable: link.ready(), accountChangesAvailable: false,
+            steamQuickLoginAvailable: false, webPlayersEnabled: webPlayersEnabled() });
     });
     app.post([codeRoute, signupRoute], guard, async (req, res) => {
         const code = req.path === codeRoute;
@@ -51,9 +53,11 @@ export function registerLinkedSignup(app: Express, link: RegistrationLink, servi
         if (!link.ready()) return fail(503, 'email_service_unavailable');
         const body = code ? { email, age14, purpose: 'register' } : { email, age14, password, confirmPassword, challengeId, code: digits };
         try {
+            const version = desktopVersion(req.headers);
             const reply = await send(link.registrationOrigin + (code ? codeRoute : signupRoute), {
                 method: 'POST', redirect: 'error', credentials: 'omit', cache: 'no-store',
-                headers: { 'Content-Type': 'application/json', Origin: link.registrationOrigin },
+                headers: { 'Content-Type': 'application/json', Origin: link.registrationOrigin,
+                    ...(version && { 'X-Caoren-Desktop-Version': version }) },
                 signal: AbortSignal.timeout(18_000), body: JSON.stringify(body),
             });
             const data = await reply.json();

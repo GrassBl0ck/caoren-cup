@@ -1,4 +1,5 @@
 import { hasPluginHeader } from './plugin-auth';
+import { webPlayersEnabled } from './web-player-access';
 import express from 'express';
 import crypto from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
@@ -122,6 +123,8 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
         if (!hasPluginHeader(req)) {
             return res.status(401).json({ success: false, error: '插件认证失败' });
         }
+        if (!webPlayersEnabled() && (req.body?.purpose === 'login' || process.env.CAOREN_DESKTOP_PLAY === '1'))
+            return res.status(403).json({ success: false, error: 'web_players_paused' });
         try {
             res.set('Cache-Control', 'no-store');
             const ticket = v1333IssueGameLoginCode(req.body?.steamId, req.body?.name, req.body?.purpose);

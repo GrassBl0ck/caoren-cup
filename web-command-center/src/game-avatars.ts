@@ -5,6 +5,7 @@ import path from 'node:path';
 import jpeg from 'jpeg-js';
 import { PNG } from 'pngjs';
 import { IdentityRecord, isDesktopAvatar } from './identity/identity-types';
+import { linkedProfileIds } from './identity/desktop-play';
 
 export function validateAvatarJpeg(data: unknown) {
     if (!isDesktopAvatar(data)) throw new Error('avatar_invalid');
@@ -70,8 +71,7 @@ export class GameAvatars {
 
     forget(identity: IdentityRecord, stillBound: (steamId: string) => boolean) {
         if (!this.directory) return Promise.resolve();
-        const ids = new Set(identity.additionalSteamIds || []);
-        if (identity.gameBoundAt && identity.steamId) ids.add(identity.steamId);
+        const ids = linkedProfileIds(identity);
         const run = this.queue.then(async () => {
             for (const id of ids) {
                 if (/^7656119\d{10}$/.test(id) && !stillBound(id)) {
@@ -87,8 +87,7 @@ export class GameAvatars {
         if (!this.directory) return Promise.resolve();
         const run = this.queue.then(async () => {
             if (!this.logo) throw new Error('Game avatar directory is not initialized');
-            const ids = new Set(identity.additionalSteamIds || []);
-            if (identity.gameBoundAt && identity.steamId) ids.add(identity.steamId);
+            const ids = linkedProfileIds(identity);
             for (const id of ids) {
                 if (!/^7656119\d{10}$/.test(id)) continue;
                 const data = identity.avatarLogo ? undefined : identity.avatarJpeg ?? (identity.steamAvatarEnabled ? identity.steamAvatarJpegs?.[id] : undefined);

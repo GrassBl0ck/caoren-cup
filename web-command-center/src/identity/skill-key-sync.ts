@@ -41,6 +41,8 @@ export function connectedSkillKeys(service: LobbyIdentityService, accounts: Reco
     for (const [id, owner] of Object.entries(accounts)) {
         const hint = entries.get(id);
         if (!hint) continue;
+        // The first heartbeat can arrive before Steam authorization. Never send pending hints.
+        if (owner === null && hint.expires > now) continue;
         if (hint.expires <= now || owner !== hint.identityId) entries.delete(id);
         else result[id] = hint.keys;
     }

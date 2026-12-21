@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as equal } from 'node:util';
+import { removeDesktopClaim } from './desktop-play';
 import { validateCurrentData, type IdentityStore } from './identity-store';
 import type { PlayerCenterSessionStore } from './player-center-session-store';
 import { verifiedSteamIds, type IdentityStoreData, type IdentityRecord, type LoginAccountRecord } from './identity-types';
@@ -22,7 +23,8 @@ function parse(payload: Projection) {
         const id = account.identityId;
         if (typeof id !== 'string' || !/^[a-zA-Z0-9_-]{16,128}$/.test(id) || accounts[id] || !account.emailVerifiedAt ||
             !account.email || account.passwordState !== 'active' || identity.identityId !== id ||
-            (identity.steamId && !identity.gameBoundAt) || identity.desktopSteamIds || identity.playerProfileId)
+            (identity.steamId && !identity.gameBoundAt) || identity.desktopSteamIds || identity.playerProfileId ||
+            identity.linkedDesktopSteamIds || identity.pendingProfileSteamId || identity.webProfileLink)
             throw new Error('invalid linked account');
         accounts[id] = structuredClone(account);
         identities[id] = structuredClone(identity);
@@ -52,7 +54,7 @@ function reconcileBindings(data: IdentityStoreData, id: string, source: Identity
     const trusted = verifiedSteamIds(source);
     const available = trusted.filter(s => !occupied.has(s));
     if (available.length !== trusted.length) conflicts.add(id);
-    if (target.desktopSteamIds) target.desktopSteamIds = target.desktopSteamIds.filter(s => !available.includes(s));
+    for (const steamId of available) removeDesktopClaim(target, steamId);
     const next = [...new Set([...available, ...local.filter(s => !previous.includes(s))])];
     data.friendLinks[id] = available;
     if (equal(next, local)) return false;

@@ -40,4 +40,25 @@ function resolveServer(directory, override, distribution) {
   return { origin: configured, managed: false };
 }
 
-module.exports = { readServerOrigin, resolveServer, distributionSettings };
+// Downloads, page requests and Socket.IO handshakes all use this Electron session.
+// Check the full origin again on redirects; never forward the desktop marker off-site.
+function installSiteHeaders(session, origin, version) {
+  const socketOrigin = origin.replace(/^http/, 'ws');
+  const marker = 'CaorenCupDesktopClient/' + version;
+  const header = 'X-Caoren-Desktop-Version';
+  session.webRequest.onBeforeSendHeaders((details, done) => {
+    const target = new URL(details.url).origin;
+    const local = target === origin || target === socketOrigin;
+    const headers = details.requestHeaders;
+    for (const key of Object.keys(headers)) {
+      if (key.toLowerCase() === header.toLowerCase()) delete headers[key];
+      if (!local && key.toLowerCase() === 'user-agent' && headers[key].includes(marker)) {
+        headers[key] = headers[key].replace(marker, '').trim();
+      }
+    }
+    if (local) headers[header] = version;
+    done({ requestHeaders: headers });
+  });
+}
+
+module.exports = { readServerOrigin, resolveServer, distributionSettings, installSiteHeaders };

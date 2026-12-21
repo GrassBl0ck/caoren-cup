@@ -53,6 +53,58 @@ test('the home account menu displays the local Steam identity without website lo
   assert.deepEqual(home.requests, ['announcement', 'account']);
 });
 
+test('home binding checks the displayed Steam account and trusts server profile permissions, not seat ownership', async () => {
+  const id = '76561198000000001';
+  const nodes = new Map();
+  function get(name) {
+    if (!nodes.has(name)) nodes.set(name, { addEventListener() {}, dataset: {} });
+    return nodes.get(name);
+  }
+  let selected = '76561198000000002';
+  let pending = false;
+  const posts = [];
+  const desktop = {
+    onPlayerAction() {}, onRoomHome() {}, onRoomGuide() {}, onRoomArchive() {},
+    inspectSteam: async () => ({ ok: true, steamId: selected }),
+    async roomRequest(route, payload) {
+      if (route === 'bindStart') {
+        posts.push(payload);
+        return { body: { success: true, alreadyBound: true, pendingProfile: pending } };
+      }
+      return { status: 401, body: { success: false } };
+    },
+  };
+  const context = vm.createContext({
+    window: { caorenDesktop: desktop, addEventListener() {} },
+    document: { getElementById: get }, setInterval() {},
+  });
+  const run = expression => vm.runInContext(expression, context);
+  run(script);
+  run('render = () => {}; feedback = () => {};');
+  await new Promise(resolve => setImmediate(resolve));
+  run('account = { identityId: "acct" }; refresh = async () => {};');
+  const bind = () => run("bindCurrent('" + id + "', feedback)");
+  await bind();
+  assert.equal(posts.length, 0);
+  selected = id;
+  pending = true;
+  await bind();
+  await bind();
+  assert.deepEqual(JSON.parse(JSON.stringify(posts)), [{ steamId: id, identityId: 'acct' }]);
+  assert.equal(run('isPending(steam.steamId)'), true);
+  assert.equal(run('isBound(steam.steamId)'), false);
+  run('bindings = bindingSnapshot({boundSteamIds: [steam.steamId], verifiedSteamIds: [], profileSteamIds: [steam.steamId], linkedSteamIds: []})');
+  assert.equal(run('isBound(steam.steamId)'), true);
+  assert.equal(run('canSync(steam.steamId)'), true);
+  assert.equal(run('bindings.linkedSteamIds.length'), 0);
+  await bind();
+  assert.equal(posts.length, 1);
+  run('bindings = bindingSnapshot({boundSteamIds: [steam.steamId], verifiedSteamIds: []})');
+  assert.equal(run('canSync(steam.steamId)'), false);
+  run('bindings = bindingSnapshot({steamIds: [steam.steamId]})');
+  assert.equal(run('canSync(steam.steamId)'), true);
+});
+
 test('reopening the account menu shows the latest account without retaining stale data', async () => {
   let finishOldRead;
   const responses = [

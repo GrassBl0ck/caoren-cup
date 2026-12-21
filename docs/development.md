@@ -73,7 +73,7 @@ npm run check
 
 长期账号身份默认位于忽略的 `web-command-center/runtime/identity-store.json`，与单场比赛 Session 分离。账号密码使用 scrypt 和随机盐保存，设备令牌只存安全哈希；桌面端凭据保存及自动登录使用既有设备登录流程。更新前备份并保留身份与其他运行数据。
 
-玩家可直接连接普通服，通过 `/ccbind` 获取一次性网页登录码；给已有账号绑定 Steam 时，请使用 `/ccbind bind` 获取绑定码。桌面客户端使用邮箱注册或登录。SMTP 配置见[账户说明](../web-command-center/ACCOUNT-SETUP.md)。
+使用客户端进入普通服无需登录。启用网页玩家功能的站点可用 `/ccbind` 获取一次性网页登录码。启用一键绑定的站点，玩家在客户端登录后点「绑定此账号」，再从客户端进服即可自动核对旧档案。其他站点沿用 Steam 官方验证。SMTP 配置见[账户说明](../web-command-center/ACCOUNT-SETUP.md)。
 
 ## 构建单个插件
 

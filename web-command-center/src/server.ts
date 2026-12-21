@@ -62,6 +62,7 @@ import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY
 import { registerSteamAuthRoutes } from './identity/steam-auth-routes';
 import { registerIdentityAuthRoutes } from './identity/auth-routes';
 import { registerBoardPages } from './portal-routes';
+import { desktopVersion, webPlayersEnabled } from './web-player-access';
 import { normalizeUnbalancedRosterOptions } from './unbalanced-roster';
 import { DEFAULT_GAME_MODE_WARMUP_SECONDS, GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
 import { gameAvatars } from './game-avatars';
@@ -152,6 +153,7 @@ const io = new SocketIOServer(httpServer, {
 });
 
 io.use(async (socket, next) => {
+    if (!webPlayersEnabled() && !desktopVersion(socket.handshake.headers)) return next(new Error('WEB_PLAYERS_PAUSED'));
     const connection = socket.request.socket;
     if (configuredSite && (socket.handshake.headers.origin !== configuredSite.origin ||
         'https://' + socket.handshake.headers.host !== configuredSite.origin)) return next(new Error('DENIED'));

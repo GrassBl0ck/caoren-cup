@@ -1,5 +1,5 @@
 import { PLAYER_CENTER_COOKIE, readPlayerCookie } from './session-cookies';
-import { canPlay, playIds } from './desktop-play';
+import { canPlay, linkedProfileIds, playIds } from './desktop-play';
 import { gameAvatars, syncSavedGameAvatar } from '../game-avatars';
 import express from 'express';
 import path from 'node:path';
@@ -30,6 +30,7 @@ import { normalizeEmail } from './email-address';
 import { isRegularArchiveDemo, listFormalArchives, readFormalArchive } from '../formal-server-lifecycle';
 import { registerSteamBindingRoutes } from './steam-binding-routes';
 import { registerDesktopRoomRoutes } from './desktop-room-routes';
+import { webPlayersEnabled } from '../web-player-access';
 
 
 // This chooses the session's interface. Hosting also requires a configured admin account and verified Steam identity.
@@ -196,7 +197,10 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             ageConfirmed: !!account.age14ConfirmedAt,
             hasSteamBinding: playerOnly ? !!identity.gameBoundAt && !!identity.steamId : playIds(identity).length > 0,
             hasVerifiedSteamBinding: verifiedSteamIds(identity).length > 0,
-            hasPendingDesktopBinding: !!identity.desktopSteamIds?.length,
+            desktopPlayEnabled: process.env.CAOREN_DESKTOP_PLAY === '1' && !playerOnly,
+            hasLinkedSteamProfile: (playerOnly ? verifiedSteamIds(identity) : linkedProfileIds(identity)).length > 0,
+            hasPendingDesktopBinding: !playerOnly && (!!identity.pendingProfileSteamId ||
+                !!identity.desktopSteamIds?.some(id => !identity.linkedDesktopSteamIds?.includes(id))),
         };
     };
 
@@ -253,6 +257,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
 
     registerSteamBindingRoutes(app, {
         service,
+        sessions: centerSessions,
+        getSession: getActiveSession,
         authenticate: requirePlayerCenterSession,
         sameOrigin,
         publicOrigin: process.env.STEAM_BINDING_ORIGIN,
@@ -270,7 +276,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
 
     app.get('/api/public/account-capabilities', (_req, res) => {
         res.setHeader('Cache-Control', 'no-store');
-        res.json({ success: true, emailRegistrationAvailable: emailCodes.enabled, steamQuickLoginAvailable: false });
+        res.json({ success: true, emailRegistrationAvailable: emailCodes.enabled, steamQuickLoginAvailable: false,
+            webPlayersEnabled: webPlayersEnabled() });
     });
 
     app.post('/api/account-email/code', sameOrigin, async (req, res) => {
@@ -614,7 +621,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             await centerSessions.applyAccountChange(current.identityId, undefined, Date.now());
             await dependencies.onPlayerCenterSessionsRevoked?.({ identityId: current.identityId });
             await dependencies.onAccountErased?.(current.identityId);
-            if (identity) await gameAvatars.forget(identity, id => !!service.findIdentityBySteamId(id));
+            if (identity) await gameAvatars.forget(identity, id => !!service.findLinkedProfile(id));
             clearPlayerCenterCookie(req, res);
             return res.json({ success: true });
         } catch (error) {

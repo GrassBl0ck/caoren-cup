@@ -1,5 +1,6 @@
 import { readPlayerCookie } from './identity/session-cookies';
 import { signedDesktopRelease } from './signed-desktop-update';
+import { webPlayerGate, webPlayersEnabled } from './web-player-access';
 import express from 'express';
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
@@ -43,6 +44,19 @@ export function registerBoardPages(app: express.Express, options: {
     incrementalMirrorUrl?: string;
 }) {
     const publicDirectory = path.resolve(options.pagesDirectory, '..', 'public');
+    app.use(webPlayerGate);
+    async function sendPlayerPage(res: express.Response, file: string) {
+        const location = path.join(options.pagesDirectory, file);
+        if (webPlayersEnabled()) return res.sendFile(location, { cacheControl: false });
+        try {
+            const content = await readFile(location, 'utf8');
+            const desktop = content.replace(/<!-- web-players:start -->[\s\S]*?<!-- web-players:end -->/g, '');
+            return res.type('html').send(process.env.CAOREN_DESKTOP_PLAY === '1'
+                ? desktop.replace(/<!-- legacy-bind:start -->[\s\S]*?<!-- legacy-bind:end -->/g, '') : desktop);
+        } catch {
+            return res.status(503).type('text').send('暂时无法打开此页面。');
+        }
+    }
     const installerRoute = '/downloads/caotai-cup-setup.msi';
     const updateRoute = '/downloads/caotai-cup-update.exe';
     const installerMirror = downloadMirror(options.installerMirrorUrl ?? process.env.CAOTAI_INSTALLER_MIRROR_URL, '.msi');
@@ -166,10 +180,11 @@ export function registerBoardPages(app: express.Express, options: {
         const desktop = isDesktopView(req);
         const page = req.path.toLowerCase().replace(/\/+$/, '') || '/';
         if (home.includes(page)) {
-            if (desktop) return res.sendFile(path.join(options.pagesDirectory, 'login.html'), { cacheControl: false });
+            if (desktop) return sendPlayerPage(res, 'login.html');
             try {
                 const [template, file, patch] = await Promise.all([
-                    readFile(path.join(publicDirectory, 'index.html'), 'utf8'),
+                    readFile(webPlayersEnabled() ? path.join(publicDirectory, 'index.html')
+                        : path.join(options.pagesDirectory, 'download-only.html'), 'utf8'),
                     stat(installer).catch(() => null),
                     patchInfo(),
                 ]);
@@ -210,7 +225,7 @@ export function registerBoardPages(app: express.Express, options: {
     }
     app.get('/login', (_req, res) => {
         res.setHeader('Cache-Control', 'private, no-store');
-        return res.sendFile(path.join(options.pagesDirectory, 'login.html'), { cacheControl: false });
+        return sendPlayerPage(res, 'login.html');
     });
     for (const board of ['cs', 'profile', 'room', 'phase', 'skins'] as const) {
         app.get([`/${board}`, `/${board}/`, `/${board}.html`], async (req, res) => {
@@ -223,6 +238,7 @@ export function registerBoardPages(app: express.Express, options: {
                     const next = view === 'skins' || view === 'updates' ? 'cs-' + view : board;
                     return res.redirect(303, entry + '?next=' + next);
                 }
+                if (board === 'profile') return sendPlayerPage(res, 'profile.html');
                 return res.sendFile(path.resolve(options.pagesDirectory, (board === 'phase' || board === 'skins' ? 'cs' : board) + '.html'));
             } catch {
                 return res.status(503).type('text').send('[草台杯]暂时无法读取登录状态，请稍后重试。');

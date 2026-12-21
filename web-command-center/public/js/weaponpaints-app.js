@@ -66,7 +66,7 @@
 
     const action = async (payload) => {
         const request = state.status?.isAdmin ? { ...payload, targetSteamId: state.targetSteamId }
-            : { expectedGroup: state.loadout?.skinGroups?.active, ...payload };
+            : { expectedGroup: state.loadout?.skinGroups?.active, ...payload, selectedSteamId: state.targetSteamId || undefined };
         return (await emit(WEAPONPAINTS_ACTION, request)).data;
     };
 
@@ -965,9 +965,14 @@
             renderHealth(state.status.health);
             if (state.status.health?.settings?.error || state.status.health?.settings?.enabled === false) return;
             if (!state.status.canUse) {
-                throw new Error('请确认已登录草人杯并绑定 Steam 账号。');
+                throw new Error(document.body.dataset.desktopBindingHint || '请确认已登录草台杯并绑定 Steam 账号。');
             }
-            state.targetSteamId = state.status.isAdmin ? (state.status.targets?.[0]?.steamId || '') : '';
+            if (state.status.isAdmin) state.targetSteamId = state.status.targets?.[0]?.steamId || '';
+            else {
+                const current = await window.caorenDesktop?.inspectSteam?.();
+                if (!state.open || !state.status) return;
+                state.targetSteamId = current?.ok ? current.steamId : '';
+            }
             renderAdminBar(); renderTeams(); renderCategories();
             await loadTarget();
             await loadCatalog(false);

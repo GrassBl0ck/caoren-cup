@@ -1884,10 +1884,15 @@ if (window._caorenModifiersEnabled !== true) {
                 let html = '';
                 if (state.matchOptions?.matchRuntimeEnabled === true && currentPlayer
                     && currentPlayer.role !== 'Admin' && !currentPlayer.steamIdBound) {
-                    html += '<section class="match-options-panel"><p>进服后在旁观席输入 <code>/ccbind bind</code>，把一次性码填到这里。</p>'
-                        + '<form method="post" onsubmit="submitRoomBinding(event)"><label>CS 绑定码 '
-                        + '<input name="code" required autocomplete="one-time-code" maxlength="32"></label> '
-                        + '<button type="submit">绑定</button></form></section>';
+                    const hint = document.body.dataset.desktopBindingHint;
+                    if (hint) {
+                        html += '<section class="match-options-panel"><p>' + htmlEscape(hint) + '</p></section>';
+                    } else {
+                        html += '<section class="match-options-panel"><p>进服后在旁观席输入 <code>/ccbind bind</code>，把一次性码填到这里。</p>'
+                            + '<form method="post" onsubmit="submitRoomBinding(event)"><label>CS 绑定码 '
+                            + '<input name="code" required autocomplete="one-time-code" maxlength="32"></label> '
+                            + '<button type="submit">绑定</button></form></section>';
+                    }
                 }
                 html += renderCaorenMatchRuntimePanel(state, isAdmin);
                 const abilityPreGameDecision = resolveAbilityPreGameRenderDecision(state);
@@ -3438,7 +3443,7 @@ if (window._caorenModifiersEnabled !== true) {
                 if (!response.ok || !result.success) {
                     const error = result.error === 'steam_identity_in_use' ? '这个 Steam 已绑定其他草人杯账号。'
                         : result.error === 'rate_limited' ? '尝试次数过多，请稍后再试。'
-                        : '绑定未成功，请检查绑定码或在游戏里重新输入 /ccbind bind。';
+                        : '绑定未成功，请检查绑定码或重新获取。';
                     showLobbyNotice(error, 'error');
                     return;
                 }

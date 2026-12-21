@@ -80,13 +80,13 @@ public static class GameModeBridgePolicy
     {
         if (runtime is null) return GameModeResult.Fail("模式管理尚未加载。");
         if (runtime.IsLocalMatchActive && (type != "GAME_MODE_STOP" || !CanStopWebStartedInfection(runtime, webStartedInfectionMatchId)))
-            return GameModeResult.Fail("本地比赛运行中，不接受网页模式操作。");
-        if (modeId.Length > 0 && !GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("该模式不接受网页操作。");
+            return GameModeResult.Fail("本地比赛运行中，不能远程切换模式。");
+        if (modeId.Length > 0 && !GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("该模式不支持远程操作。");
         if (type == "GAME_MODE_STOP")
         {
             var selectedMode = runtime.State.ModeId;
             if (!string.IsNullOrEmpty(selectedMode) && !GameModeCommandPolicy.IsAllowedMode(selectedMode))
-                return GameModeResult.Fail("当前模式不接受网页操作。");
+                return GameModeResult.Fail("当前模式不支持远程操作。");
             return runtime.Stop();
         }
         if (type is not ("GAME_MODE_SELECT" or "GAME_MODE_START")) return GameModeResult.Fail("未知模式操作。");

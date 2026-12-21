@@ -154,8 +154,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _http.DefaultRequestHeaders.Remove("x-caoren-plugin-token");
         _http.DefaultRequestHeaders.Add("x-caoren-plugin-token", _config.PluginToken);
 
-        AddCommand("css_ccbind", "获取网页登录码：/ccbind；绑定已有账号：/ccbind bind", OnGameBindCommand);
-        AddCommand("css_ccreg", "查看草人杯网页注册指引。用法：/ccreg", OnGameRegistrationCommand);
+        AddCommand("css_ccbind", "请在客户端登录。绑定 Steam 请点「绑定此账号」。", OnGameBindCommand);
+        AddCommand("css_ccreg", "查看客户端注册指引。用法：/ccreg", OnGameRegistrationCommand);
         AddCommand("css_ccstate", "查看草人杯指挥台连接状态", OnStateCommand);
         AddCommand("css_ccsnapshot", "手动向草人杯指挥台推送一次战绩快照", OnSnapshotCommand);
         AddCommand("css_notice", "向草人杯玩家发送醒目提示。用法：/notice all|undercover|und|detective|det|task|nor [内容]", OnNoticeCommand);
@@ -171,10 +171,14 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         });
         RegisterEventHandler<EventPlayerChat>(OnRegistrationChat);
         RegisterEventHandler<EventPlayerDisconnect>(OnRegistrationDisconnect);
+        RegisterListener<Listeners.OnClientDisconnect>(slot => _arrivals.Remove(slot));
         RegisterEventHandler<EventPlayerConnectFull>((connection, _) =>
         {
             var player = connection.Userid;
-            if (IsRealPlayer(player) && _lobbyReminderMode == LobbyReminderMode.RequireBinding)
+            if (!IsRealPlayer(player)) return HookResult.Continue;
+
+            TrackDesktopArrival(player!);
+            if (_lobbyReminderMode == LobbyReminderMode.RequireBinding)
             {
                 _nextBindingReminder.Remove(player!.SteamID.ToString());
                 Server.NextFrame(TickBindingAdmission);
@@ -242,7 +246,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled = false;
         _isUnloading = true;
         CaorenCupMatchAdministration.WithdrawHosted(this);
-        RemoveBindingHud();
+        _arrivals.Clear();
+        _nextBindingReminder.Clear();
         StopTimers();
         RemoveCommandListener("jointeam", OnJoinTeamCommand, HookMode.Pre);
         _outboundCts.Cancel();
@@ -317,13 +322,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
         var steamId = player!.SteamID.ToString();
         CancelRegistration(steamId);
-        if (!Uri.TryCreate(_config.PublicWebsiteUrl, UriKind.Absolute, out var website) ||
-            website.Scheme != Uri.UriSchemeHttps || website.UserInfo.Length != 0)
-        {
-            ReplyToPlayer(player, "[草台杯] 服主尚未配置公开注册网站，请向服主索取地址。");
-            return;
-        }
-        ReplyToPlayer(player, $"[草台杯] 请前往 {website.GetLeftPart(UriPartial.Authority)}/，输入 /ccbind 获取网页登录码。绑定已有账号请用 /ccbind bind。");
+        ReplyToPlayer(player, "打开草台杯客户端，点「登录 / 注册」，用邮箱注册账号。已有账号可直接登录。");
     }
 
     private HookResult OnRegistrationChat(EventPlayerChat @event, GameEventInfo info)
@@ -409,14 +408,14 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (response.IsSuccessStatusCode)
             {
                 var result = JsonSerializer.Deserialize<PluginAccountRegisterResponse>(body, _jsonOptions);
-                ReplyToPlayer(player, $"[草人杯] 注册成功。账号：{result?.LoginName ?? draft.LoginName}。请务必记住账号和密码，遗失后只能重新进入服务器使用 /ccreg。网页现在可以用账号密码登录。");
+                ReplyToPlayer(player, $"[草人杯] 注册成功。账号：{result?.LoginName ?? draft.LoginName}。请用这个账号登录草台杯客户端。");
                 return;
             }
             var error = ExtractErrorMessage(body);
             var message = error switch
             {
-                "account_exists" => "该 Steam 账户已经注册过账号；请使用已有账号登录，已绑定邮箱可在首页找回密码。",
-                "account_registration_on_web" => "请前往草人杯网站，用邮箱验证码注册账号。",
+                "account_exists" => "这个 Steam 账号已注册。请在客户端登录，忘记密码可用已绑定的邮箱找回。",
+                "account_registration_on_web" => "请打开草台杯客户端，点「登录 / 注册」，用邮箱注册账号。",
                 "login_name_taken" => "账号名已被占用，请重新执行 /ccreg。",
                 "login_name_invalid" => "账号名格式无效，请重新执行 /ccreg。",
                 "password_invalid" => "密码长度必须为 8-128 位，请重新执行 /ccreg。",
@@ -426,7 +425,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         catch
         {
-            if (ShouldProcessPluginContinuation(_isUnloading)) ReplyToPlayer(player, "[草人杯] 注册失败：无法连接网页指挥台，请稍后重试。");
+            if (ShouldProcessPluginContinuation(_isUnloading)) ReplyToPlayer(player, "[草人杯] 注册失败，请稍后在客户端重试。");
         }
     }
 
@@ -444,7 +443,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var purpose = GameCodePurpose(command.ArgCount, command.ArgCount == 2 ? command.ArgByIndex(1) : "");
         if (purpose == null)
         {
-            ReplyToPlayer(player, "网页登录请用 /ccbind，绑定已有账号请用 /ccbind bind。");
+            ReplyToPlayer(player, "请在客户端登录。绑定 Steam 请点「绑定此账号」。");
             return;
         }
         _ = RequestGameBindCodeAsync(player, steamId, SafePlayerName(player), purpose);
@@ -457,6 +456,16 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _ => null
     };
 
+    internal static async Task<string?> ReadPausedPlayerMessageAsync(HttpResponseMessage response, string purpose)
+    {
+        if (response.StatusCode != System.Net.HttpStatusCode.Forbidden) return null;
+        var error = await response.Content.ReadFromJsonAsync<PluginApiResponse>();
+        if (error is not { Success: false, Error: "web_players_paused" }) return null;
+        return purpose == "bind"
+            ? "请在草台杯客户端点「绑定此账号」，再从客户端进入游戏。"
+            : "请在草台杯客户端点「登录 / 注册」，无需登录码。";
+    }
+
     private async Task RequestGameBindCodeAsync(CCSPlayerController player, string steamId, string name, string purpose)
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
@@ -466,6 +475,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             using var response = await _http.PostAsJsonAsync("api/plugin/game-login-code",
                 new { steamId, name, purpose }, _jsonOptions);
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
+            if (await ReadPausedPlayerMessageAsync(response, purpose) is { } message)
+            {
+                if (ShouldProcessPluginContinuation(_isUnloading)) ReplyToPlayer(player, message);
+                return;
+            }
             if (response.IsSuccessStatusCode)
             {
                 var result = await response.Content.ReadFromJsonAsync<PluginGameLoginCodeResponse>(_jsonOptions);
@@ -489,7 +503,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private void OnStateCommand(CCSPlayerController? player, CommandInfo command)
     {
-        ReplyToPlayer(player, "[草人杯] 正在检查网页指挥台连接状态，请稍等...");
+        ReplyToPlayer(player, "[草人杯] 正在检查指挥台连接状态，请稍等...");
         _ = SendHeartbeatAsync(null);
     }
 
@@ -1340,7 +1354,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 now,
                 LobbyStateMaxAge,
                 lobbySteamIds)) continue;
-            ReplyToPlayer(player, "[草人杯] 请先打开草人杯客户端，登录玩家中心并明确加入本场比赛。");
+            ReplyToPlayer(player, "[草人杯] 请打开草台杯客户端，登录后加入本场比赛。");
         }
     }
 
@@ -1350,7 +1364,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
         if (!refreshed)
         {
-            ReplyToPlayer(caller, "[草人杯] 无法读取网页指挥台状态，/notice 未发送。");
+            ReplyToPlayer(caller, "[草人杯] 无法读取比赛状态，/notice 未发送。");
             return;
         }
 
@@ -1376,7 +1390,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         ReplyToPlayer(caller, $"[草人杯] /notice 已发送给 {recipients.Count} 名在线玩家：{targetLabel}。");
         if (_lastNoticeMissingTargets.Count > 0)
         {
-            ReplyToPlayer(caller, $"[草人杯] 这些网页玩家未绑定或不在线，未能提示：{string.Join("、", _lastNoticeMissingTargets.Select(p => p.Name))}");
+            ReplyToPlayer(caller, $"[草人杯] 这些玩家未绑定或不在线，未能提示：{string.Join("、", _lastNoticeMissingTargets.Select(p => p.Name))}");
         }
     }
 
@@ -1385,7 +1399,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _lastNoticeMissingTargets.Clear();
         targetLabel = target switch
         {
-            "all" => "本场网页名单中的在线玩家",
+            "all" => "本场名单中的在线玩家",
             "undercover" or "und" => "卧底玩家",
             "detective" or "det" => "侦探玩家",
             "task" or "nor" => "未确认任务玩家",
@@ -1429,10 +1443,10 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private static string DefaultNoticeMessage(string target) => target switch
     {
-        "undercover" or "und" => "请立即查看网页上的卧底任务与确认状态。",
+        "undercover" or "und" => "请打开草台杯客户端，查看并确认卧底任务。",
         "detective" or "det" => "请注意裁判提示，准备进行侦探相关流程。",
-        "task" or "nor" => "你还没有确认网页上的卧底任务，请打开草人杯网页完成确认。",
-        _ => "请注意裁判提示，立即查看网页指挥台。"
+        "task" or "nor" => "你还没有确认卧底任务，请在草台杯客户端确认。",
+        _ => "请打开草台杯客户端，查看裁判提示。"
     };
 
     private void SendNoticeToPlayer(CCSPlayerController player, string targetLabel, string message)
@@ -1759,7 +1773,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (disposition == PluginCommandTransactionDisposition.Rejected)
             {
                 if (command.Type.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase))
-                    command.ModeResult = GameModeResult.Fail("本地比赛进行中，不能从网页操作。");
+                    command.ModeResult = GameModeResult.Fail("本地比赛进行中，不能远程操作。");
                 Logger.LogWarning(
                     "Rejected queued web command: {Type} ({Reason})",
                     command.Type,
@@ -2454,11 +2468,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         {
             if (!ShouldProcessPluginContinuation(_isUnloading) || !IsRealPlayer(player) ||
                 player.SteamID.ToString() != steamId) return;
-            var usage = purpose == "login" ? "网页登录码" : "个人资料绑定码";
+            var usage = purpose == "login" ? "登录码" : "个人资料绑定码";
             var time = seconds < 60 ? $"{seconds} 秒" : $"{seconds / 60} 分钟";
             CaorenCupChat.PrintToChat(player, $"{usage}：{code}（{time}内有效，仅限本人使用）");
             CaorenCupChat.PrintToChat(player, purpose == "login"
-                ? "在网站选择「游戏码登录」。请勿将验证码发给他人。"
+                ? "在「游戏码登录」中输入此码。请勿将验证码发给他人。"
                 : "在已登录账号的「个人资料」中输入此码，绑定当前 Steam。");
         });
     }

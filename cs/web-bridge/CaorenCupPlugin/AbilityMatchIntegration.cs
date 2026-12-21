@@ -1011,7 +1011,7 @@ public sealed partial class CaorenCupPlugin
                 IsRealPlayer(player) && player.SteamID.ToString() == steamId);
             if (target is not null)
                 ReplyToPlayer(target, result.Code == "AWAITING_ARRIVAL"
-                    ? "已收到网页准备，请加入指定队伍。" : "已在网页确认准备。");
+                    ? "已收到准备确认，请加入指定队伍。" : "已确认准备。");
             TryStartReadyMatch();
             RequestMatchStateHeartbeat();
         }

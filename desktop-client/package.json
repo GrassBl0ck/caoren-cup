@@ -1,6 +1,6 @@
 {
   "name": "caoren-cup-desktop-client",
-  "version": "2.8.11",
+  "version": "2.8.12",
   "private": true,
   "description": "Caotai Cup player-center Windows desktop client.",
   "main": "src/main.js",

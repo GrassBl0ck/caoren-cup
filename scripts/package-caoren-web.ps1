@@ -16,6 +16,7 @@ Copy-DeploymentGuide -RepoRoot $repoRoot -Version $Version -ValidateOnly
 $dataRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/data'
 if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'skin-rarities.json'))) { throw 'Missing webpage item data' }
 $webEntries = @('package.json', 'package-lock.json', 'tsconfig.json', 'src/server.ts', 'public/index.html', 'pages/room.html', 'pages/login.html', 'public/js/web-room.js', 'public/css/web-room.css', 'public/css/client-theme.css', 'public/assets/room-banner.jpg', 'public/js/client-theme.js', 'pages/cs.html', 'pages/mc.html', 'pages/profile.html', 'public/js/portal.js', 'public/js/mc-board.js', 'public/css/portal.css', '.env.example', 'ACCOUNT-SETUP.md')
+$webEntries += 'pages/download-only.html'
 if ([version]$Version.Substring(1) -ge [version]'2.8.0') {
     $webEntries += 'src/server-activity.ts', 'public/rules.html', 'public/downloads/caoren-cup-full-rules.pdf'
 }

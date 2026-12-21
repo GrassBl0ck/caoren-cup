@@ -1,6 +1,6 @@
 import type { IdentityStoreData } from './identity-types';
 import { ownsSteamIdentity } from './identity-types';
-import { declared } from './desktop-play';
+import { declared, removeDesktopClaim } from './desktop-play';
 
 // Only a consumed binding ticket or completed OpenID flow can reach this transaction.
 // The email account keeps its login ID and devices. The original player's skin group key is stable.
@@ -8,7 +8,10 @@ export function prepareVerifiedLink(data: IdentityStoreData, id: string, steamId
     const target = data.identities[id];
     const account = data.accounts[id];
     if (!target || !account?.enabled) throw new Error('account_unavailable');
-    const previous = Object.values(data.identities).find(i => ownsSteamIdentity(i, steamId) || declared(i, steamId));
+    if (Object.values(data.identities).some(i => i.identityId !== id && i.webProfileLink?.steamId === steamId))
+        throw new Error('steam_identity_in_use');
+    const previous = Object.values(data.identities).find(i => ownsSteamIdentity(i, steamId))
+        ?? Object.values(data.identities).find(i => declared(i, steamId));
     if (previous && previous.identityId !== id) {
         const oldId = previous.identityId;
         const old = data.accounts[oldId];
@@ -43,6 +46,6 @@ export function prepareVerifiedLink(data: IdentityStoreData, id: string, steamId
         delete data.accounts[oldId];
         delete data.identities[oldId];
     }
-    if (target.desktopSteamIds) target.desktopSteamIds = target.desktopSteamIds.filter(s => s !== steamId);
+    removeDesktopClaim(target, steamId);
     return target;
 }

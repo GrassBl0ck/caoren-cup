@@ -1,13 +1,13 @@
 const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('node:assert/strict'),test=require('node:test');
 const source=fs.readFileSync(path.join(__dirname,'../public/js/player-center.js'),'utf8');
-async function page({joined=false,status='waiting',reason=null,connected=true,admin=false,logoutRace=false}={}){
+async function page({joined=false,status='waiting',reason=null,connected=true,admin=false,logoutRace=false,desktopProfile}={}){
  const elements=new Map(),handlers={},requests=[],emits=[],redirects=[];
  function element(id){if(!elements.has(id))elements.set(id,{hidden:true,textContent:'',disabled:false,handlers:{},classList:{toggle(){}},addEventListener(e,f){this.handlers[e]=f},appendChild(el){elements.set(el.id,el)}});return elements.get(id)}
- let match={success:true,profile:{email:'p@example.com'},joined,matchStatus:status,joinAvailable:status==='waiting'&&!joined&&!reason,leaveAvailable:status==='waiting'&&joined,joinUnavailableReason:reason};
+ let match={success:true,profile:desktopProfile||{email:'p@example.com'},joined,matchStatus:status,joinAvailable:status==='waiting'&&!joined&&!reason,leaveAvailable:status==='waiting'&&joined,joinUnavailableReason:reason};
  const socket={connected,on(e,f){handlers[e]=f},emit(e,d){emits.push({e,d})},connect(){this.connected=true}};
  let holdNext=false,releaseHeld;
  const fetch=async(url,options={})=>{requests.push(url);if(logoutRace && url.endsWith('/logout'))handlers.PLAYER_CENTER_SESSION_INVALID();let data={...match};if(url==='/api/player-center/me'&&holdNext){holdNext=false;await new Promise(resolve=>releaseHeld=resolve)}if(url.endsWith('/socket-ticket'))data={success:true,socketTicket:'fresh-'+requests.length};if(url.endsWith('/join')){match={...match,joined:true,joinAvailable:false,leaveAvailable:true};data={...match,socketTicket:'join-ticket'}}if(url.endsWith('/leave')){match={...match,joined:false,joinAvailable:true,leaveAvailable:false};data={...match}}return {ok:true,status:200,json:async()=>data}};
- vm.runInNewContext(source,{document:{body:{dataset:{page:admin?'admin':'cs'}},readyState:'complete',getElementById:element,createElement(){return {addEventListener(e,f){this.handler=f}}}},window:{caorenDesktop:logoutRace?{logoutDevice:async()=>{assert.deepEqual(redirects,[]);return {ok:true}}}:undefined,__caorenCupLobbySocket:socket,dispatchEvent(){},addEventListener(){},location:{replace(p){redirects.push(p)}}},CustomEvent:function(){},fetch});
+ vm.runInNewContext(source,{document:{body:{dataset:{page:admin?'admin':'cs'}},readyState:'complete',getElementById:element,createElement(){return {addEventListener(e,f){this.handler=f}}}},window:{caorenDesktop:desktopProfile?{}:logoutRace?{logoutDevice:async()=>{assert.deepEqual(redirects,[]);return {ok:true}}}:undefined,__caorenCupLobbySocket:socket,dispatchEvent(){},addEventListener(){},location:{replace(p){redirects.push(p)}}},CustomEvent:function(){},fetch});
  const drain=()=>new Promise(setImmediate);await drain();
  return {element,handlers,requests,emits,socket,redirects,drain,holdNextMe(){holdNext=true},releaseMe(){releaseHeld()},setMatch(next){match={...match,...next}}};
 }
@@ -33,4 +33,12 @@ test('a new public status arriving during an older me request is refreshed after
  await p.drain();await p.drain();
  assert.equal(p.element('player-center-join-btn').disabled,false);
  assert.equal(p.requests.filter(url=>url==='/api/player-center/me').length,3);
+});
+
+test('pending desktop players get a reconnect hint, not a manual code form', async () => {
+  const p = await page({ reason: 'game_binding_required', desktopProfile: {
+    desktopPlayEnabled: true, hasSteamBinding: true, hasPendingDesktopBinding: true,
+  } });
+  assert.match(p.element('player-center-home-message').textContent, /客户端连接游戏服/);
+  assert.equal(p.element('player-center-steam-nickname').textContent, '已绑定');
 });

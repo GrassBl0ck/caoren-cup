@@ -1,7 +1,7 @@
 import { configuredSite } from './linked-site';
 import { prepareVerifiedLink } from './verified-profile';
 import { resolveRoomName, uniqueRoomName } from './room-names';
-import { canPlay, declared, claimDesktopSeat, archiveKeys, validSteam } from './desktop-play';
+import { canPlay, declared, claimDesktopSeat, archiveKeys, linkedProfileIds, validSteam, webProfileOwner } from './desktop-play';
 import crypto from 'node:crypto';
 import { generateRandomInitialPassword, generateRandomLoginName, validateLoginName } from './account-foundation';
 import { IdentityStore } from './identity-store';
@@ -88,8 +88,56 @@ export class LobbyIdentityService {
         this.randomBytes = options.randomBytes || crypto.randomBytes;
     }
 
-    claimDesktopSteam(identityId: string, updatedAt: number, steamId: string) {
-        return this.store.mutate(data => claimDesktopSeat(data, identityId, updatedAt, steamId));
+    claimDesktopSteam(identityId: string, updatedAt: number, steamId: string, allowWebProfile = false) {
+        return this.store.mutate(data => {
+            claimDesktopSeat(data, identityId, updatedAt, steamId, allowWebProfile);
+            return data.identities[identityId].pendingProfileSteamId === steamId;
+        });
+    }
+
+    // The caller matches a fresh signed-in desktop request to an authenticated
+    // CS2 arrival. Recheck all mutable permissions inside the store's write queue.
+    confirmDesktopArrival(identityId: string, updatedAt: number, steamId: string, sessionCurrent: () => boolean,
+        roomSessionId: string) {
+        return this.store.mutate(data => {
+            const account = data.accounts[identityId];
+            const identity = data.identities[identityId];
+            if (!validSteam(steamId) || !sessionCurrent() || !identity || !account?.enabled ||
+                account.updatedAt !== updatedAt || !account.emailVerifiedAt || !account.age14ConfirmedAt)
+                throw new Error('account_unavailable');
+            if (linkedProfileIds(identity).includes(steamId)) return identity;
+            if (identity.desktopSteamIds?.includes(steamId)) {
+                (identity.linkedDesktopSteamIds ??= []).push(steamId);
+            } else if (identity.pendingProfileSteamId === steamId && !identity.webProfileLink) {
+                const owner = webProfileOwner(data, steamId);
+                if (!owner || Object.values(data.identities).some(i => i.webProfileLink?.steamId === steamId))
+                    throw new Error('steam_identity_in_use');
+                if (Object.values(data.memberships).some(m => m.sessionId === roomSessionId &&
+                    m.identityId === owner.identityId && (!m.leftAt || m.blockedAt)))
+                    throw new Error('steam_profile_in_room');
+                identity.webProfileLink = { steamId, identityId: owner.identityId };
+                for (const profile of Object.values(data.identities)) {
+                    if (profile.pendingProfileSteamId === steamId) delete profile.pendingProfileSteamId;
+                }
+            } else throw new Error('game_binding_required');
+            identity.updatedAt = this.now();
+            return identity;
+        });
+    }
+
+    // Sharing a Steam-only game profile does not move credentials or sessions.
+    skinProfileId(identity: IdentityRecord, steamId: string): string {
+        const link = identity.webProfileLink;
+        if (link?.steamId === steamId) {
+            const owner = this.getIdentity(link.identityId);
+            if (!owner || !isVerifiedSteamIdentity(owner, steamId)) throw new Error('game_binding_required');
+            return owner.playerProfileId || owner.identityId;
+        }
+        return identity.playerProfileId || identity.identityId;
+    }
+
+    findLinkedProfile(steamId: string) {
+        return Object.values(this.store.snapshot().identities).find(i => linkedProfileIds(i).includes(steamId));
     }
 
     archiveKeys(identityId: string) {
@@ -363,12 +411,12 @@ export class LobbyIdentityService {
         const image = isDesktopAvatar(jpeg) ? jpeg : undefined;
         if (!image && jpeg !== null) throw new Error('avatar_invalid');
         const current = this.getIdentity(identityId);
-        if (!current || !isVerifiedSteamIdentity(current, steamId)) throw new Error('game_binding_required');
+        if (!canPlay(current, steamId)) throw new Error('game_binding_required');
         if (!current.steamAvatarEnabled) throw new Error('steam_avatar_disabled');
         if (current.steamAvatarJpegs?.[steamId] === image) return current;
         return this.store.mutate(data => {
             const identity = data.identities[identityId];
-            if (!identity || !data.accounts[identityId]?.enabled || !isVerifiedSteamIdentity(identity, steamId))
+            if (!identity || !data.accounts[identityId]?.enabled || !canPlay(identity, steamId))
                 throw new Error('game_binding_required');
             if (!identity.steamAvatarEnabled) throw new Error('steam_avatar_disabled');
             if (!image) {
@@ -391,14 +439,15 @@ export class LobbyIdentityService {
         if (!Array.isArray(steamIds)) return undefined;
         const requested = new Set(steamIds.slice(0, 128).map(strictSteamId).filter((id): id is string => !!id));
         const data = this.store.snapshot();
-        const entries: [string, string][] = [];
+        const names = new Map<string, string>();
         for (const identity of Object.values(data.identities)) {
             if (!identity.customDisplayName || !data.accounts[identity.identityId]?.enabled) continue;
-            for (const steamId of requested) {
-                if (isVerifiedSteamIdentity(identity, steamId)) entries.push([steamId, identity.displayName]);
+            for (const steamId of linkedProfileIds(identity)) {
+                if (requested.has(steamId) && (!names.has(steamId) || identity.webProfileLink?.steamId === steamId))
+                    names.set(steamId, identity.displayName);
             }
         }
-        return Object.fromEntries(entries);
+        return Object.fromEntries(names);
     }
 
     gameAccountIds(steamIds: readonly unknown[], profiles?: Map<string, string>): Record<string, string | null> {
@@ -407,11 +456,11 @@ export class LobbyIdentityService {
         const data = this.store.snapshot();
         for (const identity of Object.values(data.identities)) {
             if (!data.accounts[identity.identityId]?.enabled) continue;
-            for (const id of requested) {
-                if (isVerifiedSteamIdentity(identity, id)) {
-                    result[id] = identity.identityId;
-                    if (identity.playerProfileId) profiles?.set(id, identity.playerProfileId);
-                }
+            for (const id of linkedProfileIds(identity)) {
+                if (!requested.has(id) || (result[id] && identity.webProfileLink?.steamId !== id)) continue;
+                result[id] = identity.identityId;
+                const owner = identity.webProfileLink?.steamId === id ? data.identities[identity.webProfileLink.identityId] : identity;
+                if (owner.playerProfileId || owner !== identity) profiles?.set(id, owner.playerProfileId || owner.identityId);
             }
         }
         return result;
@@ -751,8 +800,8 @@ export class LobbyIdentityService {
         const bound = new Set<string>();
         for (const identity of Object.values(snapshot.identities)) {
             if (!snapshot.accounts[identity.identityId]?.enabled) continue;
-            for (const steamId of requested) {
-                if (isVerifiedSteamIdentity(identity, steamId)) bound.add(steamId);
+            for (const steamId of linkedProfileIds(identity)) {
+                if (requested.has(steamId)) bound.add(steamId);
             }
         }
         return Object.fromEntries([...requested].map(id => [id, bound.has(id)]));

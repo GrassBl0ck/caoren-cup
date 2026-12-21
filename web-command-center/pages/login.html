@@ -21,17 +21,21 @@
       <section id="account-auth" class="account-card" aria-labelledby="auth-title">
         <h2 id="auth-title">登录草台杯</h2>
         <div class="auth-tabs" aria-label="账户操作">
+          <!-- web-players:start -->
           <button type="button" id="game-login-tab" data-auth-tab="game" aria-pressed="false" hidden>游戏码登录</button>
+          <!-- web-players:end -->
           <button type="button" data-auth-tab="login" aria-pressed="true">邮箱登录</button>
           <button type="button" data-auth-tab="register" aria-pressed="false">注册</button>
           <button type="button" data-auth-tab="reset-password" aria-pressed="false">找回密码</button>
         </div>
+        <!-- web-players:start -->
         <form method="post" id="game-login-form" data-auth-panel="game" hidden>
           <p class="muted">在普通服的游戏聊天框输入 <code>/ccbind</code>，把收到的登录码填在这里。不用注册。</p>
           <label>一次性登录码<input name="code" autocomplete="one-time-code" maxlength="6" minlength="6" required placeholder="6 位游戏登录码" spellcheck="false" autocapitalize="characters"></label>
           <button class="primary-button wide" type="submit">进入草台杯</button>
           <a id="steam-login" href="/api/steam-auth/web/start" hidden>暂时进不了游戏？通过 Steam 官方验证</a>
         </form>
+        <!-- web-players:end -->
         <form method="post" id="login-form" data-auth-panel="login">
           <label>邮箱<input name="email" type="email" autocomplete="username" maxlength="254" required placeholder="注册时验证的邮箱"></label>
           <label>密码<input name="password" type="password" autocomplete="current-password" maxlength="128" required placeholder="输入密码"></label>

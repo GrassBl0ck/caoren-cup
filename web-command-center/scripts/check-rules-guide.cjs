@@ -12,8 +12,10 @@ for (const id of ['rules-join', 'rules-modes', 'rules-cs2', 'rules-conduct', 'ru
 }
 for (const text of [
   '邮箱注册与登录',
-  '<code>/ccbind</code>',
-  '忘记密码可在首页用邮箱验证码重设',
+  '打开客户端点「进入游戏」',
+  '「绑定此账号」',
+  '从客户端进服',
+  '在客户端点「登录或注册」',
   '不平衡竞技',
   '卧底模式',
   '<code>/sp r</code>',
@@ -35,6 +37,7 @@ for (const obsolete of ['邀请码', '!cccode', '!ccbind 绑定码', '/cclogin',
   assert.ok(!html.includes(obsolete), `赛前指引仍包含旧登录文案：${obsolete}`);
 }
 
+assert.doesNotMatch(html, /\/ccbind|游戏码登录|网页参赛|网页版|用 Steam 连接|只用于参赛|请先验证当前 Steam/);
 assert.match(html, /href="\/downloads\/caoren-cup-full-rules\.pdf"/);
 for (const mode of ['competitive', 'undercover', 'ability', 'rush', 'duel', 'unbalanced', 'chaos', 'random', 'deathmatch', 'warmup']) {
   assert.ok(html.includes(`id="guide-${mode}"`), `缺少桌面客户端直达的模式指引：${mode}`);
@@ -55,4 +58,20 @@ assert.ok(
 const download = fs.readFileSync(path.join(publicDir, 'index.html'), 'utf8');
 assert.ok(download.includes('下载后运行 MSI'), '客户端下载页缺少安装步骤');
 assert.ok(download.includes('href="/rules.html#rules-join"'), '客户端下载页应直达赛前指引');
+const downloadOnly = fs.readFileSync(path.join(publicDir, '..', 'pages', 'download-only.html'), 'utf8');
+for (const token of [
+  'href="/downloads/caotai-cup-setup.msi" download',
+  '下载 Windows 客户端（推荐）', '{{installerVersion}}', ' · {{installerSize}}',
+  '<!-- incremental-update-link -->', 'href="/rules.html#rules-join"', 'href="/privacy.html"',
+]) assert.equal(downloadOnly.split(token).length, 2, '下载页缺少或重复替换标记：' + token);
+assert.deepEqual([...downloadOnly.matchAll(/<script\b[^>]*src="([^"]+)"/g)].map(m => m[1]), ['/js/client-theme.js']);
+for (const page of [downloadOnly, html, ...['desktop-update.html', 'privacy.html'].map(file => fs.readFileSync(path.join(publicDir, file), 'utf8'))]) {
+  assert.doesNotMatch(page, /(?:href|src)="\/(?:login|room|phase|skins|profile|cs|api\/steam-auth)\b|\/ccbind|steam:\/\/connect|游戏码登录|使用网页端|复制连接指令/);
+}
+for (const name of ['login', 'profile']) {
+  const template = fs.readFileSync(path.join(publicDir, '..', 'pages', name + '.html'), 'utf8');
+  const desktop = template.replace(/<!-- web-players:start -->[\s\S]*?<!-- web-players:end -->/g, '');
+  assert.doesNotMatch(desktop, /游戏码登录|id="steam-login"|href="\/room"|id="game-login-form"/);
+  assert.ok(desktop.includes(name === 'login' ? 'id="register-form"' : 'id="account-settings"'));
+}
 console.log('rules guide contract checks passed');

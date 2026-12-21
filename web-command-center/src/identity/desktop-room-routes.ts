@@ -1,4 +1,4 @@
-import { canConfirmSeat, canPlay, playIds } from './desktop-play';
+import { canConfirmSeat, canPlay, linkedProfileIds, playIds } from './desktop-play';
 import { resolveRoomName } from './room-names';
 import { gameAvatars, syncSavedGameAvatar, validateAvatarJpeg } from '../game-avatars';
 import { profileSyncEnabled } from './game-profile-sync';
@@ -13,7 +13,7 @@ import { supportsFormalMatchMode } from '../match-runtime-types';
 import { sanitizeForPublic } from '../player-utils';
 import { GamePhase, type GameModeId, type GameSession, type Player } from '../types';
 import type { LobbyIdentityService } from './identity-service';
-import { isVerifiedSteamIdentity, verifiedSteamIds, type LobbyMembershipRecord } from './identity-types';
+import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord, type LobbyMembershipRecord } from './identity-types';
 
 interface DesktopRoomDependencies {
     service: LobbyIdentityService;
@@ -32,6 +32,23 @@ const prefix = '/api/player-center/desktop-room';
 const playerPrefix = '/api/player-center/room';
 const canAuthenticateSteam = (steamId: unknown): steamId is string =>
     typeof steamId === 'string' && /^7656119\d{10}$/.test(steamId);
+
+function bindingSummary(identity: IdentityRecord, playerOnly = false) {
+    const verified = verifiedSteamIds(identity);
+    const desktop = !playerOnly && process.env.CAOREN_DESKTOP_PLAY === '1';
+    return {
+        boundSteamIds: playerOnly ? verified : playIds(identity),
+        verifiedSteamIds: verified,
+        profileSteamIds: desktop ? playIds(identity) : verified,
+        linkedSteamIds: desktop ? linkedProfileIds(identity) : verified,
+        pendingProfileSteamId: desktop ? identity?.pendingProfileSteamId : undefined,
+    };
+}
+
+function canSetPreferences(identity: IdentityRecord, steamId: string, playerOnly = false) {
+    return !playerOnly && process.env.CAOREN_DESKTOP_PLAY === '1'
+        ? canPlay(identity, steamId) : isVerifiedSteamIdentity(identity, steamId);
+}
 
 export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependencies): void {
     const force = new ForceRoomReady();
@@ -52,8 +69,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (!identity) return fail(res, 401, 'account_unavailable');
         res.setHeader('Cache-Control', 'no-store');
         return res.json({ success: true, ageConfirmed: !!dep.service.getLoginAccount(account.identityId)?.age14ConfirmedAt, identityId: account.identityId, name: identity.displayName,
-            boundSteamIds: account.playerOnly ? verifiedSteamIds(identity) : playIds(identity),
-            verifiedSteamIds: verifiedSteamIds(identity),
+            ...bindingSummary(identity, account.playerOnly),
             canHost: !account.playerOnly && desktopRoomAdmins.allows(account.identityId, dep.service),
             steamAvatarEnabled: identity.steamAvatarEnabled === true, avatarLogo: identity.avatarLogo, avatarJpeg: identity.avatarJpeg, guidePending: identity.desktopRoomGuide === 'pending' });
     });
@@ -116,10 +132,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             playerId: player?.playerId,
             selectedSteamId: player?.steamId,
             // findSeat has already checked current membership for this exact snapshot.
-            ...(req.path === prefix && {
-                boundSteamIds: account.playerOnly ? verifiedSteamIds(identity) : playIds(identity),
-                verifiedSteamIds: verifiedSteamIds(identity),
-            }),
+            ...(req.path === prefix && bindingSummary(identity, account.playerOnly)),
             actionReminder: req.path === prefix ? roomActionReminder(room, player) : undefined,
             state,
             profile: { name: identity?.displayName, avatarJpeg: identity?.avatarJpeg, avatarLogo: identity?.avatarLogo, steamAvatarEnabled: identity?.steamAvatarEnabled === true },
@@ -134,7 +147,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (!account) return;
         const steamId = req.body?.steamId;
         const identity = dep.service.getIdentity(account.identityId);
-        if (!identity || !canAuthenticateSteam(steamId) || !isVerifiedSteamIdentity(identity, steamId))
+        if (!identity || !canAuthenticateSteam(steamId) || !canSetPreferences(identity, steamId, account.playerOnly))
             return fail(res, 403, 'game_binding_required');
         if (!updateSkillKeys(dep.service, account.identityId, steamId, req.body.keys))
             return fail(res, 400, 'invalid_skill_keys');
@@ -146,7 +159,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (!account) return;
         const steamId = req.body?.steamId;
         const identity = dep.service.getIdentity(account.identityId);
-        if (!identity || !canAuthenticateSteam(steamId) || !isVerifiedSteamIdentity(identity, steamId))
+        if (!identity || !canAuthenticateSteam(steamId) || !canSetPreferences(identity, steamId, account.playerOnly))
             return fail(res, 403, 'game_binding_required');
         try {
             if (!identity.steamAvatarEnabled) return fail(res, 403, 'steam_avatar_disabled');

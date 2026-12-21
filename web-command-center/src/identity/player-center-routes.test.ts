@@ -201,6 +201,8 @@ test('bootstrap ticket creates an HttpOnly browser session and current identity 
             ageConfirmed: true,
             hasSteamBinding: true,
             hasVerifiedSteamBinding: true,
+            desktopPlayEnabled: false,
+            hasLinkedSteamProfile: true,
             hasPendingDesktopBinding: false,
         },
         matchStatus: 'started',

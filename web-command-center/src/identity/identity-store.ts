@@ -1,4 +1,4 @@
-import { validatePlayIdentities } from './desktop-play';
+import { revokeObsoleteLinks, validatePlayIdentities } from './desktop-play';
 import fs from 'node:fs';
 import path from 'node:path';
 import { protectPrivateFile, writePrivateFile } from './private-store-files';
@@ -29,6 +29,7 @@ const omitLegacyMembershipAuthFields = (data: IdentityStoreData): IdentityStoreD
 function eraseFromStore(data: IdentityStoreData, id: string) {
     delete data.accounts[id];
     delete data.identities[id];
+    revokeObsoleteLinks(data);
     if (data.friendLinks) delete data.friendLinks[id];
     for (const [key, member] of Object.entries(data.memberships)) {
         if (member.identityId === id) delete data.memberships[key];
@@ -371,6 +372,7 @@ export class IdentityStore {
         const operation = this.writeChain.then(async () => {
             const draft = cloneData(this.data);
             result = mutator(draft);
+            revokeObsoleteLinks(draft);
             validatePlayIdentities(draft);
             omitLegacyMembershipAuthFields(draft);
             await this.persist(draft);

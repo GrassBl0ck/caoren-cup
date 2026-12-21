@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>草台杯客户端下载</title>
+  <link rel="icon" href="/assets/brand-icon.png">
+  <style>
+    :root { font-family: var(--cc-font); background: var(--cc-paper); color: var(--cc-ink); }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; min-height: 100svh; display: grid; grid-template-rows: 1fr auto; }
+    main { align-self: center; justify-self: center; padding: 36px 20px; width: min(100%, 400px); text-align: center; }
+    h1 { margin: 0 0 42px; }
+    h1 img { display: block; width: min(100%, 260px); height: auto; margin: auto; }
+    .download { display: inline-block; border-radius: var(--cc-radius); padding: 16px 32px; background: var(--cc-signal); color: var(--cc-signal-ink); text-decoration: none; font-weight: 750; }
+    .download:hover { background: var(--cc-signal-hover); }
+    a:focus-visible { outline: 2px solid var(--cc-focus); outline-offset: 5px; }
+    .details { color: var(--cc-muted); font-size: .875rem; margin: 14px 0 0; }
+    .notice { margin: 24px 0 0; color: var(--cc-ink-2); font-size: .9375rem; line-height: 1.8; text-align: center; }
+    .notice a, .web-entry { color: var(--cc-focus); text-underline-offset: .2em; }
+    .web-entry { border: 0; padding: .25rem; background: none; text-decoration: underline; font: inherit; font-size: .875rem; cursor: pointer; }
+    footer { display: flex; align-items: center; flex-wrap: wrap; justify-content: center; gap: 8px 20px; padding: 20px; }
+    footer a { color: var(--cc-muted); font-size: .75rem; text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+  <link rel="stylesheet" href="/css/client-theme.css">
+  <script src="/js/client-theme.js"></script>
+</head>
+<body>
+  <main>
+    <h1><img src="/assets/brand.png" alt="草台杯"></h1>
+    <a class="download" href="/downloads/caotai-cup-setup.msi" download>下载 Windows 客户端（推荐）</a>
+    <p class="details">客户端{{installerVersion}} · Windows x64 · MSI · {{installerSize}}</p>
+    <!-- incremental-update-link -->
+    <p class="notice">安装后，打开客户端点「开始教程」。</p>
+    <p class="details"><a class="web-entry" href="/rules.html#rules-join">使用指引</a></p>
+  </main>
+  <footer>
+    <button id="theme-toggle" type="button" hidden>浅色模式</button>
+    <a href="https://beian.miit.gov.cn/" rel="noreferrer">冀ICP备2026043660号-1</a>
+    <a href="https://beian.mps.gov.cn/#/query/webSearch?code=13102402000558" rel="noreferrer">冀公网安备13102402000558号</a>
+    <a href="/privacy.html">隐私说明</a>
+  </footer>
+</body>
+</html>

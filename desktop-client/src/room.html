@@ -33,7 +33,9 @@
         <div role="status">
           <strong id="account-steam-name">正在检测…</strong>
           <span id="account-steam-id" hidden></span>
+          <span id="account-bind-status" hidden></span>
         </div>
+        <button id="account-bind" type="button" hidden>绑定此账号</button>
       </div>
       <button id="account" type="button">登录或注册</button>
       <button id="profile" type="button" hidden>昵称与头像</button>
@@ -179,7 +181,7 @@
     </div>
     <div class="key-footnote">
       <p id="key-sync-note">下次从客户端启动 CS2 时生效。</p>
-      <button id="key-sync-profile" type="button" hidden>去验证</button>
+      <button id="key-sync-profile" type="button" hidden>绑定此账号</button>
     </div>
   </dialog>
   <dialog id="force-dialog" aria-labelledby="force-title">
@@ -226,7 +228,7 @@
       <p>这里只修改你在草台杯显示的头像，不会改变 Steam 个人资料。</p>
       <label class="profile-field">游戏昵称<input id="profile-name" maxlength="32" autocomplete="nickname"></label>
       <p id="profile-message" role="status"></p>
-      <button id="profile-verify" type="button" hidden>去账户资料验证</button>
+      <button id="profile-verify" type="button" hidden>绑定此账号</button>
     </div>
     <div class="dialog-actions"><button id="profile-cancel" type="button">取消</button><button id="profile-save" class="primary" type="button">保存</button></div>
   </dialog>

@@ -1,7 +1,6 @@
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Modules.Extensions;
 using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCupPlugin;
@@ -9,11 +8,9 @@ namespace CaorenCupPlugin;
 public partial class CaorenCupPlugin
 {
     private const double BindingReminderInterval = 8;
-    private const string BindingHudLayout = "panorama/layout/custom_game/caoren_binding_hud.xml";
     private readonly Dictionary<string, bool> _bindingStatus = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double> _nextBindingReminder = new(StringComparer.Ordinal);
     private string? _bindingReminderMatchId;
-    private CCSCustomHudLayout? _bindingHud;
 
     private static string DescribeLobbyReminder(LobbyReminderMode mode) => mode switch
     {
@@ -33,7 +30,7 @@ public partial class CaorenCupPlugin
             return;
         }
 
-        RemoveBindingHud();
+        _nextBindingReminder.Clear();
         EnforceTeamAssignments();
     }
 
@@ -76,7 +73,6 @@ public partial class CaorenCupPlugin
             {
                 if (_nextBindingReminder.Remove(steamId))
                 {
-                    SetBindingHudVisible(player, false);
                     CaorenCupChat.PrintToChat(player, "CS 游戏身份已确认。");
                     bindingCompleted = true;
                 }
@@ -85,32 +81,11 @@ public partial class CaorenCupPlugin
 
             if (player.Team != CsTeam.Spectator) player.ChangeTeam(CsTeam.Spectator);
             if (!_bindingStatus.ContainsKey(steamId)) continue;
-            SetBindingHudVisible(player, true);
             var now = Server.EngineTime;
             if (now < _nextBindingReminder.GetValueOrDefault(steamId)) continue;
             _nextBindingReminder[steamId] = now + BindingReminderInterval;
-            CaorenCupChat.PrintToChat(player, "绑定账号后即可加入队伍。输入 /ccbind bind 获取绑定码，按屏幕中央指引完成绑定。");
+            CaorenCupChat.PrintToChat(player, "请在客户端点「绑定此账号」，再从客户端进入服务器。确认后就能加入队伍。");
         }
         if (bindingCompleted) EnforceTeamAssignments();
-    }
-
-    private void SetBindingHudVisible(CCSPlayerController player, bool visible)
-    {
-        if (_bindingHud is not { IsValid: true })
-        {
-            if (!visible) return;
-            _bindingHud = Utilities.CreateEntityByName<CCSCustomHudLayout>("custom_hud_layout");
-            if (_bindingHud is null) return;
-            _bindingHud.StrLayout = BindingHudLayout;
-            _bindingHud.DispatchSpawn();
-        }
-        _bindingHud.SetHasClassForPlayer(player, "binding_hud", "Hidden", !visible);
-    }
-
-    private void RemoveBindingHud()
-    {
-        if (_bindingHud is { IsValid: true }) _bindingHud.Remove();
-        _bindingHud = null;
-        _nextBindingReminder.Clear();
     }
 }

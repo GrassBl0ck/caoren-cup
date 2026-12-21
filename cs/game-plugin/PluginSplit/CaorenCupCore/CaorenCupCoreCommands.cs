@@ -95,7 +95,7 @@ public sealed partial class CaorenCupCorePlugin
         CaorenCupChat.PrintHelpToChat(player, "/info <模块名>：查看功能用法；模块名见 /status");
         CaorenCupChat.PrintHelpToChat(player, "/info_cast <模块名>：向全服广播玩法说明（管理员）");
         CaorenCupChat.PrintHelpToChat(player, "=== 杂项 ===");
-        CaorenCupChat.PrintHelpToChat(player, "/ccbind : 获取网页登录码；/ccbind bind : 绑定已有账号");
+        CaorenCupChat.PrintHelpToChat(player, "绑定 Steam：在草台杯客户端点「绑定此账号」");
         CaorenCupChat.PrintHelpToChat(player, "/ccstate : 查看网页指挥台连接状态");
         CaorenCupChat.PrintHelpToChat(player, "/ccsnapshot : 手动推送一次网页比赛快照");
         if (HasRoot(player))

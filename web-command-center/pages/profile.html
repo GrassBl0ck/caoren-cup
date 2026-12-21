@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="form-action 'none'"><meta name="viewport" content="width=device-width, initial-scale=1"><title>[草台杯] 个人资料</title><link rel="icon" type="image/png" href="/assets/brand-icon.png"><link rel="stylesheet" href="/css/portal.css"><script defer src="/js/portal.js?v=2.8.9-game-code"></script>
   <link rel="stylesheet" href="/css/client-theme.css">
   <script src="/js/client-theme.js"></script>
-</head><body data-page="profile"><div class="portal-shell"><header class="portal-header"><a class="portal-brand" href="/"><img src="/assets/brand.png" alt="草台杯" width="106" height="34"></a><nav class="board-navigation"><a href="/room" id="browser-room-link">参赛房间</a><button id="logout" type="button">退出登录</button><button id="theme-toggle" type="button" hidden>浅色模式</button></nav></header><main><noscript>请启用 JavaScript 后重试账户操作。</noscript><p id="auth-message" class="form-message" role="status"></p><section id="board-picker"><h1>你好，<span id="account-name">玩家</span></h1>        <section class="account-settings" id="account-settings"><h2>个人资料与游戏身份</h2>
+</head><body data-page="profile"><div class="portal-shell"><header class="portal-header"><a class="portal-brand" href="/"><img src="/assets/brand.png" alt="草台杯" width="106" height="34"></a><nav class="board-navigation"><!-- web-players:start --><a href="/room" id="browser-room-link">参赛房间</a><!-- web-players:end --><button id="logout" type="button">退出登录</button><button id="theme-toggle" type="button" hidden>浅色模式</button></nav></header><main><noscript>请启用 JavaScript 后重试账户操作。</noscript><p id="auth-message" class="form-message" role="status"></p><section id="board-picker"><h1>你好，<span id="account-name">玩家</span></h1>        <section class="account-settings" id="account-settings"><h2>个人资料与游戏身份</h2>
           <section id="age-confirmation" hidden><h3>进入房间前确认年龄</h3><p>草台杯仅向已满 14 周岁的玩家开放，无需提供生日或证件。</p><button type="button" id="confirm-age" class="primary-button">确认我已满 14 周岁</button></section>
           <div class="settings-grid">
             <section><h3>账户邮箱</h3><p id="login-name-status" class="muted"></p></section>
@@ -22,9 +22,10 @@
                 <button class="secondary-button" type="submit">验证并绑定邮箱</button>
               </form>
             </section>
-            <details class="game-identity"><summary>CS 游戏身份与绑定码</summary><p id="steam-status" class="muted"></p>
+            <details class="game-identity" id="game-identity"><summary>Steam 账号</summary><p id="steam-status" class="muted"></p>
+              <!-- legacy-bind:start -->
               <form method="post" id="bind-steam-form" hidden><p class="muted">进入草台杯 CS2 服务器，在聊天栏输入 <code>/ccbind bind</code>，再将一次性绑定码填在这里。</p><label>一次性绑定码<input name="code" autocomplete="one-time-code" maxlength="16" required></label><button class="secondary-button" type="submit">绑定 CS 游戏身份</button></form>
-              <p class="small-note">桌面客户端里的「绑定此账号」只用于参赛。</p>
+              <!-- legacy-bind:end -->
             </details>
           </div>
           <details class="account-section" id="device-settings"><summary>记住的设备</summary><div id="device-list" aria-live="polite"></div></details>

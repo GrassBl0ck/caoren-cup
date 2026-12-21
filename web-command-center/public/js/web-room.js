@@ -21,6 +21,21 @@ const reasons = {
 };
 let room, server, bindings, busy = false, refreshing, requested = false, archiveRequest = 0;
 
+// The web room only lists verified accounts. A desktop player may already have bound one.
+let pendingFor;
+async function desktopBindingPending(next, accounts) {
+  if (accounts.steamIds.length || next.playerId) {
+    pendingFor = undefined;
+    return false;
+  }
+  if (pendingFor && pendingFor.identityId === next.identityId) return pendingFor.pending;
+  const { profile } = await request('/api/player-center/me').catch(() => ({}));
+  if (!profile) return false;
+  const pending = profile.desktopPlayEnabled === true && profile.hasPendingDesktopBinding === true;
+  pendingFor = { identityId: next.identityId, pending };
+  return pending;
+}
+
 function element(tag, label) {
   const node = document.createElement(tag);
   node.textContent = label;
@@ -65,13 +80,15 @@ function render() {
   const lobby = state.phase === 'Lobby';
   const ids = bindings.steamIds;
   const select = byId('steam');
+  const placeholder = ids.length ? '请选择本场账号' : bindings.pendingDesktop ? '已在客户端绑定' : '尚未绑定 Steam 账号';
   const choice = room.selectedSteamId || (ids.includes(select.value) && select.value) || (ids.length === 1 ? ids[0] : '');
-  if ([...select.options].map(o => o.value).join(',') !== ['', ...ids].join(',') || !select.length) {
-    select.replaceChildren(new Option(ids.length ? '请选择本场账号' : '尚未绑定 Steam 账号', ''), ...ids.map(id => new Option(id, id)));
+  if ([...select.options].map(o => o.value).join(',') !== ['', ...ids].join(',') || select.options[0]?.text !== placeholder) {
+    select.replaceChildren(new Option(placeholder, ''), ...ids.map(id => new Option(id, id)));
   }
   select.value = choice;
   select.disabled = busy || !!self || !ids.length;
   byId('bind').hidden = !!self || !bindings.available;
+  byId('bind').textContent = bindings.pendingDesktop ? '验证其他 Steam 账号' : '通过 Steam 验证新账号';
   byId('join').hidden = !!self || !lobby;
   byId('join').disabled = busy || !choice;
   byId('ready').hidden = !self || !lobby;
@@ -86,7 +103,8 @@ function render() {
   const roomHint = byId('room-next');
   let hint = '';
   if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
-  else if (!ids.length) hint = '先验证比赛要用的 Steam 账号。';
+  else if (bindings.pendingDesktop) hint = '已可在客户端参赛。要用网页参赛，请先从客户端进服一次。';
+  else if (!ids.length) hint = bindings.available ? '请通过 Steam 官方验证选择参赛账号。' : '请到账户资料绑定参赛账号。';
   else if (!self) hint = choice ? '核对当前 Steam 账号，点「加入比赛」报名。' : '请选择本场使用的 Steam 账号。';
   else if (lobby) hint = self.lobbyReady ? '已准备，等房主开始分队。' : '你已加入，点「准备」告诉房主。';
   if (roomHint.textContent !== hint) roomHint.textContent = hint;
@@ -134,12 +152,13 @@ function render() {
 function refresh() {
   if (refreshing) return refreshing;
   refreshing = Promise.all([request(roomApi), request(bindApi), request('/api/public/server-status').catch(() => null)])
-    .then(([next, accounts, status]) => {
+    .then(async ([next, accounts, status]) => {
+      accounts.pendingDesktop = await desktopBindingPending(next, accounts);
       if (room?.state.matchId !== next.state.matchId || room?.identityId !== next.identityId) requested = false;
       const leavingLobby = room?.state.sessionId === next.state.sessionId && room.state.phase === 'Lobby' && next.state.phase !== 'Lobby';
       room = next; bindings = accounts; server = status;
       if (leavingLobby && room.playerId && !document.hidden) location.assign('/phase');
-      byId('sync').textContent = !accounts.available && !accounts.steamIds.length ? 'Steam 网页验证暂不可用，也可在账户资料中通过游戏码绑定。' : '';
+      byId('sync').textContent = '';
       render();
     }).catch(() => { byId('sync').textContent = '房间状态读取失败，正在重新连接。'; })
     .finally(() => { refreshing = undefined; });
@@ -270,7 +289,7 @@ async function start() {
   }
   await refresh();
   if (location.hash === '#connection' && !byId('connection').hidden) byId('connection').scrollIntoView();
-  window.addEventListener('focus', refresh);
+  window.addEventListener('focus', () => { pendingFor = undefined; void refresh(); });
   setInterval(() => { if (!document.hidden && !busy) void refresh(); }, 3500);
 }
 void start();

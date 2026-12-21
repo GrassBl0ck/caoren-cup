@@ -7,6 +7,72 @@ import { once } from 'node:events';
 import type { AddressInfo } from 'node:net';
 import express from 'express';
 import { registerBoardPages } from './portal-routes';
+import { desktopVersion, webPlayersEnabled } from './web-player-access';
+
+test('pausing browser play removes public entry points and rejects old sessions without breaking the desktop or downloads', async t => {
+    const previous = process.env.CAOREN_WEB_PLAYERS;
+    t.after(() => {
+        if (previous === undefined) delete process.env.CAOREN_WEB_PLAYERS;
+        else process.env.CAOREN_WEB_PLAYERS = previous;
+    });
+    process.env.CAOREN_WEB_PLAYERS = '0';
+    const app = express();
+    const pagesDirectory = path.resolve(__dirname, '..', 'pages');
+    const fixture = path.join(pagesDirectory, 'profile.html');
+    registerBoardPages(app, {
+        service: { getLoginAccount: () => ({ enabled: true, updatedAt: 1 }), getIdentity: () => ({}) } as any,
+        sessions: { use: async () => ({ identityId: 'fixture', accountUpdatedAt: 1 }) } as any,
+        pagesDirectory, installerPath: fixture, incrementalUpdatePath: fixture, installerVersion: '2.8.11',
+    });
+    app.use(express.static(path.join(pagesDirectory, '../public')));
+    app.use((_req, res) => res.sendStatus(204));
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const request = (route: string, headers = {}, method = 'GET') => fetch(origin + route, {
+        method, headers: { cookie: 'caoren_player_center=fixture', ...headers }, redirect: 'manual',
+    });
+    const desktop = { 'user-agent': 'Electron/45 CaorenCupDesktopClient/2.8.11' };
+    assert.equal(webPlayersEnabled(), false);
+    assert.equal(desktopVersion(desktop), '2.8.11');
+    for (const route of ['/', '/index.html?next=room']) {
+        const html = await (await request(route)).text();
+        assert.match(html, /下载 Windows 客户端/);
+        assert.match(html, /使用指引/);
+        assert.match(html, /隐私说明/);
+        assert.match(html, /\/desktop-update/);
+        assert.doesNotMatch(html, /登录|网页端|steam:\/\/|\/room|\/login|portal\.js|复制连接|\/skins/i);
+    }
+    for (const route of ['/login?next=cs', '/cs.html', '/room/', '/phase', '/skins', '/profile', '/%69ndex.html',
+        '/admin', '/api/steam-auth/web/start', '/api/steam-auth/callback']) {
+        const res = await request(route);
+        assert.equal(res.status, 303, route);
+        assert.equal(res.headers.get('location'), '/');
+    }
+    for (const route of ['/api/player-center/me', '/api/player-center/room', '/api/player-center/match/archive',
+        '/api/desktop-auth/account-login', '/api/account-auth/login', '/api/account-auth/register', '/api/mc/info']) {
+        assert.equal((await request(route, {}, 'POST')).status, 403, route);
+    }
+    assert.equal((await request('/api/player-center/me')).status, 403);
+    assert.equal((await request('/api/account-auth/game-login', desktop, 'POST')).status, 403);
+    assert.equal((await request('/api/player-center/me', { 'x-caoren-desktop-version': '2.8.11' })).status, 204);
+    assert.equal((await request('/api/plugin/heartbeat', {}, 'POST')).status, 204);
+    for (const path of ['/rules.html', '/privacy.html', '/api/public/desktop-installer', '/desktop-update',
+        '/downloads/caotai-cup-update.exe', '/downloads/caotai-cup-setup.msi']) {
+        assert.equal((await request(path)).status, 200, path);
+    }
+    const login = await (await request('/', desktop)).text();
+    assert.match(login, /id="login-form"/);
+    assert.doesNotMatch(login, /id="game-login|id="steam-login/);
+    const profile = await (await request('/profile', desktop)).text();
+    assert.doesNotMatch(profile, /browser-room-link/);
+    assert.equal((await request('/cs?desktopHost=1', desktop)).status, 200);
+    process.env.CAOREN_WEB_PLAYERS = '1';
+    assert.match(await (await request('/')).text(), /使用网页端/);
+    assert.match(await (await request('/login')).text(), /game-login-form/);
+    assert.equal((await request('/room')).status, 200);
+});
 
 test('public downloads and existing desktop pages share URLs without sharing presentation or authority', async (t) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'caotai-download-'));

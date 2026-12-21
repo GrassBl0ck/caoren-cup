@@ -8,6 +8,34 @@ const publicServer = {
 };
 const lookup = async () => [{ address: '192.0.2.18', family: 4 }];
 
+test('play preparation is awaited after resolution; switching Steam or cancelling prevents dispatch', async () => {
+  const order = [];
+  const id = '76561198000000001';
+  let current = id;
+  const controller = new AbortController();
+  const steam = {
+    inspect: async () => ({ ok: true, running: true, steamId: current }),
+    lookup: async () => { order.push('resolve'); return [{ address: '192.0.2.42' }]; },
+    preparePlay: async steamId => {
+      await new Promise(resolve => setImmediate(resolve));
+      order.push(steamId);
+    },
+  };
+  const join = () => connectGameServer({ openExternal: async () => order.push('dispatch') },
+    'steam://connect/example.invalid:39841', steam, id, controller.signal);
+  assert.equal((await join()).ok, true);
+  assert.deepEqual(order, ['resolve', id, 'dispatch']);
+  order.length = 0;
+  steam.lookup = async () => { current = '76561198000000002'; return [{ address: '192.0.2.42' }]; };
+  assert.equal((await join()).reason, 'match_steam_locked');
+  assert.deepEqual(order, []);
+  current = id;
+  steam.lookup = async () => [{ address: '192.0.2.42' }];
+  steam.preparePlay = async () => { controller.abort(); };
+  assert.equal((await join()).reason, 'game_connect_cancelled');
+  assert.deepEqual(order, []);
+});
+
 test('quick play uses the configured server with the active Steam account and prepares workshop resources', async () => {
   const events = [];
   const steam = {

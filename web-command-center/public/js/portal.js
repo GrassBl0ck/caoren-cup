@@ -49,9 +49,9 @@
       var error = new Error(messages[data.error] || '操作未能完成，请检查信息后重试。');
       error.status = response.status;
       if (url === '/api/account-auth/game-login' && data.error === 'steam_identity_in_use')
-        error.message = '这个 Steam 账号只登记了参赛。请用原邮箱登录，在账户资料中用 /ccbind bind 完成验证。';
+        error.message = '请用原邮箱登录。如果已在客户端绑定，请从客户端连接一次游戏服。';
       if (url === '/api/player-center/account/steam' && ['game_code_invalid', 'game_code_invalid_or_expired'].includes(data.error))
-        error.message = '绑定码不正确或已过期，请在游戏里输入 /ccbind bind 获取新码。';
+        error.message = '绑定码不正确或已过期，请重新获取。';
       throw error;
     }
     return data;
@@ -68,6 +68,33 @@
     document.querySelectorAll('[data-auth-panel]').forEach(function (panel) { panel.hidden = panel.dataset.authPanel !== tab; });
     document.querySelectorAll('[data-auth-tab]').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.authTab === tab)); });
     message('auth-message', '');
+  }
+  function showSteamStatus(profile) {
+    const pending = profile.hasPendingDesktopBinding === true;
+    const desktop = profile.desktopPlayEnabled === true && !!window.caorenDesktop;
+    const verified = profile.hasVerifiedSteamBinding ?? profile.hasSteamBinding;
+    const linked = profile.hasLinkedSteamProfile === true;
+    const bound = profile.hasSteamBinding || verified || pending || linked;
+    const status = byId('steam-status');
+    const awaitingEntry = pending && profile.desktopPlayEnabled === true;
+    const legacyForm = byId('bind-steam-form');
+    if (legacyForm) legacyForm.hidden = desktop || awaitingEntry || (!!verified && !pending);
+    if (desktop && !bound) {
+      status.textContent = '回到客户端首页，打开右上角「账户中心」，核对 Steam 账号后点「绑定此账号」。';
+    } else if (awaitingEntry) {
+      status.textContent = profile.hasSteamBinding
+        ? '已绑定，可设置头像和键位。从客户端进服后自动关联旧战绩、录像和换肤。'
+        : '已登记。从客户端进服后自动关联原资料。';
+    } else if (linked) {
+      status.textContent = '已关联游戏档案。可在「战绩与录像」和「换肤中心」查看。';
+    } else if (bound) {
+      status.textContent = '已绑定' + (profile.steamNickname ? '：' + profile.steamNickname : ' Steam 账号。');
+    } else {
+      status.textContent = window.caorenDesktop || !byId('browser-room-link')
+        ? '请在客户端中按本站提示验证 Steam 账号。'
+        : '可以在网页版参赛房间通过 Steam 官方验证，或使用下方绑定码。';
+    }
+    if (pending || (desktop && !bound)) byId('game-identity').open = true;
   }
   function setSignedIn(data) {
     document.body.classList.add('signed-in');
@@ -86,16 +113,7 @@
     }
     if (byId('email-status')) byId('email-status').textContent = profile.emailVerified ? '已验证：' + profile.email : '尚未绑定邮箱。';
     if (byId('bind-email-form')) byId('bind-email-form').hidden = !!profile.emailVerified;
-    if (byId('steam-status')) byId('steam-status').textContent = profile.hasSteamBinding
-      ? '已登记：' + (profile.steamNickname || 'CS 游戏身份') : '首次参赛前请先绑定游戏身份。';
-    const verified = profile.hasVerifiedSteamBinding ?? profile.hasSteamBinding;
-    const canVerify = !verified || profile.hasPendingDesktopBinding === true;
-    if (byId('bind-steam-form')) byId('bind-steam-form').hidden = !canVerify;
-    if (byId('steam-status') && profile.hasSteamBinding && canVerify) {
-      const details = byId('steam-status').closest('details');
-      if (details) details.open = true;
-      byId('steam-status').textContent = '已可参赛。要同步键位和游戏头像，请验证 Steam。';
-    }
+    if (byId('steam-status')) showSteamStatus(profile);
     var next = new URLSearchParams(window.location.search).get('next');
     if (window.caorenDesktop && (next === 'cs-skins' || next === 'cs-updates')) {
       window.location.replace('/cs?desktopView=' + next.slice(3));
@@ -327,6 +345,11 @@
       updateMailHint();
     }
   }).catch(function () { message('auth-message', '暂时无法读取服务状态，请稍后重试。', true); });
+  if (document.body.dataset.page === 'profile' && window.caorenDesktop) {
+    window.addEventListener('focus', () => {
+      if (document.body.classList.contains('signed-in')) void refresh();
+    });
+  }
   refresh().then(async function (signedIn) {
     var bridge = window.caorenDesktop;
     if (signedIn || !bridge || typeof bridge.authenticatePlayerCenter !== 'function') return;

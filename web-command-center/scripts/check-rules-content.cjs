@@ -41,6 +41,8 @@ for (const obsolete of [
   assert.ok(!source.includes(obsolete), `仍包含旧默认绑定说明：${obsolete}`);
 }
 
-assert.match(source, /\/ccbind[^\n]*一次性.*绑定码/);
+assert.match(source, /客户端点「进入游戏」/);
+assert.match(source, /「绑定此账号」[^\n]*头像和键位/);
+assert.doesNotMatch(source, /\/ccbind|网页|游戏码登录|用 Steam 连接|一键绑定只用于参赛/);
 assert.match(source, /HTTP[\s\S]{0,160}(独立密码|不要.*共用)/);
 console.log('rules content contract checks passed');

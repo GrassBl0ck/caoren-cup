@@ -32,6 +32,10 @@
     if (!state.account) return {
       title: '登录后参赛', description: '想打比赛？点「登录 / 注册」。只想玩，直接点「进入游戏」。', target: 'enter-room',
     };
+    if (state.profilePending) return {
+      title: '已登记 Steam 账号', description: state.inRoom ? '回到首页点「进入游戏」，进服后自动关联原资料。' : '点「进入游戏」，进服后自动关联原资料。',
+      target: state.inRoom ? 'onboarding-action' : 'quick-play',
+    };
     if (!state.inRoom) {
       if (state.agePending) return {
         title: '确认年龄', description: '点「确认年龄」，完成后再进房。', target: 'enter-room',
@@ -155,7 +159,8 @@
     const hint = byId('next-step');
     let nextText = '';
     if (panel.hidden && !state.inRoom) {
-      nextText = state.account ? '直接玩，或进房间参加比赛。' : '直接玩不用登录，参加比赛再登录。';
+      nextText = state.profilePending ? current.description
+        : state.account ? '直接玩，或进房间参加比赛。' : '直接玩不用登录，参加比赛再登录。';
     } else if (panel.hidden && !state.loading && state.steamBound) {
       nextText = current.description;
     }

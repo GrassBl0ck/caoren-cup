@@ -12,7 +12,6 @@
   var accountTool = webSkins || !!window.caorenDesktop && /(?:^\?|&)desktopView=(?:skins|updates)(?:&|$)/.test(window.location.search);
   var previousPublicStatus, resumeRequested = false, logoutInFlight = false, refreshPending = false;
   var reasons = {
-    game_binding_required: '参加比赛前，请在个人资料中绑定 CS 游戏身份。',
     match_started: '比赛已经开始，等待下一场比赛开放加入。',
     match_ended: '本场比赛已结束，等待管理员开放下一场。',
     blocked_for_session: '你已被移出本场比赛，请联系管理员。',
@@ -33,8 +32,18 @@
   }
   function render(data) {
     current = data; profile = data.profile || profile;
+    const desktop = profile.desktopPlayEnabled === true && !!window.caorenDesktop;
+    const pending = profile.desktopPlayEnabled === true && profile.hasPendingDesktopBinding === true;
+    let bindingHint = '';
+    if (pending || (desktop && profile.hasSteamBinding)) {
+      bindingHint = '请核对当前 Steam 账号，再从客户端连接游戏服。';
+    } else if (desktop) {
+      bindingHint = '请在客户端首页右上角「账户中心」点「绑定此账号」。';
+    }
+    document.body.dataset.desktopBindingHint = bindingHint;
+    reasons.game_binding_required = bindingHint || '参加比赛前，请在个人资料中绑定 CS 游戏身份。';
     if (byId('player-center-home')) byId('player-center-home').hidden = false;
-    if (byId('player-center-steam-nickname')) byId('player-center-steam-nickname').textContent = profile.steamNickname || '未绑定';
+    if (byId('player-center-steam-nickname')) byId('player-center-steam-nickname').textContent = profile.steamNickname || (profile.hasSteamBinding || pending ? '已绑定' : '未绑定');
     if (byId('player-center-account-name')) byId('player-center-account-name').textContent = profile.email || '';
     if (byId('player-center-match-status')) byId('player-center-match-status').textContent = ({ waiting: '等待中', started: '已开始', ended: '已结束' })[data.matchStatus] || '状态待刷新';
     var button = byId('player-center-join-btn');

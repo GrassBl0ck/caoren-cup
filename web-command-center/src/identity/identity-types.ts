@@ -12,6 +12,10 @@ export interface IdentityRecord {
     // Stable skin/profile key when an email login adopts a verified web-first player.
     playerProfileId?: string;
     desktopSteamIds?: string[];
+    // Game data only. Neither a desktop claim nor an arrival is a sign-in credential.
+    linkedDesktopSteamIds?: string[];
+    pendingProfileSteamId?: string;
+    webProfileLink?: { steamId: string; identityId: string };
     customDisplayName?: boolean;
     desktopRoomGuide?: 'pending' | 'done';
     avatarJpeg?: string;

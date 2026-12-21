@@ -67,12 +67,13 @@ async function connectCasualGame(shell, readStatus, steam, signal) {
 async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, recheck) {
   const target = parseDestination(rawUrl);
   if (!target) return { ok: false, reason: 'game_connect_url_invalid' };
-  let keyNotice;
+  let keyNotice, initialSteamId;
   try {
     signal?.throwIfAborted();
     if (steam) {
       let state = await steam.inspect();
       if (!state.ok) return { ok: false, reason: state.reason };
+      initialSteamId = state.steamId;
       if (expectedSteamId && state.steamId !== expectedSteamId) return { ok: false, reason: 'match_steam_locked' };
       if (state.running && state.perfectWorld) return { ok: false, reason: 'cs2_perfect_world_running' };
       const workshop = await steam.prepareWorkshop?.(state, target.address, signal);
@@ -118,6 +119,20 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
     const address = await steamAddress(target, steam?.lookup);
     signal?.throwIfAborted();
     if (!address) return { ok: false, reason: 'game_dns_failed' };
+    if (steam?.preparePlay) {
+      // The Steam account can change while downloading maps or resolving the server.
+      const current = await steam.inspect();
+      signal?.throwIfAborted();
+      if (!current.ok) return { ok: false, reason: current.reason };
+      if (current.running && current.perfectWorld) return { ok: false, reason: 'cs2_perfect_world_running' };
+      if (current.steamId !== initialSteamId) return { ok: false, reason: 'match_steam_locked' };
+      try {
+        await steam.preparePlay(current.steamId);
+      } catch {
+        // Linking is optional. A slow or older website must not prevent joining.
+      }
+      signal?.throwIfAborted();
+    }
     await shell.openExternal('steam://connect/' + address);
     return keyNotice ? { ok: true, keyNotice } : { ok: true };
   } catch (_error) {
