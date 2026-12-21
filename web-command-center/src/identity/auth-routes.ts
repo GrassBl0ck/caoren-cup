@@ -1,3 +1,4 @@
+import { PLAYER_CENTER_COOKIE, readPlayerCookie } from './session-cookies';
 import { canPlay, playIds } from './desktop-play';
 import { gameAvatars, syncSavedGameAvatar } from '../game-avatars';
 import express from 'express';
@@ -30,7 +31,6 @@ import { isRegularArchiveDemo, listFormalArchives, readFormalArchive } from '../
 import { registerSteamBindingRoutes } from './steam-binding-routes';
 import { registerDesktopRoomRoutes } from './desktop-room-routes';
 
-const PLAYER_CENTER_COOKIE = 'caoren_player_center';
 
 // This chooses the session's interface. Hosting also requires a configured admin account and verified Steam identity.
 const usesPlayerView = (req: express.Request) =>
@@ -80,20 +80,6 @@ const bearerToken = (req: express.Request): string => {
 };
 
 const requestIsSecure = (req: express.Request): boolean => req.secure;
-
-const cookieValue = (req: express.Request, name: string): string => {
-    const prefix = `${name}=`;
-    for (const part of String(req.header('cookie') || '').split(';')) {
-        const value = part.trim();
-        if (!value.startsWith(prefix)) continue;
-        try {
-            return decodeURIComponent(value.slice(prefix.length));
-        } catch {
-            return '';
-        }
-    }
-    return '';
-};
 
 const setPlayerCenterCookie = (req: express.Request, res: express.Response, rawToken: string, maxAge?: number) => {
     res.cookie(PLAYER_CENTER_COOKIE, rawToken, {
@@ -218,7 +204,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         req: express.Request,
         res: express.Response,
     ): Promise<PlayerCenterSessionRecord | undefined> => {
-        const rawToken = cookieValue(req, PLAYER_CENTER_COOKIE);
+        const rawToken = readPlayerCookie(req.header('cookie'));
         const session = await centerSessions.use(rawToken);
         const account = session ? service.getLoginAccount(session.identityId) : undefined;
         const identity = session ? service.getIdentity(session.identityId) : undefined;
@@ -670,7 +656,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
     });
 
     app.post('/api/player-center/logout', sameOrigin, async (req, res) => {
-        const rawToken = cookieValue(req, PLAYER_CENTER_COOKIE);
+        const rawToken = readPlayerCookie(req.header('cookie'));
         const current = await centerSessions.use(rawToken);
         await centerSessions.revokeCurrent(rawToken);
         if (current) await dependencies.onPlayerCenterSessionsRevoked?.({

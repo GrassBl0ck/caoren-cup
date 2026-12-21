@@ -1,3 +1,4 @@
+import { readPlayerCookie } from './identity/session-cookies';
 import { signedDesktopRelease } from './signed-desktop-update';
 import express from 'express';
 import path from 'node:path';
@@ -196,10 +197,7 @@ export function registerBoardPages(app: express.Express, options: {
         next();
     });
     async function authenticated(req: express.Request) {
-        const cookie = String(req.header('cookie') || '').split(';').map((part) => part.trim())
-            .find((part) => part.startsWith('caoren_player_center='));
-        let token = '';
-        try { token = decodeURIComponent(cookie?.slice('caoren_player_center='.length) || ''); } catch { /* Invalid cookie. */ }
+        const token = readPlayerCookie(req.header('cookie'));
         const session = await options.sessions.use(token);
         const account = session ? options.service.getLoginAccount(session.identityId) : undefined;
         const identity = session ? options.service.getIdentity(session.identityId) : undefined;

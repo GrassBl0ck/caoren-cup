@@ -135,7 +135,7 @@ function registerDesktopIpc() {
     if (!isLocalRoomEvent(event) || !commandCenterUrl) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     await shell.openExternal(new URL(server.managed ? '/official/caotai-cup-setup.msi' : '/downloads/caotai-cup-setup.msi', commandCenterUrl).href);
   });
-  const workshop = new WorkshopMaps();
+  const workshop = new WorkshopMaps({ managed: server.managed });
   ipcMain.handle('caoren:workshop-maps', (event, operation, id) => {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     if (operation === 'list') return workshop.list();

@@ -1,3 +1,4 @@
+import { PLAYER_CENTER_COOKIE, readPlayerCookie, STEAM_FLOW_COOKIE } from './session-cookies';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +25,7 @@ test('valid player-center cookie binds only identityId and never creates a lobby
     const socketData: Record<string, unknown> = {};
 
     const result = await bindPlayerCenterSocketIdentity({
-        cookieHeader: `other=value; caoren_player_center=${encodeURIComponent(session.rawToken)}`,
+        cookieHeader: `other=value; ${PLAYER_CENTER_COOKIE}=${encodeURIComponent(session.rawToken)}`,
         socketData,
         sessionStore,
         service,
@@ -53,7 +54,7 @@ test('disabled or version-stale account does not bind identityId and revokes the
     const socketData: Record<string, unknown> = {};
 
     const result = await bindPlayerCenterSocketIdentity({
-        cookieHeader: `caoren_player_center=${session.rawToken}`,
+        cookieHeader: `${PLAYER_CENTER_COOKIE}=${session.rawToken}`,
         socketData,
         sessionStore,
         service,
@@ -79,4 +80,14 @@ test('connection without a player-center cookie remains available to the adminis
     });
     assert.equal(result, 'missing');
     assert.deepEqual(socketData, { playerId: null });
+});
+
+test('the deployment only accepts its own login and Steam callback cookies', () => {
+    const staged = process.env.CAOREN_STAGE_COOKIES === '1';
+    assert.equal(PLAYER_CENTER_COOKIE, staged ? 'caoren_stage_player_center' : 'caoren_player_center');
+    assert.equal(STEAM_FLOW_COOKIE, staged ? 'caoren_stage_steam_flow' : 'caoren_steam_flow');
+    const other = staged ? 'caoren_player_center' : 'caoren_stage_player_center';
+    assert.equal(readPlayerCookie(other + '=other'), '');
+    assert.equal(readPlayerCookie(other + '=other; ' + PLAYER_CENTER_COOKIE + '=my%20session'), 'my session');
+    assert.equal(readPlayerCookie(PLAYER_CENTER_COOKIE + '=%zz; ' + other + '=other'), '');
 });

@@ -1,3 +1,4 @@
+import { PLAYER_CENTER_COOKIE } from './session-cookies';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -63,7 +64,7 @@ async function fixture(t: TestContext) {
         const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};
         return { status: response.status, data, location: response.headers.get('location'),
             cookie: response.headers.getSetCookie().map(value => value.split(';')[0])
-                .find(value => value.startsWith('caoren_player_center=')) || response.headers.get('set-cookie')?.split(';')[0] };
+                .find(value => value.startsWith(PLAYER_CENTER_COOKIE + '=')) || response.headers.get('set-cookie')?.split(';')[0] };
     }
     const register = (email: string) => service.registerVerifiedEmailAccount({ email, password: 'safe-test-password', age14: true });
     return { store, service, sessions, room, call, register };
@@ -152,7 +153,7 @@ test('official web fallback validates the flow cookie and cannot issue a desktop
     const authorized = await call(url, undefined, start.cookie);
     assert.equal(authorized.location, '/login');
     const cookies = authorized.cookie;
-    assert.match(cookies, /^caoren_player_center=/);
+    assert.ok(cookies.startsWith(PLAYER_CENTER_COOKIE + '='));
     assert.equal((await call('/api/player-center/me', undefined, cookies)).status, 200);
     assert.ok(isVerifiedSteamIdentity(service.findIdentityBySteamId(first), first));
     assert.match((await call(url, undefined, start.cookie)).location, /expired/);
@@ -252,7 +253,7 @@ test('opt-in desktop shortcut is scoped to age-confirmed sessions and only accep
     const guest = await register('guest@example.com');
     const young = await service.registerVerifiedEmailAccount({ email: 'before-consent@example.com', password: 'test-password' });
     process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = host.identity.identityId;
-    const cookie = async (a: typeof host, playerOnly = false) => 'caoren_player_center=' +
+    const cookie = async (a: typeof host, playerOnly = false) => PLAYER_CENTER_COOKIE + '=' +
         (await sessions.create(a.identity.identityId, a.account.updatedAt, undefined, playerOnly)).rawToken;
     const hostCookie = await cookie(host);
     const guestCookie = await cookie(guest);

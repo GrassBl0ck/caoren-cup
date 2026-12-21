@@ -1,11 +1,9 @@
+import { PLAYER_CENTER_COOKIE as SESSION_COOKIE, STEAM_FLOW_COOKIE as FLOW_COOKIE } from './session-cookies';
 import express from 'express';
 import { EphemeralTicketService, PlayerCenterBootstrapTicket } from './auth-core';
 import { LobbyIdentityService } from './identity-service';
 import { PlayerCenterSessionStore } from './player-center-session-store';
 import { steamProvider, SteamOpenIdFlowStore, steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
-
-const FLOW_COOKIE = 'caoren_steam_flow';
-const SESSION_COOKIE = 'caoren_player_center';
 
 export interface SteamAuthDependencies {
     service: LobbyIdentityService;

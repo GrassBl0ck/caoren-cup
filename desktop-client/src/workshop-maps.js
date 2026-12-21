@@ -83,6 +83,9 @@ async function installed(apps, manifest, map) {
 // incomplete archive is still on disk. Check the resources CS2 will read.
 async function checkCarnivalResources(directory, index, names) {
   const required = new Set([
+    'panorama/layout/custom_game/caoren_binding_hud.vxml_c',
+    'panorama/layout/custom_game/caoren_player_menu.vxml_c',
+    'panorama/styles/custom_game/caoren_player_menu.vcss_c',
     'panorama/layout/custom_game/caoren_carnival.vxml_c',
     'panorama/styles/custom_game/caoren_carnival.vcss_c',
     'models/caoren/chaos/barricade_full.vmdl_c',
@@ -186,7 +189,8 @@ async function checkSteamResult(job, id) {
 }
 
 class WorkshopMaps {
-  constructor({ inspect = inspectWindowsSteam, locate = findCs2Install, request = requestSteamDownload, fetchMetadata = fetch, now = Date.now, wait = delay } = {}) {
+  constructor({ managed = false, inspect = inspectWindowsSteam, locate = findCs2Install, request = requestSteamDownload, fetchMetadata = fetch, now = Date.now, wait = delay } = {}) {
+    this.managed = managed;
     this.inspect = inspect;
     this.locate = locate;
     this.request = request;
@@ -283,7 +287,8 @@ class WorkshopMaps {
   }
 
   async prepareOfficialResources(address, steam, signal) {
-    if (!officialGameAddress.test(address)) return;
+    // Managed installations always use our resource pack, including custom match ports.
+    if (!this.managed && !officialGameAddress.test(address)) return;
     let expected;
     try {
       expected = (await getWorkshopMetadata(this.fetchMetadata, [menuResourceId], signal)).find(item => item.id === menuResourceId);

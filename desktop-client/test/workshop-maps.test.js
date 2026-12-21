@@ -97,8 +97,8 @@ test('official join requests only the resource item and waits for the new local 
   const { crc32 } = require('node:zlib');
   const volume = Buffer.from('new-vpk');
   const rows = [
-    ['vxml_c', 'panorama/layout/custom_game', 'caoren_carnival'],
-    ['vcss_c', 'panorama/styles/custom_game', 'caoren_carnival'],
+    ['vxml_c', 'panorama/layout/custom_game', 'caoren_carnival', 'caoren_binding_hud', 'caoren_player_menu'],
+    ['vcss_c', 'panorama/styles/custom_game', 'caoren_carnival', 'caoren_player_menu'],
     ['vmdl_c', 'models/caoren/chaos', 'barricade_full', 'barricade_half'],
   ];
   const tree = [];
@@ -164,10 +164,12 @@ test('official join requests only the resource item and waits for the new local 
   await fs.writeFile(path.join(cache, item + '_000.vpk'), 'corrupt');
   assert.equal((await join(running)).reason, 'workshop_close_cs2');
   await fs.writeFile(path.join(cache, item + '_000.vpk'), volume);
-  const stale = Buffer.from(vpk);
-  stale[stale.indexOf('caoren_carnival')] = 0x78;
-  await fs.writeFile(path.join(cache, item + '_dir.vpk'), stale);
-  assert.equal((await join(running)).reason, 'workshop_close_cs2');
+  for (const required of ['caoren_carnival', 'caoren_binding_hud', 'caoren_player_menu']) {
+    const stale = Buffer.from(vpk);
+    stale[stale.indexOf(required)] = 0x78;
+    await fs.writeFile(path.join(cache, item + '_dir.vpk'), stale);
+    assert.equal((await join(running)).reason, 'workshop_close_cs2');
+  }
 });
 
 test('official join refuses to guess when Steam cannot report the latest version', async () => {
@@ -178,4 +180,13 @@ test('official join refuses to guess when Steam cannot report the latest version
   const result = await manager.prepareOfficialResources('play.caorencup.icu:27015', { running: false });
   assert.equal(result.ok, false);
   assert.equal(result.reason, 'workshop_version_unavailable');
+});
+
+test('a managed client checks workshop resources on a non-default match port without affecting self-hosted sites', async () => {
+  const address = 'match.example.org:39841';
+  const fetchMetadata = async () => ({ ok: false });
+  const managed = new WorkshopMaps({ managed: true, fetchMetadata });
+  const selfHosted = new WorkshopMaps({ fetchMetadata });
+  assert.equal((await managed.prepareOfficialResources(address, {})).reason, 'workshop_version_unavailable');
+  assert.equal(await selfHosted.prepareOfficialResources(address, {}), undefined);
 });

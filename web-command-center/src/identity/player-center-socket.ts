@@ -1,20 +1,6 @@
+import { readPlayerCookie } from './session-cookies';
 import { LobbyIdentityService } from './identity-service';
 import { PlayerCenterSessionStore } from './player-center-session-store';
-
-const PLAYER_CENTER_COOKIE_PREFIX = 'caoren_player_center=';
-
-const readCookie = (cookieHeader: string | undefined): string => {
-    for (const part of String(cookieHeader || '').split(';')) {
-        const value = part.trim();
-        if (!value.startsWith(PLAYER_CENTER_COOKIE_PREFIX)) continue;
-        try {
-            return decodeURIComponent(value.slice(PLAYER_CENTER_COOKIE_PREFIX.length));
-        } catch {
-            return '';
-        }
-    }
-    return '';
-};
 
 export const bindPlayerCenterSocketIdentity = async (input: {
     cookieHeader: string | undefined;
@@ -22,7 +8,7 @@ export const bindPlayerCenterSocketIdentity = async (input: {
     sessionStore: PlayerCenterSessionStore;
     service: LobbyIdentityService;
 }): Promise<'missing' | 'invalid' | 'authenticated'> => {
-    const rawToken = readCookie(input.cookieHeader);
+    const rawToken = readPlayerCookie(input.cookieHeader);
     if (!rawToken) return 'missing';
     const session = await input.sessionStore.use(rawToken);
     const account = session ? input.service.getLoginAccount(session.identityId) : undefined;
