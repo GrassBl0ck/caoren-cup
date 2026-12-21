@@ -41,7 +41,7 @@ for (const src of [
   '/js/lobby-app.js?v=2.4.1-security1',
   '/js/update-announcement-admin.js?v=1.9.2-modern-dialog8',
   '/js/access-admin.js?v=1.9.2-modern-dialog8',
-  '/js/weaponpaints-app.js?v=1.11.1-pcskin1',
+  '/js/weaponpaints-app.js?v=skin-groups-2',
 ]) {
   if (!html.includes(src)) throw new Error(`missing modern dialog cache version: ${src}`);
 }

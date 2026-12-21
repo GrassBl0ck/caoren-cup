@@ -42,25 +42,41 @@ async function casualTarget(readStatus) {
     return { ok: false, reason: 'server_status_unavailable' };
   }
   if (status?.success !== true) return { ok: false, reason: 'server_status_unavailable' };
+  if (status.quickPlayOpen === false) return { ok: false, reason: 'quick_play_closed' };
+  if (status.quickPlayOpen !== undefined && status.quickPlayOpen !== true)
+    return { ok: false, reason: 'server_status_unavailable' };
   if (status.online !== true) return { ok: false, reason: 'server_offline' };
   if (!parseDestination(status.connectUrl)) return { ok: false, reason: 'game_connect_url_invalid' };
   // Older self-hosted sites only publish joinAllowed.
   if (status.joinAllowed !== true || (status.casualJoinAllowed !== undefined && status.casualJoinAllowed !== true)) {
     return { ok: false, reason: 'casual_unavailable' };
   }
-  return { ok: true, url: status.connectUrl };
+  return { ok: true, url: status.connectUrl, revision: status.quickPlayRevision };
+}
+
+async function recheckCasualTarget(readStatus, target) {
+  const latest = await casualTarget(readStatus);
+  if (!latest.ok) return latest;
+  if (latest.url !== target.url || latest.revision !== target.revision) return { ok: false, reason: 'server_changed' };
+  return latest;
+}
+
+async function copyCasualCommand(clipboard, readStatus, lookup) {
+  const target = await casualTarget(readStatus);
+  if (!target.ok) return target;
+  const parsed = parseDestination(target.url);
+  const address = await steamAddress(parsed, lookup);
+  const latest = await recheckCasualTarget(readStatus, target);
+  if (!latest.ok) return latest;
+  clipboard.writeText('connect ' + (address || parsed.address));
+  return { ok: true };
 }
 
 async function connectCasualGame(shell, readStatus, steam, signal) {
   const target = await casualTarget(readStatus);
   if (!target.ok) return target;
   // Workshop downloads and a cold start can outlast a change to the server's role.
-  return connectGameServer(shell, target.url, steam, undefined, signal, async () => {
-    const latest = await casualTarget(readStatus);
-    if (!latest.ok) return latest;
-    if (latest.url !== target.url) return { ok: false, reason: 'server_changed' };
-    return latest;
-  });
+  return connectGameServer(shell, target.url, steam, undefined, signal, () => recheckCasualTarget(readStatus, target));
 }
 
 // Report whether Windows accepted the Steam launch request; this cannot confirm a game connection.
@@ -100,6 +116,10 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
           if (latest.steamId !== state.steamId) return { ok: false, reason: 'match_steam_locked' };
           if (latest.running) return { ok: false, reason: 'cs2_launch_changed' };
         }
+        if (recheck) {
+          const permission = await recheck();
+          if (!permission.ok) return permission;
+        }
         signal?.throwIfAborted();
         await steam.launchWorldwide(state.steamExe, file);
         if (!await steam.waitForGame()) return { ok: false, reason: 'cs2_start_timeout' };
@@ -111,11 +131,6 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
       }
     }
     signal?.throwIfAborted();
-    if (recheck) {
-      const latest = await recheck();
-      if (!latest.ok) return latest;
-      signal?.throwIfAborted();
-    }
     const address = await steamAddress(target, steam?.lookup);
     signal?.throwIfAborted();
     if (!address) return { ok: false, reason: 'game_dns_failed' };
@@ -133,6 +148,13 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
       }
       signal?.throwIfAborted();
     }
+    // Resolution, Steam startup and profile preparation may take many seconds.
+    // Do not rely on the last UI poll or on permission from before those steps.
+    if (recheck) {
+      const permission = await recheck();
+      if (!permission.ok) return permission;
+      signal?.throwIfAborted();
+    }
     await shell.openExternal('steam://connect/' + address);
     return keyNotice ? { ok: true, keyNotice } : { ok: true };
   } catch (_error) {
@@ -141,4 +163,4 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
   }
 }
 
-module.exports = { connectGameServer, connectCasualGame, casualTarget, parseDestination, steamAddress };
+module.exports = { connectGameServer, connectCasualGame, copyCasualCommand, casualTarget, parseDestination, steamAddress };

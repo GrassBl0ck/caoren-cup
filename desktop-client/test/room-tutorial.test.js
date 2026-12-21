@@ -5,7 +5,16 @@ const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { guidePath, matchStep, serverActivityGuide } = require('../src/room-tutorial');
+const { guidePath, matchStep, homeHint, serverActivityGuide } = require('../src/room-tutorial');
+
+test('home guidance distinguishes a closed switch from an offline or reserved server', () => {
+  const closed = { open: false, online: true, available: false };
+  assert.match(homeHint({ quickAccess: closed }), /先登录/);
+  assert.match(homeHint({ quickAccess: closed, canHost: true }), /开放直连/);
+  assert.match(homeHint({ quickAccess: { open: true, online: false } }), /等待服务器上线/);
+  assert.match(homeHint({ quickAccess: { ...closed, open: true } }), /从房间进入/);
+  assert.match(homeHint({ quickAccess: { open: true, online: true, available: true } }), /不用登录/);
+});
 
 test('match tutorial follows the real room and steam state', () => {
   assert.equal(matchStep({}).target, 'enter-room');

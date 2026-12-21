@@ -1,5 +1,6 @@
 import { hasPluginHeader } from './plugin-auth';
 import { webPlayersEnabled } from './web-player-access';
+import type { QuickPlayAccess } from './quick-play';
 import express from 'express';
 import crypto from 'node:crypto';
 import { Server as SocketIOServer } from 'socket.io';
@@ -81,9 +82,11 @@ export const v1333ConsumeGameLoginTicket = (codeRaw: unknown, purpose: GameCodeP
 export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, deps: {
     broadcastState: () => void;
     identityService?: LobbyIdentityService;
+    quickPlay?: QuickPlayAccess;
 }) {
     const identityService = deps.identityService || lobbyIdentityService;
     app.get('/api/public/server-status', (_req, res) => {
+        res.set('Cache-Control', 'no-store');
         const session = getSession();
         const live = session.liveGameData;
         const lastHeartbeatAt = live?.lastPluginHeartbeatAt || null;
@@ -95,9 +98,12 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
             || session.matchOptions?.matchRuntimeEnabled !== true
             || (pluginReady && session.formalServer?.matchId === session.matchId && session.formalServer.stage === 'ready'));
         // A ready match can reuse the ordinary server's address, but only its players should be directed there.
-        const casualJoinAllowed = pluginReady && joinAllowed && (!session.formalServer || session.formalServer.stage === 'closed');
+        const access = deps.quickPlay?.snapshot() ?? { quickPlayOpen: false, quickPlayRevision: 0 };
+        const casualJoinAllowed = access.quickPlayOpen && pluginReady && joinAllowed &&
+            (!session.formalServer || session.formalServer.stage === 'closed');
         res.json({
             success: true,
+            ...access,
             online: pluginReady,
             pluginReady,
             joinAllowed,

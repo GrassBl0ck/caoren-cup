@@ -22,7 +22,11 @@ test('an unconfirmed quick join offers manual connection and checks admission be
     connectCasualGame: async () => ({ ok: true }),
     casualTarget: async () => reserved ? { ok: false, reason: 'casual_unavailable' }
       : { ok: true, url: 'steam://connect/192.0.2.1:39841' },
-    copyConnectCommand: async url => { copied.push(url); return true; },
+    copyCasualCommand: async () => {
+      const target = await desktop.casualTarget();
+      if (target.ok) copied.push(target.url);
+      return target;
+    },
   };
   const context = vm.createContext({
     window: { caorenDesktop: desktop, addEventListener() {} },

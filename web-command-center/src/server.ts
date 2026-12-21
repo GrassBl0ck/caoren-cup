@@ -62,6 +62,7 @@ import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY
 import { registerSteamAuthRoutes } from './identity/steam-auth-routes';
 import { registerIdentityAuthRoutes } from './identity/auth-routes';
 import { registerBoardPages } from './portal-routes';
+import { QuickPlayAccess } from './quick-play';
 import { desktopVersion, webPlayersEnabled } from './web-player-access';
 import { normalizeUnbalancedRosterOptions } from './unbalanced-roster';
 import { DEFAULT_GAME_MODE_WARMUP_SECONDS, GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
@@ -82,6 +83,7 @@ import {
 } from './game-inactivity-watchdog';
 
 const app = express();
+const quickPlay = new QuickPlayAccess(path.join(path.dirname(identityStore.filePath), 'quick-play.json'));
 if (configuredSite) app.use((req, res, next) => {
     if (isLoopbackAddress(req.socket.remoteAddress) && /^\/api\/plugin(?:\/|$)/i.test(req.path) && !req.secure)
         return next();
@@ -304,6 +306,7 @@ registerIdentityAuthRoutes(app, {
     playerCenterMatchSocketTickets,
     onPlayerCenterSessionsRevoked: invalidatePlayerCenterSockets,
     desktopRoomActions: {
+        quickPlay,
         hasMatchSocket,
         publish: broadcastState,
         start: (host) => advancePhase(GamePhase.Lobby, GamePhase.CaptainSelection, host.name, host.playerId),
@@ -556,6 +559,7 @@ io.on('connection', (socket) => {
 });
 
 registerGameCodeLogin(app, io, {
+    quickPlay,
     broadcastState,
     identityService: lobbyIdentityService,
 });

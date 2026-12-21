@@ -1,12 +1,56 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { connectGameServer, connectCasualGame, parseDestination, steamAddress } = require('../src/game-connect');
+const { connectGameServer, connectCasualGame, copyCasualCommand, parseDestination, steamAddress } = require('../src/game-connect');
 const { inspectWindowsSteam, readPersonaName, steamIdFromAccountId } = require('../src/windows-steam');
 
 const publicServer = {
   success: true, online: true, joinAllowed: true, connectUrl: 'steam://connect/play.example.org:39841',
 };
 const lookup = async () => [{ address: '192.0.2.18', family: 4 }];
+
+test('quick play checks the administrator switch before starting CS2 and immediately before Steam dispatch', async () => {
+  const closed = { ...publicServer, quickPlayOpen: false, quickPlayRevision: 2 };
+  const open = { ...publicServer, quickPlayOpen: true, quickPlayRevision: 1 };
+  const launches = [];
+  const shell = { openExternal: async url => launches.push(url) };
+  let state = closed;
+  const read = async () => state;
+  const steam = {
+    inspect: async () => ({ ok: true, steamId: 'current', running: false }),
+    prepareWorkshop: async () => { state = closed; return { ok: true }; },
+    launchWorldwide: async () => launches.push('launch'),
+    lookup,
+  };
+  assert.equal((await connectCasualGame(shell, read, steam)).reason, 'quick_play_closed');
+  state = open;
+  assert.equal((await connectCasualGame(shell, read, steam)).reason, 'quick_play_closed');
+  state = open;
+  const running = {
+    inspect: async () => ({ ok: true, running: true, steamId: 'current' }), lookup,
+    preparePlay: async () => { state = closed; },
+  };
+  assert.equal((await connectCasualGame(shell, read, running)).reason, 'quick_play_closed');
+  assert.deepEqual(launches, []);
+  assert.equal((await connectGameServer(shell, publicServer.connectUrl, running, 'current')).ok, true);
+  assert.deepEqual(launches, ['steam://connect/192.0.2.18:39841']);
+});
+
+test('home copy is checked after DNS and fails closed on revocation, an unavailable service or a new revision', async () => {
+  const copied = [];
+  const clipboard = { writeText: text => copied.push(text) };
+  const open = { ...publicServer, quickPlayOpen: true, quickPlayRevision: 1 };
+  for (const latest of [null, { ...open, quickPlayOpen: false }, { ...open, quickPlayRevision: 3 }]) {
+    let state = open;
+    const result = await copyCasualCommand(clipboard, async () => state, async () => {
+      state = latest;
+      return lookup();
+    });
+    assert.equal(result.ok, false);
+  }
+  assert.deepEqual(copied, []);
+  assert.equal((await copyCasualCommand(clipboard, async () => open, lookup)).ok, true);
+  assert.deepEqual(copied, ['connect 192.0.2.18:39841']);
+});
 
 test('play preparation is awaited after resolution; switching Steam or cancelling prevents dispatch', async () => {
   const order = [];
@@ -105,6 +149,7 @@ test('quick play checks the server again after launch and does not follow a chan
   for (const change of [{ casualJoinAllowed: false }, { connectUrl: 'steam://connect/other.example.org' }, null]) {
     let running = false;
     const steam = {
+      lookup,
       inspect: async () => ({ ok: true, running, steamId: 'current' }),
       launchWorldwide: async () => { running = true; },
       waitForGame: async () => true,

@@ -30,11 +30,15 @@
 
   function matchStep(state) {
     if (!state.account) return {
-      title: '登录后参赛', description: '想打比赛？点「登录 / 注册」。只想玩，直接点「进入游戏」。', target: 'enter-room',
+      title: '登录后参赛', description: state.quickAccess?.available
+        ? '想打比赛？点「登录 / 注册」。只想玩，直接点「进入游戏」。'
+        : '点「登录 / 注册」，登录后进入房间参加比赛。', target: 'enter-room',
     };
     if (state.profilePending) return {
-      title: '已登记 Steam 账号', description: state.inRoom ? '回到首页点「进入游戏」，进服后自动关联原资料。' : '点「进入游戏」，进服后自动关联原资料。',
-      target: state.inRoom ? 'onboarding-action' : 'quick-play',
+      title: '已登记 Steam 账号', description: !state.quickAccess?.available
+        ? '等管理员开放直连后，从首页进服一次，自动关联原资料。'
+        : state.inRoom ? '回到首页点「进入游戏」，进服后自动关联原资料。' : '点「进入游戏」，进服后自动关联原资料。',
+      target: state.inRoom ? 'onboarding-action' : state.quickAccess?.available ? 'quick-play' : null,
     };
     if (!state.inRoom) {
       if (state.agePending) return {
@@ -110,8 +114,23 @@
     return { title: '等下一场开放', description: '本场暂时不能加入。可以先去设置游戏键位。', target: null };
   }
 
+  function homeHint(state) {
+    const access = state.quickAccess;
+    if (state.profilePending) return matchStep(state).description;
+    if (access === null) return '暂时无法确认直连状态，正在重试…';
+    if (!access) return '正在确认是否开放直连…';
+    if (!access.open) {
+      if (state.canHost) return '首页直连已关闭。需要时，打开右上角的「开放直连」。';
+      return state.account ? '直连未开放，请进入房间参赛。' : '直连未开放，请先登录，再进入房间。';
+    }
+    if (access.online === undefined) return '直连已开放，正在确认服务器状态…';
+    if (!access.online) return '直连已开放，正在等待服务器上线。';
+    if (!access.available) return '普通服暂不可用，参赛请从房间进入。';
+    return state.account ? '直接玩，或进房间参加比赛。' : '直接玩不用登录，参加比赛再登录。';
+  }
+
   if (typeof module !== 'undefined' && module.exports) {
-    module.exports = { guidePath, matchStep, serverActivityGuide };
+    module.exports = { guidePath, matchStep, homeHint, serverActivityGuide };
     return;
   }
 
@@ -159,8 +178,7 @@
     const hint = byId('next-step');
     let nextText = '';
     if (panel.hidden && !state.inRoom) {
-      nextText = state.profilePending ? current.description
-        : state.account ? '直接玩，或进房间参加比赛。' : '直接玩不用登录，参加比赛再登录。';
+      nextText = homeHint(state);
     } else if (panel.hidden && !state.loading && state.steamBound) {
       nextText = current.description;
     }

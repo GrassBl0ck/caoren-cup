@@ -78,7 +78,7 @@
     <link rel="stylesheet" href="/css/update-announcements.css">
     <link rel="stylesheet" href="/css/caoren-mod-panel.css">
     <link rel="stylesheet" href="/css/caoren-motion.css">
-    <link rel="stylesheet" href="/css/weaponpaints.css?v=1.9.2-skinpromo1">
+    <link rel="stylesheet" href="/css/weaponpaints.css?v=skin-groups-2">
     <link rel="stylesheet" href="/css/caoren-2026.css?v=2.8.9-room">
     <script defer src="/js/caoren-motion.js?v=map-image-de-prefix-2"></script>
 <style>body[data-page="cs"] .admin-entry-block{display:none}body[data-page="admin"] #player-center-home,body[data-page="admin"] #player-center-entry-error{display:none!important}body[data-page="admin"] .lobby-desk{display:block}body[data-page="admin"] .desk-rail{max-width:620px;margin:24px auto}body[data-page="admin"] .desk-rail .rail-block:not(.admin-entry-block){display:none}</style>
@@ -765,24 +765,33 @@
             <button id="weaponpaints-force-btn" type="button">管理员强刷</button>
         </div>
         <section id="weaponpaints-skin-groups" class="weaponpaints-skin-groups" aria-labelledby="weaponpaints-skin-groups-title" hidden>
-            <h3 id="weaponpaints-skin-groups-title">皮肤组</h3>
-            <p id="weaponpaints-skin-group-active" class="muted-line" role="status"></p>
-            <div id="weaponpaints-skin-group-switch" class="weaponpaints-group-controls" hidden>
-                <label>选择皮肤组<select id="weaponpaints-skin-group-select"></select></label>
-                <button id="weaponpaints-skin-group-activate" type="button">启用所选组</button>
-            </div>
-            <details id="weaponpaints-skin-group-manage">
-                <summary>管理皮肤组</summary>
-                <form id="weaponpaints-skin-group-create" class="weaponpaints-group-controls">
-                    <label>新组名称<input id="weaponpaints-skin-group-name" required maxlength="64"></label>
+            <fieldset id="weaponpaints-skin-group-manage" aria-labelledby="weaponpaints-skin-groups-title">
+                <div class="weaponpaints-group-heading">
+                    <h3 id="weaponpaints-skin-groups-title">皮肤组</h3>
+                    <p id="weaponpaints-skin-group-active" role="status"></p>
+                </div>
+                <div id="weaponpaints-skin-group-switch" class="weaponpaints-group-controls" hidden>
+                    <label>选择皮肤组<select id="weaponpaints-skin-group-select"></select></label>
+                    <button id="weaponpaints-skin-group-activate" type="button" class="primary-btn">启用所选组</button>
+                    <button id="weaponpaints-skin-group-new" type="button">新建</button>
+                    <button id="weaponpaints-skin-group-edit" type="button">改名</button>
+                </div>
+                <form id="weaponpaints-skin-group-create" class="weaponpaints-group-controls" hidden>
+                    <label>新组名称<input id="weaponpaints-skin-group-name" type="text" required maxlength="64" placeholder="例如：日常"></label>
                     <label>搭配来源<select id="weaponpaints-skin-group-source" required></select></label>
-                    <button type="submit">创建皮肤组</button>
+                    <button type="submit" class="primary-btn">创建皮肤组</button>
+                    <button id="weaponpaints-skin-group-cancel" type="button">取消</button>
                 </form>
                 <form id="weaponpaints-skin-group-rename" class="weaponpaints-group-controls" hidden>
-                    <label>所选组的新名称<input id="weaponpaints-skin-group-new-name" required maxlength="64"></label>
-                    <button type="submit">改名</button>
+                    <label>所选组的新名称<input id="weaponpaints-skin-group-new-name" type="text" required maxlength="64"></label>
+                    <button type="submit" class="primary-btn">保存名称</button>
+                    <button type="button">取消</button>
                 </form>
-            </details>
+            </fieldset>
+            <aside class="weaponpaints-group-help">
+                <strong>皮肤组是什么？</strong>
+                <p>把 CT 和 T 的枪皮、贴纸和饰品存成一整套。比如从「日常」复制一组「比赛」，两套独立编辑，随时切换。</p>
+            </aside>
         </section>
         <div class="weaponpaints-team-bar" role="tablist" aria-label="阵营配置">
             <button type="button" class="active" data-wp-team="3">CT 配置</button>
@@ -872,6 +881,6 @@
 <script src="/js/player-center.js?v=2.2.4-email1"></script>
 <script src="/js/weaponpaints-draft.js?v=1.9.2-qol2"></script>
 <script src="/js/weaponpaints-entry.js?v=1.11.1-pcskin1"></script>
-<script src="/js/weaponpaints-app.js?v=1.11.1-pcskin1"></script>
+<script src="/js/weaponpaints-app.js?v=skin-groups-2"></script>
 </body>
 </html>

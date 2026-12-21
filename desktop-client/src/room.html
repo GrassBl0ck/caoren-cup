@@ -6,6 +6,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>草台杯 CS</title>
   <link rel="stylesheet" href="room.css">
+  <script defer src="room-welcome.js"></script>
   <script defer src="room.js"></script>
   <script defer src="room-keybinds.js"></script>
   <script defer src="room-resources.js"></script>
@@ -14,11 +15,50 @@
 </head>
 <body class="at-home">
   <div id="button-hint" popover="manual" aria-hidden="true"></div>
+  <dialog id="welcome" aria-labelledby="welcome-title" closedby="none">
+    <header>
+      <img src="brand.png" width="106" height="34" alt="草台杯">
+      <h2 id="welcome-title">玩家公约</h2>
+    </header>
+    <div class="welcome-body" tabindex="0" autofocus>
+      <section id="welcome-rules">
+        <h3>开麦前记得，对手也听得见</h3>
+        <p>游戏内语音默认两队互通。想和队友商量下一步，先想想这句话能不能让对面听到。有人卡住、需要暂停，或者想确认规则，直接说就好。别一直喊话、放音乐，也给别人留点听脚步的空间。</p>
+        <p><strong>随机乱斗是个例外：</strong>这个模式默认关闭游戏内语音。有事就在游戏聊天栏里打字，别让队友干等。</p>
+        <h3>大家来这儿，是为了能一起玩下一场</h3>
+        <p>认真打，也给失误留点余地。队友没听见脚步、扔错了闪光，告诉他下一次可以怎么做就够了。碰上第一次来的朋友，给他一点找按钮、看规则的时间。带朋友来之前，也请先跟他讲讲这里的约定。</p>
+        <p>不开挂，不故意妨碍别人操作。觉得某个玩法不公平，赛后把具体情况告诉管理员。别把对规则的不满撒在其他玩家身上。</p>
+        <h3>点了「准备」，就表示你现在能打</h3>
+        <p>先看一眼名单，确认自己用对了 Steam 账号。要离开一会儿，先跟大家说一声。分队、选图和选边时留意房间里的提示，轮到你了再操作。进服后按提示选队，每种玩法都有自己的赛前说明。</p>
+        <h3>遇到问题，先告诉大家发生了什么</h3>
+        <p>需要暂停时，说清楚是谁、出了什么问题。比如「我卡在选队界面，麻烦暂停一下」。普通正式比赛在回合开始前的冻结时间，还可以在聊天栏输入 <code>/tech</code> 申请技术暂停，等管理员恢复。</p>
+        <p>有些调整要到下一回合才生效。管理员可能会提前结束这一回合，先听现场安排。想再看某个模式怎么玩，随时可以打开客户端右上角的「使用指引」。</p>
+      </section>
+      <section id="welcome-tour" hidden>
+        <h3>只想进服玩一会儿</h3>
+        <p>登录 Steam。管理员开放直连后，点首页「进入游戏」，再切到 CS2。不用注册草台杯账号。</p>
+        <h3>大家约好打比赛</h3>
+        <p>点「登录 / 注册」，在右上角的「账户中心」核对 Steam，点一次「绑定此账号」。回首页点「进入房间」，再点「加入比赛」和「准备」。等房主开服后，点房间里的「进入 CS2」。首页直连关闭也能参赛。</p>
+        <h3>不知道下一步点哪里</h3>
+        <p>首页点「开始教程」，进房后点「下一步怎么做？」。教程会标出现在该点的按钮。想重读公约，在右上角「更多」里就能找到。</p>
+      </section>
+    </div>
+    <footer>
+      <div id="reading-status">
+        <span id="reading-time" role="timer"></span>
+        <progress id="reading-progress" max="120" value="0" aria-label="公约阅读进度"></progress>
+      </div>
+      <button type="button" class="primary" id="welcome-next" disabled>我已读完</button>
+    </footer>
+  </dialog>
   <nav class="bar" aria-label="客户端">
     <button class="brand" id="home" type="button" aria-label="草台杯，本场比赛" aria-current="page">
       <img class="brand-image" src="brand.png" width="106" height="34" alt="草台杯">
     </button>
     <div class="bar-actions">
+      <button id="quick-switch" type="button" role="switch" aria-checked="false" hidden disabled>
+        开放直连<span class="switch-track" aria-hidden="true"></span>
+      </button>
       <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">地图资源</button>
       <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
       <button id="account-toggle" class="bar-icon" type="button" aria-label="账户中心" title="账户中心" popovertarget="account-menu">
@@ -43,6 +83,7 @@
       <button id="skins" type="button" hidden>换肤中心</button>
     </div>
     <div id="room-menu" popover>
+      <button id="review-rules" type="button">玩家公约</button>
       <button id="history" type="button" hidden>战绩与录像</button>
       <button id="updates" type="button" hidden>更新公告</button>
       <button id="player-view" type="button" hidden>参赛视图</button>
@@ -64,12 +105,13 @@
           <button id="connect" class="primary" type="button" hidden>进入 CS2</button>
         </div>
         <div class="entry-actions">
-          <button id="quick-play" class="primary" type="button">进入游戏</button>
+          <button id="quick-play" type="button" class="primary" aria-disabled="true" aria-describedby="next-step">进入游戏</button>
           <button id="enter-room" type="button"><span id="entry-label">登录 / 注册</span><span class="entry-arrow" aria-hidden="true">→</span></button>
           <button id="enter-host" type="button" hidden>管理员身份<span class="entry-arrow" aria-hidden="true">→</span></button>
           <button id="tutorial-start" class="tutorial-start icon-text" data-room-icon="guide" type="button">开始教程</button>
         </div>
         <p id="entry-message" role="status"></p>
+        <p id="quick-admin-message" role="status" hidden></p>
         <button id="quick-copy" class="icon-text" type="button" data-room-icon="copy" hidden>复制连接指令</button>
       </div>
     </header>
@@ -157,6 +199,7 @@
           <span data-kind="free">空闲</span><span data-kind="assigned">草台杯</span>
           <span data-kind="occupied">已占用</span><span data-kind="important">重要操作</span>
           <span data-kind="unknown">未知或不可选</span>
+          <span data-split="occupied">双色：草台杯 + 原用途</span>
         </div>
       </div>
       <div class="key-map-scroll">

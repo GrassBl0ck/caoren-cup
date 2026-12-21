@@ -52,7 +52,9 @@
     button.type = 'button';
     button.textContent = text;
     button.dataset.key = key;
-    button.dataset.kind = model.layout[key]?.kind || 'locked';
+    const info = model.layout[key];
+    button.dataset.kind = info?.kind || 'locked';
+    if (info?.split) button.dataset.split = info.split;
     button.title = keyInfo(key);
     button.setAttribute('aria-label', button.title);
     button.onmouseenter = button.onfocus = () => { detail.textContent = button.title; };

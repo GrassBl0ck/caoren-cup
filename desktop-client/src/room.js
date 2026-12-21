@@ -10,8 +10,11 @@ const labels = {
 };
 const errors = {
   server_status_unavailable: '暂时查不到服务器状态，请稍后重试。',
+  quick_play_closed: '管理员尚未开放直接进入游戏的权限。',
+  quick_play_changed: '另一位管理员已更改设置，已刷新当前状态。',
+  quick_play_save_failed: '直连设置未保存，请重试。',
   server_offline: '服务器还没开，请稍后再试。',
-  server_changed: '服务器地址变了，请再点一次「进入游戏」。',
+  server_changed: '服务器地址或直连设置变了，请再点一次「进入游戏」。',
   casual_unavailable: '普通服暂未开放。要参加比赛，请从房间进入。',
   game_connect_url_invalid: '服务器地址不可用，请联系服主。',
   game_dns_failed: '没能解析服务器地址，请检查网络后重试。',
@@ -55,6 +58,9 @@ let viewEpoch = 0;
 let resumeSeats = false;
 let entryRole = 'room';
 let server;
+let quickAccess;
+let quickRevision = -1;
+let switchingAccess = false;
 let steam;
 let steamCheck = 0;
 let bindings;
@@ -259,6 +265,7 @@ function render() {
   document.body.classList.toggle('at-home', !inRoom);
   setVisible('phase', inRoom);
   setVisible('quick-play', !inRoom);
+  renderQuickAccess();
   setVisible('enter-room', !inRoom);
   setVisible('enter-host', !inRoom && account?.ageConfirmed !== false && account?.canHost === true);
   byId('tutorial-start').textContent = inRoom ? '下一步怎么做？' : '开始教程';
@@ -423,6 +430,7 @@ function render() {
   byId('task-list').replaceChildren(...items.map(item => textElement('li', item.description || item.title || '未命名任务')));
   document.dispatchEvent(new CustomEvent('caoren-tutorial-state', { detail: {
     account: !!account,
+    quickAccess,
     inRoom,
     steamBound: activeSteamBound && (!me || canMatch || me.role !== 'Player'),
     canJoin: !byId('join-player').hidden,
@@ -805,6 +813,73 @@ function lockEntry(locked) {
 
 let quickHelpTimer;
 let quickAttempt = 0;
+function renderQuickAccess() {
+  const admin = !inRoom && account?.canHost === true && account.ageConfirmed !== false;
+  const toggle = byId('quick-switch');
+  toggle.hidden = !admin;
+  toggle.disabled = switchingAccess || !Number.isSafeInteger(quickAccess?.revision);
+  toggle.setAttribute('aria-checked', String(quickAccess?.open === true));
+  byId('quick-play').setAttribute('aria-disabled', String(!quickAccess?.available));
+  if (!admin) {
+    byId('quick-admin-message').hidden = true;
+    byId('quick-admin-message').textContent = '';
+  }
+}
+
+function receiveQuickAccess(next) {
+  if (Number.isSafeInteger(next?.revision)) {
+    if (next.revision < quickRevision) return;
+    if (next.revision !== quickRevision && !switchingAccess) byId('quick-admin-message').hidden = true;
+    quickRevision = next.revision;
+  }
+  if (quickAccess?.open === next?.open && quickAccess?.revision === next?.revision &&
+      quickAccess?.available === next?.available && quickAccess?.online === next?.online && quickAccess !== undefined) return;
+  quickAccess = next;
+  if (inRoom) return;
+  if (!next?.available) {
+    const copying = !byId('quick-copy').hidden;
+    setVisible('quick-copy', false);
+    if (copying) {
+      resetQuickHelp();
+      byId('entry-message').textContent = '';
+    }
+  } else if ([errors.quick_play_closed, errors.server_offline, errors.casual_unavailable, errors.server_status_unavailable]
+    .includes(byId('entry-message').textContent)) {
+    byId('entry-message').textContent = '';
+  }
+  render();
+}
+
+byId('quick-switch').onclick = async () => {
+  if (switchingAccess || inRoom || !account?.canHost || !Number.isSafeInteger(quickAccess?.revision)) return;
+  const identityId = account.identityId;
+  const open = !quickAccess.open;
+  const notice = byId('quick-admin-message');
+  notice.hidden = false;
+  notice.textContent = '正在保存…';
+  switchingAccess = true;
+  renderQuickAccess();
+  try {
+    const { body, status } = await desktop.roomRequest('setQuickPlay', { identityId, open, revision: quickAccess.revision });
+    if (identityId !== account?.identityId || inRoom) return;
+    if ((body.success || status === 409) && Number.isSafeInteger(body.quickPlayRevision)) {
+      if (body.quickPlayRevision > quickRevision) {
+        receiveQuickAccess({ open: body.quickPlayOpen, revision: body.quickPlayRevision });
+      }
+      notice.textContent = body.success && quickRevision === body.quickPlayRevision
+        ? (open ? '已开放首页直连。' : '已关闭首页直连。') : errors.quick_play_changed;
+    } else {
+      notice.textContent = errors[body.error] || errors.quick_play_save_failed;
+      if (status === 401 || status === 403) void refresh();
+    }
+  } catch {
+    notice.textContent = '未收到保存结果，请检查开关状态后重试。';
+  } finally {
+    switchingAccess = false;
+    renderQuickAccess();
+  }
+};
+
 function resetQuickHelp() {
   clearTimeout(quickHelpTimer);
   quickAttempt++;
@@ -815,15 +890,13 @@ async function checkQuickPlay(copy) {
   const attempt = quickAttempt;
   const message = byId('entry-message');
   try {
-    const target = await desktop.casualTarget();
+    const target = await (copy ? desktop.copyCasualCommand() : desktop.casualTarget());
     if (attempt !== quickAttempt || inRoom) return;
     if (!target.ok) {
       setVisible('quick-copy', false);
       message.textContent = errors[target.reason] || errors.server_status_unavailable;
     } else if (copy) {
-      const copied = await desktop.copyConnectCommand(target.url);
-      if (attempt !== quickAttempt) return;
-      message.textContent = copied ? '已复制。在 CS2 控制台粘贴，按回车连接。' : '复制失败，请重试。';
+      message.textContent = '已复制。在 CS2 控制台粘贴，按回车连接。';
     } else {
       // Anonymous players have no match seat. An online server does not prove this player joined.
       message.textContent = '还在主菜单？自动连接可能失败了。请复制指令，在 CS2 控制台粘贴后按回车。';
@@ -850,8 +923,9 @@ byId('quick-play').onclick = async () => {
   const attempt = quickAttempt;
   const message = byId('entry-message');
   lockEntry(true);
-  button.textContent = '正在连接…';
-  message.textContent = '正在检查服务器和工坊资源，请保持 Steam 开启。';
+  button.textContent = quickAccess?.available ? '正在连接…' : '正在确认…';
+  message.textContent = quickAccess?.available
+    ? '正在检查服务器和工坊资源，请保持 Steam 开启。' : '正在确认是否开放直连…';
   try {
     const result = await desktop.connectCasualGame(account?.identityId);
     if (attempt !== quickAttempt || inRoom) return;
@@ -1409,6 +1483,7 @@ window.addEventListener('focus', async () => {
   await refresh();
   if (identity && identity === account?.identityId) void updateSteam();
 });
+desktop.onQuickPlayState?.(receiveQuickAccess);
 void refreshBulletin();
 setInterval(refreshBulletin, 30_000);
 setInterval(() => { if (account && (!document.hidden || inRoom || steam?.cs2Running)) void updateSteam(); }, 30_000);

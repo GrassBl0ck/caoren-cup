@@ -3,6 +3,8 @@ import { resolveRoomName } from './room-names';
 import { gameAvatars, syncSavedGameAvatar, validateAvatarJpeg } from '../game-avatars';
 import { profileSyncEnabled } from './game-profile-sync';
 import { updateSkillKeys } from './skill-key-sync';
+import type { QuickPlayAccess } from '../quick-play';
+import { desktopVersion } from '../web-player-access';
 import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, roomActionReminder, syncRoomPresence } from '../desktop-formal-room';
@@ -16,6 +18,7 @@ import type { LobbyIdentityService } from './identity-service';
 import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord, type LobbyMembershipRecord } from './identity-types';
 
 interface DesktopRoomDependencies {
+    quickPlay?: QuickPlayAccess;
     service: LobbyIdentityService;
     authenticate: (req: Request, res: Response) => Promise<{ identityId: string; playerOnly?: true } | undefined>;
     sameOrigin: RequestHandler;
@@ -72,6 +75,26 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             ...bindingSummary(identity, account.playerOnly),
             canHost: !account.playerOnly && desktopRoomAdmins.allows(account.identityId, dep.service),
             steamAvatarEnabled: identity.steamAvatarEnabled === true, avatarLogo: identity.avatarLogo, avatarJpeg: identity.avatarJpeg, guidePending: identity.desktopRoomGuide === 'pending' });
+    });
+
+    app.post(`${prefix}/quick-play`, dep.sameOrigin, async (req, res) => {
+        const account = await dep.authenticate(req, res);
+        if (!account) return;
+        if (account.playerOnly || !desktopVersion(req.headers) || account.identityId !== req.body?.identityId ||
+            !desktopRoomAdmins.allows(account.identityId, dep.service))
+            return fail(res, 403, 'admin_required');
+        if (!dep.quickPlay) return fail(res, 503, 'quick_play_unavailable');
+        const { open, revision } = req.body;
+        if (typeof open !== 'boolean' || !Number.isSafeInteger(revision) || revision < 0)
+            return fail(res, 400, 'invalid_quick_play_setting');
+        try {
+            if (!dep.quickPlay.update(open, revision)) return res.status(409).json({
+                success: false, error: 'quick_play_changed', ...dep.quickPlay.snapshot(),
+            });
+            return res.json({ success: true, ...dep.quickPlay.snapshot() });
+        } catch {
+            return fail(res, 503, 'quick_play_save_failed');
+        }
     });
 
     app.post(`${prefix}/visit`, dep.sameOrigin, async (req, res) => {

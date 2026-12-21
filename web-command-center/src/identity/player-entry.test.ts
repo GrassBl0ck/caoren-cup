@@ -22,6 +22,7 @@ import { arrived, canConfirmSeat, keysForMatch, recordArrivals } from './desktop
 import { cleanRoomName, restoreRoomNames } from './room-names';
 import { resolvePlayerCenterSkinActor } from '../weaponpaints/socket-api';
 import { profileHeartbeat } from './game-profile-sync';
+import { QuickPlayAccess } from '../quick-play';
 
 const first = '76561198000005901';
 const second = '76561198000005902';
@@ -48,7 +49,10 @@ async function fixture(t: TestContext) {
         service, playerCenterSessionStore: sessions, getSession: () => room, playerCenterBootstrapTickets: bootstrapTickets,
         consumeGameLoginTicket: v1333ConsumeGameLoginTicket,
         onPlayerCenterMatchJoined: m => { attachMembershipToSession(room, m); },
-        desktopRoomActions: { publish() {}, start: () => false, changeMode() {} },
+        desktopRoomActions: {
+            quickPlay: new QuickPlayAccess(path.join(folder, 'quick-play.json')),
+            publish() {}, start: () => false, changeMode() {},
+        },
     });
     const server = app.listen(0, '127.0.0.1');
     t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
@@ -69,6 +73,38 @@ async function fixture(t: TestContext) {
     const register = (email: string) => service.registerVerifiedEmailAccount({ email, password: 'safe-test-password', age14: true });
     return { store, service, sessions, room, call, register };
 }
+
+test('only an authenticated desktop administrator can switch quick play, even before entering a room', async t => {
+    const { call, register, room, sessions, store } = await fixture(t);
+    const host = await register('admin@example.org');
+    const guest = await register('guest@example.org');
+    const old = process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS;
+    t.after(() => {
+        if (old === undefined) delete process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS;
+        else process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = old;
+    });
+    process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = host.identity.identityId;
+    const cookie = async (user: typeof host, playerOnly = false) => PLAYER_CENTER_COOKIE + '=' +
+        (await sessions.create(user.identity.identityId, user.account.updatedAt, undefined, playerOnly)).rawToken;
+    const route = '/api/player-center/desktop-room/quick-play';
+    const request = { open: true, revision: 0, identityId: host.identity.identityId };
+    const auth = await cookie(host);
+    assert.equal((await call(route, request)).status, 401);
+    assert.equal((await call(route, request, await cookie(host, true))).status, 403);
+    assert.equal((await call(route, request, await cookie(guest))).status, 403);
+    assert.equal((await call(route, { ...request, identityId: guest.identity.identityId }, await cookie(guest))).status, 403);
+    assert.equal((await call(route, request, auth, 'https://other.example')).status, 403);
+    assert.equal((await call(route, { ...request, open: 'false' }, auth)).status, 400);
+    const results = await Promise.all([call(route, request, auth), call(route, request, auth)]);
+    assert.deepEqual(results.map(r => r.status).sort(), [200, 409]);
+    for (const r of results) assert.equal(r.data.quickPlayOpen, true);
+    const reload = () => new QuickPlayAccess(path.join(path.dirname(store.filePath), 'quick-play.json')).snapshot();
+    assert.deepEqual(reload(), { quickPlayOpen: true, quickPlayRevision: 1 });
+    assert.equal((await call(route, { ...request, open: false, revision: 1 }, auth)).status, 200);
+    assert.equal((await call(route, request, auth)).status, 409);
+    assert.deepEqual(reload(), { quickPlayOpen: false, quickPlayRevision: 2 });
+    assert.deepEqual(room.players, {});
+});
 
 test('CS2 login and binding tickets have disjoint purposes, one consumer and a player-only bootstrap', async t => {
     const { call, register, service, store, sessions } = await fixture(t);

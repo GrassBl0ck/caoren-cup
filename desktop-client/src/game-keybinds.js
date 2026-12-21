@@ -68,25 +68,39 @@ function labelFor(cmd) {
     : /^slot\d+$/.test(normalized) ? '装备栏 ' + normalized.slice(4) : cmd);
 }
 
-// The map is a preview of saved settings. Review reads the selected key again before any change.
+function keyUse(command) {
+  const name = labelFor(command);
+  return command && name === command ? '自定义指令：' + command : name || '未绑定';
+}
+
+const occupancy = command => important.has(command.toLowerCase()) ? 'important' : 'occupied';
+const normalizeCommand = raw => raw.trim().toLowerCase().replace(/\s+/g, ' ');
+
+// A split keycap is only a visual hint. Recognition never gives us ownership of a CS2 binding.
 function describeKey(key, command, row) {
   const assigned = row?.actions.length ? actionNames(row.actions) : '';
   const known = restorable(command);
-  const name = known ? labelFor(command) : null;
-  const label = known ? (command && name === command ? '自定义指令：' + command : name || '未绑定') : '无法确认原绑定';
+  const label = known ? keyUse(command) : '无法确认原绑定';
   if (!supported.has(key)) return { kind: 'locked', label };
-  if (!known) return { kind: 'unknown', label };
+  if (!known) return { kind: 'unknown', label: assigned ? label + ' · 草台杯设置：' + assigned : label };
   if (assigned) {
     const changed = command !== row.original && !owns(row, command);
-    if (changed) return { kind: 'changed', label: label + ' · 与草台杯设置不同，请重新确认' };
-    return { kind: 'assigned', label: assigned + (command && !owns(row, command) ? ' · 原用途：' + label : '') };
+    if (changed) return { kind: 'changed', label: label + ' · 与草台杯设置「' + assigned + '」不同，请重新确认' };
+    if (!row.original) return { kind: 'assigned', label: assigned };
+    return { kind: 'assigned', split: occupancy(row.original),
+      label: '草台杯：' + assigned + ' · 原用途：' + keyUse(row.original) };
   }
   if (!command) return { kind: 'free', label };
-  return { kind: important.has(command.toLowerCase()) ? 'important' : 'occupied', label };
+  const normalized = normalizeCommand(command);
+  const detected = isManagedCommand(normalized) && labelFor(normalized);
+  if (detected && detected !== normalized) {
+    return { kind: 'occupied', split: 'occupied', label: 'CS2 已绑定草台杯：' + detected };
+  }
+  return { kind: occupancy(command), label };
 }
 
 function activeSlot(raw) {
-  const command = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  const command = normalizeCommand(raw);
   const direct = /^css_rbcast ([123])$/.exec(command);
   const route = modeCommandActions(command)?.find(id => id.startsWith('rb-'));
   return direct?.[1] || route?.slice(3);

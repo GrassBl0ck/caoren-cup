@@ -782,7 +782,7 @@
         renderEditor();
     }
 
-    async function loadTarget() {
+    async function loadTarget(selectedGroup) {
         if (state.status?.isAdmin && !state.targetSteamId) throw new Error('请选择一名已验证玩家。');
         const status = state.status;
         const target = state.targetSteamId;
@@ -794,60 +794,101 @@
             account.hidden = !!state.loadout.skinGroups?.active;
             account.textContent = account.hidden ? '' : '换肤使用的 Steam 账号：' + state.loadout.steamId;
         }
-        renderSkinGroups();
+        renderSkinGroups(selectedGroup);
         if (state.selectedWeapon) state.selectedWeapon = weaponFromLoadout(state.selectedWeapon.weaponDefIndex);
         renderEditor();
     }
 
-    function renderSkinGroups() {
+    function showGroupControls(mode) {
+        const data = state.loadout.skinGroups;
+        const select = el('weaponpaints-skin-group-select');
+        const active = data.groups.find(group => group.id === data.active?.id);
+        const selected = data.groups.find(group => group.id === select.value);
+        const pending = mode === 'switch' && selected && selected !== active;
+        const status = el('weaponpaints-skin-group-active');
+        status.toggleAttribute('data-pending', !!pending);
+        for (const action of ['switch', 'create', 'rename']) {
+            el('weaponpaints-skin-group-' + action).hidden = action !== mode;
+        }
+        const activate = el('weaponpaints-skin-group-activate');
+        activate.disabled = !pending;
+        activate.textContent = pending ? '启用所选组' : '使用中';
+        if (!active) {
+            status.textContent = data.sourceIds.length
+                ? '第一组会自动启用，原搭配不会被覆盖。'
+                : '请先在客户端绑定 Steam 并进服一次，再来创建第一组。';
+            return;
+        }
+        if (mode === 'rename') {
+            status.textContent = `正在为「${selected.name}」改名`;
+            const name = el('weaponpaints-skin-group-new-name');
+            name.value = selected.name;
+            name.select();
+        } else if (mode === 'create') {
+            status.textContent = '新组创建后，点「启用所选组」才会切换。';
+            el('weaponpaints-skin-group-name').focus();
+        } else {
+            status.textContent = `正在使用「${active.name}」` + (pending
+                ? '，下方仍是这套搭配。' : ' · 已关联的 Steam 账号共用');
+        }
+    }
+
+    function renderSkinGroups(selectedGroup) {
         const panel = el('weaponpaints-skin-groups');
         if (!panel) return;
-        const data = state.loadout?.skinGroups;
+        const data = state.status?.canUse && !state.status.isAdmin && state.loadout?.skinGroups;
         panel.hidden = !data;
         if (!data) {
             el('weaponpaints-skin-group-select').replaceChildren();
             el('weaponpaints-skin-group-source').replaceChildren();
             el('weaponpaints-skin-group-active').textContent = '';
             for (const id of ['weaponpaints-skin-group-name', 'weaponpaints-skin-group-new-name']) el(id).value = '';
-            el('weaponpaints-skin-group-manage').open = false;
             return;
         }
         const active = data.groups.find(group => group.id === data.active?.id);
-        el('weaponpaints-skin-group-active').textContent = active
-            ? `当前启用：${active.name}。所有已绑定的 Steam 账号共用。`
-            : '选一个已绑定的 Steam 账号创建第一组。旧搭配不会被覆盖。';
         const select = el('weaponpaints-skin-group-select');
-        select.replaceChildren(...data.groups.map(group => new Option(group.name, group.id)));
-        if (active) select.value = active.id;
-        el('weaponpaints-skin-group-switch').hidden = !active;
-        el('weaponpaints-skin-group-rename').hidden = !active;
-        if (!active) el('weaponpaints-skin-group-manage').open = true;
-        const blank = new Option('请选择来源', '', true, true);
+        select.replaceChildren(...data.groups.map(group =>
+            new Option(group === active ? group.name + '（使用中）' : group.name, group.id)));
+        if (active) select.value = data.groups.some(group => group.id === selectedGroup) ? selectedGroup : active.id;
+        const blank = new Option(active ? '请选择来源' : '选择 Steam 账号', '', true, true);
         blank.disabled = true;
         const source = el('weaponpaints-skin-group-source');
         source.replaceChildren(blank,
             ...(active ? [new Option('空白搭配', 'empty')] : []),
-            ...data.sourceIds.map(id => new Option(`Steam 旧搭配：${id}`, 'steam:' + id)),
-            ...data.groups.map(group => new Option(`复制皮肤组：${group.name}`, 'group:' + group.id)));
-        el('weaponpaints-skin-group-activate').disabled = !active || select.value === active.id;
+            ...data.sourceIds.map(id => new Option(id === state.loadout.steamId && data.sourceIds.length === 1
+                ? '复制当前 Steam 账号的搭配' : `Steam · ${id}`, 'steam:' + id)),
+            ...data.groups.map(group => new Option(`复制「${group.name}」`, 'group:' + group.id)));
+        if (!active && data.sourceIds.length === 1) source.value = 'steam:' + data.sourceIds[0];
+        const create = el('weaponpaints-skin-group-create');
+        create.querySelector('button').textContent = active ? '创建' : '创建并启用';
+        el('weaponpaints-skin-group-cancel').hidden = !active;
+        showGroupControls(active ? 'switch' : 'create');
+        if (!active && !data.sourceIds.length) create.hidden = true;
     }
 
-    function changeSkinGroup(payload, message, button) {
+    function changeSkinGroup(payload, message) {
         const expectedGroup = state.loadout?.skinGroups?.active;
+        const controls = el('weaponpaints-skin-group-manage');
+        const status = state.status;
+        // Saving a weapon refreshes the selector. Keep the group chosen before the unsaved-changes prompt.
         return guardUnsavedChange(async () => {
-            if (button.disabled || !state.loadout?.skinGroups) return;
-            button.disabled = true;
+            if (controls.disabled || !state.loadout?.skinGroups || !state.open || status !== state.status) return;
+            controls.disabled = true;
             try {
-                await action({ ...payload, expectedGroup });
+                const result = await action({ ...payload, expectedGroup });
+                if (!state.open || status !== state.status) return;
+                if (payload.action === 'createGroup') {
+                    el('weaponpaints-skin-group-name').value = '';
+                    message = result?.activated ? '第一组已创建并启用。' : '新组已选中，点击「启用所选组」即可切换。';
+                }
                 clearDraftSelection();
-                await loadTarget();
+                await loadTarget(result?.id ?? payload.groupId);
+                if (!state.open || status !== state.status) return;
                 await loadCatalog(false);
-                notice(message, 'success');
-            } catch (error) { notice(error.message, 'error'); }
-            finally {
-                button.disabled = button.id === 'weaponpaints-skin-group-activate' &&
-                    el('weaponpaints-skin-group-select').value === state.loadout?.skinGroups?.active?.id;
-            }
+                if (state.open && status === state.status) notice(message, 'success');
+            } catch (error) {
+                if (state.open && status === state.status) notice(error.message, 'error');
+            } finally { controls.disabled = false; }
         });
     }
 
@@ -954,6 +995,8 @@
 
     async function openPanel() {
         const panel = el('weaponpaints-panel');
+        state.loadout = null;
+        renderSkinGroups();
         panel.hidden = false;
         state.open = true;
         renderHealth(null);
@@ -1117,25 +1160,30 @@
         el('weaponpaints-search')?.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); el('weaponpaints-search-btn').click(); } });
         el('weaponpaints-more-btn')?.addEventListener('click', async () => { try { await loadCatalog(true); } catch (error) { notice(error.message, 'error'); } });
         el('weaponpaints-reset-btn')?.addEventListener('click', () => guardUnsavedChange(resetTarget));
-        el('weaponpaints-skin-group-select')?.addEventListener('change', event => {
-            el('weaponpaints-skin-group-activate').disabled = event.currentTarget.value === state.loadout?.skinGroups?.active?.id;
-        });
-        el('weaponpaints-skin-group-activate')?.addEventListener('click', event =>
+        el('weaponpaints-skin-group-select')?.addEventListener('change', () => showGroupControls('switch'));
+        el('weaponpaints-skin-group-new')?.addEventListener('click', () => showGroupControls('create'));
+        el('weaponpaints-skin-group-edit')?.addEventListener('click', () => showGroupControls('rename'));
+        for (const button of document.querySelectorAll('#weaponpaints-skin-group-manage form button[type="button"]')) {
+            button.addEventListener('click', () => {
+                button.form.reset();
+                showGroupControls('switch');
+                el('weaponpaints-skin-group-select').focus();
+            });
+        }
+        el('weaponpaints-skin-group-activate')?.addEventListener('click', () =>
             changeSkinGroup({ action: 'activateGroup', groupId: el('weaponpaints-skin-group-select').value },
-                '皮肤组已启用。正式回合存活时会在下次出生切换。', event.currentTarget));
+                '皮肤组已启用。正式回合存活时会在下次出生切换。'));
         el('weaponpaints-skin-group-create')?.addEventListener('submit', event => {
             event.preventDefault();
-            const form = event.currentTarget;
             const name = el('weaponpaints-skin-group-name');
             const [kind, id] = el('weaponpaints-skin-group-source').value.split(':');
             void changeSkinGroup({ action: 'createGroup', name: name.value,
-                ...(kind === 'steam' && { sourceSteamId: id }), ...(kind === 'group' && { sourceGroupId: id }) },
-            '皮肤组已创建。', form.querySelector('button'));
+                ...(kind === 'steam' && { sourceSteamId: id }), ...(kind === 'group' && { sourceGroupId: id }) });
         });
         el('weaponpaints-skin-group-rename')?.addEventListener('submit', event => {
             event.preventDefault();
             void changeSkinGroup({ action: 'renameGroup', groupId: el('weaponpaints-skin-group-select').value,
-                name: el('weaponpaints-skin-group-new-name').value }, '皮肤组已改名。', event.currentTarget.querySelector('button'));
+                name: el('weaponpaints-skin-group-new-name').value }, '皮肤组已改名。');
         });
         el('weaponpaints-reset-team-btn')?.addEventListener('click', () => guardUnsavedChange(openResetTeamDialog));
         el('weaponpaints-reset-team-confirm')?.addEventListener('click', resetCurrentTeam);

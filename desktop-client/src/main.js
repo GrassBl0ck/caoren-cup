@@ -12,7 +12,7 @@ const { DeviceCredentialStore } = require('./device-credentials');
 const { registerLoginPreferences } = require('./login-preferences');
 const { DesktopAuthClient } = require('./desktop-auth-client');
 const { GameKeybinds } = require('./game-keybinds');
-const { connectGameServer, connectCasualGame, casualTarget, parseDestination, steamAddress } = require('./game-connect');
+const { connectGameServer, connectCasualGame, copyCasualCommand, casualTarget, parseDestination, steamAddress } = require('./game-connect');
 const { inspectWindowsSteam, launchWorldwide, waitForCs2Window } = require('./windows-steam');
 const { steamProfile } = require('./steam-avatar');
 const { WorkshopMaps } = require('./workshop-maps');
@@ -49,6 +49,7 @@ const roomEndpoints = new Map([
   ['bindStart', ['/api/player-center/steam-binding/start', 'POST']],
   ['bindComplete', ['/api/player-center/steam-binding/complete', 'POST']],
   ['server', ['/api/public/server-status', 'GET']],
+  ['setQuickPlay', ['/api/player-center/desktop-room/quick-play', 'POST']],
   ['announcement', ['/api/lobby-announcement', 'GET']],
   ['history', ['/api/player-center/match/archive', 'GET']],
   ['installer', ['/api/public/desktop-installer', 'GET']],
@@ -168,8 +169,44 @@ function registerDesktopIpc() {
       headers: { 'X-Caoren-Desktop-Version': app.getVersion() },
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     });
-    return response.ok ? response.json() : null;
+    const status = response.ok ? await response.json() : null;
+    // Older, independently hosted sites may only return the original join flags.
+    if (server.managed && (typeof status?.quickPlayOpen !== 'boolean' || !Number.isSafeInteger(status.quickPlayRevision))) return null;
+    return status;
   }
+  // Poll in the main process so minimized clients don't depend on Chromium's
+  // background timer budget. No account cookie is needed for this read.
+  const watching = new WeakMap();
+  ipcMain.on('caoren:game:watch-quick-play', event => {
+    if (!isLocalRoomEvent(event)) return;
+    const sender = event.sender;
+    if (watching.has(sender)) return void watching.get(sender)();
+    let pending = false;
+    async function poll() {
+      if (pending || sender.isDestroyed()) return;
+      pending = true;
+      let status;
+      try { status = await readCasualStatus(sender, AbortSignal.timeout(1900)); }
+      catch { status = null; }
+      finally { pending = false; }
+      if (sender.isDestroyed()) return;
+      sender.send('caoren:game:quick-play-state', status?.success === true ? {
+        open: status.quickPlayOpen ?? (status.joinAllowed === true),
+        revision: status.quickPlayRevision,
+        online: status.online === true,
+        available: status.quickPlayOpen !== false && status.online === true &&
+          status.joinAllowed === true && status.casualJoinAllowed !== false,
+      } : null);
+    }
+    watching.set(sender, poll);
+    const interval = setInterval(poll, 2000);
+    sender.once('destroyed', () => clearInterval(interval));
+    void poll();
+  });
+  ipcMain.handle('caoren:game:copy-casual', async event => {
+    if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
+    return copyCasualCommand(clipboard, () => readCasualStatus(event.sender));
+  });
   async function preparePlay(sender, identityId, steamId, signal) {
     if (!/^7656119[0-9]{10}$/.test(steamId)) return;
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(1800)]);
@@ -233,7 +270,9 @@ function registerDesktopIpc() {
     const route = name === 'archive' && typeof payload?.matchId === 'string' && archiveIdPattern.test(payload.matchId)
       ? ['/api/player-center/match/archive/' + payload.matchId, 'GET'] : roomEndpoints.get(name);
     if (!route) throw new Error('ROOM_OPERATION_NOT_ALLOWED');
-    return roomRequest(event.sender.session, route, payload);
+    const result = await roomRequest(event.sender.session, route, payload);
+    if (name === 'setQuickPlay') void watching.get(event.sender)?.();
+    return result;
   });
   async function roomRequest(session, route, payload, signal = AbortSignal.timeout(8000)) {
     const [endpoint, method] = route;

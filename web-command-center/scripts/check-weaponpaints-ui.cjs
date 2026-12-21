@@ -72,9 +72,12 @@ assert.match(
 assert.match(html, /weaponpaints-app\.js/);
 assert.match(html, /weaponpaints-entry\.js/);
 assert.match(html, /weaponpaints\.css/);
-assert.match(html, /weaponpaints\.css\?v=1\.9\.2-skinpromo1/);
+assert.match(html, /weaponpaints\.css\?v=skin-groups-2/);
 assert.match(html, /weaponpaints-entry\.js\?v=1\.11\.1-pcskin1/);
-assert.match(html, /weaponpaints-app\.js\?v=1\.11\.1-pcskin1/);
+assert.match(html, /weaponpaints-app\.js\?v=skin-groups-2/);
+assert.match(html, /class="weaponpaints-group-help"[\s\S]*?皮肤组是什么？[\s\S]*?CT 和 T/);
+assert.match(js, /function changeSkinGroup[\s\S]*?guardUnsavedChange\([\s\S]*?expectedGroup/);
+assert.match(js, /await loadTarget\(result\?\.id \?\? payload\.groupId\)/, '新建和改名后保留所选组，不能误切换正在使用的搭配');
 assert.ok(
     html.indexOf('/js/weaponpaints-entry.js') < html.indexOf('/js/weaponpaints-app.js'),
     '入口显隐模块必须先于换肤面板脚本加载',

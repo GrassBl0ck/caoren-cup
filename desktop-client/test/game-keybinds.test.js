@@ -66,9 +66,11 @@ test('key map distinguishes native, shared, protected and unknown keys without o
   assert.equal(layout.MOUSE1.kind, 'locked');
   assert.equal(layout.MOUSE4.kind, 'important');
   assert.equal(layout.MOUSE5.kind, 'assigned');
+  assert.equal(layout.MOUSE5.split, undefined);
   assert.match(layout.MOUSE5.label, /主动强化 1/);
   assert.match(layout.MOUSE5.label, /职业主动技能/);
   assert.equal(layout.KP_1.kind, 'occupied');
+  assert.equal(layout.KP_1.split, undefined);
   assert.equal(layout.MWHEELUP.kind, 'important');
   assert.equal(layout.K.kind, 'free');
   await assert.rejects(f.review('menu', 'MOUSE1'), /不支持/);
@@ -277,6 +279,12 @@ test('recognize existing direct and shared CS2 bindings without claiming the ori
   await f.setKeys('"Z" "css_rbcast 1" "X" "css_cckey duel-guns rb-2" "K" "say hi"');
   const model = await f.service.list(f.steam);
   assert.deepEqual(model.actions.filter(a => a.id.startsWith('rb-')).map(a => a.key), ['Z', 'X', null]);
+  assert.equal(model.actions.find(a => a.id === 'rb-1').detectedOnly, true);
+  assert.equal(model.layout.Z.split, 'occupied');
+  assert.match(model.layout.Z.label, /CS2 已绑定草台杯：主动强化 1/);
+  assert.equal(model.layout.X.split, 'occupied');
+  assert.match(model.layout.X.label, /单挑.*主动强化 2/);
+  assert.equal(model.layout.K.split, undefined);
   assert.match(model.layout.K.label, /say hi/);
   assert.deepEqual(await f.review('rb-1', 'Z'), { unchanged: true });
   assert.deepEqual(await f.review('rb-2', 'X'), { unchanged: true });
@@ -284,4 +292,28 @@ test('recognize existing direct and shared CS2 bindings without claiming the ori
   assert.equal((await f.cold()).text, '');
   await f.setKeys('"Z" "css_rbcast 1" "X" "css_rbcast 1"');
   assert.equal((await f.service.list(f.steam)).actions.find(a => a.id === 'rb-1').key, null);
+});
+
+test('split keycaps retain the original operation after our bind applies and do not mask conflicts', async t => {
+  const f = await fixture(t);
+  await f.setKeys('"Z" "radio" "MWHEELUP" "+jump" "KP_1" "CSS_RBCAST   3" "MOUSE5" "css_cm" "F8" "css_dmguns"');
+  await f.select('rb-1', 'Z');
+  await f.select('rb-2', 'MWHEELUP');
+  const { layout } = await f.service.list(f.steam);
+  assert.equal(layout.Z.split, 'occupied');
+  assert.match(layout.Z.label, /主动强化 1.*无线电/);
+  assert.equal(layout.MWHEELUP.split, 'important');
+  assert.match(layout.MWHEELUP.label, /主动强化 2.*跳跃/);
+  assert.equal(layout.KP_1.split, 'occupied');
+  assert.match(layout.KP_1.label, /主动强化 3/);
+  assert.equal(layout.MOUSE5.split, 'occupied');
+  assert.match(layout.MOUSE5.label, /打开玩家菜单/);
+  assert.equal(layout.F8.split, undefined); // Retired command is not a current action.
+  await f.cold();
+  await f.setKeys('"Z" "css_cckey rb-1" "MWHEELUP" "+use"');
+  const applied = (await f.service.list(f.steam)).layout;
+  assert.deepEqual(applied.Z, layout.Z);
+  assert.equal(applied.MWHEELUP.kind, 'changed');
+  assert.equal(applied.MWHEELUP.split, undefined);
+  assert.match(applied.MWHEELUP.label, /使用.*主动强化 2.*重新确认/);
 });

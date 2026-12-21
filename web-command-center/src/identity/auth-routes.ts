@@ -59,6 +59,7 @@ export interface IdentityAuthRouteDependencies {
     onPlayerCenterMatchLeft?: (identityId: string, membershipId: string) => void | Promise<void>;
     consumeGameLoginTicket?: (code: unknown, purpose?: 'bind' | 'login') => { steamId: string; name: string; purpose?: 'bind' | 'login' } | undefined;
     desktopRoomActions?: {
+        quickPlay?: import('../quick-play').QuickPlayAccess;
         hasMatchSocket?: (playerId: string) => boolean;
         publish: () => void;
         start: (host: import('../types').Player) => boolean;

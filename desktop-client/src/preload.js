@@ -10,6 +10,11 @@ contextBridge.exposeInMainWorld('caorenDesktop', Object.freeze({
   ...(process.isMainFrame && location.protocol === 'file:' ? {
     connectCasualGame: identityId => ipcRenderer.invoke('caoren:game:connect', { casual: true, identityId }),
     casualTarget: () => ipcRenderer.invoke('caoren:game:casual-target'),
+    copyCasualCommand: () => ipcRenderer.invoke('caoren:game:copy-casual'),
+    onQuickPlayState: callback => {
+      ipcRenderer.on('caoren:game:quick-play-state', (_event, state) => callback(state));
+      ipcRenderer.send('caoren:game:watch-quick-play');
+    },
     cancelGameConnection: () => ipcRenderer.send('caoren:game:cancel-connect'),
     keybinds: (operation, request) => ipcRenderer.invoke('caoren:keybinds', operation, request),
     workshopMaps: (operation, id) => ipcRenderer.invoke('caoren:workshop-maps', operation, id),

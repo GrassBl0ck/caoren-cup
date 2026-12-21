@@ -1,9 +1,25 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { QuickPlayAccess } from './quick-play';
 import test from 'node:test';
 import express from 'express';
 import type { GameSession } from './types';
+
+test('unreadable or unwritable quick play settings never grant access', async t => {
+    const folder = await mkdtemp(path.join(tmpdir(), 'quick-play-settings-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const file = path.join(folder, 'quick-play.json');
+    await writeFile(file, '{"quickPlayOpen":"false","quickPlayRevision":1}');
+    const restored = new QuickPlayAccess(file);
+    assert.equal(restored.snapshot().quickPlayOpen, false);
+    const blocked = new QuickPlayAccess(folder);
+    assert.throws(() => blocked.update(true, 0));
+    assert.deepEqual(blocked.snapshot(), { quickPlayOpen: false, quickPlayRevision: 0 });
+});
 
 test('ordered bridge heartbeats publish waiting activities without changing formal results', async t => {
     const token = 'synthetic-server-activity-fixture';
@@ -28,7 +44,12 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     const noChange = () => {};
     registerPluginRoutes(app, { broadcastState: noChange, requestStateBroadcast: noChange,
         flushStateBroadcast: noChange, notifyMessage: noChange });
-    registerGameCodeLogin(app, { on: noChange } as unknown as Parameters<typeof registerGameCodeLogin>[1], { broadcastState: noChange });
+    const folder = await mkdtemp(path.join(tmpdir(), 'quick-play-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const quickPlay = new QuickPlayAccess(path.join(folder, 'quick-play.json'));
+    registerGameCodeLogin(app, { on: noChange } as unknown as Parameters<typeof registerGameCodeLogin>[1], {
+        broadcastState: noChange, quickPlay,
+    });
     const http = createServer(app).listen(0, '127.0.0.1');
     await once(http, 'listening');
     t.after(() => new Promise<void>(resolve => {
@@ -61,11 +82,17 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     assert.equal(room.liveGameData.winnerTeam, 'A');
     assert.deepEqual((await status()).serverActivity, { ...waiting, mapName: 'de_mirage' });
     assert.equal((await status()).mapName, 'de_mirage');
+    const closed = await status();
+    assert.equal(closed.joinAllowed, true);
+    assert.equal(closed.casualJoinAllowed, false);
+    assert.equal(closed.quickPlayOpen, false);
+    assert.ok(quickPlay.update(true, closed.quickPlayRevision));
     assert.equal((await status()).casualJoinAllowed, true);
     room.formalServer = { matchId: room.matchId, stage: 'ready', mapName: 'de_dust2' };
     const reserved = await status();
     assert.equal(reserved.joinAllowed, true);
     assert.equal(reserved.casualJoinAllowed, false);
+    assert.equal(reserved.quickPlayOpen, true);
     room.formalServer = undefined;
 
     const stopped = await heartbeat(2, {

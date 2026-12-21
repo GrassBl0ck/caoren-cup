@@ -14,12 +14,36 @@
 .weaponpaints-header { display:flex; justify-content:space-between; gap:20px; align-items:flex-start; padding:20px 22px; border-bottom:1px solid var(--border); }
 .weaponpaints-header h2 { margin:4px 0; }
 .weaponpaints-header p { margin:0; color:var(--muted); }
-.weaponpaints-skin-groups { padding:14px 22px; border-bottom:1px solid var(--border); }
-.weaponpaints-skin-groups h3, .weaponpaints-skin-groups p { margin:0 0 8px; }
-.weaponpaints-skin-groups summary { margin-top:10px; cursor:pointer; }
-.weaponpaints-group-controls { display:flex; align-items:end; flex-wrap:wrap; gap:8px 12px; margin-top:8px; }
-.weaponpaints-group-controls label { display:grid; gap:4px; min-width:0; max-width:100%; }
-.weaponpaints-group-controls label :is(input,select) { max-width:100%; }
+.weaponpaints-skin-groups {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(264px, 1fr);
+    align-items: center;
+    gap: 16px 28px;
+    padding: 16px 22px;
+    border-bottom: 1px solid var(--border);
+}
+.weaponpaints-group-heading { display:flex; align-items:baseline; gap:4px 14px; flex-wrap:wrap; }
+#weaponpaints-skin-group-manage { border:0; margin:0; padding:0; min-width:0; }
+.weaponpaints-group-heading h3, .weaponpaints-skin-groups p { margin:0; }
+.weaponpaints-group-heading p { font-size:14px; color:var(--cc-ink-2); overflow-wrap:anywhere; }
+.weaponpaints-group-heading p[data-pending] { color:var(--cc-warning); }
+.weaponpaints-group-controls { display:flex; align-items:end; flex-wrap:wrap; gap:8px 10px; margin-top:12px; }
+.weaponpaints-group-controls label { display:grid; flex:1 1 130px; gap:4px; min-width:0; }
+.weaponpaints-group-controls label:has(#weaponpaints-skin-group-source) { flex:1.6 1 186px; }
+.weaponpaints-group-controls label :is(input,select) { width:100%; min-width:0; height:40px; padding-block:7px; }
+.weaponpaints-group-controls button { white-space:nowrap; min-height:var(--control-height, 44px); }
+.weaponpaints-group-help { padding-left:20px; border-left:2px solid var(--cc-signal); font-size:14px; line-height:1.65; }
+.weaponpaints-group-help strong { color:var(--cc-ink); }
+.weaponpaints-group-help p { margin-top:4px; color:var(--cc-muted); }
+@media (max-width: 900px) {
+    .weaponpaints-skin-groups { grid-template-columns:minmax(0,1fr); padding:16px; }
+    .weaponpaints-group-help { padding-left:12px; }
+    .weaponpaints-group-help strong, .weaponpaints-group-help p { display:inline; }
+}
+@media (max-width: 540px) {
+    .weaponpaints-group-controls label, .weaponpaints-group-controls label:has(#weaponpaints-skin-group-source) { flex-basis:100%; }
+    .weaponpaints-group-controls button { flex:auto; }
+}
 .weaponpaints-skin-groups[hidden], .weaponpaints-group-controls[hidden] { display:none !important; }
 .weaponpaints-health { padding:10px 18px; background:var(--panel-soft); color:var(--muted); }
 .weaponpaints-health.ok { color:var(--cc-success); background:var(--cc-success-soft); }
