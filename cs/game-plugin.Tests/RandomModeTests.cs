@@ -249,9 +249,9 @@ public sealed class RandomModeTests
     }
 
     [Theory]
-    [InlineData("ammo_grenade_limit_total", "20")]
-    [InlineData("ammo_grenade_limit_flashbang", "10")]
-    [InlineData("ammo_grenade_limit_default", "10")]
+    [InlineData("ammo_grenade_limit_total", "62")]
+    [InlineData("ammo_grenade_limit_flashbang", "13")]
+    [InlineData("ammo_grenade_limit_default", "13")]
     public void Engine_grenade_ceiling_leaves_room_for_personal_capacity_and_cannot_be_overridden_in_game(string name, string expected)
     {
         var provider = new RandomGameModeProvider(() => GameModeResult.Ok("ok"), () => { }, () => { });

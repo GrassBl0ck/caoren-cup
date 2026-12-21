@@ -25,6 +25,43 @@
   if (typeof window.io === 'function' && !window.io.__v1333Wrapped) {
     var originalIo = window.io;
     var wrappedIo = function () {
+      // The desktop gateway checks Origin on the initial handshake.
+      // A same-origin polling GET may omit it, so start role windows with WebSocket.
+      var query = new URLSearchParams(location.search);
+      var hostView = query.get('desktopHost') === '1';
+      var rolePage = hostView || query.get('desktopPlayer') === '1' ||
+        ['skins', 'updates'].includes(query.get('desktopView')) || /^\/(phase|skins)\/?$/.test(location.pathname);
+      if (arguments.length === 0 && rolePage) {
+        var socket = rememberSocket(originalIo({ transports: ['websocket'] }));
+        if (hostView) {
+          window.addEventListener('DOMContentLoaded', function () {
+            var controls = document.getElementById('admin-controls');
+            var status = document.querySelector('.desktop-host-status');
+            if (!status || !controls) return;
+            var timer;
+            function watchConnection() {
+              clearTimeout(timer);
+              timer = setTimeout(function () {
+                if (controls.classList.contains('is-admin-session')) return;
+                if (status.textContent === '正在连接管理员视角…') {
+                  status.textContent = socket.connected ? '管理员身份确认超时。' : '实时连接未建立。';
+                }
+                if (document.getElementById('host-connection-retry')) return;
+                var retry = document.createElement('button');
+                retry.id = 'host-connection-retry';
+                retry.type = 'button';
+                retry.className = 'desktop-host-status';
+                retry.textContent = '重新连接';
+                retry.addEventListener('click', function () { location.reload(); });
+                status.after(retry);
+              }, 8000);
+            }
+            watchConnection();
+            socket.on('disconnect', watchConnection);
+          }, { once: true });
+        }
+        return socket;
+      }
       return rememberSocket(originalIo.apply(this, arguments));
     };
     for (var key in originalIo) {
@@ -42,7 +79,7 @@
     <link rel="stylesheet" href="/css/caoren-mod-panel.css">
     <link rel="stylesheet" href="/css/caoren-motion.css">
     <link rel="stylesheet" href="/css/weaponpaints.css?v=1.9.2-skinpromo1">
-    <link rel="stylesheet" href="/css/caoren-2026.css?v=20261019-visual1">
+    <link rel="stylesheet" href="/css/caoren-2026.css?v=2.8.9-room">
     <script defer src="/js/caoren-motion.js?v=map-image-de-prefix-2"></script>
 <style>body[data-page="cs"] .admin-entry-block{display:none}body[data-page="admin"] #player-center-home,body[data-page="admin"] #player-center-entry-error{display:none!important}body[data-page="admin"] .lobby-desk{display:block}body[data-page="admin"] .desk-rail{max-width:620px;margin:24px auto}body[data-page="admin"] .desk-rail .rail-block:not(.admin-entry-block){display:none}</style>
     <link rel="stylesheet" href="/css/client-theme.css">
@@ -177,7 +214,7 @@
                     <div class="flow-undo-meta">可撤销 <span id="flow-undo-count">0</span> 步 · <span id="flow-undo-reason">当前没有可撤销的操作。</span></div>
                 </div>
                 <div class="flow-undo-actions">
-                    <button id="advance-phase-btn" type="button" onclick="advancePhase()">推进阶段</button>
+                    <button id="advance-phase-btn" disabled type="button" onclick="advancePhase()">推进阶段</button>
                     <button id="flow-undo-btn" type="button" class="secondary-btn" onclick="undoFlowAction()" disabled>撤销上一步</button>
                     <button id="flow-audio-cue-btn" type="button" class="secondary-btn" onclick="playAdminAudioCue()">发送提示音</button>
                 </div>
@@ -357,7 +394,7 @@
                             </select>
                         </label>
                         <label>
-                            <div class="match-options-title">Warmup 秒数</div>
+                            <div class="match-options-title">热身时长（秒）</div>
                             <input id="game-mode-warmup-seconds" type="number" min="1" max="300" step="1" value="15">
                         </label>
                     </div>
@@ -371,18 +408,18 @@
                             </select>
                         </label>
                     </div>
-                    <div class="match-options-desc" style="margin-top:6px;">在客户端完成阵容和模式设置后，由管理员开始；Warmup 结束后由 Gamemode 自动开始正式比赛。</div>
+                    <div class="match-options-desc" style="margin-top:6px;">在客户端完成阵容和模式设置后，由管理员开始；热身结束后自动开赛。</div>
                 </div>
 
                 <label class="match-options-row">
                     <div style="width:100%;">
-                        <div class="match-options-title">测试比赛控制器</div>
+                        <div class="match-options-title">比赛管理方式</div>
                         <label><input type="checkbox" id="match-option-runtime-enabled">启用草台杯正式比赛流程（竞技／异能）</label>
                         <select id="match-runtime-controller" style="width:100%;margin-top:6px;">
                             <option value="matchzy">MatchZy（现有回滚路径）</option>
                             <option value="caoren">草台杯比赛运行时</option>
                         </select>
-                        <div class="match-options-desc">测试阶段默认保留 MatchZy。选择草台杯后，正式比赛、Ready、暂停、换边和恢复由草台杯桥接插件管理。</div>
+                        <div class="match-options-desc">选择草台杯后，可在赛前面板检查准备情况、开赛和管理暂停。</div>
                     </div>
                 </label>
 
@@ -423,7 +460,7 @@
                 </label>
 
                 <div class="match-options-actions">
-                    <button type="button" class="primary-btn" id="start-game-mode-btn" onclick="startSelectedGameMode()">开始 Warmup</button>
+                    <button type="button" class="primary-btn" id="start-game-mode-btn" onclick="startSelectedGameMode()">开始热身</button>
                     <button type="button" class="secondary-btn" id="stop-game-mode-btn" onclick="stopSelectedGameMode()">停止模式</button>
                 </div>
                 <div class="match-options-actions">
@@ -812,7 +849,7 @@
     <script src="/js/caoren-dialog.js?v=1.9.2-modern-dialog11"></script>
     <script src="/js/task-template-history.js?v=undercover-ui1"></script>
     <script src="/js/ability-bp-ui.js?v=ability-bp-task7-20260720"></script>
-    <script src="/js/lobby-app.js?v=2.4.1-security1-2.7-icons1"></script>
+    <script src="/js/lobby-app.js?v=2.4.1-security1-2.8.9-room"></script>
     <script src="/js/update-announcement-public.js"></script>
     <script src="/js/update-announcement-admin-mutation-state.js"></script>
     <script src="/js/update-announcement-admin.js?v=1.9.2-modern-dialog8"></script>

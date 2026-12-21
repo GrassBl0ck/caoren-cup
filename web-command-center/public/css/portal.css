@@ -189,6 +189,7 @@ h1 span {
 }
 .auth-tabs {
   display:flex;
+  flex-wrap:wrap;
   border-bottom:1px solid var(--portal-line);
   margin:22px 0
 }
@@ -681,4 +682,17 @@ body:is([data-page="portal"], [data-page="profile"]) {
 
 @media (max-width: 800px) {
   body[data-page="profile"] .settings-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+#age-confirmation { padding: 20px 24px; border-block: 1px solid var(--portal-line); }
+#age-confirmation h3 { margin: 0; }
+#age-confirmation p { margin: 6px 0 14px; }
+
+@media (max-width: 480px) {
+  .account-card .auth-tabs:has(#game-login-tab:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+  }
+  .account-card .auth-tabs button { padding: 10px 4px; }
 }

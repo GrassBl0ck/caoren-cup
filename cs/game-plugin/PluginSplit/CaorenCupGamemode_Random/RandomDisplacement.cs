@@ -24,8 +24,12 @@ public sealed partial class CaorenCupRandomPlugin
         Server.NextFrame(() =>
         {
             var he = handle.Value;
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || he is not { IsValid: true } || _generatedProjectiles.ContainsKey(handle.Raw)) return;
-            BindBloodGrenade(he);
+            if (!IsRunning || !_match.RoundOpen || _match.Round != round || he is not { IsValid: true }) return;
+            if (_generatedProjectiles.TryGetValue(handle.Raw, out var generated))
+            {
+                if (generated.Card != ReferenceBuffs.GrenadeSplit) return;
+            }
+            else BindBloodGrenade(he);
             var owner = Controller(he.Thrower.Value);
             if (!Participant(owner) || _match.Level(Id(owner!), "bounce_missile") == 0) return;
             _manualHe[handle.Raw] = new(handle, Id(owner!), _match.Round, _match.Usage(Id(owner!), "bounce_missile").Generation);

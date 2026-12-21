@@ -60,6 +60,7 @@ test('GAME_CODE_LOGIN cannot consume player recovery codes while administrator l
     let registerStatus = 200;
     let registerResponse: any;
     const registerRes = {
+        set() { return this; },
         status(code: number) { registerStatus = code; return this; },
         json(body: any) { registerResponse = body; return this; },
     };
@@ -71,6 +72,17 @@ test('GAME_CODE_LOGIN cannot consume player recovery codes while administrator l
     await routes.get('/api/plugin/game-login-code')({ header: () => undefined, query: { token: constants.PLUGIN_TOKEN } }, registerRes);
     assert.equal(registerStatus, 401);
     assert.equal(identityRuntime.lobbyIdentityService.findIdentityBySteamId('76561198000000036'), undefined);
+
+    const issue = routes.get('/api/plugin/game-login-code');
+    const request = { header: () => constants.PLUGIN_TOKEN, body: { steamId: '76561198000000036', name: 'player' } };
+    await issue(request, registerRes);
+    assert.equal(registerResponse.purpose, 'bind');
+    assert.equal(v1333ConsumeGameLoginTicket(registerResponse.code, 'login'), undefined);
+    await issue({ ...request, body: { ...request.body, purpose: 'login' } }, registerRes);
+    assert.equal(registerResponse.purpose, 'login');
+    assert.equal(v1333ConsumeGameLoginTicket(registerResponse.code, 'login')?.steamId, request.body.steamId);
+    await issue({ ...request, body: { ...request.body, purpose: 'other' } }, registerRes);
+    assert.equal(registerStatus, 400);
 
     const firstCode = v1333IssueGameLoginCode('76561198000000035', 'Legacy Socket Player');
     const firstSocket = new FakeSocket('first');

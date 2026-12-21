@@ -194,9 +194,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const map = {
                 Lobby: '大厅',
                 CaptainSelection: '队长选择',
-                Roll: 'Roll 点',
+                Roll: '掷点决定顺序',
                 PlayerDraft: '队长选人',
-                MapBan: '地图 Ban/Pick',
+                MapBan: '选择地图',
                 SidePick: '选边',
                 AbilityBan: '异能禁用',
                 AbilityDraft: '异能选角',
@@ -269,6 +269,13 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         function renderFlowUndoSafetyBar(state, currentPlayer) {
+            const advanceButton = document.getElementById('advance-phase-btn');
+            if (advanceButton && currentPlayer?.role === 'Admin') {
+                const action = phaseAction(state);
+                advanceButton.textContent = action.reason || action.label;
+                advanceButton.disabled = !!action.reason;
+                advanceButton.title = action.reason || action.label;
+            }
             const bar = document.getElementById('flow-undo-safety-bar');
             if (!bar) return;
             const status = state?.flowUndoStatus;
@@ -282,23 +289,15 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const count = document.getElementById('flow-undo-count');
             const reason = document.getElementById('flow-undo-reason');
             const button = document.getElementById('flow-undo-btn');
-            const advanceButton = document.getElementById('advance-phase-btn');
+            if (latest) latest.parentElement.hidden = !status.latest;
+            if (count) count.parentElement.hidden = !status.count;
+            if (button) button.hidden = !status.latest && !status.canUndo;
             const nextPhaseValue = nextPhaseForState(state);
             if (phase) phase.textContent = phaseDisplayName(state.phase);
             if (nextPhase) {
                 nextPhase.textContent = state.phase === 'Scoreboard'
                     ? '新一轮大厅'
                     : phaseDisplayName(nextPhaseValue);
-            }
-            if (advanceButton) {
-                const gamemodeOwnsLaunch = state.phase === 'PreGameSetup';
-                advanceButton.textContent = state.phase === 'Scoreboard'
-                    ? '开启新一轮'
-                    : (gamemodeOwnsLaunch ? '请使用“开始 Warmup”' : (nextPhaseValue ? `推进到：${phaseDisplayName(nextPhaseValue)}` : '当前阶段无法推进'));
-                advanceButton.disabled = !nextPhaseValue || gamemodeOwnsLaunch;
-                advanceButton.title = gamemodeOwnsLaunch
-                    ? '正式比赛由 Gamemode 启动，请使用“开始 Warmup”或 /gamemode start'
-                    : (nextPhaseValue ? advanceButton.textContent : '当前阶段无法继续推进');
             }
             if (count) count.textContent = String(status.count || 0);
             if (latest) {
@@ -390,37 +389,119 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             return ack ? base + '<br>' + ack : base;
         }
 
-        function getGameModeLifecycle(state) {
-            const lifecycle = state?.gameModeRuntime?.lifecycle;
-            if (typeof lifecycle === 'string') return lifecycle;
-            return state?.phase === 'LiveGame' ? 'Live' : 'Lobby';
+        function readySummary(runtime) {
+            const seats = runtime.readySeats || [];
+            const count = seats.filter(seat => seat.connected && seat.onExpectedSide && seat.confirmed).length;
+            return { count, total: seats.length, remaining: seats.length - count };
         }
 
-        function renderGameModeStatusTag(player, state) {
-            if (player?.role === 'Admin' || player?.role === 'Spectator') return '<span class="tag tag-gray">-</span>';
-            const lifecycle = getGameModeLifecycle(state);
-            if (lifecycle === 'Live' || state?.phase === 'LiveGame') return '<span class="tag tag-green">比赛中</span>';
-            if (lifecycle === 'Warmup') return '<span class="tag tag-orange">热身倒计时</span>';
-            if (lifecycle === 'Error') return '<span class="tag tag-red">模式启动失败</span>';
-            if (lifecycle === 'Stopped') return '<span class="tag tag-gray">已停止</span>';
-            return '<span class="tag tag-gray">等待 Gamemode</span>';
+        function phaseAction(state) {
+            const phase = state.phase;
+            const options = state.matchOptions || {};
+            const duel = options.gameModeId === 'duel' || options.matchMode === 'duel';
+            const next = nextPhaseForState(state);
+            if (duel && ['Lobby', 'CaptainSelection', 'Roll', 'PlayerDraft', 'MapBan', 'SidePick', 'PreGameSetup'].includes(phase))
+                return { reason: '单挑请在游戏内开启' };
+            if (state.abilityPhaseOnePolicy?.formalMatchStartBlocked)
+                return { reason: '等待异能插件同步' };
+            if (phase === 'Lobby') {
+                const players = Object.values(state.players || {}).filter(player => player.role === 'Player');
+                if (!players.length) return { reason: '等待玩家加入' };
+                if (state.desktopFormalRoom || document.body.classList.contains('desktop-host')) {
+                    const waiting = players.filter(player => !player.lobbyReady).length;
+                    if (waiting) return { reason: '还有 ' + waiting + ' 人未准备' };
+                }
+            }
+            if (phase === 'PlayerDraft') {
+                const players = Object.values(state.players || {}).filter(player => player.role === 'Player');
+                const missing = players.filter(player => !['A', 'B'].includes(player.rosterTeam)).length;
+                if (missing) return { reason: '还需分配 ' + missing + ' 人' };
+                if (!['A', 'B'].every(team => players.some(player => player.rosterTeam === team)))
+                    return { reason: '两队都需要有玩家' };
+            }
+            if (phase === 'PreGameSetup') {
+                const host = state.formalServer;
+                if (usesRoomRuntime(state) && state.formalServerAvailable && host?.stage !== 'ready')
+                    return { reason: !host || host.stage === 'error' ? '请先开服候场' : '等待服务器就绪' };
+                if (usesRoomRuntime(state)) {
+                    const stage = state.matchRuntime?.stage;
+                    if (!stage) return { reason: '请先加载比赛配置' };
+                    if (stage === 'staging') return { reason: '请先进入热身' };
+                    if (stage === 'warmup') return { reason: state.matchRuntime.warmupEndsAtUnixMs ? '等待热身结束' : '请检查进服情况' };
+                    if (stage === 'readyCheck') {
+                        const { total, remaining } = readySummary(state.matchRuntime);
+                        if (!total) return { reason: '等待服务器返回名单' };
+                        if (remaining) return { reason: '还有 ' + remaining + ' 人未就绪' };
+                        return { reason: '全员就绪，可确认开赛' };
+                    }
+                    return { reason: '等待比赛开始' };
+                }
+                return { reason: isCompetitiveMatchzyState(state) ? '请在游戏内确认开赛' : '请在比赛设置里开始热身' };
+            }
+            if (!next) return { reason: '等待本阶段结束' };
+            return { label: phase === 'Scoreboard' ? '开启新一轮' : '推进到：' + phaseDisplayName(next) };
+        }
+
+        // Use the authenticated player view for portraits. No account data goes on the public socket.
+        let portraitRequest = '';
+        let portraitUpdated = 0;
+        let portraits = new Map();
+        function syncRoomPortraits(state, players, root) {
+            const signature = JSON.stringify([state.sessionId, players.map(p => p.playerId)]);
+            if (portraitRequest === signature && Date.now() - portraitUpdated < 30000) return;
+            if (portraitRequest !== signature) portraits.clear();
+            portraitRequest = signature;
+            portraitUpdated = Date.now();
+            fetch('/api/player-center/room', { credentials: 'same-origin', cache: 'no-store' })
+                .then(response => response.ok ? response.json() : null)
+                .then(result => {
+                    if (signature !== portraitRequest || !result?.success || result.state?.sessionId !== state.sessionId) return;
+                    portraits = new Map(Object.values(result.state.players).map(p => [p.playerId, p.avatarJpeg]));
+                    root.querySelectorAll('[data-roster-avatar]').forEach(node => {
+                        const image = portraits.get(node.dataset.rosterAvatar);
+                        if (image) node.src = 'data:image/jpeg;base64,' + image;
+                    });
+                }).catch(() => { /* Keep the club badge when photos are unavailable. */ });
+        }
+
+        function rosterCards(state, players) {
+            const seats = new Map((state.matchRuntime?.readySeats || []).map(seat => [seat.seatId, seat]));
+            return '<div class="room-lineup">' + players.map(player => {
+                const team = ['A', 'B'].includes(player.rosterTeam) ? player.rosterTeam : '';
+                const seat = seats.get(player.playerId);
+                let status = player.lobbyReady ? '已准备' : '未准备';
+                if (state.phase !== 'Lobby') status = '已加入';
+                if (seat) status = !seat.connected ? '待进服' : !seat.onExpectedSide ? '待换边' : seat.confirmed ? '已确认' : '待确认';
+                if (player.role === 'Spectator') status = '旁观';
+                if (player.isOnline === false && !seat?.connected) status = '离线';
+                const image = portraits.get(player.playerId) || player.avatarJpeg;
+                const src = image ? 'data:image/jpeg;base64,' + image : '/assets/brand-icon.png';
+                return '<div class="room-member" data-team="' + team + '"><img alt="" data-roster-avatar="' +
+                    htmlEscape(player.playerId) + '" src="' + htmlEscape(src) + '"><div><b>' + htmlEscape(player.name) +
+                    (player.playerId === myPlayerId ? '（你）' : '') + '</b><small>' + (team ? team + ' 队 · ' : '') + status + '</small></div></div>';
+            }).join('') + '</div>';
         }
 
         function isCompetitiveMatchzyState(state) {
             return state?.matchOptions?.matchController === 'matchzy' && state?.matchOptions?.matchMode !== 'duel' && state?.matchOptions?.matchRuntimeEnabled !== true;
         }
 
+        function usesRoomRuntime(state) {
+            return state?.matchOptions?.matchRuntimeEnabled === true && state.matchOptions.matchController === 'caoren'
+                && state.matchOptions.matchMode !== 'duel';
+        }
+
         function renderCaorenMatchRuntimePanel(state, isAdmin) {
-            if (state?.matchOptions?.matchRuntimeEnabled !== true || state?.matchOptions?.matchController !== 'caoren' || state?.matchOptions?.matchMode === 'duel') return '';
+            if (!usesRoomRuntime(state)) return '';
             const runtime = state.matchRuntime;
             const stageLabels = {
-                staging: '配置已加载', warmup: '暖身', readyCheck: '等待 Ready', goingLive: '正式开赛中',
+                staging: '配置已加载', warmup: '热身', readyCheck: '等待进服确认', goingLive: '正式开赛中',
                 firstHalf: '常规赛上半场', halftime: '常规赛换边', secondHalf: '常规赛下半场',
                 overtime: '加时赛', overtimeHalftime: '加时换边', recovering: '恢复中',
                 completed: '比赛已结束', aborted: '比赛已终止'
             };
             let html = '<section id="caoren-match-runtime-panel" class="match-options-panel" style="margin-bottom:14px;">';
-            html += '<h3 style="margin-top:0;">草人杯比赛运行时</h3>';
+            html += '<h3 style="margin-top:0;">比赛进度</h3>';
             if (state.formalServerAvailable) {
                 const host = state.formalServer;
                 if (!host || host.stage === 'error') {
@@ -444,12 +525,18 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_PREPARE\')">加载比赛配置</button>';
                 return html + '</section>';
             }
-            html += `<div class="match-options-status">阶段：<b>${htmlEscape(stageLabels[runtime.stage] || runtime.stage)}</b> ｜ A ${Number(runtime.scoreA || 0)} : ${Number(runtime.scoreB || 0)} B ｜ epoch ${Number(runtime.runtimeEpoch || 0)} ｜ 暂停：${htmlEscape(runtime.pauseState || 'running')}</div>`;
-            if (runtime.currentRoundKey) html += `<p style="font-size:13px;color:#64748b;">当前回合：${htmlEscape(runtime.currentRoundKey)}</p>`;
+            html += `<div class="match-options-status">阶段：<b>${htmlEscape(stageLabels[runtime.stage] || runtime.stage)}</b> ｜ A ${Number(runtime.scoreA || 0)} : ${Number(runtime.scoreB || 0)} B${runtime.pauseState && runtime.pauseState !== 'running' ? ' · 已暂停' : ''}</div>`;
             if (['staging', 'warmup', 'readyCheck'].includes(runtime.stage)) {
                 const seats = Array.isArray(runtime.readySeats) ? runtime.readySeats : [];
-                const readyCount = seats.filter(seat => seat.confirmed && seat.onExpectedSide).length;
-                if (seats.length > 0) html += '<p>已准备 ' + readyCount + ' / ' + seats.length + '</p>';
+                const { count, total, remaining } = readySummary(runtime);
+                if (total) html += '<p>已就绪 ' + count + ' / ' + total + '</p>';
+                if (isAdmin && !state.abilityPhaseOnePolicy?.formalMatchStartBlocked) {
+                    if (runtime.stage === 'staging') html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_WARMUP\')">进入热身</button>';
+                    if (runtime.stage === 'warmup' && !runtime.warmupEndsAtUnixMs)
+                        html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_READY_CHECK\')">检查进服情况</button>';
+                    if (runtime.stage === 'readyCheck' && total && !remaining)
+                        html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_START\')">确认开赛</button>';
+                }
                 if (isAdmin) {
                     const players = Object.values(state.players || {}).filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B');
                     if (players.length > 0) html += '<ul>' + players.map(player => {
@@ -462,20 +549,21 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 }
                 const ownSeat = seats.find(seat => seat.seatId === myPlayerId);
                 if (!isAdmin && ownSeat) {
-                    if (ownSeat.confirmed) {
-                        html += ownSeat.onExpectedSide ? '<p>你已准备。</p>' : '<p>已确认，等待你进服并加入指定队伍。</p>';
-                    } else {
-                        html += '<button class="primary-btn" data-room-icon="ready" onclick="readyForMatch()">准备</button>';
-                        html += '<p>也可以在游戏里输入 <code>/r</code>。</p>';
+                    if (!ownSeat.connected) {
+                        html += '<p>先进入 CS2，加入本场服务器。</p>';
+                    } else if (!ownSeat.onExpectedSide) {
+                        const side = getExpectedSide(state.players[myPlayerId], state).side;
+                        const team = side === 'CT' ? '防守方（CT）' : side === 'T' ? '进攻方（T）' : '分配给你的队伍';
+                        html += '<p>请回到游戏，加入' + team + '。</p>';
+                    } else if (ownSeat.confirmed) {
+                        html += '<p>已确认，回游戏等待开赛即可。</p>';
+                    } else if (!document.body.classList.contains('desktop-player')) {
+                        html += '<button class="primary-btn room-confirm-seat" data-room-icon="ready" onclick="readyForMatch()">进服确认</button>';
                     }
                 }
             }
             if (!isAdmin) return html + '</section>';
             html += '<div class="match-options-actions" style="flex-wrap:wrap;">';
-            if (runtime.stage === 'staging') html += '<button onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_WARMUP\')">进入暖身</button>';
-            if (runtime.stage === 'warmup' && !runtime.warmupEndsAtUnixMs)
-                html += '<button onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_READY_CHECK\')">开始 Ready 检查</button>';
-            if (runtime.stage === 'readyCheck') html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_START\')">全员就绪后开赛</button>';
             if (runtime.stage === 'halftime' || runtime.stage === 'overtimeHalftime') html += '<button class="primary-btn" onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_SIDE_SWAP\')">确认换边</button>';
             if (['firstHalf', 'secondHalf', 'overtime'].includes(runtime.stage)) {
                 html += '<button onclick="adminMatchRuntimeAction(\'MATCH_RUNTIME_TACTICAL_PAUSE\',{roster:\'A\'})">A队战术暂停</button>';
@@ -1418,25 +1506,17 @@ if (window._caorenModifiersEnabled !== true) {
             if (wasAdminSession !== isAdmin) notifyAdminSession(isAdmin);
             if (adminControls && currentPlayer) adminControls.style.display = 'block';
             const phaseSummary = document.getElementById('lobby-phase-summary');
-            if (phaseSummary) phaseSummary.textContent = '当前阶段 · ' + state.phase;
+            if (phaseSummary) phaseSummary.textContent = '当前阶段 · ' + phaseDisplayName(state.phase);
 
             if (currentPlayer) {
                 let identityHtml = '你是：<b>' + htmlEscape(currentPlayer.name) + '</b>';
                 if (isAdmin) identityHtml += ' <span style="color:#d32f2f;">(管理员)</span>';
                 else {
                     if (currentPlayer.rosterTeam) identityHtml += ' | <span style="font-weight:bold;">比赛队伍：' + currentPlayer.rosterTeam + '队</span>';
-                    if (!isDuel) {
-                    const currentSide = getLiveSide(currentPlayer) || '未进队';
-                    const expectedSide = getExpectedSide(currentPlayer, state).label;
-                    const mismatchText = isSideMismatch(currentPlayer, state) ? ' <span style="color:#d32f2f; font-weight:bold;">站错边</span>' : '';
-                    identityHtml += ' | <span style="font-weight:bold;">当前边：' + currentSide + '</span>';
-                    identityHtml += ' | <span style="font-weight:bold;">应在边：' + expectedSide + '</span>' + mismatchText;
+                    if (!isDuel && state.phase === 'PreGameSetup' && isSideMismatch(currentPlayer, state)) {
+                        identityHtml += ' · 请切换到 ' + htmlEscape(getExpectedSide(currentPlayer, state).label);
                     }
-
-                    if (currentPlayer.steamIdBound) identityHtml += ' | <span style="color:#2e7d32; font-weight:bold;">已绑定</span>';
-                    else identityHtml += ' | <span style="color:#9ca3af; font-weight:bold;">未绑定</span>';
-                    if (currentPlayer.gameRole) identityHtml += ' | 身份: ' + currentPlayer.gameRole;
-                    else if (state.phase === 'PreGameSetup' && !state.rolesReleased) identityHtml += ' | 身份未发放';
+                    if (undercoverEnabled && currentPlayer.gameRole) identityHtml += ' · 身份：' + htmlEscape(currentPlayer.gameRole);
                 }
                 document.getElementById('my-identity').innerHTML = identityHtml;
                 document.getElementById('my-identity').hidden = isAdmin;
@@ -1449,53 +1529,50 @@ if (window._caorenModifiersEnabled !== true) {
                 .sort((a, b) => (teamSortWeight(a) - teamSortWeight(b)) || String(a.name).localeCompare(String(b.name), 'zh-Hans-CN'));
             let playerTable = renderPublicDuelWorkshopNotice(state, currentPlayer);
             playerTable += '<h3 style="margin-top:0;">当前房间玩家</h3>';
-            const formalMatchStartBlocked = state?.abilityPhaseOnePolicy?.formalMatchStartBlocked === true;
-            const useMatchZyStartStatus = isCompetitiveMatchzyState(state);
-            const readyHeader = 'Gamemode 状态';
-            playerTable += '<div class="cc-table-wrap"><table class="cc-table"><thead><tr>' +
-                '<th>#</th><th>玩家名</th><th>比赛队伍</th>' + (isDuel ? '' : '<th>当前边</th><th>应在边</th>') + '<th>绑定状态</th><th>身份</th><th>' + readyHeader + '</th>' + (isAdmin ? '<th>操作</th>' : '') +
-                '</tr></thead><tbody>';
-            visiblePlayers.forEach((p, idx) => {
-                const baseRoleClass = p.role === 'Admin' ? 'role-admin' : (p.gameRole === 'Undercover' ? 'role-undercover' : (p.gameRole === 'Detective' ? 'role-detective' : (p.gameRole === 'Soldier' ? 'role-soldier' : '')));
-                const roleClass = `${baseRoleClass} ${isSideMismatch(p, state) ? 'side-mismatch' : ''}`.trim();
-                const roster = p.rosterTeam ? `<span class="tag tag-gray">${p.rosterTeam}队</span>` : '<span class="tag tag-gray">未分队</span>';
-                const side = renderSideTag(getLiveSide(p));
-                const expectedSide = renderExpectedSideTag(p, state);
-                const bind = p.steamIdBound ? '<span class="tag tag-green">已绑定</span>' : '<span class="tag tag-red">未绑定</span>';
-                const roleText = p.role === 'Admin' ? '<span class="tag tag-purple">管理员</span>' : (p.gameRole ? `<span class="tag tag-gray">${p.gameRole}</span>` : '<span class="tag tag-gray">未分配</span>');
-                const ready = formalMatchStartBlocked ? renderAbilityPluginSyncTag(p) : renderGameModeStatusTag(p, state);
-                const canDuelAssign = isDuel && isAdmin && p.role !== 'Admin' && p.role !== 'Spectator' && ['PreGameSetup', 'LiveGame'].includes(state.phase) && (state.phase !== 'LiveGame' || live?.duelWaitingForPlayers);
-                const duelAssignOps = canDuelAssign ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"><button onclick="adminAssignTeam('${p.playerId}', 'A')" style="background:#f97316;color:#fff;padding:4px 9px;">分到A</button><button onclick="adminAssignTeam('${p.playerId}', 'B')" style="background:#2563eb;color:#fff;padding:4px 9px;">分到B</button>${p.rosterTeam ? `<button onclick="adminUnassignTeam('${p.playerId}')" style="background:#64748b;color:#fff;padding:4px 9px;">撤销分队</button>` : ''}</div>` : '';
-                const isProtectedAbilityRosterPlayer = p.role !== 'Admin' && p.role !== 'Spectator' && (p.rosterTeam === 'A' || p.rosterTeam === 'B');
-                const kickOp = isAdmin && p.role !== 'Admin' && !(state?.abilityPhaseOnePolicy?.rosterMutationBlocked === true && isProtectedAbilityRosterPlayer) ? `<button type="button" data-kick-player="${htmlEscape(p.playerId)}" style="background:#b91c1c;color:#fff;padding:4px 9px;">踢出</button>` : '';
-                const adminOps = (isAdmin || duelAssignOps) ? `<td>${duelAssignOps}${kickOp || '-'}</td>` : '';
-                const sideCells = isDuel ? '' : `<td>${side}</td><td>${expectedSide}</td>`;
-                playerTable += `<tr class="${roleClass}"><td>${idx + 1}</td><td><b>${htmlEscape(p.name)}</b></td><td>${roster}</td>${sideCells}<td>${bind}</td><td>${roleText}</td><td>${ready}</td>${adminOps}</tr>`;
-            });
-            playerTable += '</tbody></table></div>';
+            syncRoomPortraits(state, visiblePlayers, listDiv);
+            playerTable += rosterCards(state, visiblePlayers);
+            if (isAdmin) {
+                const formalMatchStartBlocked = state?.abilityPhaseOnePolicy?.formalMatchStartBlocked === true;
+                playerTable += '<div class="cc-table-wrap"><table class="cc-table"><thead><tr>' +
+                    '<th>#</th><th>玩家名</th><th>比赛队伍</th>' + (isDuel ? '' : '<th>当前边</th><th>应在边</th>') + '<th>绑定状态</th>' + (undercoverEnabled ? '<th>身份</th>' : '') + '<th>操作</th>' +
+                    '</tr></thead><tbody>';
+                visiblePlayers.forEach((p, idx) => {
+                    const roleClass = isSideMismatch(p, state) ? 'side-mismatch' : '';
+                    const roster = p.rosterTeam ? `<span class="tag tag-gray">${p.rosterTeam}队</span>` : '<span class="tag tag-gray">未分队</span>';
+                    const side = renderSideTag(getLiveSide(p));
+                    const expectedSide = renderExpectedSideTag(p, state);
+                    const bind = p.steamIdBound ? '<span class="tag tag-green">已绑定</span>' : '<span class="tag tag-red">未绑定</span>';
+                    const roleCell = undercoverEnabled ? '<td>' + htmlEscape(p.gameRole || '未分配') + '</td>' : '';
+                    const syncWarning = formalMatchStartBlocked ? renderAbilityPluginSyncTag(p) : '';
+                    const canDuelAssign = isDuel && isAdmin && p.role !== 'Admin' && p.role !== 'Spectator' && ['PreGameSetup', 'LiveGame'].includes(state.phase) && (state.phase !== 'LiveGame' || live?.duelWaitingForPlayers);
+                    const duelAssignOps = canDuelAssign ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;"><button onclick="adminAssignTeam('${p.playerId}', 'A')" style="background:#f97316;color:#fff;padding:4px 9px;">分到A</button><button onclick="adminAssignTeam('${p.playerId}', 'B')" style="background:#2563eb;color:#fff;padding:4px 9px;">分到B</button>${p.rosterTeam ? `<button onclick="adminUnassignTeam('${p.playerId}')" style="background:#64748b;color:#fff;padding:4px 9px;">撤销分队</button>` : ''}</div>` : '';
+                    const isProtectedAbilityRosterPlayer = p.role !== 'Admin' && p.role !== 'Spectator' && (p.rosterTeam === 'A' || p.rosterTeam === 'B');
+                    const kickOp = isAdmin && p.role !== 'Admin' && !(state?.abilityPhaseOnePolicy?.rosterMutationBlocked === true && isProtectedAbilityRosterPlayer) ? `<button type="button" data-kick-player="${htmlEscape(p.playerId)}" style="background:#b91c1c;color:#fff;padding:4px 9px;">踢出</button>` : '';
+                    const adminOps = (isAdmin || duelAssignOps) ? `<td>${duelAssignOps}${kickOp || '-'}</td>` : '';
+                    const sideCells = isDuel ? '' : `<td>${side}</td><td>${expectedSide}</td>`;
+                    playerTable += `<tr class="${roleClass}"><td>${idx + 1}</td><td><b>${htmlEscape(p.name)}</b></td><td>${roster}</td>${sideCells}<td>${bind}${syncWarning}</td>${roleCell}${adminOps}</tr>`;
+                });
+                playerTable += '</tbody></table></div>';
+            }
             listDiv.innerHTML = playerTable;
 
             if (isAdmin) {
-                const btn = document.getElementById('advance-phase-btn');
-                if (btn) {
-                    btn.textContent = formalMatchStartBlocked
-                        ? '异能插件未同步，不能推进开赛'
-                        : '推进阶段 (当前: ' + state.phase + ')';
-                    btn.disabled = formalMatchStartBlocked;
-                    btn.title = formalMatchStartBlocked
-                        ? (state.abilityPhaseOnePolicy?.formalMatchStartMessage || '异能插件尚未同步，当前不能正式开赛。')
-                        : '';
-                }
                 const templateBtn = document.getElementById('template-config-btn');
                 if (templateBtn) templateBtn.style.display = undercoverEnabled && canEditTaskTemplate(state) ? '' : 'none';
                 const taskTemplateBtn = document.getElementById('task-template-config-btn');
                 if (taskTemplateBtn) taskTemplateBtn.style.display = undercoverEnabled && canEditTaskTemplate(state) ? '' : 'none';
                 const players = Object.values(state.players || {}).filter(player => player.role !== 'Admin');
-                const pending = players.filter(player => player.confirmationState && player.confirmationState !== 'confirmed').length;
+                const pending = state.matchRuntime?.stage === 'readyCheck' ? readySummary(state.matchRuntime).remaining
+                    : players.filter(player => player.confirmationState && player.confirmationState !== 'confirmed').length;
                 const overviewPhase = document.getElementById('overview-phase');
                 const overviewPlayerCount = document.getElementById('overview-player-count');
                 const overviewPendingCount = document.getElementById('overview-pending-count');
-                if (overviewPhase) overviewPhase.textContent = state.phase;
+                if (overviewPhase) overviewPhase.textContent = phaseDisplayName(state.phase);
+                const serverStatus = document.getElementById('overview-server-status');
+                if (serverStatus) {
+                    const stages = { starting: '启动中', ready: '已就绪', error: '启动失败', stopping: '关闭中', closed: '已关闭', archiving: '保存战绩中' };
+                    serverStatus.textContent = stages[state.formalServer?.stage] || (live.pluginConnected ? '已连接' : '未连接');
+                }
                 if (overviewPlayerCount) overviewPlayerCount.textContent = String(players.length);
                 if (overviewPendingCount) overviewPendingCount.textContent = String(pending);
                 if (!wasAdminSession) {
@@ -1530,7 +1607,8 @@ if (window._caorenModifiersEnabled !== true) {
                 phaseDiv.style.fontWeight = 'bold';
                 lobbyArea.appendChild(phaseDiv);
             }
-            phaseDiv.innerHTML = '<div class="section-title"><div><div class="status-chip">阶段信息</div><div style="margin-top:10px;font-size:20px;font-weight:800;">当前阶段：' + state.phase + '</div></div></div>';
+            phaseDiv.textContent = phaseDisplayName(state.phase);
+            phaseDiv.hidden = !!phaseSummary && phaseSummary.getClientRects().length > 0;
 
             let extraDiv = document.getElementById('extra-info');
             if (!extraDiv) {
@@ -1549,11 +1627,12 @@ if (window._caorenModifiersEnabled !== true) {
                             '卧底数量(每边)：<input id="undercover-count" type="number" value="' + state.undercoverCount + '" min="0" style="width:80px;"> &nbsp;&nbsp;' +
                             '侦探数量(每边)：<input id="detective-count" type="number" value="' + state.detectiveCount + '" min="0" style="width:80px;"> &nbsp;' +
                             '<button onclick="updateRoleCounts()" style="background:#2196f3; color:#fff;">更新数量</button></div>';
-                    } else {
-                        html += '<div style="background:#e8f5e9; padding:15px; border-radius:5px; border:1px solid #a5d6a7;"><b>普通比赛模式：</b>卧底模式已关闭，本局不会配置卧底/侦探数量，也不会出现任务、侦探问答或赛后指认。</div>';
                     }
+                } else {
+                    if (currentPlayer?.role === 'Player')
+                        html += currentPlayer.lobbyReady ? '<p>你已准备，等房主开始分队。</p>' : '<p>准备好后，点「准备」告诉房主。</p>';
+                    html += '<button onclick="confirmQuit()" style="color:#d32f2f; border-color:#d32f2f;">取消本场参赛</button>';
                 }
-                html += '<hr><button onclick="confirmQuit()" style="color:#d32f2f; border-color:#d32f2f;">取消本场参赛</button>';
                 extraDiv.innerHTML = html;
             }
 
@@ -1576,13 +1655,15 @@ if (window._caorenModifiersEnabled !== true) {
                 const alreadyRolled = (myPlayerId === state.captains.A && state.rollValues.A !== null) ||
                     (myPlayerId === state.captains.B && state.rollValues.B !== null);
                 if (isCaptain && !alreadyRolled) {
-                    extraDiv.innerHTML = '<button onclick="doRoll()" style="font-size:24px; padding:15px 30px; background:#4caf50; color:#fff; border-radius:8px;">🎲 立即掷骰子</button>';
+                    extraDiv.innerHTML = '<button onclick="doRoll()" style="font-size:24px; padding:15px 30px; background:#4caf50; color:#fff; border-radius:8px;">掷点</button>';
                 }
+                if (!isCaptain && currentPlayer?.role === 'Player') extraDiv.innerHTML = '<p>等两位队长掷点，你不用操作。</p>';
+                if (alreadyRolled) extraDiv.innerHTML = '<p>你已经掷过了，等另一队完成。</p>';
                 const rollA = state.rollValues.A !== null ? `<span style="color:red;font-size:20px">${state.rollValues.A}</span>` : '未掷';
                 const rollB = state.rollValues.B !== null ? `<span style="color:blue;font-size:20px">${state.rollValues.B}</span>` : '未掷';
                 extraDiv.innerHTML += '<p style="font-size:18px;">A队长 (' + htmlEscape(state.players[state.captains.A]?.name || '') + ') ： ' + rollA + '</p>';
                 extraDiv.innerHTML += '<p style="font-size:18px;">B队长 (' + htmlEscape(state.players[state.captains.B]?.name || '') + ') ： ' + rollB + '</p>';
-                extraDiv.innerHTML += '<p style="color:#666;">（注：点数大的一方将获得选人与BP地图的绝对先手权！）</p>';
+                extraDiv.innerHTML += '<p style="color:#666;">点数高的一队先选人、先选地图。</p>';
             }
 
             if (state.phase === 'PlayerDraft') {
@@ -1607,8 +1688,11 @@ if (window._caorenModifiersEnabled !== true) {
 
                 let html = '<div class="draft-board">';
                 html += '<div class="draft-header">';
-                html += '<div><h2 class="draft-title">蛇形选人</h2>';
-                html += `<p class="draft-subtitle">${draftActive ? `\u5f53\u524d\u86c7\u5f62\u6279\u6b21\u5171 ${batchTotal || 0} \u4eba\uff0c\u5df2\u9009 ${batchDone || 0} \u4eba\uff0c\u5269\u4f59 ${batchLeft || 0} \u4eba\uff1b\u540c\u4e00\u6279\u6b21\u4e0d\u4f1a\u56e0\u4e3a\u9009\u4e86\u7b2c 1 \u4e2a\u4eba\u5c31\u91cd\u7f6e\u5012\u8ba1\u65f6\u3002` : '\u7ba1\u7406\u5458\u53ef\u5148\u4e0d\u9650\u65f6\u5206\u961f\uff1b\u786e\u8ba4\u540e\u518d\u5f00\u59cb\u961f\u957f\u9009\u4eba\u5012\u8ba1\u65f6\u3002'}</p>`;
+                html += '<div><h2 class="draft-title">队长轮流选人</h2>';
+                const draftHint = draftActive
+                    ? (batchLeft ? '本轮还要选 ' + batchLeft + ' 人，共用一次倒计时。' : '选人结束，等待确认分队。')
+                    : (isAdmin ? '你可以先分队，也可以直接让队长选人。' : '等待房主开始选人。');
+                html += '<p class="draft-subtitle">' + draftHint + '</p>';
                 if (isAdmin && !draftActive && available.length > 0) {
                     html += '<button onclick="adminStartCaptainDraft()" style="margin-top:10px;background:#16a34a;color:#fff;">\u5f00\u59cb\u961f\u957f\u9009\u4eba\u8ba1\u65f6</button>';
                 }
@@ -1621,7 +1705,7 @@ if (window._caorenModifiersEnabled !== true) {
 
                 html += '<div class="map-bp-summary">';
                 html += `<div class="map-bp-summary-card"><span>选人进度</span><strong>${donePicks} / ${totalPicks}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>本批次</span><strong>${currentTeam || '-'}队 ${batchDone}/${batchTotal}</strong></div>`;
+                html += `<div class="map-bp-summary-card"><span>本轮选人</span><strong>${currentTeam || '-'}队 ${batchDone}/${batchTotal}</strong></div>`;
                 html += `<div class="map-bp-summary-card"><span>A 队队长</span><strong>${htmlEscape(capA?.name || '-')}</strong></div>`;
                 html += `<div class="map-bp-summary-card"><span>B 队队长</span><strong>${htmlEscape(capB?.name || '-')}</strong></div>`;
                 html += `<div class="map-bp-summary-card"><span>\u4f60\u7684\u72b6\u6001</span><strong>${!draftActive ? '\u7b49\u5f85\u7ba1\u7406\u5458\u5f00\u59cb' : (isMyTurn ? '\u8f6e\u5230\u4f60\u9009\u4eba' : (currentTeam ? '\u7b49\u5f85\u961f\u957f\u9009\u62e9' : '\u9009\u4eba\u5b8c\u6210'))}</strong></div>`;
@@ -1640,7 +1724,7 @@ if (window._caorenModifiersEnabled !== true) {
                     html += '</div>';
                 } else {
                     html += '<div class="soft-block" style="margin-top:14px;">人员分配完毕，等待管理员确认分队。</div>';
-                    if (isAdmin) html += '<button class="primary-btn" onclick="advancePhase()">确认分队并进入地图 BP</button>';
+                    if (isAdmin && !phaseAction(state).reason) html += '<button class="primary-btn" onclick="advancePhase()">确认分队并进入地图选择</button>';
                 }
 
                 html += '<div class="draft-team-panels">';
@@ -1668,21 +1752,21 @@ if (window._caorenModifiersEnabled !== true) {
 
                 let html = '<div class="map-bp-board">';
                 html += '<div class="map-bp-header">';
-                html += '<div><h2 class="map-bp-title">地图 BP</h2>';
-                html += `<p class="map-bp-subtitle">所有可操作玩家都可以点击卡片投票；没有确认按钮，倒计时结束后系统 Ban 票数最高的地图。</p></div>`;
+                html += '<div><h2 class="map-bp-title">地图选择</h2>';
+                html += `<p class="map-bp-subtitle">点选不想玩的地图。倒计时结束后，票数最高的地图会被排除。</p></div>`;
                 html += `<div class="map-bp-turn-wrap">
-                            <div class="map-bp-turn"><span style="display:block;color:#607086;font-size:13px;margin-bottom:6px;">当前操作</span><b>${currTeam || '-'}队 Ban 图</b></div>
+                            <div class="map-bp-turn"><span style="display:block;color:#607086;font-size:13px;margin-bottom:6px;">当前操作</span><b>${currTeam || '-'}队排除地图</b></div>
                             <div class="bp-inline-timer"><span>倒计时</span><strong class="inline-timer-text">${getTimerSecondsText()}</strong></div>
                          </div>`;
                 html += '</div>';
 
                 html += '<div class="map-bp-summary">';
                 html += `<div class="map-bp-summary-card"><span>剩余地图</span><strong>${available.length > 0 ? available.join(' / ') : '无'}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>已 Ban</span><strong>${state.bannedMaps.length > 0 ? state.bannedMaps.join(' / ') : '暂无'}</strong></div>`;
-                 html += `<div class="map-bp-summary-card"><span>你的状态</span><strong>${isAdmin ? '管理员干预已开启' : (canVote ? '轮到你所在队伍，可点击/改选地图' : (myVotedMap ? '已投票：' + myVotedMap + '（可改选）' : '等待当前队伍操作'))}</strong></div>`;
-                 html += '</div>';
-
-                 html += `<div class="bp-action-banner ${isAdmin ? 'admin' : (canVote ? 'active' : 'waiting')}"><strong>${isAdmin ? '管理员干预模式' : (canVote ? `轮到 ${currTeam || '-'} 队操作` : `等待 ${currTeam || '-'} 队完成 Ban`)}</strong><span>${isAdmin ? '未 Ban 地图均可强制操作；普通玩家仍按队伍轮次投票。' : (canVote ? '请选择一张未被 Ban 的地图。' : '未轮到自己队伍时，地图会显示为灰色。')}</span></div>`;
+                html += `<div class="map-bp-summary-card"><span>已排除</span><strong>${state.bannedMaps.length > 0 ? state.bannedMaps.join(' / ') : '暂无'}</strong></div>`;
+                html += '</div>';
+                const voteHint = myVotedMap ? '已投给 ' + htmlEscape(myVotedMap) + '，倒计时结束前可以改选。'
+                    : canVote ? '轮到你了，点一张地图投票。' : '等待 ' + htmlEscape(currTeam || '另一') + ' 队投票。';
+                html += '<div class="bp-action-banner ' + (canVote ? 'active' : 'waiting') + '">' + voteHint + '</div>';
 
                 if (state.mapVote) {
                     html += '<div class="soft-block" style="margin-bottom:14px;">';
@@ -1698,14 +1782,13 @@ if (window._caorenModifiersEnabled !== true) {
                 html += '</div>';
 
                 if (isAdmin) {
-                    html += '<div class="map-admin-ban-row"><b>管理员强制干预：</b><span style="color:#64748b;font-size:13px;"> 可直接 Ban 任意未禁用地图。</span><br>';
+                    html += '<div class="map-admin-ban-row"><b>管理员强制干预：</b><span style="color:#64748b;font-size:13px;"> 选中后立即排除该地图。</span><br>';
                     available.forEach(m => {
-                        html += `<button onclick="adminBanMap('${m}')" style="background:#1f2937; color:#fff;">强 Ban ${m}</button> `;
+                        html += `<button onclick="adminBanMap('${m}')" style="background:#1f2937; color:#fff;">排除 ${m}</button> `;
                     });
                     html += '</div>';
                 }
 
-                html += '<div class="map-thumb-spec"><b>缩略图规范：</b>请将地图图放在 <code>public/assets/maps/</code>，推荐 640×360px，16:9，JPG/WebP/PNG 均可。文件名建议使用 <code>de_mirage.jpg</code>、<code>de_inferno.jpg</code>、<code>de_dust2.jpg</code> 这种格式。</div>';
                 html += '</div>';
                 extraDiv.innerHTML = html;
             }
@@ -1729,7 +1812,7 @@ if (window._caorenModifiersEnabled !== true) {
                 let html = '<div class="map-bp-board">';
                 html += '<div class="map-bp-header">';
                 html += '<div><h2 class="map-bp-title">阵营选择</h2>';
-                html += `<p class="map-bp-subtitle">本局地图：<b>${state.selectedMap || '地图未确定'}</b>。${voteTeam}队所有队员都可以投票；没有确认按钮，倒计时结束后选择票数更多的一方。</p></div>`;
+                html += `<p class="map-bp-subtitle">本局地图：<b>${state.selectedMap || '地图未确定'}</b>。${voteTeam}队投票决定先攻还是先守，倒计时结束时按多数票确定。</p></div>`;
                 html += `<div class="map-bp-turn-wrap">
                             <div class="map-bp-turn"><span style="display:block;color:#607086;font-size:13px;margin-bottom:6px;">当前投票队伍</span><b>${voteTeam}队</b></div>
                             <div class="bp-inline-timer"><span>倒计时</span><strong class="inline-timer-text">${getTimerSecondsText()}</strong></div>
@@ -1737,8 +1820,8 @@ if (window._caorenModifiersEnabled !== true) {
                 html += '</div>';
 
                 html += '<div class="map-bp-summary">';
-                html += `<div class="map-bp-summary-card"><span>CT 票数</span><strong>${ctVotes}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>T 票数</span><strong>${tVotes}</strong></div>`;
+                html += `<div class="map-bp-summary-card"><span>防守方票数</span><strong>${ctVotes}</strong></div>`;
+                html += `<div class="map-bp-summary-card"><span>进攻方票数</span><strong>${tVotes}</strong></div>`;
                 html += `<div class="map-bp-summary-card"><span>你的状态</span><strong>${canSideVote ? (mySideVote ? '已投票：' + mySideVote + '（可改选）' : '可点击下方阵营投票') : '等待投票队伍选择'}</strong></div>`;
                 html += '</div>';
 
@@ -1748,7 +1831,7 @@ if (window._caorenModifiersEnabled !== true) {
                                 <span style="display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:40px;font-weight:900;color:rgba(255,255,255,.92);text-shadow:0 3px 12px rgba(0,0,0,.35);">CT</span>
                             </div>
                             <div class="map-card-body">
-                                <div class="map-card-name"><strong>选择 CT</strong><span class="map-card-slug">Counter-Terrorist</span></div>
+                                <div class="map-card-name"><strong>先防守</strong><span class="map-card-slug">CT</span></div>
                                 <span class="map-card-status ${mySideVote === 'CT' ? 'selected' : (canSideVote ? 'available' : 'waiting')}">${mySideVote === 'CT' ? '你的选择' : (canSideVote ? '点击投票' : '等待')}</span>
                             </div>
                          </div>`;
@@ -1757,12 +1840,11 @@ if (window._caorenModifiersEnabled !== true) {
                                 <span style="display:inline-flex;align-items:center;justify-content:center;width:100%;height:100%;font-size:40px;font-weight:900;color:rgba(255,255,255,.92);text-shadow:0 3px 12px rgba(0,0,0,.35);">T</span>
                             </div>
                             <div class="map-card-body">
-                                <div class="map-card-name"><strong>选择 T</strong><span class="map-card-slug">Terrorist</span></div>
+                                <div class="map-card-name"><strong>先进攻</strong><span class="map-card-slug">T</span></div>
                                 <span class="map-card-status ${mySideVote === 'T' ? 'selected' : (canSideVote ? 'available' : 'waiting')}">${mySideVote === 'T' ? '你的选择' : (canSideVote ? '点击投票' : '等待')}</span>
                             </div>
                          </div>`;
                 html += '</div>';
-                html += '<div class="side-thumb-spec"><b>阵营缩略图：</b>可放在 <code>public/assets/sides/</code>，推荐 <code>ct.jpg</code> 和 <code>t.jpg</code>，尺寸同地图图：640×360px，16:9。没有图片时会显示默认渐变背景。</div>';
 
                 html += '<div class="soft-block" style="margin-top:14px;">';
                 html += `<b>${voteTeam}队投票情况：</b>`;
@@ -1802,7 +1884,7 @@ if (window._caorenModifiersEnabled !== true) {
                 let html = '';
                 if (state.matchOptions?.matchRuntimeEnabled === true && currentPlayer
                     && currentPlayer.role !== 'Admin' && !currentPlayer.steamIdBound) {
-                    html += '<section class="match-options-panel"><p>进服后在旁观席输入 <code>/ccbind</code>，把一次性码填到这里。</p>'
+                    html += '<section class="match-options-panel"><p>进服后在旁观席输入 <code>/ccbind bind</code>，把一次性码填到这里。</p>'
                         + '<form method="post" onsubmit="submitRoomBinding(event)"><label>CS 绑定码 '
                         + '<input name="code" required autocomplete="one-time-code" maxlength="32"></label> '
                         + '<button type="submit">绑定</button></form></section>';
@@ -1819,24 +1901,8 @@ if (window._caorenModifiersEnabled !== true) {
                 }
 
                 if (!undercoverEnabled) {
-                    if (state.matchOptions?.matchRuntimeEnabled === true && state.matchOptions?.matchController === 'caoren') {
-                        html += '<p style="text-align:center;color:#607086;">本局由草人杯比赛运行时管理；不使用 MatchZy <code>/start</code>。</p>';
-                    } else if (abilityPreGameDecision.showMatchStartGuidance) {
-                        if (isAdmin) {
-                            html += '<div style="background:#e8f5e9; padding:15px; border:1px solid #a5d6a7; border-radius:8px;"><h4 style="margin-top:0;color:#2e7d32;">普通比赛模式</h4><p>卧底模式已关闭。本局不会分配卧底/侦探身份，不需要发放身份，也不会生成卧底任务。</p><p style="margin-bottom:0;">标准竞技不再要求网页准备；请确认玩家已绑定、分队无误，然后由管理员在游戏内输入 MatchZy <code>/start</code> 开始比赛。</p></div><hr>';
-                        }
-
-                        html += '<h3 style="text-align:center; color:#2e7d32;">本局为普通比赛模式</h3>';
-                        html += '<p style="text-align:center; color:#607086;">不会出现卧底任务、侦探问答或赛后指认；玩家绑定并站到对应队伍后，等待管理员在游戏内使用 MatchZy <code>/start</code> 开赛。</p>';
-
-                        html += '<div style="text-align:center; margin-top:30px; border-top:1px dashed #ccc; padding-top:20px;">';
-                        if (currentPlayer?.role !== 'Admin' && currentPlayer?.role !== 'Spectator') {
-                            html += '<h3 style="color:#1565c0;">请回到游戏内等待管理员开赛</h3>';
-                            html += '<p style="color:#64748b;">不需要输入 <code>/r</code>，也不需要点击网页准备。</p>';
-                        } else {
-                            html += isCompetitiveMatchzyState(state) ? '<h3>确认无误后，在游戏内输入 <code>/start</code></h3>' : '<h3>确认无误后，使用开始 Warmup 或 <code>/gamemode start</code></h3>';
-                        }
-                        html += '<p style="color:#888; font-size:14px; margin-top:15px;">比赛开始后，网页会自动进入正式比赛阶段。</p></div>';
+                    if (abilityPreGameDecision.showMatchStartGuidance && !usesRoomRuntime(state)) {
+                        html += '<p>' + (isAdmin ? htmlEscape(phaseAction(state).reason) : '进入游戏，按分队站好，等待开赛。') + '</p>';
                     }
                     extraDiv.innerHTML = html;
                 } else {
@@ -1980,11 +2046,11 @@ if (window._caorenModifiersEnabled !== true) {
 
                     html += '</table></div>';
                     html += '<div class="score-rule-note">显示规则：红色代表负分，绿色代表正分；公式中的次数、票数、回合数不染色。除最终得分外，数值最多保留 1 位小数；最终得分最多保留 2 位小数；整数与 0 不强制补零。</div>';                    if (isAdmin) {
-                        html += '<div class="score-rule-note">MatchZy CSV 已停用；赛后战绩和最终计分只使用桥接插件实时数据。</div>';
+                        html += '<div class="score-rule-note">已按游戏内实际战绩计分。</div>';
                     }
                 } else {
                     html += '<div style="text-align:center; padding:30px; background:#f5f5f5; border-radius:8px;"><p style="font-size:18px; color:#666;"><i>正在等待主裁汇入比赛关键数据...</i></p>';                    if (isAdmin) {
-                        html += '<div class="score-rule-note">等待桥接插件实时数据。MatchZy CSV 已停用，不能再导入覆盖战绩。</div>';
+                        html += '<div class="score-rule-note">等待游戏服务器传回战绩。</div>';
                     }
                     html += '</div>';
                 }
@@ -2240,7 +2306,7 @@ if (window._caorenModifiersEnabled !== true) {
             </tr>`;
         }
 
-        // Stage 3.7：地图 BP 卡片配置
+        // Stage 3.7：地图选择 卡片配置
         const MAP_THUMBNAILS = {
             'Dust II': '/assets/maps/de_dust2.jpg',
             'Dust2': '/assets/maps/de_dust2.jpg',
@@ -2318,7 +2384,7 @@ if (window._caorenModifiersEnabled !== true) {
             const voters = getMapVoters(map, state);
             const cardClass = ['map-card', banned ? 'banned' : '', selected ? 'selected-map' : '', myVote ? 'selected-map my-vote' : '', waiting ? 'waiting' : '', canVote ? 'clickable' : ''].join(' ');
             const statusClass = selected ? 'selected' : (banned ? 'banned' : (myVote ? 'available' : (canVote ? 'available' : (adminOverride ? 'admin' : 'waiting'))));
-            const statusText = selected ? '本局地图' : (banned ? '已 Ban' : (myVote ? '你的选择' : (canVote ? '点击投票' : (adminOverride ? '可强制 Ban' : '等待'))));
+            const statusText = selected ? '本局地图' : (banned ? '已排除' : (myVote ? '你的选择' : (canVote ? '点击投票' : (adminOverride ? '可强制 Ban' : '等待'))));
             const slug = normalizeMapSlug(map);
             const thumb = getMapThumb(map);
             const click = canVote ? `onclick="voteMap('${escapeAttr(map)}')"` : '';
@@ -2828,8 +2894,8 @@ if (window._caorenModifiersEnabled !== true) {
                 html += `<button type="button" class="${mode === key ? 'active' : ''}" data-postmatch-stats-mode="${key}">${label}</button>`;
             });
             html += '</div>';
-            if (!hasAnyPostmatchStats(state)) return html + renderPostmatchNotice('暂无实时战绩。赛后战绩现在只使用桥接插件实时数据，不再读取 MatchZy CSV。');
-            if ((mode === 'CT' || mode === 'T') && !hasSideStatsData(state, mode)) return html + renderPostmatchNotice(`暂无 ${mode} 分侧实时数据。分侧数据需要桥接插件逐回合事件。`);
+            if (!hasAnyPostmatchStats(state)) return html + renderPostmatchNotice('暂时没收到这场比赛的个人战绩。');
+            if ((mode === 'CT' || mode === 'T') && !hasSideStatsData(state, mode)) return html + renderPostmatchNotice(`暂时没有 ${mode} 方的战绩。`);
             const rows = postmatchStatRows(state, mode);
             const grouped = rows.reduce((acc, row) => {
                 const team = row.p.rosterTeam || '未分队';
@@ -3183,27 +3249,23 @@ if (window._caorenModifiersEnabled !== true) {
 
         // ===== 全局交互函数 =====
         async function advancePhase() {
-            if (window._currentGamePhase === 'PlayerDraft' && !await caorenConfirm('请核对下方 A/B 阵容。确认后进入地图 BP。', { title: '确认分队', confirmText: '确认分队' })) return;
-            if (window._currentGamePhase === 'PreGameSetup') {
-                return showLobbyNotice('正式比赛由 Gamemode 启动，请使用网页“开始 Warmup”或游戏内 /gamemode start。', 'error');
+            const action = phaseAction(window._currentGameState);
+            if (action.reason) return showLobbyNotice(action.reason, 'error');
+            if (window._currentGamePhase === 'PlayerDraft') {
+                const matchId = window._currentGameState.matchId;
+                if (!await caorenConfirm('请核对下方 A/B 阵容。确认后进入地图选择。', { title: '确认分队', confirmText: '确认分队' })) return;
+                if (window._currentGamePhase !== 'PlayerDraft' || window._currentGameState.matchId !== matchId ||
+                    phaseAction(window._currentGameState).reason) return showLobbyNotice('分队已变化，请重新确认。', 'error');
             }
             const phaseOnePolicy = window._currentGameState?.abilityPhaseOnePolicy;
             if (phaseOnePolicy?.formalMatchStartBlocked === true) {
                 void caorenAlert(phaseOnePolicy.formalMatchStartMessage || '异能插件尚未同步，当前不能正式开赛。');
                 return;
             }
-            if (window._currentGamePhase === 'PreGameSetup') {
-                const ok = await caorenConfirm('进入正式比赛后将无法撤销赛前流程，所有撤销记录会立即清空。', {
-                    title: '确认进入正式比赛',
-                    tone: 'danger',
-                    confirmText: '进入正式比赛'
-                });
-                if (!ok) return;
-            }
             if (window._currentGamePhase === 'Scoreboard' && window._currentGameState?.personalStatsEnabled !== false) {
                 const hasScores = Object.values(window._allPlayers || {}).some(p => p.finalScore !== undefined);
                 if (!hasScores) {
-                    const ok = await caorenConfirm('当前尚未导入 CSV 进行计分。继续后会清空现场并退回大厅。', {
+                    const ok = await caorenConfirm('当前尚未完成计分。继续后会清空现场并退回大厅。', {
                         title: '尚未完成计分',
                         tone: 'danger',
                         confirmText: '仍然返回大厅'
@@ -3249,8 +3311,18 @@ if (window._caorenModifiersEnabled !== true) {
             if (text !== 'TERMINATE') return;
             ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'TERMINATE_GAME' });
         }
-        function adminMatchRuntimeAction(action, payload = {}) {
+        async function adminMatchRuntimeAction(action, payload = {}) {
             if (window._currentPlayer?.role !== 'Admin') return showLobbyNotice('只有管理员可以控制比赛运行时。', 'error');
+            if (action === 'MATCH_RUNTIME_START') {
+                const match = window._currentGameState?.matchId;
+                if (!await caorenConfirm('进入正式比赛后将无法撤销赛前流程。确认全员到齐并开赛？',
+                    { title: '确认开赛', confirmText: '开始比赛' })) return;
+                const current = window._currentGameState;
+                const seats = readySummary(current?.matchRuntime || {});
+                if (current?.matchId !== match || current?.matchRuntime?.stage !== 'readyCheck'
+                    || current?.abilityPhaseOnePolicy?.formalMatchStartBlocked || !seats.total || seats.remaining
+                    || window._currentPlayer?.role !== 'Admin') return showLobbyNotice('房间有变化，请重新确认。', 'error');
+            }
             ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action, payload });
         }
         async function adminMatchTechnicalPause() {
@@ -3366,7 +3438,7 @@ if (window._caorenModifiersEnabled !== true) {
                 if (!response.ok || !result.success) {
                     const error = result.error === 'steam_identity_in_use' ? '这个 Steam 已绑定其他草人杯账号。'
                         : result.error === 'rate_limited' ? '尝试次数过多，请稍后再试。'
-                        : '绑定未成功，请检查绑定码或在游戏里重新输入 /ccbind。';
+                        : '绑定未成功，请检查绑定码或在游戏里重新输入 /ccbind bind。';
                     showLobbyNotice(error, 'error');
                     return;
                 }

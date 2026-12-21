@@ -21,7 +21,6 @@ public sealed partial class CaorenCupRandomPlugin
     private readonly Dictionary<int, uint> _referenceChickenIndices = [];
     private readonly List<CHandle<CChicken>> _referenceNeutralChickens = [];
     private float _referenceEntityTick;
-    private bool _referenceNeutralChecked;
 
     private GameModeResult ActivateReferenceWall(CCSPlayerController owner, int level, double cooldown)
     {
@@ -144,32 +143,26 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!IsRunning || !_match.RoundOpen || !string.Equals(e.Othertype, "chicken", StringComparison.OrdinalIgnoreCase))
             return HookResult.Continue;
+        if (!_referenceChickenIndices.TryGetValue(e.Otherid, out var raw) ||
+            _referenceSummonedChickens.Contains(raw)) return HookResult.Continue;
+        // A pet may have been adopted after the round's initial census.
+        if (new CHandle<CChicken>(raw).Value is { IsValid: true } chicken && !IsNeutralChicken(chicken))
+            return HookResult.Continue;
+        if (!_referenceCountedChickens.Add(raw)) return HookResult.Continue;
         var attacker = Utilities.GetPlayerFromUserid(e.Attacker);
-        if (!Participant(attacker)) return HookResult.Continue;
-        var raw = _referenceChickenIndices.GetValueOrDefault(e.Otherid);
-        if (raw != 0) ApplyReferenceChickenGrowth(attacker!, raw);
+        if (Participant(attacker) && attacker!.PawnIsAlive && _match.AddGrowth(Id(attacker), ReferenceBuffs.ChickenGrowth))
+            ApplyPawnAttributes(attacker);
         return HookResult.Continue;
     }
 
-    private bool ApplyReferenceChickenGrowth(CCSPlayerController killer, uint chicken)
+    private static Vector? ReferenceChickenLanding(Vector at, CBaseEntity? ignore)
     {
-        if (!killer.PawnIsAlive || _referenceSummonedChickens.Contains(chicken) ||
-            _match.Level(Id(killer), ReferenceBuffs.ChickenGrowth) == 0 ||
-            !_referenceCountedChickens.Add(chicken) || !_match.AddGrowth(Id(killer), ReferenceBuffs.ChickenGrowth))
-            return false;
-        ApplyPawnAttributes(killer);
-        return true;
-    }
-
-    private static Vector? ReferenceChickenLanding(Vector at, CBaseEntity ignore)
-    {
-        var collision = new TraceOptions { InteractsWith = Masks.PlayerSolid };
-        var down = Trace.TraceEndShape(new(at.X, at.Y, at.Z + 14), new(at.X, at.Y, at.Z - 40), ignore, collision);
-        if (down.IsAllSolid || down.Fraction >= 1 || down.Normal.Z < .7f || down.HitEntity()?.DesignerName == "player") return null;
+        var down = Trace.TraceEndShape(new(at.X, at.Y, at.Z + 14), new(at.X, at.Y, at.Z - 40), ignore, ChickenCollision);
+        if (down.IsAllSolid || down.Fraction is not (> 0 and < 1) || down.Normal.Z < .7f || down.HitEntity()?.DesignerName == "player") return null;
         var floor = down.EndPos;
         var spawn = new Vector(floor.X, floor.Y, floor.Z + 2);
         var room = Trace.TraceHullShape(spawn, new(spawn.X, spawn.Y, spawn.Z + 2), new(-6, -6, 0),
-            new(6, 6, 15), ignore, collision);
+            new(6, 6, 15), ignore, ChickenCollision);
         return !room.IsAllSolid && room.Fraction >= .99f ? spawn : null;
     }
 
@@ -212,26 +205,10 @@ public sealed partial class CaorenCupRandomPlugin
         return result;
     }
 
-    private void EnsureReferenceNeutralChickens(CCSPlayerController[] players)
-    {
-        if (_referenceNeutralChecked || !players.Any(player => _match.Level(Id(player), ReferenceBuffs.ChickenGrowth) > 0)) return;
-        _referenceNeutralChecked = true;
-        var existing = Utilities.FindAllEntitiesByDesignerName<CChicken>("chicken")
-            .Where(chicken => chicken.IsValid && !_referenceSummonedChickens.Contains(chicken.EntityHandle.Raw)).ToArray();
-        foreach (var chicken in existing) TrackReferenceChicken(chicken);
-        if (existing.Length > 0) return;
-        foreach (var spawn in Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("info_player_terrorist").Take(2)
-                     .Concat(Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("info_player_counterterrorist").Take(2)))
-            if (spawn.AbsOrigin is { } at && ReferenceChickenLanding(new(at.X + 48, at.Y, at.Z), spawn) is { } ground &&
-                CreateReferenceChicken(ground, summoned: false) is { } chicken)
-                _referenceNeutralChickens.Add(new(chicken.EntityHandle.Raw));
-    }
-
     private void TickReferenceEntities(CCSPlayerController[] players, float now)
     {
         if (now < _referenceEntityTick) return;
         _referenceEntityTick = now + .15f;
-        EnsureReferenceNeutralChickens(players);
         if (_visuals.Round != 0)
         {
             SyncSmokeVisuals(players);
@@ -341,11 +318,13 @@ public sealed partial class CaorenCupRandomPlugin
         _referenceChickenIndices.Clear();
         _referenceCountedChickens.Clear();
         _referenceEntityTick = 0;
-        _referenceNeutralChecked = false;
+        _neutralPlan = null;
+        _nextChickenCheck = 0;
     }
 
-    private static string? ReferenceSplitWeapon(string designer) => designer switch
+    internal static string? ReferenceSplitWeapon(string designer) => designer switch
     {
+        "hegrenade_projectile" => "weapon_hegrenade",
         "flashbang_projectile" => "weapon_flashbang",
         "smokegrenade_projectile" => "weapon_smokegrenade",
         "decoy_projectile" => "weapon_decoy",
@@ -380,14 +359,25 @@ public sealed partial class CaorenCupRandomPlugin
         if (owner.PlayerPawn.Value is not { IsValid: true } pawn || original.AbsOrigin is not { } position ||
             ReferenceSplitWeapon(original.DesignerName) is null) return false;
         var velocity = original.AbsVelocity;
-        var count = RandomReferenceRules.Tier(level, 2, 3, 5) - 1;
+        var count = RandomReferenceRules.ForkCount(level);
+        // All fragments share the single health cost and recovery of the original throw.
+        if (weapon == "weapon_hegrenade") BindBloodGrenade(original.As<CHEGrenadeProjectile>());
         var success = false;
         for (var i = 0; i < count; i++)
         {
             var radians = (i % 2 == 0 ? -1 : 1) * ((i / 2 + 1) * 12) * MathF.PI / 180;
             var vector = new Vector(velocity.X * MathF.Cos(radians) - velocity.Y * MathF.Sin(radians),
                 velocity.X * MathF.Sin(radians) + velocity.Y * MathF.Cos(radians), velocity.Z);
-            success |= CreateReferenceFork(owner, pawn, position, vector, weapon, original.DetonateTime);
+            if (weapon == "weapon_hegrenade")
+            {
+                var fork = CreateHe(owner, position, ReferenceBuffs.GrenadeSplit,
+                    original.DetonateTime - Server.CurrentTime, 1, 1, vector);
+                if (fork is null) continue;
+                if (_bloodGrenades.TryGetValue(original.EntityHandle.Raw, out var blood))
+                    _bloodGrenades[fork.EntityHandle.Raw] = blood;
+                success = true;
+            }
+            else success |= CreateReferenceFork(owner, pawn, position, vector, weapon, original.DetonateTime);
         }
         return success;
     }

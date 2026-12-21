@@ -213,6 +213,7 @@ public sealed partial class CaorenCupRandomPlugin
         SyncVisualReservations();
         TickThirdBatch(players, combat, now);
         TickReferenceWeapons(players);
+        EnsureReferenceNeutralChickens(players, now);
         if (combat)
         {
             TickReferenceBleed(now);

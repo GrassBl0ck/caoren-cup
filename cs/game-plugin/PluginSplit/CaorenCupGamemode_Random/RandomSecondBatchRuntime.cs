@@ -89,6 +89,19 @@ public sealed partial class CaorenCupRandomPlugin
             hook.GetParam<CCSPlayer_WeaponServices>(0).Pawn.Value is not { IsValid: true } pawn ||
             Controller(pawn) is not { } player) return HookResult.Continue;
         var item = hook.GetParam<CBasePlayerWeapon>(1);
+        // The ground auto-pickup path may ask CanUse before it asks CanAcquire.
+        // Do not block equipping or throwing a reward already in the backpack.
+        if (item.IsValid && !item.OwnerEntity.IsValid && CaorenCupGrenadeSupply.Types.Contains(item.DesignerName) &&
+            Participant(player) && player.PawnIsAlive && player.PlayerPawn.Value is { } pickupPawn)
+        {
+            var carried = CaorenCupGrenadeSupply.CarryCounts(pickupPawn, item.DesignerName);
+            var limits = AcquisitionLimits(player, item.DesignerName);
+            if (RandomGrenadeCapacity.ResolveAcquisition(AcquireResult.Allowed, carried, limits) != AcquireResult.Allowed)
+            {
+                hook.SetReturn(false);
+                return HookResult.Handled;
+            }
+        }
         if (item.IsValid && OldEra(player) && CaorenCupDamageSources.IsGun(item.DesignerName))
         {
             hook.SetReturn(false);

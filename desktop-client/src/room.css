@@ -294,7 +294,7 @@ dialog::backdrop { background: #080909bf; }
 
 @media (max-width: 750px) {
   .floor { grid-template-columns: minmax(0, 1.3fr) minmax(175px, 1fr); gap: 16px; }
-  .group { grid-template-columns: minmax(0, 1fr); }
+  .group, #rosters.teams { grid-template-columns: minmax(0, 1fr); }
   .seat { padding: 8px 0; }
 }
 @media (max-width: 480px) {
@@ -323,7 +323,8 @@ dialog::backdrop { background: #080909bf; }
 .key-map-bar { justify-content: space-between; gap: 12px; font-size: 13px; margin: 0 2px 13px; }
 .key-legend { gap: 16px; color: #d2cfc7; white-space: nowrap; }
 .key-legend span::before { content: ""; margin-right: 6px; width: 8px; height: 8px; background: var(--key-color); border-radius: 50%; }
-#keybinds-detail { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #eee9db; }
+#keybinds-detail { margin-top: 12px; overflow-wrap: anywhere; color: #eee9db; user-select: text; }
+.keybind-row small { user-select: text; }
 #keybinds-dialog [data-kind="free"] { --key-color: #84d5ac; }
 #keybinds-dialog [data-kind="occupied"] { --key-color: #dfb879; }
 #keybinds-dialog [data-kind="assigned"] { --key-color: #81bfff; }
@@ -418,3 +419,65 @@ dialog::backdrop { background: #080909bf; }
 #resources-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 96px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 #resources-list small { display: block; }
 #resources-list span { font-variant-numeric: tabular-nums; }
+
+body { user-select: none; }
+input, textarea, [contenteditable], code, #account-steam-id, #steam-name,
+#feedback, #announcement-body, #keybinds-status, #profile-message, #history-status, #task-list { user-select: text; }
+button, label, [role="button"], button * { user-select: none; }
+img { -webkit-user-drag: none; }
+
+#next-step:not(:empty) {
+  margin: 10px 0;
+  max-width: 31em;
+  font-size: 15px;
+  color: #faf7ee;
+  text-shadow: 0 1px 4px #000;
+  text-wrap: pretty;
+}
+.at-home #next-step:not(:empty) {
+  width: fit-content;
+  padding: 6px 10px;
+  background: #121617c9;
+  border-left: 2px solid var(--accent);
+}
+body:not(.at-home) .entry-actions .tutorial-start {
+  margin-top: 4px;
+  gap: 4px;
+  min-width: 0;
+  padding: 4px 0;
+  color: #bce5f8;
+  font-size: 14px;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+body:has(.desktop-tutorial:not([hidden])) .tutorial-start { display: none; }
+
+#button-hint {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  max-width: min(22em, calc(100vw - 16px));
+  padding: 8px 12px;
+  background: #f3f0e9;
+  color: #181a1b;
+  border: 0;
+  border-radius: 5px;
+  box-shadow: 0 3px 14px #0006;
+  pointer-events: none;
+  font-size: 13px;
+  text-wrap: pretty;
+}
+.key-footnote { display: flex; align-items: center; gap: 10px; }
+#key-sync-profile { color: var(--accent); padding: 3px 8px; flex: none; }
+
+@media (max-height: 760px) {
+  body:not(.at-home) .scene { min-height: 126px; padding-block: 16px; }
+  body:not(.at-home) .scene h1 { font-size: clamp(30px, 4vw, 42px); }
+  .desktop-tutorial { padding: 12px 16px; margin-block: 8px; }
+  .desktop-tutorial h2 { margin: 6px 0 2px; font-size: 16px; }
+  .tutorial-top button { padding: 6px 10px; }
+  .room-strip { padding-block: 10px; }
+  .floor { padding-top: 16px; }
+}
+#onboarding, .tutorial-focus { scroll-margin-block: 16px; }

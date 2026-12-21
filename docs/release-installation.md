@@ -4,7 +4,9 @@
 
 首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。见[环境准备](deployment/02-environment.md#wsl2)和[验证状态](deployment/10-reference.md)。
 
-## v2.8.7 完整合集
+## v2.8.9 完整合集
+
+普通服聊天框输入 `/ccbind` 获取网页登录码，`/ccbind bind` 获取绑定码。请同时更新网站与桥接插件。随机乱斗的选卡布局和绑定提示依赖配套的工坊资源，核对资源版本后再启用新版界面。
 
 新服从本版完整合集安装，跳过下方历史版本的逐版补丁步骤。旧服先停服并备份，在原有目录合并本版 `addons/`、`cfg/` 和 `maps/`，保留自定义配置和数据。旧服若自定义了单挑配置，请核对 `mp_freezetime 0`。使用旧版独立小游戏或管理插件的服务器仍需按下文迁移，避免加载两份。
 

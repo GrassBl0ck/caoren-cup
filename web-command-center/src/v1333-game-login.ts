@@ -17,7 +17,10 @@ import {
     ADMIN_PASSWORD,
 } from './game-constants';
 
+type GameCodePurpose = 'bind' | 'login';
+
 interface GameLoginTicket {
+    purpose: GameCodePurpose;
     code: string;
     steamId: string;
     name: string;
@@ -43,15 +46,17 @@ const v1333CleanupGameLoginTickets = () => {
     }
 };
 
-export const v1333IssueGameLoginCode = (steamIdRaw: unknown, nameRaw: unknown): GameLoginTicket => {
+export const v1333IssueGameLoginCode = (steamIdRaw: unknown, nameRaw: unknown, purpose: GameCodePurpose = 'bind'): GameLoginTicket => {
+    if (purpose !== 'bind' && purpose !== 'login') throw new Error('invalid purpose');
     v1333CleanupGameLoginTickets();
     const steamId = normalizeSteamId(steamIdRaw);
-    if (!steamId) throw new Error('invalid steamId');
+    if (!steamId || !/^7656119\d{10}$/.test(steamId) || BigInt(steamId) <= 76561197960265728n) throw new Error('invalid steamId');
     const name = normalizeLoginText(nameRaw) || `Steam ${steamId.slice(-6)}`;
     for (const [oldCode, ticket] of v1333GameLoginTickets.entries()) {
-        if (ticket.steamId === steamId) v1333GameLoginTickets.delete(oldCode);
+        if (ticket.steamId === steamId && ticket.purpose === purpose) v1333GameLoginTickets.delete(oldCode);
     }
     const ticket = {
+        purpose,
         code: v1333MakeGameLoginCode(),
         steamId,
         name,
@@ -61,13 +66,13 @@ export const v1333IssueGameLoginCode = (steamIdRaw: unknown, nameRaw: unknown): 
     return ticket;
 };
 
-// /ccbind 的单次游戏码供已登录的玩家绑定 CS 游戏身份。
-export const v1333ConsumeGameLoginTicket = (codeRaw: unknown): GameLoginTicket | undefined => {
+// 旧插件只能签发绑定码。用途不匹配不会消费另一流程的票据。
+export const v1333ConsumeGameLoginTicket = (codeRaw: unknown, purpose: GameCodePurpose = 'bind'): GameLoginTicket | undefined => {
     v1333CleanupGameLoginTickets();
     const code = normalizeLoginText(codeRaw).toUpperCase();
     if (!code) return undefined;
     const ticket = v1333GameLoginTickets.get(code);
-    if (!ticket) return undefined;
+    if (!ticket || ticket.purpose !== purpose) return undefined;
     v1333GameLoginTickets.delete(code);
     return ticket.expiresAt <= Date.now() ? undefined : ticket;
 };
@@ -113,10 +118,12 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
             return res.status(401).json({ success: false, error: '插件认证失败' });
         }
         try {
-            const ticket = v1333IssueGameLoginCode(req.body?.steamId, req.body?.name);
+            res.set('Cache-Control', 'no-store');
+            const ticket = v1333IssueGameLoginCode(req.body?.steamId, req.body?.name, req.body?.purpose);
             return res.json({
                 success: true,
                 code: ticket.code,
+                purpose: ticket.purpose,
                 expiresInSeconds: V1333_GAME_LOGIN_CODE_TTL_SECONDS,
                 steamId: ticket.steamId,
                 name: ticket.name,

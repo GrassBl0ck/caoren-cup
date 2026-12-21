@@ -1,9 +1,9 @@
 {
   "schema": 2,
   "internalVersion": "2.2",
-  "releaseVersion": "2.8.2",
-  "masterVersion": "v032",
-  "masterSha256": "fa5d254e91dc02f1d127c23d758c087b87438fecf1753d63d59eb82248062015",
+  "releaseVersion": "2.8.9",
+  "masterVersion": "v033",
+  "masterSha256": "cfa20eaed8e010c361291aee47ed6f07630a31fbdc10934fa6554077150cf4b4",
   "enabled": [
     {
       "displayId": "D-1",
@@ -938,5 +938,5 @@
     "damageReductionPercent": 75,
     "fireRatePercent": 125
   },
-  "validationStatus": "2.8.2 v032：三档文案与总览已同步，实机状态按验收记录。"
+  "validationStatus": "2.8.9 v033：投掷物与散养加餐规则、三档文案已同步，实机状态按验收记录。"
 }

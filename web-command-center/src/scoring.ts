@@ -1,83 +1,9 @@
 import { isBridgeMatchRuntimeEnabled } from './match-runtime-orchestrator';
 // scoring.ts
-import { GameSession, Player, MatchStats, RosterTeam } from './types';
-import { findPlayerById, getGamePlayers, toNumber, parseCsvLine, getTeamPlayers } from './player-utils';
+import { GameSession, Player, RosterTeam } from './types';
+import { findPlayerById, getGamePlayers, getTeamPlayers } from './player-utils';
 import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
 import { settlesPersonalStats } from './game-mode';
-
-// ========== CSV 类型和解析 ==========
-
-export type CsvRow = Record<string, string | number> & {
-    steamid64: string;
-    name: string;
-    kills: number;
-    deaths: number;
-    assists: number;
-    damage: number;
-    team?: string;
-};
-
-export const parseCsv = (csvText: string): CsvRow[] => {
-    const lines = csvText.replace(/^\uFEFF/, '').trim().split(/\r?\n/).filter(Boolean);
-    if (lines.length < 2) return [];
-    const headers = parseCsvLine(lines[0]).map(h => h.trim().toLowerCase());
-    const rows: CsvRow[] = [];
-    for (let i = 1; i < lines.length; i++) {
-        const cols = parseCsvLine(lines[i]);
-        const raw: Record<string, string | number> = {};
-        headers.forEach((h, idx) => { raw[h] = cols[idx] ?? ''; });
-        const damage = toNumber(raw.damage || raw.health_points_dealt_total || raw.health_points_removed_total);
-        rows.push({
-            ...raw,
-            steamid64: String(raw.steamid64 || ''),
-            name: String(raw.name || ''),
-            team: String(raw.team || ''),
-            kills: toNumber(raw.kills),
-            deaths: toNumber(raw.deaths),
-            assists: toNumber(raw.assists),
-            damage,
-        });
-    }
-    return rows;
-};
-
-export const csvRowToStats = (row: CsvRow) => ({
-    matchid: String(row.matchid || ''),
-    mapnumber: toNumber(row.mapnumber),
-    team: String(row.team || ''),
-    kills: toNumber(row.kills),
-    deaths: toNumber(row.deaths),
-    assists: toNumber(row.assists),
-    damage: toNumber(row.damage),
-    enemy5ks: toNumber(row.enemy5ks),
-    enemy4ks: toNumber(row.enemy4ks),
-    enemy3ks: toNumber(row.enemy3ks),
-    enemy2ks: toNumber(row.enemy2ks),
-    utilityCount: toNumber(row.utility_count),
-    utilityDamage: toNumber(row.utility_damage),
-    utilitySuccesses: toNumber(row.utility_successes),
-    utilityEnemies: toNumber(row.utility_enemies),
-    flashCount: toNumber(row.flash_count),
-    flashSuccesses: toNumber(row.flash_successes),
-    healthPointsRemovedTotal: toNumber(row.health_points_removed_total),
-    healthPointsDealtTotal: toNumber(row.health_points_dealt_total),
-    shotsFiredTotal: toNumber(row.shots_fired_total),
-    shotsOnTargetTotal: toNumber(row.shots_on_target_total),
-    v1Count: toNumber(row.v1_count),
-    v1Wins: toNumber(row.v1_wins),
-    v2Count: toNumber(row.v2_count),
-    v2Wins: toNumber(row.v2_wins),
-    entryCount: toNumber(row.entry_count),
-    entryWins: toNumber(row.entry_wins),
-    equipmentValue: toNumber(row.equipment_value),
-    moneySaved: toNumber(row.money_saved),
-    killReward: toNumber(row.kill_reward),
-    liveTime: toNumber(row.live_time),
-    headShotKills: toNumber(row.head_shot_kills),
-    cashEarned: toNumber(row.cash_earned),
-    enemiesFlashed: toNumber(row.enemies_flashed),
-    raw: row,
-});
 
 // ========== 计分核心 ==========
 

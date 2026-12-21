@@ -73,7 +73,7 @@ function describeKey(key, command, row) {
   const assigned = row?.actions.length ? actionNames(row.actions) : '';
   const known = restorable(command);
   const name = known ? labelFor(command) : null;
-  const label = known ? (command && name === command ? '自定义指令' : name || '未绑定') : '无法确认原绑定';
+  const label = known ? (command && name === command ? '自定义指令：' + command : name || '未绑定') : '无法确认原绑定';
   if (!supported.has(key)) return { kind: 'locked', label };
   if (!known) return { kind: 'unknown', label };
   if (assigned) {
@@ -85,18 +85,22 @@ function describeKey(key, command, row) {
   return { kind: important.has(command.toLowerCase()) ? 'important' : 'occupied', label };
 }
 
+function activeSlot(raw) {
+  const command = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  const direct = /^css_rbcast ([123])$/.exec(command);
+  const route = modeCommandActions(command)?.find(id => id.startsWith('rb-'));
+  return direct?.[1] || route?.slice(3);
+}
+
 function activeSlots(keys) {
   const matches = [[], [], []];
   let uncertain = false;
   for (const key of supported) {
     const raw = keys.get(key);
     if (typeof raw !== 'string') { uncertain = true; continue; }
-    const command = raw.trim().toLowerCase().replace(/\s+/g, ' ');
-    const direct = /^css_rbcast ([123])$/.exec(command);
-    const route = modeCommandActions(command)?.find(id => id.startsWith('rb-'));
-    const slot = direct?.[1] || route?.slice(3);
+    const slot = activeSlot(raw);
     if (slot) matches[Number(slot) - 1].push(key);
-    else if (/crc_rb(?:voice|inspect)|css_rbcast|\brb-[123]\b/.test(command)) uncertain = true;
+    else if (/crc_rb(?:voice|inspect)|css_rbcast|\brb-[123]\b/i.test(raw)) uncertain = true;
   }
   // Null means unknown or ambiguous; an empty string means no bind on any supported key.
   return matches.map(found => {
@@ -180,18 +184,27 @@ class GameKeybinds {
 
   async list(steam) {
     const state = await this.load(steam.steamId);
-    let keys;
+    let keys, readError;
     try { ({ keys } = await this.inspect(steam)); }
-    catch { keys = new Map(); } // Keep existing assignments visible and clearable even when Steam is unavailable.
+    catch (error) {
+      keys = new Map();
+      readError = error.code === 'EACCES' ? '没有读取 CS2 键位的权限。'
+        : error.code === 'ENOENT' ? '找不到配置，请先启动一次 CS2。'
+        : /^[\u3400-\u9fff]/.test(error.message) ? error.message : '无法读取 CS2 键位，请检查 Steam 是否已登录。';
+    }
     const layout = Object.fromEntries([...visibleKeys].map(key => [key, describeKey(key, keys.get(key), state[key])]));
-    const live = steam.running && !steam.perfectWorld ? activeSlots(keys) : null;
-    return {
-      steamId: steam.steamId, persona: steam.personaName, running: steam.running, layout, live,
-      actions: [...actions].map(([id, [name]]) => ({
+    const observed = activeSlots(keys);
+    const live = steam.running && !steam.perfectWorld ? observed : null;
+    const entries = [...actions].map(([id, [name]]) => {
+      const saved = Object.keys(state).find(k => state[k].actions.includes(id));
+      const detected = id.startsWith('rb-') ? observed[Number(id.slice(3)) - 1] : null;
+      return {
         id, name, hold: needsHold(id), admin: id === 'admin' || id === 'match',
-        mode: modeFor(id), key: Object.keys(state).find(k => state[k].actions.includes(id)) || null,
-      })),
-    };
+        mode: modeFor(id), key: saved || detected || null, detectedOnly: !saved && !!detected,
+      };
+    });
+    return { steamId: steam.steamId, persona: steam.personaName, running: steam.running,
+      layout, live, actions: entries, readError };
   }
 
   async activeSkillKeys(steam) {
@@ -221,6 +234,8 @@ class GameKeybinds {
         const preview = current.replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 180);
         throw Error('上次保存为「' + preview + '」。无法可靠恢复这条自定义绑定，请换一个键。');
       }
+      // An existing CS2 binding is not ours to clear or rewrite.
+      if (!oldKey && !state[key] && id === 'rb-' + activeSlot(current)) return { unchanged: true };
       if (key === oldKey && (current === state[key].original || owns(state[key], current))) return { unchanged: true };
       for (const other of state[key]?.actions || []) {
         if (other === id) continue;

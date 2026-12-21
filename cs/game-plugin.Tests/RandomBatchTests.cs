@@ -1,5 +1,6 @@
 using CaorenCup.Contracts;
 using CaorenCup.Gamemodes.Random;
+using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
 namespace CaorenCup.GamePlugin.Tests;
@@ -96,6 +97,103 @@ public sealed class RandomBatchTests
         Assert.Equal((20, 5), RandomGrenadeCapacity.Get("weapon_smokegrenade", 4, 2));
         Assert.Equal((20, 10), RandomGrenadeCapacity.Get("weapon_smokegrenade", 9, 0));
         Assert.Equal((20, 10), RandomGrenadeCapacity.Get("weapon_hegrenade", 99, 2));
+    }
+
+    [Theory]
+    [InlineData(AcquireMethod.Buy)]
+    [InlineData(AcquireMethod.BuyWithCtrl)]
+    public void Third_he_purchase_uses_both_cards_and_current_inventory(AcquireMethod method)
+    {
+        var match = Match([Catalog(RandomCatalog.GrenadeReserve), Catalog(RandomCatalog.Nuke)]);
+        Assert.True(match.DebugChange(new("give", "p", RandomCatalog.GrenadeReserve, 1)).Success);
+        Assert.True(match.DebugChange(new("give", "p", RandomCatalog.Nuke, 1)).Success);
+        var reserve = match.Level("p", RandomCatalog.GrenadeReserve);
+        var nuke = match.Level("p", RandomCatalog.Nuke);
+        var limits = RandomGrenadeCapacity.Get("weapon_hegrenade", reserve, nuke);
+        Assert.Equal((8, 3), limits);
+        Assert.Equal(3, RandomGrenadeCapacity.ClientLimits(reserve, nuke).Other);
+        Assert.Equal(AcquireResult.Allowed, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.AlreadyPurchased, (2, 2), limits, method));
+        Assert.Equal(AcquireResult.ReachedGrenadeTypeLimit, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.Allowed, (3, 3), limits, method));
+        Assert.Equal(AcquireResult.NotAllowedByProhibition, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.NotAllowedByProhibition, (2, 2), limits, method));
+        Assert.Equal(AcquireResult.AlreadyPurchased, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.AlreadyPurchased, (2, 2), limits));
+    }
+
+    [Theory]
+    [InlineData("weapon_hegrenade", 1, 0, 2)]
+    [InlineData("weapon_hegrenade", 1, 1, 3)]
+    [InlineData("weapon_hegrenade", 1, 2, 4)]
+    [InlineData("weapon_smokegrenade", 1, 2, 2)]
+    [InlineData("weapon_flashbang", 1, 2, 4)]
+    [InlineData("weapon_molotov", 0, 0, 1)]
+    [InlineData("weapon_incgrenade", 0, 0, 1)]
+    [InlineData("weapon_hegrenade", 9, 2, 10)]
+    public void Only_direct_rewards_can_exceed_the_purchase_quota(string weapon, int reserve, int nuke, int cap)
+    {
+        var purchase = RandomGrenadeCapacity.Get(weapon, reserve, nuke);
+        var reward = RandomGrenadeCapacity.ForReward(weapon, purchase);
+        Assert.Equal(cap, purchase.PerType);
+        Assert.Equal(cap + 3, reward.PerType);
+        for (var amount = cap; amount <= cap + 3; ++amount)
+        {
+            foreach (var method in new[] { AcquireMethod.Buy, AcquireMethod.BuyWithCtrl, AcquireMethod.PickUp })
+                Assert.NotEqual(AcquireResult.Allowed, RandomGrenadeCapacity.ResolveAcquisition(
+                    AcquireResult.Allowed, (amount, amount), purchase, method));
+            Assert.Equal(amount < cap + 3 ? AcquireResult.Allowed : AcquireResult.ReachedGrenadeTypeLimit,
+                RandomGrenadeCapacity.ResolveAcquisition(AcquireResult.ReachedGrenadeTotalLimit,
+                    (purchase.Total + amount, amount), reward));
+        }
+    }
+
+    [Fact]
+    public void Reward_quota_follows_the_current_cards_without_granting_purchase_space()
+    {
+        const string he = "weapon_hegrenade";
+        var afterSale = RandomGrenadeCapacity.Get(he, 1, 0);
+        Assert.Equal(AcquireResult.ReachedGrenadeTypeLimit, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.Allowed, (6, 6), RandomGrenadeCapacity.ForReward(he, afterSale)));
+        Assert.Equal(AcquireResult.ReachedGrenadeTypeLimit, RandomGrenadeCapacity.ResolveAcquisition(
+            AcquireResult.Allowed, (2, 2), afterSale));
+        var decoy = RandomGrenadeCapacity.Get("weapon_decoy", 1, 0);
+        Assert.Equal(decoy, RandomGrenadeCapacity.ForReward("weapon_decoy", decoy));
+    }
+
+    [Theory]
+    [InlineData("hegrenade_projectile", "weapon_hegrenade")]
+    [InlineData("flashbang_projectile", "weapon_flashbang")]
+    [InlineData("smokegrenade_projectile", "weapon_smokegrenade")]
+    [InlineData("decoy_projectile", "weapon_decoy")]
+    [InlineData("molotov_projectile", "weapon_molotov")]
+    [InlineData("incgrenade_projectile", "weapon_incgrenade")]
+    [InlineData("inferno", null)]
+    public void Split_uses_the_actual_projectile_kind(string designer, string? weapon) =>
+        Assert.Equal(weapon, CaorenCupRandomPlugin.ReferenceSplitWeapon(designer));
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(2, 3)]
+    [InlineData(3, 5)]
+    public void Each_split_level_counts_the_original_and_explains_the_he_effect(int level, int total)
+    {
+        Assert.Equal(total, 1 + RandomReferenceRules.ForkCount(level));
+        var copy = RandomCatalog.Find(ReferenceBuffs.GrenadeSplit)!.View(level).DetailedDescription;
+        Assert.Contains("高爆手雷", copy);
+        Assert.Contains($"共{total}颗", copy);
+        Assert.Contains("每回合共5次", copy);
+    }
+
+    [Fact]
+    public void Full_strength_forks_get_he_buffs_but_cluster_submunitions_do_not()
+    {
+        const string he = "hegrenade_projectile";
+        Assert.True(RandomBatchCombatRules.ReceivesHeBuffs(he, false, null));
+        Assert.True(RandomBatchCombatRules.ReceivesHeBuffs(he, true, ReferenceBuffs.GrenadeSplit));
+        Assert.True(RandomBatchCombatRules.CanRoot(he, true, 41, ReferenceBuffs.GrenadeSplit));
+        Assert.False(RandomBatchCombatRules.ReceivesHeBuffs(he, true, "cluster_he"));
+        Assert.False(RandomBatchCombatRules.ReceivesHeBuffs("flashbang_projectile", true, ReferenceBuffs.GrenadeSplit));
     }
 
     [Fact]

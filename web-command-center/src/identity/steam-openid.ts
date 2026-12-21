@@ -1,3 +1,4 @@
+import { fetch as proxyFetch, ProxyAgent } from 'undici';
 import crypto from 'node:crypto';
 
 export type SteamLoginMode = 'web' | 'desktop';
@@ -21,6 +22,18 @@ export const steamOpenIdUrl = (returnTo: string, realm: string): string => {
     })) url.searchParams.set(key, value);
     return url.toString();
 };
+
+// Only the operator-configured loopback proxy may see the Steam provider request.
+export function steamProvider(proxyUrl?: string) {
+    if (!proxyUrl) return { enabled: true, send: undefined };
+    const port = Number(/^http:\/\/127\.0\.0\.1:([0-9]{1,5})\/?$/.exec(proxyUrl)?.[1]);
+    if (!(port >= 1 && port <= 65535)) return { enabled: false, send: undefined };
+    const proxy = new ProxyAgent('http://127.0.0.1:' + port);
+    return { enabled: true, send: (url: string, init: RequestInit) => proxyFetch(url, {
+        method: 'POST', body: init.body as URLSearchParams, signal: init.signal ?? undefined,
+        redirect: 'error', dispatcher: proxy,
+    }) };
+}
 
 export async function verifySteamOpenIdAssertion(
     query: URLSearchParams,

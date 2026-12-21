@@ -15,7 +15,8 @@ export function connectedProfileSteamIds(session: GameSession, ids: readonly str
 
 export function profileHeartbeat(session: GameSession, requested: unknown, service: LobbyIdentityService) {
     if (!Array.isArray(requested)) return;
-    const accounts = service.gameAccountIds(requested);
+    const profiles = new Map<string, string>();
+    const accounts = service.gameAccountIds(requested, profiles);
     onlineByMatch.set(session, { at: Date.now(), ids: new Set(Object.keys(accounts)) });
     const enabled = profileSyncEnabled();
     const namesLocked = [GamePhase.LiveGame, GamePhase.MidGameQA, GamePhase.PostGameAccusation].includes(session.phase);
@@ -29,6 +30,7 @@ export function profileHeartbeat(session: GameSession, requested: unknown, servi
     return {
         enabled, namesLocked, names,
         ...(Object.keys(skillKeys).length > 0 && { skillKeys }),
-        skinAccounts: groups ? accounts : Object.fromEntries(Object.keys(accounts).map(id => [id, null])),
+        skinAccounts: Object.fromEntries(Object.entries(accounts).map(([id, owner]) =>
+            [id, groups && owner ? profiles.get(id) || owner : null])),
     };
 }

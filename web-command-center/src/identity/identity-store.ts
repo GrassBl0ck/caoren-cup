@@ -1,3 +1,4 @@
+import { validatePlayIdentities } from './desktop-play';
 import fs from 'node:fs';
 import path from 'node:path';
 import { protectPrivateFile, writePrivateFile } from './private-store-files';
@@ -28,6 +29,7 @@ const omitLegacyMembershipAuthFields = (data: IdentityStoreData): IdentityStoreD
 function eraseFromStore(data: IdentityStoreData, id: string) {
     delete data.accounts[id];
     delete data.identities[id];
+    if (data.friendLinks) delete data.friendLinks[id];
     for (const [key, member] of Object.entries(data.memberships)) {
         if (member.identityId === id) delete data.memberships[key];
     }
@@ -89,8 +91,12 @@ const validateLegacyIdentities = (identities: Record<string, unknown>): void => 
     }
 };
 
-const validateCurrentData = (parsed: Record<string, unknown>): IdentityStoreData => {
+export const validateCurrentData = (parsed: Record<string, unknown>): IdentityStoreData => {
     if (!isRecord(parsed.accounts)) throw new Error('identity store schema is invalid');
+    if (parsed.friendLinks !== undefined && (!isRecord(parsed.friendLinks) ||
+        Object.values(parsed.friendLinks).some(list => !Array.isArray(list) ||
+            list.some(id => typeof id !== 'string' || !/^7656119\d{10}$/.test(id)))))
+        throw new Error('invalid identity link data');
     const identities = parsed.identities as Record<string, unknown>;
     const steamIdentityIds = new Map<string, string>();
     for (const [identityKey, identityValue] of Object.entries(identities)) {
@@ -167,6 +173,7 @@ const validateCurrentData = (parsed: Record<string, unknown>): IdentityStoreData
             throw new Error('login account password state is invalid');
         }
     }
+    validatePlayIdentities(parsed as unknown as IdentityStoreData);
     return parsed as unknown as IdentityStoreData;
 };
 
@@ -261,6 +268,10 @@ export class IdentityStore {
         return path.join(this.filePath + '.erasures', crypto.createHash('sha256').update(id).digest('hex'));
     }
 
+    wasErased(id: string) {
+        return this.fileSystem.existsSync(this.marker(id));
+    }
+
     private applyErasures(data: IdentityStoreData): boolean {
         let changed = false;
         for (const id of Object.keys(data.identities)) {
@@ -289,9 +300,11 @@ export class IdentityStore {
     async eraseAccount(id: string, expectedHash: string) {
         await this.mutate(draft => {
             if (draft.accounts[id]?.password?.hash !== expectedHash) throw new Error('account_changed');
+            const profileId = draft.identities[id]?.playerProfileId;
             const marker = this.marker(id);
             this.fileSystem.mkdirSync(path.dirname(marker), { recursive: true, mode: 0o700 });
             writePrivateFile(this.fileSystem, marker, '');
+            if (profileId) writePrivateFile(this.fileSystem, this.marker(profileId), '');
             eraseFromStore(draft, id);
             eraseFromStore(this.data, id);
         });
@@ -358,6 +371,7 @@ export class IdentityStore {
         const operation = this.writeChain.then(async () => {
             const draft = cloneData(this.data);
             result = mutator(draft);
+            validatePlayIdentities(draft);
             omitLegacyMembershipAuthFields(draft);
             await this.persist(draft);
             this.data = draft;

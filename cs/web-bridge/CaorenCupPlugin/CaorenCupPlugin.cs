@@ -24,7 +24,7 @@ namespace CaorenCupPlugin;
 public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchAdministration
 {
     public override string ModuleName => "CaorenCup Command Center Bridge";
-    public override string ModuleVersion => "2.3.0";
+    public override string ModuleVersion => "2.8.9";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
 
@@ -154,7 +154,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _http.DefaultRequestHeaders.Remove("x-caoren-plugin-token");
         _http.DefaultRequestHeaders.Add("x-caoren-plugin-token", _config.PluginToken);
 
-        AddCommand("css_ccbind", "获取草人杯 CS 游戏身份绑定码。用法：/ccbind", OnGameBindCommand);
+        AddCommand("css_ccbind", "获取网页登录码：/ccbind；绑定已有账号：/ccbind bind", OnGameBindCommand);
         AddCommand("css_ccreg", "查看草人杯网页注册指引。用法：/ccreg", OnGameRegistrationCommand);
         AddCommand("css_ccstate", "查看草人杯指挥台连接状态", OnStateCommand);
         AddCommand("css_ccsnapshot", "手动向草人杯指挥台推送一次战绩快照", OnSnapshotCommand);
@@ -323,7 +323,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             ReplyToPlayer(player, "[草台杯] 服主尚未配置公开注册网站，请向服主索取地址。");
             return;
         }
-        ReplyToPlayer(player, $"[草台杯] 请前往 {website.GetLeftPart(UriPartial.Authority)}/，用邮箱验证码注册。登录后使用 /ccbind 获取绑定码。");
+        ReplyToPlayer(player, $"[草台杯] 请前往 {website.GetLeftPart(UriPartial.Authority)}/，输入 /ccbind 获取网页登录码。绑定已有账号请用 /ccbind bind。");
     }
 
     private HookResult OnRegistrationChat(EventPlayerChat @event, GameEventInfo info)
@@ -441,49 +441,49 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
 
         var steamId = player!.SteamID.ToString();
-        var name = SafePlayerName(player);
-        ReplyToPlayer(player, "[草人杯] 正在生成 CS 游戏身份绑定码...");
-        _ = RequestGameBindCodeAsync(player, steamId, name);
+        var purpose = GameCodePurpose(command.ArgCount, command.ArgCount == 2 ? command.ArgByIndex(1) : "");
+        if (purpose == null)
+        {
+            ReplyToPlayer(player, "网页登录请用 /ccbind，绑定已有账号请用 /ccbind bind。");
+            return;
+        }
+        _ = RequestGameBindCodeAsync(player, steamId, SafePlayerName(player), purpose);
     }
 
-    private async Task RequestGameBindCodeAsync(CCSPlayerController player, string steamId, string name)
+    internal static string? GameCodePurpose(int count, string argument) => count switch
+    {
+        1 => "login",
+        2 when string.Equals(argument, "bind", StringComparison.OrdinalIgnoreCase) => "bind",
+        _ => null
+    };
+
+    private async Task RequestGameBindCodeAsync(CCSPlayerController player, string steamId, string name, string purpose)
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
+        var label = purpose == "login" ? "登录码" : "绑定码";
         try
         {
-            var response = await _http.PostAsJsonAsync("api/plugin/game-login-code", new { steamId, name }, _jsonOptions);
+            using var response = await _http.PostAsJsonAsync("api/plugin/game-login-code",
+                new { steamId, name, purpose }, _jsonOptions);
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-            var body = await response.Content.ReadAsStringAsync();
-            if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-
             if (response.IsSuccessStatusCode)
             {
-                var result = JsonSerializer.Deserialize<PluginGameLoginCodeResponse>(body, _jsonOptions);
-
-                if (result?.Success == true && !string.IsNullOrWhiteSpace(result.Code))
+                var result = await response.Content.ReadFromJsonAsync<PluginGameLoginCodeResponse>(_jsonOptions);
+                if (!ShouldProcessPluginContinuation(_isUnloading)) return;
+                if (result?.Success == true && result.Purpose == purpose && result.SteamId == steamId &&
+                    !string.IsNullOrWhiteSpace(result.Code) && result.ExpiresInSeconds > 0)
                 {
-                    var minutes = Math.Max(1, result.ExpiresInSeconds / 60);
-                    var validText = minutes >= 60 ? $"约 {Math.Max(1, minutes / 60)} 小时" : $"约 {minutes} 分钟";
-                    ShowGameBindCodeNotice(player, result.Code, validText);
-                }
-                else
-                {
-                    var error = string.IsNullOrWhiteSpace(result?.Error) ? "网页指挥台没有返回绑定码。" : result!.Error;
-                    ReplyToPlayer(player, $"[草人杯] 获取身份绑定码失败：{error}");
+                    ShowGameBindCodeNotice(player, steamId, purpose, result.Code, result.ExpiresInSeconds);
+                    return;
                 }
             }
-            else
-            {
-                var error = ExtractErrorMessage(body);
-                ReplyToPlayer(player, $"[草人杯] 获取身份绑定码失败：{error}");
-                Logger.LogWarning("Game login code failed: {Body}", body);
-            }
+            ReplyToPlayer(player, $"暂时无法获取{label}，请稍后重试。");
         }
         catch (Exception ex)
         {
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-            ReplyToPlayer(player, "[草人杯] 获取身份绑定码失败：无法连接网页指挥台。");
-            Logger.LogError(ex, "Game login code failed: cannot connect to command center");
+            ReplyToPlayer(player, $"暂时无法获取{label}，请稍后重试。");
+            Logger.LogWarning("Game code request failed: {ErrorType}", ex.GetType().Name);
         }
     }
 
@@ -2447,33 +2447,19 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         });
     }
 
-    private void ShowGameBindCodeNotice(CCSPlayerController player, string code, string validText)
+    private void ShowGameBindCodeNotice(CCSPlayerController player, string steamId, string purpose, string code, int seconds)
     {
-        var displayCode = code.Trim().ToUpperInvariant();
-
-        ReplyToPlayer(player, "[草人杯] =================================");
-        ReplyToPlayer(player, $"[草人杯]  你的 CS 身份验证码： {displayCode}");
-        ReplyToPlayer(player, "[草人杯]  用邮箱登录草人杯网站，在“个人资料”的“CS 游戏身份”中输入此码绑定。");
-        ReplyToPlayer(player, "[草人杯]  此码仅能使用一次，验证成功后立即失效");
-        ReplyToPlayer(player, $"[草人杯]  未使用时有效期：{validText}；重新获取新码后旧码失效");
-        ReplyToPlayer(player, "[草人杯] =================================");
-        ReplyToPlayerCenter(player, $"CS 身份验证码：{displayCode}\n请在草人杯网站的个人资料页输入");
-    }
-
-    private void ReplyToPlayerCenter(CCSPlayerController? player, string message)
-    {
-        if (player == null) return;
+        // Check the recipient on the game thread, after the HTTP request has completed.
         Server.NextFrame(() =>
         {
-            if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-            try
-            {
-                if (player.IsValid) player.PrintToCenter($"[草人杯] {StripChatTag(message)}");
-            }
-            catch (Exception ex)
-            {
-                Logger.LogDebug(ex, "Failed to print center message to player");
-            }
+            if (!ShouldProcessPluginContinuation(_isUnloading) || !IsRealPlayer(player) ||
+                player.SteamID.ToString() != steamId) return;
+            var usage = purpose == "login" ? "网页登录码" : "个人资料绑定码";
+            var time = seconds < 60 ? $"{seconds} 秒" : $"{seconds / 60} 分钟";
+            CaorenCupChat.PrintToChat(player, $"{usage}：{code}（{time}内有效，仅限本人使用）");
+            CaorenCupChat.PrintToChat(player, purpose == "login"
+                ? "在网站选择「游戏码登录」。请勿将验证码发给他人。"
+                : "在已登录账号的「个人资料」中输入此码，绑定当前 Steam。");
         });
     }
 
@@ -2615,6 +2601,9 @@ public sealed class PluginOutboundMessage
 
 public sealed class PluginGameLoginCodeResponse
 {
+    [JsonPropertyName("purpose")]
+    public string? Purpose { get; set; }
+
     [JsonPropertyName("success")]
     public bool Success { get; set; }
 

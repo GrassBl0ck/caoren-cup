@@ -14,7 +14,15 @@ const errors = {
   steam_detection_failed: '暂时无法读取当前 Steam 登录状态。',
   steam_binding_unavailable: 'Steam 绑定暂不可用，请稍后重试。',
   steam_binding_expired: '这次授权已超时，请重新绑定。',
-  steam_identity_in_use: '这只 Steam 已绑定到另一个草台杯账号。',
+  steam_identity_in_use: '这个 Steam 账号已绑定其他草台杯账号，请用原账号登录。',
+  nickname_in_use: '房间里有人使用相同昵称，请刷新后重试。',
+  blocked_for_session: '你已被移出本场，暂时无法重新加入。',
+  account_unavailable: '账号状态已变化，请重新登录。',
+  age_confirmation_required: '请先到「账户资料」确认年龄。',
+  player_seat_required: '还没确认你已进服，请用参赛账号加入指定队伍。',
+  steam_id_invalid: '无法识别这个账号，请重新登录 Steam。',
+  desktop_required: '请用桌面客户端重新登录。',
+  match_started: '本场已经开始，请等待下一场。',
   game_binding_required: '请先绑定当前 Steam 账号。',
   match_steam_locked: '请切回加入本场时使用的 Steam 账号。',
   cs2_perfect_world_running: '当前开着国服 CS2，请退出游戏后再点连接。',
@@ -74,7 +82,7 @@ function feedback(value, source = '') {
 }
 function playerAction() {
   if (!inRoom || byId('match-action').hidden || !room?.playerId) return null;
-  const button = byId('match-action').querySelector('.primary:not([hidden])');
+  const button = !byId('game-ready').hidden ? byId('game-ready') : byId('match-action').querySelector('.primary:not([hidden])');
   return { id: button?.id, label: button?.textContent, disabled: !!button?.disabled || busy,
     matchId: room.state.matchId, playerId: room.playerId, message: byId('feedback').textContent };
 }
@@ -182,9 +190,15 @@ function seatCard(player, self) {
   identity.append(displayName);
   if (self) identity.append(textElement('small', '你', 'seat-indicator'));
   seat.append(identity);
-  const status = player.isOnline === false ? 'offline'
-    : player.lobbyReady === 'forced' ? 'forced' : player.lobbyReady ? 'ready' : 'waiting';
-  const statusText = { offline: '已掉线', forced: '管理员已确认', ready: '已准备', waiting: '未准备' };
+  const seatState = room?.state?.matchRuntime?.readySeats?.find(item => item.seatId === player.playerId);
+  let status = player.lobbyReady === 'forced' ? 'forced' : player.lobbyReady ? 'ready' : 'waiting';
+  if (room?.state?.phase !== 'Lobby') status = 'joined';
+  if (player.isOnline === false) status = 'offline';
+  if (seatState?.connected) {
+    status = seatState.confirmed ? 'confirmed' : 'arrived';
+    if (!seatState.onExpectedSide) status = 'switchTeam';
+  }
+  const statusText = { joined: '已加入', confirmed: '已确认', arrived: '已进服', switchTeam: '请换边', offline: '已掉线', forced: '管理员已确认', ready: '已准备', waiting: '未准备' };
   seat.dataset.state = status;
   const statusLabel = textElement('small', statusText[status], 'seat-status icon-text');
   if (status === 'ready' || status === 'waiting') statusLabel.dataset.roomIcon = status;
@@ -231,10 +245,10 @@ function render() {
   document.body.classList.toggle('at-home', !inRoom);
   setVisible('phase', inRoom);
   setVisible('enter-room', !inRoom);
-  setVisible('enter-host', !inRoom && account?.canHost === true);
-  setVisible('tutorial-start', !inRoom);
+  setVisible('enter-host', !inRoom && account?.ageConfirmed !== false && account?.canHost === true);
+  byId('tutorial-start').textContent = inRoom ? '下一步怎么做？' : '开始教程';
   byId('rules').textContent = inRoom ? '赛前指引' : '使用指引';
-  byId('entry-label').textContent = account?.canHost ? '玩家身份' : account ? '进入房间' : '登录 / 注册';
+  byId('entry-label').textContent = account?.ageConfirmed === false ? '确认年龄' : account?.canHost ? '玩家身份' : account ? '进入房间' : '登录 / 注册';
   renderAccountAvatar(room?.profile ?? account);
   setVisible('room-floor', inRoom);
   byId('rules').classList.toggle('is-new', !!account?.guidePending);
@@ -262,9 +276,14 @@ function render() {
     }
     if (document.activeElement !== select) select.value = selectedModeId || '';
   }
+  const sides = { CT: '防守方（CT）', T: '进攻方（T）' };
+  const firstSide = state?.selectedSide;
+  const otherSide = firstSide === 'CT' ? 'T' : 'CT';
+  const expectedSide = state?.phase === 'PreGameSetup' && sides[firstSide] && ['A', 'B'].includes(me?.rosterTeam)
+    ? sides[me.rosterTeam === 'A' ? firstSide : otherSide] : null;
   const matchDetails = state && !waiting ? [
     modeLabel(currentMode), state.selectedMap || server?.mapName,
-    state.selectedSide && `A 队 ${state.selectedSide} · B 队 ${state.selectedSide === 'CT' ? 'T' : 'CT'}`,
+    expectedSide ? '你是' + expectedSide : (state.phase === 'PreGameSetup' && sides[firstSide] && 'A 队 ' + firstSide + ' · B 队 ' + otherSide),
   ].filter(Boolean).join('　·　') : '';
   byId('match-details').textContent = matchDetails;
   setVisible('match-details', !!matchDetails);
@@ -284,7 +303,9 @@ function render() {
   let title = '';
   let description = '';
   let action = '';
-  if (!room) {
+  if (!room && inRoom && account) {
+    title = '正在进入房间…';
+  } else if (!room) {
     title = '登录草台杯账号';
     action = '登录或注册';
   } else if (bindingFlow) {
@@ -297,8 +318,8 @@ function render() {
     description = errors[steam?.reason] || '在 Steam 登录想使用的账号后，重新检测。';
     action = '重新检测';
   } else if (!activeSteamBound) {
-    title = '检测到当前登录 Steam 账户为：';
-    description = '如果要使用另外一个 Steam 账户，请先前往 Steam 切换账号。';
+    title = '用这个 Steam 账号参赛？';
+    description = '要用别的账号，请先在 Steam 里切换。';
     action = '绑定此账号';
   } else if (me && !canMatch && me.role === 'Player') {
     title = '请切回本场已登记的 Steam';
@@ -341,19 +362,25 @@ function render() {
   setVisible('leave-player', canLeave);
   byId('leave-player').disabled = busy;
   const readyButton = byId('ready');
+  readyButton.title = me?.lobbyReady ? '暂时离开时可以取消准备，仍保留名额。' : '确认你可以参加这场比赛。';
   readyButton.textContent = me?.lobbyReady ? '取消准备' : '准备';
   readyButton.setAttribute('aria-pressed', String(!!me?.lobbyReady));
   setVisible('force', waiting && forHost && readyCount < participants.length);
   setVisible('start', waiting && forHost);
   byId('start').disabled = busy || !participants.length || readyCount < participants.length;
   setVisible('phase-page', !!state && !waiting && (forHost || !!me));
+  const nextLabel = { roll: '去掷点', draft: '去选人', map: '去选地图', side: '去选边',
+    'ability-ban': '去禁用职业', 'ability-draft': '去选职业' };
+  byId('phase-page').textContent = forHost ? '管理比赛'
+    : nextLabel[room?.actionReminder?.split(':')[0]] || (state?.phase === 'Scoreboard' ? '查看结果' : '打开比赛页面');
   setVisible('open-server', forHost && state?.phase === 'PreGameSetup' && !!state.formalServerAvailable &&
     (!state.formalServer || state.formalServer.stage === 'error'));
   const mayJoin = canMatch && ['PreGameSetup', 'LiveGame', 'MidGameQA'].includes(state?.phase);
   const seat = state?.matchRuntime?.readySeats?.find(value => value.seatId === me?.playerId);
-  setVisible('game-ready', canMatch && state?.phase === 'PreGameSetup' && !!seat && !seat.confirmed);
+  setVisible('game-ready', canMatch && state?.phase === 'PreGameSetup' && !!seat?.connected && !!seat.onExpectedSide && !seat.confirmed);
+  if (byId('feedback').dataset.source === 'confirm' && (state?.phase !== 'PreGameSetup' || seat?.confirmed || !seat?.connected)) feedback('');
   if (seat?.connected) {
-    if (pendingJoin) feedback('已进服。');
+    if (byId('feedback').dataset.source === 'connect') feedback('');
     receivedGameConnection = true;
     pendingJoin = false;
   }
@@ -384,37 +411,98 @@ function render() {
     canConnect: !byId('connect').hidden,
     canConfirmGameReady: !byId('game-ready').hidden,
     connected: seat ? !!seat.connected : receivedGameConnection,
+    loading: inRoom && (!room || !steam),
+    agePending: account?.ageConfirmed === false,
+    phase: state?.phase,
+    isHost: forHost,
+    isPlayer: canMatch,
+    isReady: !!me?.lobbyReady,
+    waitingFor: participants.length - readyCount,
+    canStart: !byId('start').hidden && !byId('start').disabled,
+    canOpenServer: !byId('open-server').hidden,
+    needsSide: state?.phase === 'PreGameSetup' && seat?.connected && !seat.onExpectedSide,
+    expectedSide,
+    bindingFlow: !!bindingFlow,
+    needsSteam: !!steam && !steam.ok,
+    switched: !!me && me.role === 'Player' && !canMatch && activeSteamBound,
+    pendingJoin,
+    canHost: !!account?.canHost,
+    reminder: room?.actionReminder,
+    hasTasks: items.length > 0,
   } }));
   publishPlayerAction();
 }
 
 let lastKeySync;
+let syncIssue;
+
+function verifiedIds() {
+  return bindings?.verifiedSteamIds ?? bindings?.steamIds;
+}
+
+function showKeySync(steamId) {
+  const verified = verifiedIds()?.includes(steamId);
+  const note = !account ? '登录并验证 Steam 后，游戏里也能显示技能键。'
+    : !verified ? '仅报名不能同步键位。到「账户资料」用 /ccbind bind 验证 Steam。'
+    : syncIssue?.steamId === steamId ? syncIssue.message
+    : '下次从客户端启动 CS2 时生效。游戏中输入 /rbkeys 查看。';
+  byId('key-sync-note').textContent = note;
+  setVisible('key-sync-profile', !!account && !verified);
+}
+byId('key-sync-profile').onclick = () => {
+  byId('keybinds-dialog').close();
+  void desktop.openRoomPage('account');
+};
+document.addEventListener?.('caoren-keys-loaded', event => showKeySync(event.detail.steamId));
+
 async function syncSkillKeys(active) {
-  if (!active?.ok || !account || !bindings?.steamIds?.includes(active.steamId)) return;
+  if (!active?.ok || !account || !verifiedIds()?.includes(active.steamId)) return;
   const payload = { steamId: active.steamId, keys: active.skillKeys ?? null };
   const signature = JSON.stringify(payload);
   if (payload.keys === null && lastKeySync?.steamId !== active.steamId) return;
   if (lastKeySync?.signature === signature && Date.now() - lastKeySync.at < 20000) return;
   try {
     const result = await desktop.roomRequest('skillKeys', payload);
-    if (result.body.success && steam === active) {
+    if (steam !== active) return;
+    if (result.body.success) {
+      syncIssue = undefined;
       lastKeySync = payload.keys === null ? undefined : { signature, steamId: active.steamId, at: Date.now() };
+    } else {
+      syncIssue = { steamId: active.steamId, message: result.status === 403
+        ? '请在账户资料中验证当前 Steam 账号，再同步技能键。' : '技能键尚未同步，稍后会自动重试。' };
     }
-  } catch { /* The next Steam refresh retries; missing hints never block joining. */ }
+  } catch {
+    if (steam === active) syncIssue = { steamId: active.steamId, message: '连接中断，稍后会自动重试。' };
+  }
+  if (byId('keybinds-dialog').open && steam === active) showKeySync(active.steamId);
 }
 
 async function updateSteam() {
   const request = ++steamCheck;
   const epoch = viewEpoch;
   let result;
-  try { result = await desktop.inspectSteam((room?.profile ?? account)?.steamAvatarEnabled ? bindings?.steamIds : undefined); }
+  const preview = byId('profile-dialog').open && avatarMode === 'steam';
+  const wantsAvatar = preview || (room?.profile ?? account)?.steamAvatarEnabled;
+  try { result = await desktop.inspectSteam(wantsAvatar ? verifiedIds() : undefined); }
   catch { result = { ok: false, reason: 'steam_detection_failed' }; }
   if (epoch !== viewEpoch || request !== steamCheck) return;
+  if (wantsAvatar && result.ok && steam?.steamId === result.steamId && verifiedIds()?.includes(result.steamId)
+      && !result.avatarSrc && steam.avatarSrc) result = { ...result, avatarSrc: steam.avatarSrc };
   const avatarChanged = steam?.avatarSrc !== result.avatarSrc;
   steam = result;
   void syncSkillKeys(result);
   render();
-  if (avatarChanged && avatarMode === 'steam' && byId('profile-dialog').open) void drawProfileAvatar();
+  if ((avatarChanged || preview) && avatarMode === 'steam' && byId('profile-dialog').open) {
+    void drawProfileAvatar();
+    const needsProof = result.ok && !verifiedIds()?.includes(result.steamId);
+    setVisible('profile-verify', needsProof);
+    if (avatarEdited) {
+      byId('profile-save').disabled = !result.ok || needsProof || !result.avatarSrc;
+      if (!result.ok) profileMessage(errors[result.reason] || errors.steam_detection_failed);
+      else if (needsProof) profileMessage('验证当前 Steam 账号后，才能同步头像。');
+      else profileMessage(result.avatarSrc ? '' : '暂时没读到头像。稍后点「使用 Steam 头像」重试。');
+    }
+  }
   void syncSteamAvatar();
   return result;
 }
@@ -433,17 +521,23 @@ async function refresh() {
       if (epoch !== viewEpoch) return;
       if (result.body.success) {
         const changed = account?.identityId !== result.body.identityId;
-        if (changed) clearHistoryView();
+        if (changed) {
+          clearHistoryView();
+          steam = lastKeySync = syncIssue = undefined;
+          if (byId('profile-dialog').open) byId('profile-dialog').close();
+        }
+        const wasVerified = steam?.ok && verifiedIds()?.includes(steam.steamId);
         account = result.body;
         if (Array.isArray(account.boundSteamIds)) {
-          bindings = { steamIds: account.boundSteamIds };
+          bindings = { steamIds: account.boundSteamIds, verifiedSteamIds: account.verifiedSteamIds };
         } else if (changed || !bindings) {
           bindings = undefined;
           const reply = await desktop.roomRequest('bindings');
           if (epoch !== viewEpoch || account?.identityId !== result.body.identityId) return;
           bindings = reply.body.success ? reply.body : undefined;
         }
-        if (changed || !steam) void updateSteam();
+        if (changed || !steam || (!wasVerified && verifiedIds()?.includes(steam.steamId)) ||
+            (account.steamAvatarEnabled && !steam.avatarSrc && verifiedIds()?.includes(steam.steamId))) void updateSteam();
         void syncSteamAvatar();
       }
       else if (result.status === 401 && account) {
@@ -478,7 +572,7 @@ async function refresh() {
       joined = membership.body.success ? membership.body.joined : undefined;
       nextBindings = bindingReply.body.success ? bindingReply.body : undefined;
     } else {
-      nextBindings = { steamIds: boundSteamIds };
+      nextBindings = { steamIds: boundSteamIds, verifiedSteamIds: roomReply.body.verifiedSteamIds };
     }
     if (byId('feedback').dataset.source === 'refresh') feedback('');
     if (room?.state.matchId !== roomReply.body.state?.matchId) {
@@ -490,12 +584,17 @@ async function refresh() {
     }
     const previousRoom = room;
     room = roomReply.body;
+    if (previousRoom?.state?.phase !== room.state?.phase || previousRoom?.state?.matchId !== room.state?.matchId)
+      feedback('');
     // A restored roster entry can outlive the account's actual match membership.
     if (room && joined === false) room.playerId = undefined;
     if (previousRoom?.playerId && !room.playerId) void desktop.openRoomPage('close-player');
     if (previousRoom?.hosting && !room.hosting) void desktop.openRoomPage('close-host');
+    const newlyBound = steam?.ok && !verifiedIds()?.includes(steam.steamId)
+      && (nextBindings?.verifiedSteamIds ?? nextBindings?.steamIds)?.includes(steam.steamId);
     bindings = nextBindings;
-    void syncSteamAvatar();
+    if (newlyBound) void updateSteam();
+    else void syncSteamAvatar();
     server = serverReply.body.success ? serverReply.body : undefined;
     if (bindingFlow && room && !busy) await finishBinding();
     if (pendingJoin && Date.now() - requestedConnectionAt > 25_000) {
@@ -523,7 +622,11 @@ async function finishBinding() {
   if (result.status === 202) return;
   bindingFlow = undefined;
   if (!result.body.success) return feedback(errors[result.body.error] || 'Steam 绑定失败，请重试。');
-  if (bindings) bindings.steamIds = [...new Set([...bindings.steamIds, result.body.steamId])];
+  if (bindings) {
+    bindings.steamIds = [...new Set([...bindings.steamIds, result.body.steamId])];
+    if (bindings.verifiedSteamIds) bindings.verifiedSteamIds = [...new Set([...bindings.verifiedSteamIds, result.body.steamId])];
+  }
+  void updateSteam();
   feedback('Steam 账号已绑定，可以加入房间。');
 }
 
@@ -535,7 +638,9 @@ async function act(operation, body) {
       steamId: steam.steamId, sessionId: room.state.sessionId, ...body,
     });
     if (!reply.body.success) {
-      feedback(errors[reply.body.error] || '操作失败，请刷新房间后重试。');
+      const fallback = operation === 'join' ? '暂时没能加入，请核对 Steam 账号后重试。'
+        : '房间没有确认这次操作，请查看最新状态后重试。';
+      feedback(errors[reply.body.error] || fallback);
       return;
     }
     return reply.body;
@@ -548,7 +653,7 @@ async function connect() {
   const matchId = room.state.matchId;
   pendingJoin = true;
   requestedConnectionAt = undefined;
-  feedback('正在准备进服。菜单资源需要更新时，会交给 Steam 自动下载。');
+  feedback('正在检查地图资源，需要时会自动下载。', 'connect');
   render();
   try {
     const result = await desktop.connectGameServer(server.connectUrl, room.selectedSteamId);
@@ -556,7 +661,7 @@ async function connect() {
     if (result.ok) {
       requestedConnectionAt = Date.now();
       void updateSteam();
-      if (pendingJoin || result.keyNotice) feedback(['已发出连接请求，等待游戏服确认入服。', result.keyNotice].filter(Boolean).join(' '));
+      if (pendingJoin || result.keyNotice) feedback(result.keyNotice || '', result.keyNotice ? 'keys' : 'connect');
       return;
     }
     pendingJoin = false;
@@ -579,6 +684,7 @@ function selectView(view) {
 
 function leaveRoomView(closeWindows = true) {
   if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
+  if (byId('profile-dialog').open) byId('profile-dialog').close();
   viewEpoch++;
   inRoom = false;
   byId('entry-message').textContent = '';
@@ -766,7 +872,7 @@ function scoreLabel(match) {
 function demoRow(matchId, file, index) {
   const key = matchId + '/' + file;
   const row = textElement('div', '', 'demo-download');
-  const label = '下载 Demo ' + (index + 1);
+  const label = '下载录像 ' + (index + 1);
   const button = textElement('button', label, 'icon-text');
   button.type = 'button';
   button.dataset.roomIcon = 'download';
@@ -889,20 +995,18 @@ async function syncSteamAvatar() {
   const identityId = account?.identityId;
   const active = steam;
   if (!(room?.profile ?? account)?.steamAvatarEnabled) { lastSteamUpload = undefined; return; }
-  if (!identityId || !active?.ok || !bindings?.steamIds?.includes(active.steamId)) return;
+  if (!identityId || !active?.ok || !verifiedIds()?.includes(active.steamId)) return;
   const source = active.avatarSrc;
+  if (!source) return;
   if (steamSyncBusy) { steamSyncPending = true; return; }
   if (Date.now() < retrySteamUploadAt ||
       (lastSteamUpload?.id === identityId && lastSteamUpload.steamId === active.steamId && lastSteamUpload.source === source)) return;
   steamSyncBusy = true;
   try {
-    let jpeg = null;
-    if (source) {
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 128;
-      drawSquare(canvas, await loadImage(source));
-      jpeg = canvas.toDataURL('image/jpeg', .74).split(',')[1];
-    }
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 128;
+    drawSquare(canvas, await loadImage(source));
+    const jpeg = canvas.toDataURL('image/jpeg', .74).split(',')[1];
     if (!(room?.profile ?? account)?.steamAvatarEnabled || account?.identityId !== identityId || steam?.steamId !== active.steamId || steam.avatarSrc !== source) return;
     const result = await desktop.roomRequest('steamAvatar', { steamId: active.steamId, jpeg });
     if (result.body.success) lastSteamUpload = { id: identityId, steamId: active.steamId, source };
@@ -936,7 +1040,9 @@ byId('profile').onclick = () => {
   uploadAvatar = undefined;
   avatarEdited = false;
   avatarMode = profile?.avatarJpeg ? 'custom' : profile?.steamAvatarEnabled ? 'steam' : 'logo';
+  setVisible('profile-verify', false);
   byId('profile-dialog').showModal();
+  if (avatarMode === 'steam') void updateSteam();
   void drawProfileAvatar();
 };
 function choosePreset(mode) {
@@ -945,10 +1051,16 @@ function choosePreset(mode) {
   avatarEdited = true;
   uploadAvatar = undefined;
   byId('profile-image').value = '';
-  byId('profile-save').disabled = false;
-  profileMessage(mode === 'steam' && !steam?.avatarSrc ? '暂时读不到 Steam 头像，先显示草台杯 Logo。' : '');
+  byId('profile-save').disabled = mode === 'steam';
+  setVisible('profile-verify', false);
+  profileMessage(mode === 'steam' ? '正在读取 Steam 头像…' : '');
+  if (mode === 'steam') void updateSteam();
   void drawProfileAvatar();
 }
+byId('profile-verify').onclick = () => {
+  byId('profile-dialog').close();
+  void desktop.openRoomPage('account');
+};
 byId('profile-steam').onclick = () => choosePreset('steam');
 byId('profile-logo').onclick = () => choosePreset('logo');
 byId('profile-dialog').addEventListener('close', () => {
@@ -959,6 +1071,7 @@ byId('profile-dialog').addEventListener('close', () => {
 byId('profile-image').onchange = async event => {
   const file = event.target.files?.[0];
   if (!file) return;
+  setVisible('profile-verify', false);
   const revision = ++uploadRevision;
   if (file.size > 12 * 1024 * 1024) { byId('profile-save').disabled = false; return profileMessage('请选一张 12 MB 以内的图片。'); }
   byId('profile-save').disabled = true;
@@ -979,16 +1092,22 @@ byId('profile-image').onchange = async event => {
 };
 byId('profile-save').onclick = async () => {
   if (busy) return;
+  if (avatarEdited && avatarMode === 'steam' && (!steam?.avatarSrc || !verifiedIds()?.includes(steam.steamId))) {
+    profileMessage('当前头像还不能使用，请重新读取，或选择别的头像。');
+    return;
+  }
   busy = true;
   try {
     const result = await desktop.roomRequest('profile', { name: byId('profile-name').value, avatarJpeg: uploadAvatar, avatarMode: avatarEdited ? avatarMode : undefined });
     if (!result.body.success) {
+      if (result.body.error === 'nickname_in_use') return profileMessage('本场已有同名玩家，换个昵称再试。');
       profileMessage(result.body.error === 'display_name_invalid'
         ? '昵称须为 1–32 个字符，可用文字、数字、空格和常用标点，不支持 Emoji 或装饰符号。'
         : '保存失败，请重试。');
       return;
     }
     byId('profile-dialog').close();
+    if (avatarEdited) lastSteamUpload = undefined;
     const sync = result.body.gameProfileSync;
     const timings = [
       sync?.nickname ? '昵称在候场更新，正式对局中等本局结束。' : '',
@@ -1042,7 +1161,8 @@ byId('start').onclick = () => act('action', { action: 'start' });
 byId('mode-choice').onchange = event => act('action', { action: 'change-mode', modeId: event.target.value });
 byId('open-server').onclick = () => act('action', { action: 'open-server' });
 byId('game-ready').onclick = async () => {
-  if (await act('action', { action: 'game-ready' })) feedback('已提交进服确认，等待服务器收到。');
+  if (!await act('action', { action: 'game-ready' })) return;
+  if (!byId('game-ready').hidden) feedback('已提交，正在等待游戏确认。', 'confirm');
 };
 byId('auto-join').onchange = event => { autoJoinMatch = event.target.checked ? room?.state.matchId : undefined; };
 byId('connect').onclick = connect;
@@ -1075,10 +1195,12 @@ byId('onboarding-action').onclick = async () => {
   const displayedSteamId = steam.steamId;
   try {
     const current = await updateSteam();
-    if (!current?.ok || current.steamId !== displayedSteamId) return;
+    if (!current?.ok || current.steamId !== displayedSteamId) return feedback('Steam 账号有变化，请核对后再绑定。');
     const result = await desktop.roomRequest('bindStart', { steamId: displayedSteamId });
     if (!result.body.success) return feedback(errors[result.body.error] || '无法发起 Steam 授权。');
-    if (!result.body.alreadyBound) {
+    if (result.body.alreadyBound) {
+      feedback('');
+    } else {
       await desktop.openSteamAuthorization(result.body.authUrl);
       bindingFlow = result.body;
     }

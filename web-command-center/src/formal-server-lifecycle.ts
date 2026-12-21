@@ -1,3 +1,4 @@
+import { type ArchiveKey, keysForMatch } from './identity/desktop-play';
 import { publicMatchStats } from './match-stat-fields';
 import { settlesPersonalStats } from './game-mode';
 import { execFile } from 'node:child_process';
@@ -299,11 +300,11 @@ interface FormalArchiveManifest {
     players: Array<{ steamId?: string; name: string; team: 'A' | 'B'; stats?: unknown; finalScore?: number; scoreBreakdown?: unknown }>;
 }
 
-export const readFormalArchive = async (matchId: unknown, steamIds: string | readonly string[] | undefined) => {
+export const readFormalArchive = async (matchId: unknown, steamIds: string | readonly ArchiveKey[] | undefined) => {
     if (!steamIds || !isFormalMatchId(matchId)) return undefined;
     const root = await existingArchiveRoot(process.env.CAOREN_FORMAL_ARCHIVE_ROOT);
     if (!root) return undefined;
-    const owns = new Set(typeof steamIds === 'string' ? [steamIds] : steamIds);
+    const owns = keysForMatch(steamIds, matchId);
     const directory = path.join(root, matchId);
     try {
         if (path.relative(directory, await fs.realpath(directory))) return undefined;
@@ -349,7 +350,7 @@ export async function isRegularArchiveDemo(directory: string, name: string): Pro
     }
 }
 
-export async function listFormalArchives(steamIds: readonly string[]) {
+export async function listFormalArchives(steamIds: readonly ArchiveKey[]) {
     const root = process.env.CAOREN_FORMAL_ARCHIVE_ROOT?.trim();
     if (!steamIds.length || !root || !path.isAbsolute(root)) return [];
     let entries;

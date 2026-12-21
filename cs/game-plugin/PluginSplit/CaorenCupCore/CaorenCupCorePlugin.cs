@@ -12,7 +12,7 @@ namespace CaorenCup.Core;
 public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
     public override string ModuleName => "CaorenCup Core";
-    public override string ModuleVersion => "2.3.0";
+    public override string ModuleVersion => "2.8.9";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
     private CaorenCupConfigStore _configStore = null!;
@@ -53,7 +53,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         GameModes = new GameModeRuntime(
             ManagedCvars,
             (seconds, callback) => AddTimer(seconds, callback),
-            command => CounterStrikeSharp.API.Server.ExecuteCommand(command),
+            ExecuteModeCommand,
             () => CounterStrikeSharp.API.Server.MapName,
             message => CaorenCupChat.PrintToChatAll(message),
             ResetFeaturesForWarmup)
@@ -111,12 +111,16 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         Server.NextWorldUpdate(() => (GameModes as GameModeRuntime)?.StartDefaultWaitingMode());
     }
 
+    internal static void ExecuteModeCommand(string command) => ModeBotCleanup.Execute(command);
+
     private void ApplyWaitingBotPolicy()
     {
         if (GameModes is not GameModeRuntime { SuppressAutomaticBots: true }) return;
         // The stock game type config can set a positive quota before waiting mode is reapplied.
-        var quota = CounterStrikeSharp.API.Modules.Cvars.ConVar<int>.Find("bot_quota");
-        if (quota?.Value > 0) quota.Value = 0;
+        ModeBotCleanup.ApplyStartupPolicy(
+            () => CounterStrikeSharp.API.Modules.Cvars.ConVar<int>.Find("bot_quota")?.Value,
+            ExecuteModeCommand,
+            reason => Logger.LogWarning("启动时暂未清理机器人，等人模式将重试：{Reason}", reason));
     }
 
     private void ScheduleMapSetup()
@@ -147,8 +151,40 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         CaorenCupCoreAccess.Withdraw(this);
     }
 
+    // Only synchronous callbacks of this instance's reset share a pending
+    // save. Other threads and other Core instances continue saving normally.
+    [ThreadStatic]
+    private static Dictionary<CaorenCupCorePlugin, bool>? _resetSaves;
+
+    internal void BatchResetSaves(Action reset)
+    {
+        var active = _resetSaves ??= new(ReferenceEqualityComparer.Instance);
+        if (!active.TryAdd(this, false))
+        {
+            reset();
+            return;
+        }
+        try
+        {
+            reset();
+        }
+        finally
+        {
+            // Honor any request made before an early exit. Clear the marker
+            // first so the final synchronous save cannot defer itself.
+            active.Remove(this, out var requested);
+            if (active.Count == 0) _resetSaves = null;
+            if (requested) SaveConfig();
+        }
+    }
+
     public void SaveConfig()
     {
+        if (_resetSaves is { } active && active.ContainsKey(this))
+        {
+            active[this] = true;
+            return;
+        }
         try
         {
             _configStore.Save();

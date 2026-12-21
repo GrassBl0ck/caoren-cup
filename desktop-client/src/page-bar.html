@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <style>
+    body {
+      margin: 0; box-sizing: border-box; height: 100vh; background: #111212; color: #f3f0e9;
+      font: 14px/1.5 "Microsoft YaHei UI", sans-serif; user-select: none;
+    }
+    header {
+      height: 45px; padding: 0 20px; border-bottom: 1px solid #353534;
+      display: flex; align-items: center; gap: 18px;
+    }
+    button {
+      font: inherit; cursor: pointer; padding: 6px 10px; margin-left: -10px;
+      color: #ff9866; background: none; border: 0; border-radius: 2px;
+    }
+    button:hover { background: #30241f; }
+    button:focus-visible { outline: 2px solid #ff743a; }
+    p { text-align: center; color: #b3b0a9; margin-top: 28vh; }
+  </style>
+</head>
+<body>
+  <header>
+    <button type="button" title="返回上一页（Alt + ←）">← 返回</button>
+    <strong></strong>
+  </header>
+  <p role="status">正在加载…</p>
+</body>
+</html>

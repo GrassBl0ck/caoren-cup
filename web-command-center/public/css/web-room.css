@@ -251,3 +251,17 @@ a:focus-visible, button:focus-visible, summary:focus-visible, select:focus-visib
   .workshop-map-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
   .workshop-map-link { grid-column: 1 / -1; justify-self: start; }
 }
+
+#roster li > img { border-radius: 6px; flex: none; object-fit: cover; }
+#roster li > strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+
+#leave-confirmation {
+  max-width: min(360px, calc(100% - 32px));
+  color: var(--cc-ink);
+  background: var(--cc-sheet);
+  padding: 24px;
+  border: 1px solid var(--cc-line);
+  border-radius: var(--cc-radius);
+}
+#leave-confirmation::backdrop { background: #0009; }
+#confirm-leave { color: var(--cc-danger); }

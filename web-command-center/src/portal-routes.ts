@@ -1,3 +1,4 @@
+import { signedDesktopRelease } from './signed-desktop-update';
 import express from 'express';
 import path from 'node:path';
 import { readFile, stat } from 'node:fs/promises';
@@ -35,6 +36,8 @@ export function registerBoardPages(app: express.Express, options: {
     installerVersion?: string;
     minimumDesktopVersion?: string;
     incrementalUpdatePath?: string;
+    signedManifestPath?: string;
+    updatePublicKeyPath?: string;
     installerMirrorUrl?: string;
     incrementalMirrorUrl?: string;
 }) {
@@ -42,7 +45,6 @@ export function registerBoardPages(app: express.Express, options: {
     const installerRoute = '/downloads/caotai-cup-setup.msi';
     const updateRoute = '/downloads/caotai-cup-update.exe';
     const installerMirror = downloadMirror(options.installerMirrorUrl ?? process.env.CAOTAI_INSTALLER_MIRROR_URL, '.msi');
-    const updateMirror = downloadMirror(options.incrementalMirrorUrl ?? process.env.CAOTAI_DESKTOP_PATCH_MIRROR_URL, '.exe');
     const installer = options.installerPath || process.env.CAOTAI_INSTALLER_PATH ||
         path.join(publicDirectory, installerRoute.slice(1));
     const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
@@ -54,6 +56,14 @@ export function registerBoardPages(app: express.Express, options: {
     };
     const configuredMinimum = (options.minimumDesktopVersion ?? process.env.CAOTAI_DESKTOP_MIN_VERSION ?? '').trim();
     const minimumVersion = versionPattern.test(configuredMinimum) ? configuredMinimum : null;
+    const manifest = options.signedManifestPath ?? process.env.CAOTAI_DESKTOP_MANIFEST_PATH;
+    const publicKey = options.updatePublicKeyPath ?? process.env.CAOTAI_DESKTOP_PUBLIC_KEY_PATH;
+    const signedPatch = manifest || publicKey ? signedDesktopRelease({ manifest, publicKey, executable: updatePath }) : undefined;
+    // Managed clients reject redirects. Serve the same local file whose bytes were verified.
+    const updateMirror = signedPatch ? undefined
+        : downloadMirror(options.incrementalMirrorUrl ?? process.env.CAOTAI_DESKTOP_PATCH_MIRROR_URL, '.exe');
+    const unavailable = (res: express.Response) => res.status(503).set('Cache-Control', 'no-store')
+        .json({ success: false, error: 'desktop_update_unavailable' });
     const sendUpdatePage = async (res: express.Response, status: number) => {
         const file = path.join(publicDirectory, 'desktop-update.html');
         res.status(status).set('Cache-Control', 'no-store');
@@ -119,6 +129,13 @@ export function registerBoardPages(app: express.Express, options: {
         const downloadAvailable = !!file?.isFile() && file.size > 0;
         const update = await patchInfo();
         res.setHeader('Cache-Control', 'no-store');
+        if (signedPatch) {
+            try {
+                const patch = await signedPatch(installerVersion, minimumVersion);
+                return res.json({ version: installerVersion, minimumVersion, downloadAvailable: downloadAvailable || !!installerMirror,
+                    incrementalAvailable: true, patch });
+            } catch { return unavailable(res); }
+        }
         res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable,
             ...(minimumVersion && { minimumVersion }),
             ...(updatePath && { incrementalAvailable: !!update }) });
@@ -130,7 +147,11 @@ export function registerBoardPages(app: express.Express, options: {
     });
 
     app.get('/desktop-update', (_req, res) => sendUpdatePage(res, 200));
-    app.get(updateRoute, (_req, res) => {
+    app.get(updateRoute, async (_req, res) => {
+        if (signedPatch) {
+            try { await signedPatch(installerVersion, minimumVersion); }
+            catch { return unavailable(res); }
+        }
         if (updateMirror) return res.set('Cache-Control', 'no-store').redirect(302, updateMirror);
         if (!updatePath) return res.sendStatus(404);
         res.set('Cache-Control', 'no-cache').download(updatePath, '草台杯客户端-增量更新.exe');

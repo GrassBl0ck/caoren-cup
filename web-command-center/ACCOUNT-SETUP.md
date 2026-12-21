@@ -1,6 +1,6 @@
 # 草台杯账户与参赛入口
 
-浏览器访问首页下载 Windows 客户端。在客户端首页注册或登录，进入房间前按提示绑定 Steam 身份。
+首页提供直接连接和复制指令，普通游玩无需注册。用本版桥接插件在普通服输入 `/ccbind`，可在网页「游戏码登录」进入玩家档案；已登录的用户用 `/ccbind bind` 获取资料页的绑定码。两种码不能混用，使用一次即失效。Steam 官方授权可作为备用。
 
 ## 邮件配置
 
@@ -17,7 +17,9 @@
 ## 玩家账户与 CS 身份
 
 - 玩家在网页或 Windows 客户端保存草台杯游戏昵称时，可用普通文字、数字、空格和常用标点；不支持 Emoji、装饰符号和零宽字符。不改变 Steam 昵称。旧昵称不会被自动改动；只换头像时可以保留原昵称。
-- 玩家可用已验证的邮箱和密码登录。在客户端选择参赛 Steam 账号，通过 Steam 授权页面完成绑定。
+- 客户端可用邮箱注册并长期登录。网页先游玩、之后再注册的玩家，需要用同一 Steam 账号完成官方验证或专用绑定码验证，才能沿用原档案。
+- 默认通过 Steam 官方页面绑定。受管站点可按需启用 `CAOREN_DESKTOP_PLAY=1`，仅允许已登录客户端登记参赛。桌面声明不验证所有权，不用于登录、找回密码或授权房主。进服后按本场席位、队伍和游戏服上报的实际 SteamID 确认，只开放实际到场的该场战绩和录像。
+- 需要从 Steam 获取参赛昵称时启用 `CAOREN_STEAM_ROOM_NAMES=1`。重名仅在本场区分，不会改账号资料。
 - 自建服务将 `STEAM_BINDING_ORIGIN` 设为玩家实际访问的 HTTPS 源地址。如需本机代理，可将 `STEAM_BINDING_PROXY_URL` 设为本机回环 HTTP 代理地址。客户端通过程序旁的 `server.json` 或环境变量 `CAOREN_COMMAND_CENTER_URL` 指定本站 HTTPS 地址。
 - 将 `CAOREN_ROOM_ADMIN_CONFIG` 指向服务端私有 JSON 文件，格式为 `{"adminEmails":["host@example.com"]}`。填写已验证的管理员邮箱，修改后重启网页服务。管理员可选择玩家或主持身份。
 - 把同版 MSI 放入 `public/downloads/caotai-cup-setup.msi`，也可用 `CAOTAI_INSTALLER_PATH` 指向安装包。浏览器首页会显示实际文件大小。

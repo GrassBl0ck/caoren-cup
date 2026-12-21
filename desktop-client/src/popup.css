@@ -69,6 +69,8 @@ html[data-caoren-window] {
   .desktop-updates .update-announcement-drawer-header .section-eyebrow { display: none; }
   body::before { background: none; pointer-events: none; }
   :focus-visible { outline: 2px solid var(--window-accent); outline-offset: 3px; }
+  :is(button, label, summary, [role="button"], [role="tab"], .desktop-nav) { user-select: none; }
+  :is(input, textarea, [contenteditable="true"], code, pre) { user-select: text; }
   ::selection { color: #14110f; background: #ff985f; }
   .portal-shell { width: 100%; margin: 0; }
   .portal-header, .site-header, .rules-site-header {
@@ -260,3 +262,11 @@ html[data-caoren-window] {
   }
 
 }
+
+html[data-caoren-window] :is(button, label, summary, nav, select, [role="button"], .tag, .room-member, .auth-tabs) {
+  user-select: none;
+}
+html[data-caoren-window] :is(input, textarea, code, pre, [contenteditable], [role="status"]) {
+  user-select: text;
+}
+html[data-caoren-window] img { -webkit-user-drag: none; }

@@ -39,6 +39,23 @@ internal static class IncrementalUpdate
                 string candidate = Path.Combine(baseDir, name);
                 if (File.Exists(Path.Combine(candidate, Exe))) return candidate;
             }
+        foreach (var menu in new[] { Environment.SpecialFolder.Programs, Environment.SpecialFolder.CommonPrograms })
+        {
+            try
+            {
+                var type = Type.GetTypeFromProgID("WScript.Shell");
+                var shell = Activator.CreateInstance(type);
+                var folder = Environment.GetFolderPath(menu);
+                foreach (string item in Directory.GetFiles(folder, "草台杯客户端.lnk", SearchOption.AllDirectories))
+                {
+                    var shortcut = type.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { item });
+                    var target = (string)shortcut.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.GetProperty, null, shortcut, null);
+                    if (File.Exists(target) && String.Equals(Path.GetFileName(target), Exe, StringComparison.OrdinalIgnoreCase))
+                        return Path.GetDirectoryName(target);
+                }
+            }
+            catch (Exception) { /* Fall through to explicit selection on a custom installation. */ }
+        }
         using (var choose = new OpenFileDialog { Title = "选择现有的草台杯客户端程序", Filter = Exe + "|" + Exe })
             return choose.ShowDialog() == DialogResult.OK ? Path.GetDirectoryName(choose.FileName) : null;
     }
@@ -71,7 +88,11 @@ internal static class IncrementalUpdate
             bool match = (actualExe == oldExe || actualExe == newExe) &&
                          (actualAsar == oldAsar || actualAsar == newAsar);
             bool patch = match && actualExe != newExe;
-            if (patch) File.Copy(exe, nextExe);
+            if (patch)
+            {
+                File.Copy(exe, nextExe);
+                MakeWritable(nextExe);
+            }
             using (var output = patch ? File.Open(nextExe, FileMode.Open, FileAccess.Write) : null)
             {
                 for (int j = 0; j < blocks; j++)
@@ -99,6 +120,7 @@ internal static class IncrementalUpdate
         var suffix = ".caoren-" + Guid.NewGuid().ToString("N");
         string nextExe = exe + suffix, nextAsar = asar + suffix;
         var backups = new List<Tuple<string, string>>();
+        var originalFlags = new Dictionary<string, FileAttributes>();
         try
         {
             using (var raw = Assembly.GetExecutingAssembly().GetManifestResourceStream("WorkshopUpdate"))
@@ -116,6 +138,16 @@ internal static class IncrementalUpdate
                 File.WriteAllBytes(nextAsar, app);
                 if (Hash(nextAsar) != newAsar || Hash(exe) != actualExe || Hash(asar) != actualAsar)
                     throw new IOException("更新文件校验失败，未替换原文件。");
+                // MSI may mark both files read-only. Change flags only after all hashes match.
+                foreach (var destination in new[] { exe, asar })
+                {
+                    var attributes = File.GetAttributes(destination);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        throw new IOException("安装文件路径异常，未执行更新。");
+                    if ((attributes & FileAttributes.ReadOnly) == 0) continue;
+                    MakeWritable(destination);
+                    originalFlags[destination] = attributes;
+                }
                 if (actualExe != newExe) Replace(nextExe, exe, suffix, backups);
                 if (actualAsar != newAsar) Replace(nextAsar, asar, suffix, backups);
             }
@@ -128,6 +160,7 @@ internal static class IncrementalUpdate
         }
         finally
         {
+            foreach (var pair in originalFlags) File.SetAttributes(pair.Key, pair.Value);
             TryDelete(nextExe);
             TryDelete(nextAsar);
         }
@@ -141,9 +174,17 @@ internal static class IncrementalUpdate
         backups.Add(Tuple.Create(target, saved));
     }
 
+    static void MakeWritable(string file)
+    {
+        var flags = File.GetAttributes(file);
+        if ((flags & FileAttributes.ReadOnly) != 0)
+            File.SetAttributes(file, flags & ~FileAttributes.ReadOnly);
+    }
+
     static void TryDelete(string file)
     {
-        try { File.Delete(file); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        try { if (File.Exists(file)) { MakeWritable(file); File.Delete(file); } }
+        catch (IOException) {} catch (UnauthorizedAccessException) {}
     }
 
     [STAThread]
@@ -151,25 +192,61 @@ internal static class IncrementalUpdate
     {
         bool test = args.Length == 2 && args[0] == "--verify-install";
         bool elevated = args.Length == 2 && args[0] == "--apply-to";
-        try
+        bool automatic = args.Length == 3 && args[0] == "--update-client";
+        while (true)
         {
-            string root = test || elevated ? Path.GetFullPath(args[1]) : ExistingRoot();
-            if (root == null) return 0;
-            try { Apply(root); }
-            catch (UnauthorizedAccessException)
+            try { return Install(args, test, elevated, automatic); }
+            catch (Exception error)
             {
-                if (test || elevated) throw;
-                Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
-                    "--apply-to \"" + root.TrimEnd(Path.DirectorySeparatorChar) + "\"") { UseShellExecute = true, Verb = "runas" });
-                return 0;
+                if (test || elevated) return 1;
+                var choice = MessageBox.Show(error.Message + "\n请完全退出旧客户端后重试。",
+                    Title, MessageBoxButtons.RetryCancel, MessageBoxIcon.Warning);
+                if (choice != DialogResult.Retry) return 1;
             }
-            if (!test) MessageBox.Show("更新完成。请重新打开草台杯客户端。", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return 0;
         }
-        catch (Exception error)
+    }
+
+    static int Install(string[] args, bool test, bool elevated, bool automatic)
+    {
+        string root = test || elevated || automatic ? Path.GetFullPath(args[1]) : ExistingRoot();
+        if (root == null) return 0;
+        var program = Path.Combine(root, Exe);
+        if (automatic)
         {
-            if (!test) MessageBox.Show(error.Message + "\n如果旧客户端仍在运行，请先完全退出后再重试。", Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return 1;
+            int pid = Int32.Parse(args[2]);
+            Process parent = null;
+            try { parent = Process.GetProcessById(pid); }
+            catch (ArgumentException) { /* Already exited. */ }
+            if (parent != null)
+            {
+                using (parent)
+                {
+                    if (!parent.WaitForExit(30000)) throw new IOException("客户端仍在运行，请退出后重试。");
+                }
+            }
         }
+        using (var mutex = new System.Threading.Mutex(false, @"Local\CaorenCupDesktopUpdate"))
+        {
+            // An elevated helper is called synchronously while its parent holds the lock.
+            if (!elevated && !mutex.WaitOne(0)) throw new IOException("另一个更新正在进行。");
+            try
+            {
+                try { Apply(root); }
+                catch (UnauthorizedAccessException)
+                {
+                    if (test || elevated) throw;
+                    using (var helper = Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
+                        "--apply-to \"" + root.TrimEnd(Path.DirectorySeparatorChar) + "\"") { UseShellExecute = true, Verb = "runas" }))
+                    {
+                        helper.WaitForExit();
+                        if (helper.ExitCode != 0) throw new IOException("无法更新安装目录中的文件。");
+                    }
+                }
+            }
+            finally { if (!elevated) mutex.ReleaseMutex(); }
+        }
+        if (!test && !elevated)
+            Process.Start(new ProcessStartInfo(program) { UseShellExecute = false, WorkingDirectory = root });
+        return 0;
     }
 }

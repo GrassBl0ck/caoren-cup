@@ -269,12 +269,14 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
       }
     }
     const skinPanel = byId('weaponpaints-panel');
+    const launcher = skins && byId('weaponpaints-open-btn');
     const home = () => {
-      if (skins && skinPanel && !skinPanel.hidden && byId('weaponpaints-close-btn')) {
+      if (launcher && skinPanel && !skinPanel.hidden && byId('weaponpaints-close-btn')) {
         byId('weaponpaints-close-btn').click();
       } else returnToRoom();
     };
     const originalHeader = document.querySelector('.portal-header, .site-header, .rules-site-header');
+    if (skins) ipcRenderer.on('caoren:popup:close-skins', originalHeader ? home : returnToRoom);
     if (originalHeader) {
       const nav = document.createElement('nav');
       nav.className = 'desktop-nav';
@@ -304,7 +306,6 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
       originalHeader.before(nav);
       originalHeader.hidden = true;
       if (skins) {
-        ipcRenderer.on('caoren:popup:close-skins', home);
         byId('weaponpaints-unsaved-cancel')?.addEventListener('click', () => {
           ipcRenderer.send('caoren:popup:keep-editing');
         });
@@ -316,10 +317,10 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
         document.body.prepend(surface);
         surface.append(nav, status);
         document.body.classList.add('desktop-skins-view');
-        const launcher = byId('weaponpaints-open-btn');
         if (skinPanel && launcher) {
           surface.append(skinPanel);
-          byId('weaponpaints-title').textContent = '换肤中心';
+          const skinTitle = byId('weaponpaints-title');
+          if (skinTitle) skinTitle.textContent = '换肤中心';
           let opened = false;
           const syncPanel = () => {
             if (!skinPanel.hidden) {
@@ -335,13 +336,13 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
           for (const el of [skinPanel, launcher]) observer.observe(el, { attributes: true, attributeFilter: ['hidden'] });
           syncPanel();
           setTimeout(() => {
-            if (!opened) status.textContent = '暂时无法打开换肤中心。请关闭此窗口，从首页的账户菜单重试。';
+            if (!opened) status.textContent = '暂时无法打开换肤中心。请返回首页，从账户菜单重试。';
           }, 12000);
-        } else status.textContent = '换肤中心暂时无法打开。请关闭此窗口，从首页的账户菜单重试。';
+        } else status.textContent = '换肤中心暂时无法打开。请返回首页，从账户菜单重试。';
       }
     }
     const title = byId('auth-title');
-    if (title) title.textContent = '草台杯账号';
+    if (title && !document.body.hasAttribute('data-acceptance')) title.textContent = '草台杯账号';
     const remember = byId('remember-device-label');
     if (page === 'portal' && remember && byId('login-form')) {
       setupLogin(byId('login-form'), remember, () => afterPopupLogin ? location.replace(afterPopupLogin) : returnToRoom());

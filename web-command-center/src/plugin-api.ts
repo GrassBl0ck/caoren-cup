@@ -1,3 +1,4 @@
+import { recordArrivals } from './identity/desktop-play';
 import { applyRuntimeCombatStatistics, RUNTIME_COMBAT_EVENT_TYPES } from './match-runtime-statistics';
 import {
     updateLivePlayersFromSnapshot, isFormalStatsStarted,
@@ -40,7 +41,7 @@ import {
 } from './game-flow-manager';
 import { hasPluginHeader } from './plugin-auth';
 import { WEB_DUEL_DISABLED_MESSAGE } from './duel-config';
-import { lobbyIdentityService } from './identity/identity-runtime';
+import { lobbyIdentityService, identityStore } from './identity/identity-runtime';
 import { applyMembershipToPlayer } from './identity/session-integration';
 import { validateUnbalancedRosterForTeamLock } from './unbalanced-roster';
 import { getGameModeRoundRules } from './game-mode-rounds';
@@ -348,7 +349,9 @@ export function registerPluginRoutes(app: express.Express, deps: {
             success: true,
             matchId: session.matchId,
             phase: session.phase,
-            bindingStatus: lobbyIdentityService.checkCsBindings(req.body?.bindingCheckSteamIds),
+            bindingStatus: recordArrivals(identityStore, session, req.body?.formalHostMatchId,
+                lobbyIdentityService.checkCsBindings(req.body?.bindingCheckSteamIds),
+                projection.snapshotApplied && Array.isArray(req.body?.matchRuntime?.readySeats)),
             playerProfiles: req.body?.playerProfileProtocolVersion === 1
                 ? profileHeartbeat(session, req.body?.bindingCheckSteamIds, lobbyIdentityService)
                 : undefined,

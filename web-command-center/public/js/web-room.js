@@ -6,10 +6,11 @@ const bindApi = '/api/player-center/steam-binding';
 const historyApi = '/api/player-center/match/archive';
 const phases = {
   Lobby: '候场房间', CaptainSelection: '选择队长', Roll: '队长掷点', PlayerDraft: '队长选人',
-  MapBan: '地图 BP', SidePick: '选择阵营', AbilityBan: '禁用异能', AbilityDraft: '选择异能',
+  MapBan: '选择地图', SidePick: '选择阵营', AbilityBan: '禁用异能', AbilityDraft: '选择异能',
   PreGameSetup: '赛前准备', LiveGame: '比赛进行中', MidGameQA: '中场', Scoreboard: '比赛结束',
 };
 const reasons = {
+  steam_profile_in_room: '请先退出网页上的这场比赛，再重新验证 Steam。',
   match_server_unavailable: '比赛服暂未就绪，请稍后重试。', undercover_task_unread: '请先在比赛阶段查看并确认个人任务。',
   display_name_invalid: '请输入 1–32 个字符的有效昵称。', avatar_invalid: '头像未通过验证，请重新选择图片。',
   game_binding_required: '请先验证本场使用的 Steam 账号。', steam_identity_in_use: '这个 Steam 账号已绑定到其他草台杯账号。',
@@ -31,7 +32,7 @@ async function request(url, body) {
   if (response.status === 401) { location.replace('/login?next=room'); throw new Error('登录已失效。'); }
   const data = await response.json();
   if (response.status === 403 && data.error === 'age_confirmation_required') {
-    location.replace('/profile#age-confirmation');
+    location.replace('/profile?returnTo=room#age-confirmation');
     throw new Error('请先在个人资料页确认年龄。');
   }
   if (!response.ok || !data.success) throw new Error(reasons[data.error] || (data.pending ? '尚未完成 Steam 验证，可重新发起。' : '操作未完成，请稍后重试。'));
@@ -75,17 +76,33 @@ function render() {
   byId('join').disabled = busy || !choice;
   byId('ready').hidden = !self || !lobby;
   byId('ready').disabled = busy;
+  byId('leave').hidden = !self || !lobby;
+  byId('leave').disabled = busy;
+  if (byId('leave').hidden && byId('leave-confirmation').open) byId('leave-confirmation').close();
   byId('ready').setAttribute('aria-pressed', String(!!self?.lobbyReady));
   byId('ready').textContent = self?.lobbyReady ? '取消准备' : '准备';
   byId('ready').dataset.roomIcon = self?.lobbyReady ? 'waiting' : 'ready';
   byId('phase-link').hidden = !self || lobby;
+  const roomHint = byId('room-next');
+  let hint = '';
+  if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
+  else if (!ids.length) hint = '先验证比赛要用的 Steam 账号。';
+  else if (!self) hint = choice ? '核对当前 Steam 账号，点「加入比赛」报名。' : '请选择本场使用的 Steam 账号。';
+  else if (lobby) hint = self.lobbyReady ? '已准备，等房主开始分队。' : '你已加入，点「准备」告诉房主。';
+  if (roomHint.textContent !== hint) roomHint.textContent = hint;
+  roomHint.hidden = !hint;
   byId('stage').textContent = phases[state.phase] || '本场比赛';
   const mode = room.modes.find(item => item.id === (state.matchOptions.gameModeId || 'competitive'));
   byId('mode').textContent = ({ competitive: '竞技', ability: '异能' })[mode?.id] || mode?.name || '本场比赛';
   const players = Object.values(state.players).filter(p => p.role === 'Player');
   byId('count').textContent = '· ' + players.length + ' 人';
   byId('roster').replaceChildren(...players.map(p => {
-    const item = element('li', p.name + (p.playerId === room.playerId ? '（我）' : ''));
+    const item = element('li', '');
+    const avatar = document.createElement('img');
+    avatar.width = avatar.height = 32;
+    avatar.alt = '';
+    avatar.src = p.avatarJpeg && !p.avatarLogo ? 'data:image/jpeg;base64,' + p.avatarJpeg : '/assets/brand-icon.png';
+    item.append(avatar, element('strong', p.name + (p.playerId === room.playerId ? '（我）' : '')));
     const seatState = p.isOnline === false ? 'offline' : p.lobbyReady === 'forced' ? 'forced' : p.lobbyReady ? 'ready' : 'waiting';
     const label = { ready: '已准备', waiting: '未准备', offline: '已掉线', forced: '管理员已确认' };
     if (lobby && seatState === 'ready') item.classList.add('is-ready');
@@ -106,7 +123,12 @@ function render() {
   byId('command').textContent = address ? 'connect ' + address : '';
   byId('connected').textContent = seat?.connected ? '比赛服已确认：已进服。' : requested ? '等待比赛服确认。请核对 Steam 账号，或复制连接指令重试。' : !server?.online || !server.joinAllowed ? '等待比赛服就绪。' : '等待进服';
   if (connect.hidden && !address) byId('command').hidden = true;
-  byId('game-ready').hidden = state.phase !== 'PreGameSetup' || !seat || seat.confirmed;
+  byId('game-ready').hidden = state.phase !== 'PreGameSetup' || !seat?.connected || !seat.onExpectedSide || seat.confirmed;
+  if (state.phase === 'PreGameSetup' && seat?.connected && !seat.onExpectedSide) byId('connected').textContent = '请回到游戏，加入分配给你的队伍。';
+  if (byId('game-ready').hidden && byId('feedback').dataset.pending === 'ready') {
+    byId('feedback').textContent = '';
+    delete byId('feedback').dataset.pending;
+  }
   for (const id of ['bind', 'game-ready']) byId(id).disabled = busy;
 }
 function refresh() {
@@ -127,6 +149,7 @@ async function act(fn) {
   if (busy) return;
   busy = true; render();
   byId('feedback').textContent = '';
+  delete byId('feedback').dataset.pending;
   try { await fn(); }
   catch (error) { report(error); }
   finally {
@@ -137,10 +160,31 @@ async function act(fn) {
 function roomAction(action, values = {}) {
   return request(roomApi + '/action', { sessionId: room.state.sessionId, phase: room.state.phase, steamId: room.selectedSteamId, action, ...values });
 }
+let leavingSeat;
+const leaveDialog = byId('leave-confirmation');
+byId('leave').onclick = () => {
+  if (busy || !room?.playerId || room.state.phase !== 'Lobby') return;
+  leavingSeat = { sessionId: room.state.sessionId, matchId: room.state.matchId, playerId: room.playerId };
+  leaveDialog.showModal();
+};
+byId('stay').onclick = () => leaveDialog.close();
+byId('confirm-leave').onclick = () => {
+  const seat = leavingSeat;
+  leavingSeat = undefined;
+  leaveDialog.close();
+  if (seat) void act(async () => {
+    await request(roomApi + '/leave', seat);
+    byId('feedback').textContent = '已退出本场。';
+  });
+};
 byId('steam').onchange = render;
 byId('join').onclick = () => act(() => request(roomApi + '/join', { as: 'player', sessionId: room.state.sessionId, steamId: byId('steam').value }));
 byId('ready').onclick = () => act(() => roomAction('ready', { ready: !room.state.players[room.playerId].lobbyReady }));
-byId('game-ready').onclick = () => act(async () => { await roomAction('game-ready'); byId('feedback').textContent = '已提交，等待比赛服确认。'; });
+byId('game-ready').onclick = () => act(async () => {
+  await roomAction('game-ready');
+  byId('feedback').dataset.pending = 'ready';
+  byId('feedback').textContent = '已提交，等待比赛服确认。';
+});
 byId('connect').onclick = () => { requested = true; render(); };
 byId('copy').onclick = async () => {
   try { await navigator.clipboard.writeText(byId('command').textContent); byId('feedback').textContent = '连接指令已复制。'; }
@@ -200,7 +244,7 @@ async function showArchive(match) {
     for (const p of data.players) box.append(element('p', p.team + ' 队 · ' + p.name + ' · 击杀 / 死亡 / 助攻 ' +
       [p.stats?.kills, p.stats?.deaths, p.stats?.assists].map(v => v ?? '—').join(' / ')));
     data.demos.forEach((file, i) => {
-      const link = element('a', '下载 Demo ' + (i + 1)); link.className = 'action';
+      const link = element('a', '下载录像 ' + (i + 1)); link.className = 'action';
       link.href = url + '/demo/' + encodeURIComponent(file); link.download = file; box.append(link);
     });
   } catch (error) { if (sequence === archiveRequest) box.textContent = error.message; }

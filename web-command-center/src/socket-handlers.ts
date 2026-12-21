@@ -1,3 +1,4 @@
+import { canConfirmSeat } from './identity/desktop-play';
 // socket-handlers.ts
 import { Server as SocketIOServer } from 'socket.io';
 import { syncRoomPresence } from './desktop-formal-room';
@@ -592,7 +593,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                         socket.emit(WsEvents.NOTIFICATION, { message: ABILITY_PHASE_ONE_START_BLOCK_MESSAGE });
                         return;
                     }
-                    socket.emit(WsEvents.NOTIFICATION, { message: '正式比赛由 Gamemode 接管，请使用网页“开始 Warmup”或游戏内 /gamemode start；不能再用旧的阶段推进开赛。' });
+                    socket.emit(WsEvents.NOTIFICATION, { message: '请在总览中检查进服情况，或在比赛设置中开始热身。' });
                     return;
                 }
 
@@ -1178,6 +1179,11 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             }
             if (!/^7656119[0-9]{10}$/.test(player.steamId || '')) {
                 socket.emit(WsEvents.NOTIFICATION, { message: '请先绑定 CS 游戏身份，再确认准备。' });
+                return;
+            }
+            if (session.desktopFormalRoom && (!player.identityId ||
+                !canConfirmSeat(session, player, lobbyIdentityService.getIdentity(player.identityId)))) {
+                socket.emit(WsEvents.NOTIFICATION, { message: '请先用本场参赛账号进服，并加入指定队伍。' });
                 return;
             }
             if (!canConfirmUndercoverReady(session, player)) {

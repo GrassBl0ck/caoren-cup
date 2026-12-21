@@ -14,6 +14,10 @@ public static class RandomGrenadeCapacity
     public const int DefaultPerType = 1;
     public const int MaximumTotal = 20;
     public const int MaximumPerType = 10;
+    private const int RewardAllowance = 3;
+    // HE, flash, smoke and fire have independent reward space. Decoys have purchase space only.
+    internal const int EnginePerType = MaximumPerType + RewardAllowance;
+    internal const int EngineTotal = 4 * EnginePerType + MaximumPerType;
 
     public static (int Total, int PerType) Limit(int total, int perType) =>
         (Math.Clamp(total, 1, MaximumTotal), Math.Clamp(perType, 1, MaximumPerType));
@@ -33,10 +37,21 @@ public static class RandomGrenadeCapacity
         return (flash.Total, flash.PerType, Get("weapon_hegrenade", reserveLevel, nukeLevel).PerType);
     }
 
+    internal static (int Total, int PerType) ForReward(string weapon, (int Total, int PerType) purchase) =>
+        weapon is "weapon_hegrenade" or "weapon_flashbang" or "weapon_smokegrenade" or "weapon_molotov" or "weapon_incgrenade"
+            ? (EngineTotal, purchase.PerType + RewardAllowance)
+            : purchase;
+
+    internal static bool IsStockLimitOrAllowed(AcquireResult result) => result is
+        AcquireResult.Allowed or AcquireResult.ReachedGrenadeTypeLimit or AcquireResult.ReachedGrenadeTotalLimit
+            or AcquireResult.AlreadyPurchased;
+
     public static AcquireResult ResolveAcquisition(AcquireResult native, (int Total, int PerType) carried,
-        (int Total, int PerType) capacity)
+        (int Total, int PerType) capacity, AcquireMethod? liveMethod = null)
     {
-        if (native is not (AcquireResult.Allowed or AcquireResult.ReachedGrenadeTypeLimit or AcquireResult.ReachedGrenadeTotalLimit))
+        // A grenade's live purchase quota is based on stock in the backpack, not purchases this round.
+        if (!IsStockLimitOrAllowed(native)) return native;
+        if (native == AcquireResult.AlreadyPurchased && liveMethod is not (AcquireMethod.Buy or AcquireMethod.BuyWithCtrl))
             return native;
         if (carried.Total >= capacity.Total) return AcquireResult.ReachedGrenadeTotalLimit;
         return carried.PerType >= capacity.PerType ? AcquireResult.ReachedGrenadeTypeLimit : AcquireResult.Allowed;
@@ -90,10 +105,31 @@ public sealed partial class CaorenCupRandomPlugin
         return RandomGrenadeCapacity.Get(weapon, _match.Level(id, RandomCatalog.GrenadeReserve), _match.Level(id, RandomCatalog.Nuke));
     }
 
+    // GiveNamedItem may re-enter CanAcquire/CanUse for the first grenade of a type.
+    // Only the synchronous grant for this pawn and item may exceed the purchase cap.
+    private (uint Pawn, string Weapon)? _grantingGrenade;
+
+    private (int Total, int PerType) AcquisitionLimits(CCSPlayerController player, string weapon)
+    {
+        var purchase = GrenadeCapacity(player, weapon);
+        return _grantingGrenade == (player.PlayerPawn.Raw, weapon)
+            ? RandomGrenadeCapacity.ForReward(weapon, purchase)
+            : purchase;
+    }
+
     private bool TryGiveRandomGrenade(CCSPlayerController player, string weapon)
     {
-        var limits = GrenadeCapacity(player, weapon);
-        return CaorenCupGrenadeSupply.TryGive(player, weapon, limits.Total, limits.PerType);
+        var limits = RandomGrenadeCapacity.ForReward(weapon, GrenadeCapacity(player, weapon));
+        var previous = _grantingGrenade;
+        _grantingGrenade = (player.PlayerPawn.Raw, weapon);
+        try
+        {
+            return CaorenCupGrenadeSupply.TryGive(player, weapon, limits.Total, limits.PerType);
+        }
+        finally
+        {
+            _grantingGrenade = previous;
+        }
     }
 
     private readonly Dictionary<uint, IReadOnlyDictionary<string, int>> _deathInventory = new();
@@ -170,7 +206,7 @@ public sealed partial class CaorenCupRandomPlugin
             if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid || !player.PawnIsAlive || player.PlayerPawn.Raw != pawn) return;
             if (weapon == "weapon_hegrenade" && StillOwned("grenade_refund") && Effect(id, "grenade_refund", 1, 0,
                 () => TryGiveRandomGrenade(player, "weapon_hegrenade"))) return;
-            if (weapon == "weapon_flashbang" && StillOwned("flash_to_he") && Effect(id, "flash_to_he", 1, 0,
+            if (weapon == "weapon_flashbang" && StillOwned("flash_to_he") && Effect(id, "flash_to_he", int.MaxValue, 0,
                 () => TryGiveRandomGrenade(player, "weapon_hegrenade"))) return;
             if (weapon == "weapon_hegrenade" && StillOwned("he_supply") && _match.TryReserve(id, "he_supply", 3, 6, Server.CurrentTime, out var reservation))
             {
@@ -211,30 +247,30 @@ public sealed partial class CaorenCupRandomPlugin
         if (weapon is not { IsValid: true } || !_shots.Add((player.PlayerPawn.Raw, weapon.EntityHandle.Raw, Server.TickCount))) return HookResult.Continue;
         var id = Id(player);
         ApplyReferenceExtraTrajectories(player, weapon);
+        var refund = _match.CaptureShotRefund(id, Pistol(weapon));
+        if (refund.Any) QueueShotRefund(player, weapon, id, refund);
+        return HookResult.Continue;
+    }
+
+    private void QueueShotRefund(CCSPlayerController player, CBasePlayerWeapon weapon, string id, ShotRefund refund)
+    {
         var pawn = player.PlayerPawn.Raw;
         var round = _match.Round;
         var handle = new CHandle<CBasePlayerWeapon>(weapon.EntityHandle.Raw);
-        var freePistolShot = Pistol(weapon) && _match.Level(id, RandomCatalog.PistolMaster) > 0;
-        var candidates = new[] { "ammo_coupon", "magazine_repeat" }
-            .Where(key => _match.Level(id, key) > 0)
-            .ToDictionary(key => key, key => _match.Usage(id, key).Generation);
         // 下一帧读取引擎本次射击结算后的实际弹匣。
         Server.NextFrame(() =>
         {
             if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid ||
                 !player.PawnIsAlive || player.PlayerPawn.Raw != pawn || handle.Value is not { IsValid: true } current ||
                 player.PlayerPawn.Value?.WeaponServices?.MyWeapons.Any(item => item.Raw == handle.Raw) != true) return;
-            bool StillOwned(string key) => candidates.TryGetValue(key, out var generation) &&
-                _match.Level(id, key) > 0 && _match.Usage(id, key).Generation == generation;
-            if (freePistolShot && _match.Level(id, RandomCatalog.PistolMaster) > 0)
+            if (refund.FreePistol && _match.Level(id, RandomCatalog.PistolMaster) > 0)
                 CaorenCupWeaponAmmo.AddClip(current, 1);
-            var level = _match.Level(id, "ammo_coupon");
-            if (StillOwned("ammo_coupon") && System.Random.Shared.NextDouble() < (level == 1 ? 0.20 : 0.40))
+            if (_match.StillOwnsRefund(id, "ammo_coupon", refund.AmmoCoupon) &&
+                System.Random.Shared.NextDouble() < (_match.Level(id, "ammo_coupon") == 1 ? 0.20 : 0.40))
                 CaorenCupWeaponAmmo.AddClip(current, 1);
-            if (current.Clip1 == 0 && StillOwned("magazine_repeat"))
+            if (current.Clip1 == 0 && _match.StillOwnsRefund(id, "magazine_repeat", refund.MagazineRepeat))
                 Effect(id, "magazine_repeat", 1, 0, () => CaorenCupWeaponAmmo.AddClip(current, CaorenCupWeaponAmmo.Capacity(current)) > 0);
         });
-        return HookResult.Continue;
     }
 
     private bool KillSupplies(CCSPlayerController killer, string? only = null)
@@ -271,22 +307,25 @@ public sealed partial class CaorenCupRandomPlugin
     {
         var pawn = victim.PlayerPawn.Value;
         if (pawn?.AbsOrigin is not { } origin) return false;
+        var id = Id(victim);
+        var applied = _match.Level(id, "legacy_double") > 0 && DropLegacySupplies(id, pawn, origin, useLiveInventory);
+        if (!useLiveInventory) ApplyReferenceDeathBlast(victim, origin);
+        return applied;
+    }
+
+    private bool DropLegacySupplies(string id, CCSPlayerPawn pawn, Vector origin, bool useLiveInventory)
+    {
         var inventory = (useLiveInventory ? null : _deathInventory.GetValueOrDefault(pawn.EntityHandle.Raw))
             ?? CaorenCupGrenadeSupply.Inventory(pawn);
-        var id = Id(victim);
-        var applied = false;
         var legacy = CaorenCupGrenadeSupply.Types.Take(3).SelectMany(weapon => Enumerable.Repeat(weapon,
             inventory.GetValueOrDefault(weapon))).Take(2).ToArray();
-        if (legacy.Length > 0)
-            applied |= Effect(id, "legacy_double", 1, 0, () =>
+        return legacy.Length > 0 && Effect(id, "legacy_double", 1, 0, () =>
         {
             var dropped = false;
             foreach (var weapon in legacy)
                 dropped |= TryDropLegacyGrenade(weapon, origin);
             return dropped;
         });
-        if (!useLiveInventory) ApplyReferenceDeathBlast(victim, origin);
-        return applied;
     }
 
     private static bool TryDropLegacyGrenade(string weapon, Vector origin)

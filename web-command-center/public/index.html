@@ -17,6 +17,12 @@
     a:focus-visible { outline: 2px solid var(--cc-focus); outline-offset: 5px; }
     .details { color: var(--cc-muted); font-size: .875rem; margin: 14px 0 0; }
     .notice { margin: 24px 0 0; color: var(--cc-ink-2); font-size: .9375rem; line-height: 1.8; text-align: left; }
+    .quick-play { margin: 24px auto 0; padding-block: 18px; border-block: 1px solid var(--cc-muted); }
+    .quick-play button { font: inherit; color: inherit; cursor: pointer; padding: 8px 12px; border-radius: var(--cc-radius); background: transparent; border: 1px solid var(--cc-muted); }
+    .quick-play button:disabled { opacity: .55; cursor: default; }
+    .quick-play code { display: block; margin-top: 10px; user-select: all; overflow-wrap: anywhere; }
+    .quick-play p { margin: 0 0 12px; }
+    #server-connect-message:not(:empty) { display: block; margin-top: 10px; }
     .notice a, .web-entry { color: var(--cc-focus); text-underline-offset: .2em; }
     .web-entry { border: 0; padding: .25rem; background: none; text-decoration: underline; font: inherit; font-size: .875rem; cursor: pointer; }
     .web-entry:focus-visible, dialog button:focus-visible { outline: 2px solid var(--cc-focus); outline-offset: 3px; }
@@ -42,18 +48,26 @@
     <a class="download" href="/downloads/caotai-cup-setup.msi" download>下载 Windows 客户端（推荐）</a>
     <p class="details">客户端{{installerVersion}} · Windows x64 · MSI · {{installerSize}}</p>
     <!-- incremental-update-link -->
-    <p class="details"><button class="web-entry" id="web-entry" type="button">使用网页端</button></p>
-    <p class="notice">下载后运行 MSI，按安装向导选择位置。第一次打开客户端，可以点「开始教程」，跟着页面登录、绑定 Steam 并进入比赛。主持比赛请用客户端。</p>
+    <section class="quick-play" aria-label="直接游玩">
+      <p>只想玩一局？无需注册，直接进服。</p>
+      <button id="v1333-connect-server-btn" type="button" disabled>用 Steam 连接</button>
+      <button id="copy-server-command" type="button" disabled>复制连接指令</button>
+      <code id="server-connect-command"></code>
+      <small id="server-connect-message" role="status"></small>
+    </section>
+    <p class="details"><a class="web-entry" href="/login?next=room">游戏码登录</a> · <button class="web-entry" id="web-entry" type="button">使用网页端</button></p>
+    <p class="notice">下载后运行 MSI 安装包，打开客户端点「开始教程」。也可以用游戏码登录网页参赛或换肤。</p>
     <p class="notice"><a href="/rules.html#rules-join">查看安装和入服指引</a></p>
   </main>
   <dialog id="web-entry-warning" aria-labelledby="web-entry-title" aria-describedby="web-entry-description">
     <h2 id="web-entry-title">使用网页端前请注意</h2>
-    <p id="web-entry-description">注意，草台杯的网页端相比客户端缺少了很多功能，包括但不限于以下：按键绑定与其指引、赛前游玩指引、多账号切换、创意工坊内容自动下载与更新、自定义游戏内昵称和头像、通过Steam自动登录、Demo下载与查看、管理员排查故障等其他方便玩家与管理方面的内容，如无特殊原因请前往下载客户端，感谢配合。</p>
+    <p id="web-entry-description">网页能参赛、换肤和查看战绩。设置游戏键位、自动检查地图资源或主持比赛，请使用客户端。</p>
     <form class="dialog-actions" method="dialog">
       <button type="submit" autofocus>取消</button>
       <button id="web-entry-confirm" type="button" disabled>确认进入（15）</button>
     </form>
   </dialog>
+  <script src="/js/access-admin.js" defer></script>
   <script src="/js/web-entry-warning.js" defer></script>
   <footer>
     <button id="theme-toggle" type="button" hidden>浅色模式</button>

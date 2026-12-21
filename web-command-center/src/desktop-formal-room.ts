@@ -1,3 +1,4 @@
+import { configuredSite } from './identity/linked-site';
 import { readFileSync } from 'node:fs';
 import { normalizeEmail } from './identity/email-address';
 import type { LoginAccountRecord } from './identity/identity-types';
@@ -98,7 +99,7 @@ export function loadDesktopRoomAdmins(configPath?: string) {
     return {
         configured: () => configPath ? emails.size > 0 : legacyIds().length > 0,
         allows(identityId: string, accounts: AdminAccountLookup): boolean {
-            if (!identityId) return false;
+            if (!identityId || (configuredSite && !configuredSite.host(identityId))) return false;
             if (!configPath) return legacyIds().includes(identityId);
             if (!emails.size) return false;
             const account = accounts.getLoginAccount(identityId);

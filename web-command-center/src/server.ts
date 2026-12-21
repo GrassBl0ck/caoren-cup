@@ -1,3 +1,6 @@
+import { configuredSite } from './identity/linked-site';
+import { registerLinkedSignup } from './identity/registration-relay';
+import { restoreRoomNames } from './identity/room-names';
 import type { TLSSocket } from 'node:tls';
 import { isLoopbackAddress, isSocketAuthTransportSecure } from './identity/auth-core';
 import { isIP } from 'node:net';
@@ -56,12 +59,13 @@ import {
     ADMIN_PASSWORD,
 } from './game-constants';
 import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY_MODE, DUEL_DEFAULT_WORKSHOP_ID, getDefaultDuelRounds, normalizeDuelMap, normalizeDuelRoundTimeMinutes, normalizeDuelRounds, normalizeDuelUtilityMode, normalizeDuelWorkshopId } from './duel-config';
+import { registerSteamAuthRoutes } from './identity/steam-auth-routes';
 import { registerIdentityAuthRoutes } from './identity/auth-routes';
 import { registerBoardPages } from './portal-routes';
 import { normalizeUnbalancedRosterOptions } from './unbalanced-roster';
 import { DEFAULT_GAME_MODE_WARMUP_SECONDS, GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
 import { gameAvatars } from './game-avatars';
-import { initializeIdentityRuntime, lobbyIdentityService, playerCenterBootstrapTickets, playerCenterMatchSocketTickets, playerCenterSessionStore } from './identity/identity-runtime';
+import { initializeIdentityRuntime, identityStore, lobbyIdentityService, playerCenterBootstrapTickets, playerCenterMatchSocketTickets, playerCenterSessionStore } from './identity/identity-runtime';
 import { bindPlayerCenterSocketIdentity } from './identity/player-center-socket';
 import { attachMembershipToSession, detachMatchMembershipsForScoreboard, removeIdentityFromSession } from './identity/session-integration';
 import { registerWeaponPaintsHttpRoutes } from './weaponpaints/http-routes';
@@ -77,6 +81,13 @@ import {
 } from './game-inactivity-watchdog';
 
 const app = express();
+if (configuredSite) app.use((req, res, next) => {
+    if (isLoopbackAddress(req.socket.remoteAddress) && /^\/api\/plugin(?:\/|$)/i.test(req.path) && !req.secure)
+        return next();
+    if (!req.secure || 'https://' + req.get('host') !== configuredSite.origin ||
+        /^\/(?:api\/plugin(?:\/|$)|admin(?:[/.]|$))/i.test(req.path)) return res.sendStatus(404);
+    next();
+});
 if (process.env.TRUST_PROXY === 'loopback') app.set('trust proxy', 'loopback');
 app.use((req, res, next) => {
     if (req.secure) return next();
@@ -137,11 +148,13 @@ loadTaskPresets();
 
 const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
-    cors: { origin: '*', methods: ['GET', 'POST'] },
+    cors: { origin: configuredSite?.origin ?? '*', methods: ['GET', 'POST'] },
 });
 
 io.use(async (socket, next) => {
     const connection = socket.request.socket;
+    if (configuredSite && (socket.handshake.headers.origin !== configuredSite.origin ||
+        'https://' + socket.handshake.headers.host !== configuredSite.origin)) return next(new Error('DENIED'));
     if (process.env.NODE_ENV === 'production' && !isSocketAuthTransportSecure({
         encrypted: (connection as TLSSocket).encrypted === true,
         trustLoopbackProxy: process.env.TRUST_PROXY === 'loopback',
@@ -155,10 +168,12 @@ io.use(async (socket, next) => {
             sessionStore: playerCenterSessionStore,
             service: lobbyIdentityService,
         });
+        if (configuredSite && result !== 'authenticated') return next(new Error('DENIED'));
         socket.data.playerCenterSessionInvalid = result === 'invalid';
         next();
     } catch (error) {
         console.error('[PlayerCenter] Socket 会话认证失败：', error);
+        if (configuredSite) return next(new Error('DENIED'));
         socket.data.playerCenterSessionInvalid = true;
         next();
     }
@@ -253,6 +268,35 @@ const invalidatePlayerCenterSockets = (event: { identityId: string; preserveSess
     }
 };
 
+const detachRemovedAccount = (identityId: string) => {
+    const room = getSession();
+    removeIdentityFromSession(room, identityId);
+    for (const seat of Object.values(room.players)) {
+        if (seat.identityId !== identityId) continue;
+        if (seat.role === 'Admin') {
+            delete room.players[seat.playerId];
+            room.playerOrder = room.playerOrder.filter(id => id !== seat.playerId);
+        } else {
+            // Preserve a locked draft slot and its match-local key while removing account details.
+            seat.name = '已注销玩家';
+            seat.isOnline = false;
+            delete seat.membershipId;
+            delete seat.identityId;
+            delete seat.steamId;
+            delete seat.bindCode;
+            delete seat.sessionCode;
+        }
+    }
+    saveSessionSnapshotNow();
+    broadcastState();
+};
+
+if (configuredSite) registerLinkedSignup(app, configuredSite, lobbyIdentityService);
+registerSteamAuthRoutes(app, {
+    service: lobbyIdentityService, sessions: playerCenterSessionStore,
+    bootstrapTickets: playerCenterBootstrapTickets, webOnly: true,
+    publicBaseUrl: process.env.STEAM_BINDING_ORIGIN, proxyUrl: process.env.STEAM_BINDING_PROXY_URL,
+});
 registerIdentityAuthRoutes(app, {
     consumeGameLoginTicket: v1333ConsumeGameLoginTicket,
     playerCenterMatchSocketTickets,
@@ -282,28 +326,7 @@ registerIdentityAuthRoutes(app, {
         broadcastState();
         saveSessionSnapshotNow();
     },
-    onAccountErased: identityId => {
-        const room = getSession();
-        removeIdentityFromSession(room, identityId);
-        for (const seat of Object.values(room.players)) {
-            if (seat.identityId !== identityId) continue;
-            if (seat.role === 'Admin') {
-                delete room.players[seat.playerId];
-                room.playerOrder = room.playerOrder.filter(id => id !== seat.playerId);
-            } else {
-                // Preserve a locked draft slot and its match-local key while removing account details.
-                seat.name = '已注销玩家';
-                seat.isOnline = false;
-                delete seat.membershipId;
-                delete seat.identityId;
-                delete seat.steamId;
-                delete seat.bindCode;
-                delete seat.sessionCode;
-            }
-        }
-        saveSessionSnapshotNow();
-        broadcastState();
-    },
+    onAccountErased: detachRemovedAccount,
     onPlayerCenterMatchLeft: (identityId, membershipId) => {
         const room = getSession();
         const seat = Object.values(room.players).find(player => player.role !== 'Admin' &&
@@ -410,6 +433,7 @@ io.on('connection', socket => {
             }
             return next();
         }
+        if (configuredSite) return; // Linked sites use scoped room tickets, never the legacy admin password.
         const remote = socket.handshake.address;
         const forwarded = String(socket.handshake.headers['x-forwarded-for'] || '').split(',').at(-1)?.trim() || '';
         const localProxy = process.env.TRUST_PROXY === 'loopback' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote);
@@ -566,6 +590,12 @@ Promise.all([
     initializeWeaponPaintsRuntime(),
     updateAnnouncementService.initialize(),
 ])
+    .then(async () => {
+        configuredSite?.start(identityStore, playerCenterSessionStore, {
+            revoke: invalidatePlayerCenterSockets, erase: detachRemovedAccount,
+        });
+        if (restoredSessionSnapshot && await restoreRoomNames(getSession(), identityStore)) saveSessionSnapshotNow();
+    })
     .then(() => httpServer.listen({ port: Number(PORT), host: process.env.WEB_BIND_HOST || '127.0.0.1' }, () => {
         console.log(`草人杯指挥台已启动: http://${process.env.WEB_BIND_HOST || 'localhost'}:${PORT}`);
         enforceRetention();

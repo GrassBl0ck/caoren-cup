@@ -122,3 +122,25 @@ test('only known mode names can affect the handbook anchor', () => {
   assert.equal(guidePath(undefined), '/rules.html');
   assert.equal(guidePath('https://example.net'), '/rules.html');
 });
+
+test('the next step never sends a ready player back to ready or asks for premature confirmation', () => {
+  const player = { account: true, inRoom: true, steamBound: true, isPlayer: true };
+  const waiting = matchStep({ ...player, phase: 'Lobby', isReady: true, waitingFor: 2 });
+  assert.equal(waiting.target, null);
+  assert.match(waiting.description, /2 人/);
+  assert.match(matchStep({ ...player, phase: 'MapBan', canContinue: true, reminder: 'map:A:3' }).title, /地图/);
+  assert.equal(matchStep({ ...player, canConnect: true, pendingJoin: true }).target, null);
+  const wrongSide = matchStep({ ...player, connected: true, needsSide: true, expectedSide: '防守方（CT）', canConfirmGameReady: true });
+  assert.equal(wrongSide.target, null);
+  assert.match(wrongSide.description, /防守方/);
+  assert.equal(matchStep({ ...player, phase: 'PreGameSetup', connected: true, canConfirmGameReady: true }).target, 'game-ready');
+  assert.equal(matchStep({ ...player, phase: 'Scoreboard', connected: true }).target, 'phase-page');
+});
+
+test('a host who is also playing is guided through personal readiness first', () => {
+  const room = { account: true, inRoom: true, steamBound: true, isHost: true };
+  assert.equal(matchStep({ ...room, isPlayer: true, phase: 'Lobby', canReady: true }).target, 'ready');
+  assert.equal(matchStep({ ...room, isPlayer: true, phase: 'Lobby', isReady: true, canStart: true }).target, 'start');
+  assert.equal(matchStep({ ...room, phase: 'PreGameSetup', canOpenServer: true }).target, 'open-server');
+  assert.equal(matchStep({ ...room, phase: 'PreGameSetup', canOpenServer: false }).target, 'phase-page');
+});

@@ -6,6 +6,15 @@ namespace CaorenCupPlugin.Tests;
 
 public sealed class ChatMessageFormattingTests
 {
+    [Theory]
+    [InlineData(1, "", "login")]
+    [InlineData(2, "bind", "bind")]
+    [InlineData(2, "BIND", "bind")]
+    [InlineData(2, "other", null)]
+    [InlineData(3, "bind", null)]
+    public void Game_code_commands_have_distinct_purposes(int count, string argument, string? purpose)
+        => Assert.Equal(purpose, BridgePlugin.GameCodePurpose(count, argument));
+
     [Fact]
     public void Private_message_keeps_a_single_green_leading_tag()
     {

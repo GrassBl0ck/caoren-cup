@@ -9,6 +9,9 @@ export interface IdentityRecord {
     steamId?: string;
     steamNickname?: string;
     additionalSteamIds?: string[];
+    // Stable skin/profile key when an email login adopts a verified web-first player.
+    playerProfileId?: string;
+    desktopSteamIds?: string[];
     customDisplayName?: boolean;
     desktopRoomGuide?: 'pending' | 'done';
     avatarJpeg?: string;
@@ -75,6 +78,8 @@ export interface LobbyMembershipRecord {
     claimedSteamId?: string;
     claimPersonaName?: string;
     trustedSteamId?: string;
+    desktopSteamId?: string;
+    playedMatchId?: string;
     confirmedAt?: number;
     joinedAt: number;
     updatedAt: number;
@@ -103,6 +108,7 @@ export interface DeviceTokenRecord {
 }
 
 export interface IdentityStoreData {
+    friendLinks?: Record<string, string[]>;
     schemaVersion: 4;
     identities: Record<string, IdentityRecord>;
     accounts: Record<string, LoginAccountRecord>;

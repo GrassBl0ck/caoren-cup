@@ -5,7 +5,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { fileURLToPath, pathToFileURL } = require('node:url');
 const { createPopupManager, showNotice, noticePage } = require('./popup-windows');
-const { readServerOrigin } = require('./client-config');
+const { resolveServer } = require('./client-config');
+const { fetchUpdate, launchUpdater } = require('./auto-update');
 const { createHash } = require('node:crypto');
 const { DeviceCredentialStore } = require('./device-credentials');
 const { registerLoginPreferences } = require('./login-preferences');
@@ -22,7 +23,15 @@ const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/' + app.getVersi
 const clientDir = app.isPackaged
   ? process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))
   : path.resolve(__dirname, '..');
-const commandCenterUrl = readServerOrigin(clientDir, process.env.CAOREN_COMMAND_CENTER_URL);
+const server = resolveServer(clientDir, process.env.CAOREN_COMMAND_CENTER_URL, require('../package.json').managedDistribution);
+const commandCenterUrl = server.origin;
+if (server.managed) {
+  // Keep existing credentials, key preferences and cookies in the distribution's isolated profile.
+  const profile = path.join(process.env.LOCALAPPDATA || app.getPath('appData'), ...server.profile);
+  fs.mkdirSync(profile, { recursive: true });
+  app.setPath('userData', profile);
+  app.setPath('sessionData', profile);
+}
 const roomPage = path.join(__dirname, 'room.html');
 const roomPageUrl = pathToFileURL(roomPage).href;
 const roomEndpoints = new Map([
@@ -106,13 +115,11 @@ function registerDesktopIpc() {
   const attention = new MatchAttention(
     () => !!BrowserWindow.getFocusedWindow(),
     () => {
-      const player = roleWindows.get('player');
-      const target = !mainWindow.isVisible() && !mainWindow.isMinimized() && player ? player : mainWindow;
-      target.flashFrame(true);
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(true);
     },
   );
   app.on('browser-window-focus', () => {
-    for (const win of [mainWindow, roleWindows.get('player')]) if (win && !win.isDestroyed()) win.flashFrame(false);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.flashFrame(false);
   });
   ipcMain.on('caoren:room:attention', (event, matchId, action) => {
     if (!isLocalRoomEvent(event) || typeof matchId !== 'string' || !archiveIdPattern.test(matchId)) return;
@@ -126,7 +133,7 @@ function registerDesktopIpc() {
   });
   ipcMain.handle('caoren:room:open-installer', async event => {
     if (!isLocalRoomEvent(event) || !commandCenterUrl) throw new Error('IPC_SOURCE_NOT_ALLOWED');
-    await shell.openExternal(new URL('/downloads/caotai-cup-setup.msi', commandCenterUrl).href);
+    await shell.openExternal(new URL(server.managed ? '/official/caotai-cup-setup.msi' : '/downloads/caotai-cup-setup.msi', commandCenterUrl).href);
   });
   const workshop = new WorkshopMaps();
   ipcMain.handle('caoren:workshop-maps', (event, operation, id) => {
@@ -362,6 +369,16 @@ function restoreRoomBounds() {
   roomBounds = undefined;
 }
 
+function tileHost(host) {
+  const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
+  const width = Math.floor(area.width / 2);
+  if (width < 580 || mainWindow.isMaximized()) return;
+  roomBounds = mainWindow.getBounds();
+  mainWindow.setMinimumSize(540, Math.min(560, area.height));
+  mainWindow.setBounds({ x: area.x, y: area.y, width, height: area.height });
+  host.setBounds({ x: area.x + width, y: area.y, width: area.width - width, height: area.height });
+}
+
 function openRoleWindow(role, section, mode) {
   const host = role === 'host';
   const view = ['overview', 'access', 'setup', 'announcement', 'tasks', 'mods'].includes(section) ? section : '';
@@ -375,13 +392,18 @@ function openRoleWindow(role, section, mode) {
     win.focus();
     return;
   }
-  win = popups.create(mainWindow, host ? 'host' : 'phase');
+
+  // Only a host who is also playing needs a second, side-by-side role.
+  const separate = host && (mode === 'host-with-room' || roleWindows.has('player'));
+  win = popups.create(mainWindow, host ? 'host' : 'phase', separate);
   roleWindows.set(role, win);
   if (!host) {
-    win.webContents.on('did-finish-load', () => mainWindow.webContents.send('caoren:room:use-player-action', null));
+    win.webContents.on('did-finish-load', () => {
+      if (!mainWindow.isDestroyed()) mainWindow.webContents.send('caoren:room:use-player-action', null);
+    });
     win.webContents.ipc.on('caoren:popup:use-player-action', (event, action) => {
       if (event.senderFrame !== win.webContents.mainFrame || !isTrustedIpcEvent(event)) return;
-      if (['ready', 'connect'].includes(action?.id)) mainWindow.webContents.send('caoren:room:use-player-action', action);
+      if (['ready', 'connect', 'game-ready'].includes(action?.id)) mainWindow.webContents.send('caoren:room:use-player-action', action);
     });
   }
   win.webContents.ipc.on('caoren:popup:guide', event => {
@@ -390,32 +412,10 @@ function openRoleWindow(role, section, mode) {
   });
   win.once('closed', () => {
     roleWindows.delete(role);
-    if (host) restoreRoomBounds();
-    if (!mainWindow.isDestroyed() && !mainWindow.isVisible()) mainWindow.show();
+    if (separate) restoreRoomBounds();
+    if (!mainWindow.isDestroyed()) mainWindow.webContents.send('caoren:room:home');
   });
-  win.once('show', () => {
-    const bothVisible = roleWindows.get('player')?.isVisible() && roleWindows.get('host')?.isVisible();
-    if (mode === 'host-only' || bothVisible) mainWindow.hide();
-  });
-  if (roleWindows.size === 2 || mode === 'host-with-room') {
-    const area = screen.getDisplayMatching(mainWindow.getBounds()).workArea;
-    const width = Math.floor(area.width / 2);
-    const player = roleWindows.get('player') || mainWindow;
-    if (player !== mainWindow) restoreRoomBounds();
-    if (width >= 580) {
-      if (player === mainWindow && !roomBounds && !mainWindow.isMaximized()) {
-        roomBounds = mainWindow.getBounds();
-        mainWindow.setMinimumSize(Math.min(540, width), Math.min(560, area.height));
-      }
-      if (player !== mainWindow || !mainWindow.isMaximized()) player.setBounds({ x: area.x, y: area.y, width, height: area.height });
-      roleWindows.get('host').setBounds({ x: area.x + width, y: area.y, width: area.width - width, height: area.height });
-    } else {
-      for (const [key, view] of roleWindows) {
-        const shift = key === 'host' ? 32 : 0;
-        view.setBounds({ x: area.x + shift, y: area.y + shift, width: area.width - 32, height: area.height - 32 });
-      }
-    }
-  }
+  if (separate) tileHost(win);
   const url = new URL(host ? '/cs?desktopHost=1' : '/cs?desktopPlayer=1', commandCenterUrl);
   if (host) url.hash = view || 'overview';
   void win.loadURL(url.href).catch(() => {});
@@ -429,15 +429,15 @@ async function openCommandCenterSubwindow(route) {
       target.pathname === '/rules.html' ? 'rules' : target.searchParams.get('desktopView') === 'skins' ? 'skins' :
       target.searchParams.get('desktopView') === 'updates' ? 'updates' :
       target.searchParams.has('desktopHost') ? 'host' : 'phase';
-    commandCenterSubwindow = popups.create(mainWindow, layout);
     const parent = mainWindow;
     const opener = BrowserWindow.getFocusedWindow();
+    const secondary = opener && opener === roleWindows.get('host');
+    commandCenterSubwindow = popups.create(secondary ? opener : mainWindow, layout);
     commandCenterSubwindow.once('closed', () => {
       commandCenterSubwindow = null;
       if (parent.isDestroyed() || parent.webContents.isDestroyed()) return;
       parent.webContents.send('caoren:room:home');
-      if (opener && !opener.isDestroyed() && opener.isVisible()) opener.focus();
-      else if (parent.isVisible()) parent.focus();
+      if (secondary && !opener.isDestroyed() && opener.isVisible()) opener.focus();
     });
   }
   const win = commandCenterSubwindow;
@@ -447,38 +447,72 @@ async function openCommandCenterSubwindow(route) {
   return win.loadURL(target.href).then(() => true, () => false);
 }
 
-async function allowClientStartup() {
-  if (!commandCenterUrl) return true;
-  const origin = new URL(commandCenterUrl);
-  const official = ['caorencup.icu', 'www.caorencup.icu'].includes(origin.hostname);
-  let version;
-  try {
-    const response = await fetch(new URL('/api/public/desktop-installer', origin), {
-      redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
+async function checkClientVersion() {
+  const response = await fetch(new URL('/api/public/desktop-installer', commandCenterUrl), {
+    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Version check failed');
+  const manifest = await response.json();
+  if (typeof manifest?.minimumVersion !== 'string' || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(manifest.minimumVersion)) {
+    throw new Error('Invalid minimum version');
+  }
+  const current = app.getVersion().split('.').map(Number);
+  const comparison = manifest.minimumVersion.split('.').map((part, index) => Number(part) - current[index])
+    .find(value => value !== 0) ?? 0;
+  return comparison > 0 ? manifest : null;
+}
+
+async function allowClientStartup(win) {
+  if (!win) return true;
+  if (!server.managed) {
+    // A self-hosted site may advertise a download, but can never install an executable.
+    const update = await checkClientVersion().catch(() => null);
+    if (!update || win.isDestroyed()) return true;
+    const choice = await dialog.showMessageBox(win, {
+      type: 'info', title: '草台杯客户端', message: '此站点需要新版客户端',
+      buttons: ['前往更新', '退出'], cancelId: 1, noLink: true,
     });
-    if (!response.ok) throw Error('Update check failed');
-    version = await response.json();
-  } catch {
-    if (!official) return true;
-    await dialog.showMessageBox({ type: 'warning', title: '草台杯客户端', message: '暂时无法检查客户端版本',
-      detail: '请检查网络后重新打开客户端。', buttons: ['退出客户端'] });
+    if (choice.response === 0) {
+      const route = update.incrementalAvailable ? '/downloads/caotai-cup-update.exe' : '/';
+      await shell.openExternal(new URL(route, commandCenterUrl).href).catch(() => {});
+    }
     return false;
   }
 
-  const current = app.getVersion().split('.').map(Number);
-  if (!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version.minimumVersion || '')) return true;
-  const comparison = version.minimumVersion.split('.').map((part, index) => Number(part) - current[index])
-    .find(value => value !== 0) ?? 0;
-  if (comparison <= 0) return true;
-
-  const { response } = await dialog.showMessageBox({
-    type: 'warning', title: '草台杯客户端需要更新', message: '必须更新后才能进入应用',
-    detail: '当前版本 ' + app.getVersion() + '，最低版本 ' + version.minimumVersion + '。',
-    buttons: ['下载更新', '退出客户端'], cancelId: 1, defaultId: 0, noLink: true,
-  });
-  if (response === 0) {
-    await shell.openExternal(new URL(version.incrementalAvailable ? '/downloads/caotai-cup-update.exe' : '/', origin).href)
-      .catch(() => {});
+  let accepted = false;
+  while (!win.isDestroyed()) {
+    try {
+      const update = await checkClientVersion();
+      if (win.isDestroyed()) return false;
+      if (!update) return true;
+      if (!accepted) {
+        const { response } = await dialog.showMessageBox(win, {
+          type: 'info', title: '草台杯客户端', message: '发现新版本 ' + update.minimumVersion,
+          detail: '当前版本 ' + app.getVersion() + '。更新后客户端会自动重开。',
+          buttons: ['更新', '退出'], defaultId: 0, cancelId: 1, noLink: true,
+        });
+        if (response !== 0 || win.isDestroyed()) return false;
+        accepted = true;
+      }
+      await win.loadURL(noticePage('正在更新草台杯', '更新完成后客户端会自动重开。'));
+      const file = await fetchUpdate(update, server, path.join(app.getPath('userData'), 'updates'), fraction => {
+        if (!win.isDestroyed()) {
+          win.setTitle('正在更新草台杯 · ' + Math.floor(100 * fraction) + '%');
+          win.setProgressBar(fraction);
+        }
+      });
+      if (win.isDestroyed()) return false;
+      await launchUpdater(file, path.dirname(app.getPath('exe')), process.pid);
+      return false;
+    } catch {
+      if (win.isDestroyed()) return false;
+      win.setProgressBar(-1);
+      const { response } = await dialog.showMessageBox(win, {
+        type: 'warning', title: '草台杯客户端', message: '更新未完成，请检查网络后重试。',
+        buttons: ['重试', '退出'], defaultId: 0, cancelId: 1, noLink: true,
+      });
+      if (response !== 0) return false;
+    }
   }
   return false;
 }
@@ -490,14 +524,13 @@ app.whenReady().then(async () => {
     app.setAppUserModelId('com.caorencup.client');
   }
 
-  const startupAllowed = allowClientStartup();
   const roomWindow = commandCenterUrl ? createCommandCenterWindow() : null;
   const pending = roomWindow && setTimeout(() => {
-    if (!roomWindow.isDestroyed()) {
+    if (!roomWindow.isDestroyed() && !roomWindow.webContents.getURL()) {
       void roomWindow.loadURL(noticePage('正在检查客户端版本', '检查完成后会自动进入草台杯。')).catch(() => {});
     }
   }, 150);
-  const allowed = await startupAllowed;
+  const allowed = await allowClientStartup(roomWindow);
   if (pending) clearTimeout(pending);
   if (!allowed) {
     app.quit();

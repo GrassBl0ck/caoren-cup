@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>参赛房间 · 草台杯</title>
   <link rel="icon" href="/assets/brand-icon.png"><link rel="stylesheet" href="/css/web-room.css">
-  <script defer src="/js/web-room.js?v=2.7-icons1"></script>
+  <script defer src="/js/web-room.js?v=2.8.9"></script>
   <link rel="stylesheet" href="/css/client-theme.css">
   <link rel="stylesheet" href="/css/room-icons.css?v=2.7-icons1">
   <script src="/js/client-theme.js"></script>
@@ -19,9 +19,16 @@
       <section><h2>参赛名单 <span id="count"></span></h2><ul id="roster"></ul></section>
       <section><h2>本场 Steam 账号</h2>
         <label for="steam">参赛账号</label><select id="steam" disabled></select>
-        <p>请核对电脑上登录的 Steam 账号。网页版无法自动检查当前账号和 CS2 区服。</p>
+        <p id="room-next" role="status">请核对电脑上登录的 Steam 账号。</p>
         <button id="bind" hidden>通过 Steam 验证新账号</button>
         <button id="join" class="action" hidden>加入比赛</button><button id="ready" class="action" hidden>准备</button>
+        <button id="leave" hidden>退出本场</button>
+        <dialog id="leave-confirmation" aria-labelledby="leave-title">
+          <h2 id="leave-title">退出本场比赛？</h2>
+          <p>这会移除你的参赛名额，账号仍保持登录。</p>
+          <button id="stay" autofocus>继续候场</button>
+          <button id="confirm-leave">确认退出</button>
+        </dialog>
         <div id="connection" hidden>
           <h2>进入 CS2</h2><p>请先使用本场账号启动国际服 CS2。</p>
           <a class="action" id="connect" hidden>通过 Steam 进服</a>
@@ -108,7 +115,7 @@
         <button class="action" type="submit">保存资料</button><p id="profile-result" role="status"></p>
       </form>
     </details>
-    <details id="history"><summary>我的比赛记录与 Demo</summary><p id="history-status" role="status"></p><ul id="matches"></ul><div id="archive"></div></details>
+    <details id="history"><summary>我的战绩和录像</summary><p id="history-status" role="status"></p><ul id="matches"></ul><div id="archive"></div></details>
   </main>
 </body>
 </html>

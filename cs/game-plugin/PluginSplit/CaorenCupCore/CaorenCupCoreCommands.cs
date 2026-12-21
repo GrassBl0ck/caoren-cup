@@ -95,7 +95,7 @@ public sealed partial class CaorenCupCorePlugin
         CaorenCupChat.PrintHelpToChat(player, "/info <模块名>：查看功能用法；模块名见 /status");
         CaorenCupChat.PrintHelpToChat(player, "/info_cast <模块名>：向全服广播玩法说明（管理员）");
         CaorenCupChat.PrintHelpToChat(player, "=== 杂项 ===");
-        CaorenCupChat.PrintHelpToChat(player, "/ccbind : 获取草台杯 CS 游戏身份绑定码");
+        CaorenCupChat.PrintHelpToChat(player, "/ccbind : 获取网页登录码；/ccbind bind : 绑定已有账号");
         CaorenCupChat.PrintHelpToChat(player, "/ccstate : 查看网页指挥台连接状态");
         CaorenCupChat.PrintHelpToChat(player, "/ccsnapshot : 手动推送一次网页比赛快照");
         if (HasRoot(player))
@@ -181,37 +181,53 @@ public sealed partial class CaorenCupCorePlugin
     [ConsoleCommand("css_reset_plu", "重置")]
     public void OnConsoleReset(CCSPlayerController? player, CommandInfo info)
     {
-        if (!ResetCommandPolicy.Run(player is null, HasRoot(player), PerformReset)) { Reply(player, "无权操作。"); return; }
+        if (!ResetCommandPolicy.Run(player is null, HasRoot(player), () => PerformReset(player))) { Reply(player, "无权操作。"); return; }
     }
 
     private void OnCommandReset(CCSPlayerController? player, CommandInfo info)
     {
-        if (player is not null && !ResetCommandPolicy.Run(false, HasRoot(player), PerformReset))
+        if (player is not null && !ResetCommandPolicy.Run(false, HasRoot(player), () => PerformReset(player)))
             Reply(player, "无权操作。");
     }
 
-    private void PerformReset() => ResetFeatures(forWarmup: false);
+    private void PerformReset(CCSPlayerController? player) => ResetFeatures(forWarmup: false, requester: player);
 
     private void ResetFeaturesForWarmup() => ResetFeatures(forWarmup: true);
 
-    private void ResetFeatures(bool forWarmup)
+    private void ResetFeatures(bool forWarmup, CCSPlayerController? requester = null)
     {
+        // ResetAll uses the raw console. Drain this owner's tracked settings
+        // through the guarded mode command first; other owners remain unchanged.
+        try
+        {
+            WaitingModeSession.ResetManaged(ManagedCvars, GameModes.RunningWaitingMode, ExecuteModeCommand);
+        }
+        catch (Exception ex) when (!forWarmup)
+        {
+            // The failed owner is still tracked. Never fall through to raw ResetAll.
+            CaorenCupChat.PrintToConsole($"等人模式尚未恢复，重置已中止：{ex.Message}");
+            if (requester is not null) Reply(requester, "等人模式尚未恢复，重置未完成。请稍后重试。");
+            return;
+        }
         ManagedCvars.ResetAll();
         var failed = new List<string>();
-        foreach (var module in CaorenCupModuleRegistry.Snapshot())
+        BatchResetSaves(() =>
         {
-            try
+            foreach (var module in CaorenCupModuleRegistry.Snapshot())
             {
-                module.Reset?.Invoke();
+                try
+                {
+                    module.Reset?.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    failed.Add(module.FeatureName);
+                    CaorenCupChat.PrintToConsole($"模块 {module.Key} 重置暂未完成：{ex.Message}");
+                }
             }
-            catch (Exception ex)
-            {
-                failed.Add(module.FeatureName);
-                CaorenCupChat.PrintToConsole($"模块 {module.Key} 重置暂未完成：{ex.Message}");
-            }
-        }
-        Config.HpCap.Enabled = false;
-        SaveConfig();
+            Config.HpCap.Enabled = false;
+            SaveConfig();
+        });
         if (forWarmup && failed.Count > 0)
             throw new InvalidOperationException($"模式准备失败，模块尚未恢复：{string.Join("、", failed)}。");
         CaorenCupChat.PrintToChatAll(failed.Count == 0

@@ -6,6 +6,7 @@ interface TicketOptions {
 }
 
 export interface PlayerCenterBootstrapTicket {
+    playerOnly?: true;
     identityId: string;
     accountUpdatedAt: number;
     currentDeviceTokenId?: string;

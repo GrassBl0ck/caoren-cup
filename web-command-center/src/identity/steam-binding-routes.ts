@@ -1,11 +1,11 @@
+import { playIds, validSteam } from './desktop-play';
 import { randomBytes } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
-import { fetch as proxyFetch, ProxyAgent } from 'undici';
 import type { LobbyIdentityService } from './identity-service';
 import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord } from './identity-types';
-import { steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
+import { steamProvider, steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
 
-type CenterSession = { identityId: string; sessionId: string };
+type CenterSession = { identityId: string; sessionId: string; playerOnly?: true; accountUpdatedAt?: number };
 type BindingFlow = CenterSession & { steamId?: string; browser: boolean; expiresAt: number; verified: boolean };
 
 interface BindingDependencies {
@@ -13,6 +13,7 @@ interface BindingDependencies {
     authenticate: (req: Request, res: Response) => Promise<CenterSession | undefined>;
     sameOrigin: RequestHandler;
     publicOrigin?: string;
+    desktopPlay?: boolean;
     proxyUrl?: string;
     verify?: typeof verifySteamOpenIdAssertion;
     onBound?: (identity: IdentityRecord) => Promise<boolean>;
@@ -33,14 +34,15 @@ function getOrigin(raw: string | undefined): string | undefined {
 
 export function registerSteamBindingRoutes(app: Express, dependencies: BindingDependencies): void {
     const origin = getOrigin(dependencies.publicOrigin);
-    const proxyPort = Number(/^http:\/\/127\.0\.0\.1:([0-9]{1,5})\/?$/.exec(dependencies.proxyUrl ?? '')?.[1]);
-    const proxy = proxyPort >= 1 && proxyPort <= 65535 ? new ProxyAgent(`http://127.0.0.1:${proxyPort}`) : undefined;
-    const available = !!origin && (!dependencies.proxyUrl || !!proxy);
+    const provider = steamProvider(dependencies.proxyUrl);
+    const available = !!origin && provider.enabled;
     const flows = new Map<string, BindingFlow>();
     const verify = dependencies.verify ?? verifySteamOpenIdAssertion;
     const callbackUrl = (flowId: string) => `${origin}${PREFIX}/callback?flow=${flowId}`;
 
     const authorizedOrigin = (req: Request) => available && req.secure && `${req.protocol}://${req.get('host')}` === origin;
+    const desktop = (req: Request, session: CenterSession) => dependencies.desktopPlay &&
+        authorizedOrigin(req) && !session.playerOnly && /^\d+\.\d+\.\d+$/.test(req.get('X-Caoren-Desktop-Version') || '');
     const error = (res: Response, status: number, code: string) =>
         res.status(status).json({ success: false, error: code });
     app.use(PREFIX, (_req, res, next) => {
@@ -56,7 +58,7 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
         const session = await dependencies.authenticate(req, res);
         if (!session) return;
         const identity = dependencies.service.getIdentity(session.identityId);
-        res.json({ success: true, available: authorizedOrigin(req), steamIds: verifiedSteamIds(identity) });
+        res.json({ success: true, available: authorizedOrigin(req), steamIds: desktop(req, session) ? playIds(identity) : verifiedSteamIds(identity) });
     });
 
     app.post(`${PREFIX}/start`, dependencies.sameOrigin, async (req, res) => {
@@ -68,6 +70,24 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
         if (!browser && (typeof steamId !== 'string' || !STEAM_ID.test(steamId))) return error(res, 400, 'steam_id_invalid');
         const identity = dependencies.service.getIdentity(session.identityId);
         if (identity && typeof steamId === 'string' && isVerifiedSteamIdentity(identity, steamId)) return res.json({ success: true, alreadyBound: true });
+        if (dependencies.desktopPlay && !browser) {
+            if (!desktop(req, session)) return error(res, 403, 'desktop_required');
+            if (!validSteam(steamId)) return error(res, 400, 'steam_id_invalid');
+            const existing = dependencies.service.findIdentityBySteamId(steamId);
+            // A web-first player must prove the same Steam account. Never merge from a local declaration.
+            if (!existing || dependencies.service.getLoginAccount(existing.identityId)?.passwordState !== 'steam_only') {
+                try {
+                    await dependencies.service.claimDesktopSteam(session.identityId, session.accountUpdatedAt, steamId);
+                    for (const [id, flow] of flows) if (flow.identityId === session.identityId) flows.delete(id);
+                    return res.json({ success: true, alreadyBound: true, source: 'desktop' });
+                } catch (err) {
+                    const reason = err instanceof Error ? err.message : '';
+                    if (reason === 'steam_identity_in_use') return error(res, 409, reason);
+                    if (reason === 'account_unavailable' || reason === 'age_confirmation_required') return error(res, 403, reason);
+                    return error(res, 503, 'steam_binding_unavailable');
+                }
+            }
+        }
         const now = Date.now();
         expireFlows(now);
         for (const [id, flow] of flows) if (flow.identityId === session.identityId) flows.delete(id);
@@ -99,13 +119,7 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
             claimedSteamId !== `http://steamcommunity.com/openid/id/${flow.steamId}`) {
             return res.status(400).type('text').send('授权的 Steam 账号与客户端检测的账号不同，请切到正确的账号重试。');
         }
-        const steamId = await verify(query, callbackUrl(flowId), proxy ? (url, init) => proxyFetch(url, {
-            method: 'POST',
-            body: init.body as URLSearchParams,
-            signal: init.signal ?? undefined,
-            redirect: 'error',
-            dispatcher: proxy,
-        }) : undefined);
+        const steamId = await verify(query, callbackUrl(flowId), provider.send);
         if (flows.get(flowId) !== flow || flow.expiresAt <= Date.now() || !steamId || (!flow.browser && steamId !== flow.steamId)) {
             return res.status(400).type('text').send('Steam 校验失败，请返回草台杯后重试。');
         }
@@ -134,8 +148,9 @@ export function registerSteamBindingRoutes(app: Express, dependencies: BindingDe
             const avatarSync = await dependencies.onBound?.(identity).catch(() => false);
             return res.json({ success: true, steamId: flow.steamId, ...(avatarSync === false && { avatarSyncPending: true }) });
         } catch (err) {
-            return error(res, 409, err instanceof Error && err.message === 'steam_identity_in_use'
-                ? 'steam_identity_in_use' : 'steam_binding_failed');
+            const reason = err instanceof Error ? err.message : '';
+            const known = ['steam_identity_in_use', 'steam_profile_in_room', 'blocked_for_session'];
+            return error(res, 409, known.includes(reason) ? reason : 'steam_binding_failed');
         }
     });
 }

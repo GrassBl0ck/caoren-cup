@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const source = fs.readFileSync(path.join(__dirname, '../public/js/portal.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../pages/login.html'), 'utf8');
 
-async function page({ bridge, signedIn = false, responses = {}, hash = '', profilePage = false } = {}) {
+async function page({ bridge, signedIn = false, responses = {}, hash = '', pathname = '/', search = '', profilePage = false } = {}) {
   const elements = new Map();
   const requests = [];
   const redirects = [];
@@ -46,7 +46,7 @@ async function page({ bridge, signedIn = false, responses = {}, hash = '', profi
     } else if (url === '/api/account-email/code') data={success:true,challengeId:'email-challenge',resendAfterSeconds:60};
     else if (url === '/api/account-auth/register') signedIn=true;
     else if (url === '/api/account-auth/login') data.sessionBootstrapTicket = 'web-ticket';
-    else if (url === '/api/player-center/session') signedIn = true;
+    else if (url === '/api/player-center/session' || url === '/api/player-center/session?view=player') signedIn = true;
     else if (url === '/api/player-center/logout') signedIn = false;
     else if (url === '/api/player-center/account/login-name') data.profile = { displayName: 'Player', loginName: body.newLoginName, emailVerified: false, hasSteamBinding: false };
     else if (url === '/api/player-center/account/password') data.profile = { displayName: 'Player', loginName: 'Test_Player', emailVerified: false, hasSteamBinding: false };
@@ -57,11 +57,12 @@ async function page({ bridge, signedIn = false, responses = {}, hash = '', profi
     constructor(form) { this.form = form; }
     forEach(callback) { for (const [name, input] of Object.entries(this.form.fields)) if (input.type !== 'checkbox' || input.checked) callback(input.value, name); }
   }
-  const window = { caorenDesktop: bridge, location: { search: '', hash, replace: (url) => redirects.push(url) } };
+  const window = { caorenDesktop: bridge, location: { search, pathname, hash, replace: (url) => redirects.push(url) } };
   vm.runInNewContext(source, {
     window, fetch, FormData, WeakSet, URLSearchParams, setInterval() { return 1; }, clearInterval() {}, setTimeout,
     document: {
       getElementById(id) { return elements.get(id) || null; },
+      querySelector(selector) { return selector.includes('reset-password') ? tabs[2] : null; },
       querySelectorAll(selector) { return selector === '[data-auth-tab]' ? tabs : selector === '[data-auth-panel]' ? panels : selector === '[data-send-code]' ? codeButtons : []; },
       body: { dataset: { page: profilePage ? 'profile' : 'portal' }, classList: { add() {}, remove() {}, contains() { return signedIn; } } },
     },
@@ -122,4 +123,61 @@ test('registration submits an explicit age declaration with the verified email a
  await p.submitForm('register-form',{email:'new@example.com',age14:'on',code:'123456',password:'new-password',confirmPassword:'new-password'});
  assert.deepEqual(p.requests.find(r=>r.url==='/api/account-auth/register').body,{email:'new@example.com',code:'123456',password:'new-password',confirmPassword:'new-password',age14:true,challengeId:'email-challenge'});
  assert.equal(p.elements.get('board-picker').hidden,false);
+});
+
+test('the browser exchanges a game login code for a player session without binding or remembering a device', async () => {
+  const p = await page({ pathname: '/login', responses: {
+    '/api/account-auth/game-login': { status: 200, data: { success: true, sessionBootstrapTicket: 'game-ticket' } },
+    '/api/steam-auth/capabilities': { status: 200, data: { success: true, enabled: true } },
+  } });
+  await p.submitForm('game-login-form', { code: ' ABCDEF ' });
+  assert.deepEqual(p.requests.find(r => r.url === '/api/account-auth/game-login').body, { code: 'ABCDEF' });
+  assert.deepEqual(p.requests.find(r => r.url === '/api/player-center/session?view=player').body, { sessionBootstrapTicket: 'game-ticket' });
+  assert.equal(p.elements.get('game-login-form').fields.code.value, '');
+  assert.equal(p.elements.get('steam-login').hidden, false);
+  assert.deepEqual(p.redirects, ['/room']);
+  assert.ok(!p.requests.some(r => r.url.includes('account/steam')));
+});
+
+test('a rejected login code must never be submitted as a binding code', async () => {
+  const p = await page({ pathname: '/login', responses: {
+    '/api/account-auth/game-login': { status: 401, data: { error: 'game_code_invalid_or_expired' } },
+  } });
+  await p.submitForm('game-login-form', { code: 'EXPIRED' });
+  assert.match(p.elements.get('auth-message').textContent, /ccbind/);
+  assert.ok(!p.requests.some(r => r.url.includes('account/steam') || r.url.includes('/session')));
+  assert.deepEqual(p.redirects, []);
+});
+
+test('age confirmation keeps the intended room and never redirects to a supplied external address', async () => {
+  const entry = await page({ pathname: '/login', signedIn: true, search: '?next=skins', responses: {
+    '/api/player-center/me': { status: 200, data: { success: true, profile: { ageConfirmed: false } } },
+  } });
+  assert.deepEqual(entry.redirects, ['/profile?returnTo=skins#age-confirmation']);
+  const profile = await page({ profilePage: true, signedIn: true, search: '?returnTo=skins' });
+  assert.deepEqual(profile.redirects, []);
+  await profile.elements.get('confirm-age').handlers.click();
+  assert.deepEqual(profile.redirects, ['/skins']);
+  const invalid = await page({ profilePage: true, signedIn: true, search: '?returnTo=https://elsewhere.example' });
+  await invalid.elements.get('confirm-age').handlers.click();
+  assert.deepEqual(invalid.redirects, []);
+});
+
+for (const ready of [false, true]) test('linked registration retries only login after synchronization: ' + ready, async () => {
+  const p = await page({ responses: {
+    '/api/account-auth/register': { status: 201, data: { success: true, ready } },
+    '/api/public/account-capabilities': { status: 200, data: { success: true, emailRegistrationAvailable: true, accountChangesAvailable: false } },
+  } });
+  const form = p.elements.get('register-form');
+  form.fields.age14.checked = true;
+  form.fields.email.value = 'new@example.com';
+  await p.codeButtons.find(b => b.dataset.sendCode === 'register').handlers.click();
+  await p.submitForm('register-form', {
+    email: 'new@example.com', age14: 'on', code: '123456', password: 'new-password', confirmPassword: 'new-password',
+  });
+  assert.equal(p.requests.filter(r => r.url === '/api/account-auth/register').length, 1);
+  assert.equal(p.requests.filter(r => r.url === '/api/account-auth/login').length, ready ? 1 : 0);
+  assert.equal(form.fields.password.value, '');
+  assert.equal(p.login.fields.email.value, 'new@example.com');
+  if (!ready) assert.match(p.elements.get('auth-message').textContent, /同步/);
 });

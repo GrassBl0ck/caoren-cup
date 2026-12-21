@@ -20,7 +20,8 @@ if (packageJson.build?.win?.signAndEditExecutable !== false) {
 }
 
 const { readServerOrigin } = require('../src/client-config');
-if (readServerOrigin(join(__dirname, '..', 'src'), undefined) !== null) {
+if (Object.hasOwn(packageJson, 'managedDistribution') || packageJson.build.extraMetadata?.managedDistribution ||
+    readServerOrigin(join(__dirname, '..', 'src'), undefined) !== null) {
   throw new Error('the public build must start without a default server.');
 }
 const lock = JSON.parse(readFileSync(join(__dirname, '..', 'package-lock.json'), 'utf8'));

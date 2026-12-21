@@ -32,8 +32,11 @@ public static class RandomBatchCombatRules
     public static bool IsManualHighExplosive(string weapon, bool generated) => !generated &&
         weapon is "hegrenade_projectile" or "hegrenade" or "weapon_hegrenade";
 
-    public static bool CanRoot(string weapon, bool generated, int actualHealthLost) =>
-        actualHealthLost > 40 && IsManualHighExplosive(weapon, generated);
+    internal static bool ReceivesHeBuffs(string weapon, bool generated, string? source) =>
+        IsManualHighExplosive(weapon, generated && source != ReferenceBuffs.GrenadeSplit);
+
+    public static bool CanRoot(string weapon, bool generated, int actualHealthLost, string? source = null) =>
+        actualHealthLost > 40 && ReceivesHeBuffs(weapon, generated, source);
 
     public static float Damage(float baseline, float percentage) =>
         Math.Max(0, RandomAttributes.ApplyBaseModifiers(baseline, 0, percentage));
@@ -100,18 +103,19 @@ public sealed partial class CaorenCupRandomPlugin
             { ModeId: "random", Lifecycle: GameModeLifecycleState.Warmup or GameModeLifecycleState.Live })
             return HookResult.Continue;
         var native = hook.GetReturn<AcquireResult>();
-        if (native is not (AcquireResult.Allowed or AcquireResult.ReachedGrenadeTypeLimit or AcquireResult.ReachedGrenadeTotalLimit))
+        if (!RandomGrenadeCapacity.IsStockLimitOrAllowed(native)) return HookResult.Continue;
+        var item = hook.GetParam<CEconItemView>(1);
+        if (item.Handle == 0 || !GrenadeDefinitions.TryGetValue(item.ItemDefinitionIndex, out var weapon))
             return HookResult.Continue;
         var services = hook.GetParam<CCSPlayer_ItemServices>(0);
         if (services.Pawn.Value?.As<CCSPlayerPawn>() is not { IsValid: true } pawn ||
             Controller(pawn) is not { } player || !Participant(player) || !player.PawnIsAlive)
             return HookResult.Continue;
 
-        if (!GrenadeDefinitions.TryGetValue(hook.GetParam<CEconItemView>(1).ItemDefinitionIndex, out var weapon))
-            return HookResult.Continue;
-        var capacity = liveRound ? GrenadeCapacity(player, weapon) : RandomGrenadeCapacity.Get(weapon, 0, 0);
+        var capacity = liveRound ? AcquisitionLimits(player, weapon) : RandomGrenadeCapacity.Get(weapon, 0, 0);
         var current = CaorenCupGrenadeSupply.CarryCounts(pawn, weapon);
-        var allowed = RandomGrenadeCapacity.ResolveAcquisition(native, current, capacity);
+        var allowed = RandomGrenadeCapacity.ResolveAcquisition(native, current, capacity,
+            liveRound ? hook.GetParam<AcquireMethod>(2) : null);
         if (allowed == native) return HookResult.Continue;
         hook.SetReturn(allowed);
         return HookResult.Handled;

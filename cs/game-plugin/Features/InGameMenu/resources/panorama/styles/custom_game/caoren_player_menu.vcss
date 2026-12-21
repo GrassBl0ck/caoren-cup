@@ -207,15 +207,16 @@
 .CaorenSettings.RbFloatingOffers .CaorenSettingsPage { overflow: noclip; max-height: 100%; }
 .CaorenSettings.RbFloatingOffers .CaorenSettingsContent { background-color: #00000000; background-image: none; box-shadow: none; padding: 10px 0px; }
 .RbFloatingOffers #player_random { overflow: noclip; }
+/* The cards span 21%–79%. Align the balance with the tab row; reserve
+   48px plus an 8px gap for the close button in the navigation overlay. */
 .RbFloatingOffers .CaorenRandomHeader {
-    width: 90%; horizontal-align: center; height: 32px; padding-right: 48px; margin-bottom: 12px;
+    ignore-parent-flow: true; y: 24px; width: 58%; horizontal-align: center;
+    height: 46px; padding-right: 56px; margin: 0px;
 }
-.RbFloatingOffers .CaorenRandomHeader .SettingsSectionTitleLabel { width: fit-children; font-size: 20px; }
-.RbFloatingOffers .CaorenRandomBalance { width: fill-parent-flow(1); font-size: 17px; }
-.CaorenSettings.RbFloatingOffers #player_exit_host { width: 32px; height: 30px; margin: 10px 5% 0px 0px; }
+.CaorenSettings.RbFloatingOffers #player_exit_host { width: 48px; height: 46px; margin: 34px 21% 0px 0px; }
 .RbFloatingOffers #player_exit { background-color: #12191fe0; }
 .RbFloatingOffers #player_exit:hover { background-color: #35464deb; }
-.CaorenSettings.RbFloatingOffers .CaorenExitButton .CaorenExitGlyph { color: #eef3f5; font-size: 20px; }
+.CaorenSettings.RbFloatingOffers .CaorenExitButton .CaorenExitGlyph { color: #eef3f5; font-size: 30px; }
 .RbFloatingOffers .CaorenRandomHeader Label, .RbFloatingOffers .CaorenRandomStatus { color: #f7f8fa; text-shadow: 0px 1px 5px 2 #080c0fff; }
 .RbFloatingOffers .CaorenRandomStatus { horizontal-align: center; text-align: center; }
 .RbFloatingOffers #random_collection_nav {
@@ -224,9 +225,12 @@
 }
 .RbFloatingOffers #random_collection_nav .CategoryTabHost { width: 100px; height: 30px; margin: 0px 4px 0px 0px; }
 .RbFloatingOffers #random_collection_nav.RbDraftCanSkip { width: 312px; }
-.RbFloatingOffers #random_collection_nav .CategoryTab { width: 100%; height: 100%; padding: 0px; background-color: #11191dcc; }
+.RbFloatingOffers #random_collection_nav .CategoryTab {
+    width: 100%; height: 100%; padding: 0px; margin: 0px; flow-children: none; background-color: #11191dcc;
+}
 .RbFloatingOffers #random_collection_nav .CategoryTab Label {
-    width: 100%; height: fit-children; vertical-align: center; text-align: center; font-size: 14px; white-space: nowrap;
+    width: fit-children; height: fit-children; padding: 0px; margin: 0px;
+    horizontal-align: center; vertical-align: center; text-align: center; font-size: 14px; white-space: nowrap;
 }
 .CaorenSettings.RbFloatingOffers .CaorenRandomList { width: 100%; height: 460px; margin-top: 16px; overflow: noclip; }
 /* Keep the three offer slots and their controls aligned around the center. */

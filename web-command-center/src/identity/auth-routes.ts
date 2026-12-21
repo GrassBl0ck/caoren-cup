@@ -1,3 +1,4 @@
+import { canPlay, playIds } from './desktop-play';
 import { gameAvatars, syncSavedGameAvatar } from '../game-avatars';
 import express from 'express';
 import path from 'node:path';
@@ -21,7 +22,7 @@ import {
 import { LobbyIdentityService } from './identity-service';
 import { AccountLoginGuard, validateAccountPassword } from './password-auth';
 import { PlayerCenterSessionRecord, PlayerCenterSessionStore } from './player-center-session-store';
-import { isVerifiedSteamIdentity, LobbyMembershipRecord } from './identity-types';
+import { LobbyMembershipRecord, verifiedSteamIds } from './identity-types';
 import { desktopRoomAdmins } from '../desktop-formal-room';
 import { EmailAuthError, EmailCodeService, EmailCodePurpose } from './email-codes';
 import { normalizeEmail } from './email-address';
@@ -55,7 +56,7 @@ export interface IdentityAuthRouteDependencies {
     onPlayerCenterMatchJoined?: (membership: LobbyMembershipRecord) => void | Promise<void>;
     onAccountErased?: (identityId: string) => void | Promise<void>;
     onPlayerCenterMatchLeft?: (identityId: string, membershipId: string) => void | Promise<void>;
-    consumeGameLoginTicket?: (code: unknown) => { steamId: string; name: string } | undefined;
+    consumeGameLoginTicket?: (code: unknown, purpose?: 'bind' | 'login') => { steamId: string; name: string; purpose?: 'bind' | 'login' } | undefined;
     desktopRoomActions?: {
         hasMatchSocket?: (playerId: string) => boolean;
         publish: () => void;
@@ -196,7 +197,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         };
     };
 
-    const playerCenterProfile = (identityId: string) => {
+    const playerCenterProfile = (identityId: string, playerOnly = false) => {
         const identity = service.getIdentity(identityId);
         const account = service.getLoginAccount(identityId);
         if (!identity || !account) return undefined;
@@ -207,7 +208,9 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             email: account.email,
             emailVerified: !!account.emailVerifiedAt,
             ageConfirmed: !!account.age14ConfirmedAt,
-            hasSteamBinding: !!identity.steamId && !!identity.gameBoundAt,
+            hasSteamBinding: playerOnly ? !!identity.gameBoundAt && !!identity.steamId : playIds(identity).length > 0,
+            hasVerifiedSteamBinding: verifiedSteamIds(identity).length > 0,
+            hasPendingDesktopBinding: !!identity.desktopSteamIds?.length,
         };
     };
 
@@ -267,6 +270,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         authenticate: requirePlayerCenterSession,
         sameOrigin,
         publicOrigin: process.env.STEAM_BINDING_ORIGIN,
+        desktopPlay: process.env.CAOREN_DESKTOP_PLAY === '1',
         proxyUrl: process.env.STEAM_BINDING_PROXY_URL,
         onBound: syncSavedGameAvatar,
     });
@@ -334,7 +338,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             });
             await centerSessions.applyAccountChange(session.identityId, session.sessionId, account.updatedAt);
             await dependencies.onPlayerCenterSessionsRevoked?.({ identityId: session.identityId, preserveSessionId: session.sessionId });
-            return res.json({ success: true, profile: playerCenterProfile(session.identityId) });
+            return res.json({ success: true, profile: playerCenterProfile(session.identityId, session.playerOnly) });
         } catch (error) { return emailFailure(res, error); }
     });
 
@@ -358,7 +362,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         if (!session) return;
         const keys = [`ip:${req.ip || 'unknown'}`, `account:${session.identityId}`];
         if (bindingGuard.check(keys).blocked) return res.status(429).json({ success: false, error: 'rate_limited' });
-        const ticket = dependencies.consumeGameLoginTicket?.(req.body?.code);
+        const ticket = dependencies.consumeGameLoginTicket?.(req.body?.code, 'bind');
         if (!ticket) {
             bindingGuard.recordFailure(keys);
             return res.status(400).json({ success: false, error: 'game_code_invalid' });
@@ -373,10 +377,11 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
                     candidate.identityId === session.identityId && !candidate.blockedAt);
                 if (membership) await dependencies.onPlayerCenterMatchJoined?.(membership);
             }
-            return res.json({ success: true, profile: playerCenterProfile(session.identityId) });
+            return res.json({ success: true, profile: playerCenterProfile(session.identityId, session.playerOnly) });
         } catch (error) {
             const reason = error instanceof Error ? error.message : '';
-            return res.status(409).json({ success: false, error: ['steam_identity_in_use', 'steam_already_bound'].includes(reason) ? reason : 'steam_binding_failed' });
+            const known = ['steam_identity_in_use', 'steam_already_bound', 'steam_profile_in_room', 'blocked_for_session'];
+            return res.status(409).json({ success: false, error: known.includes(reason) ? reason : 'steam_binding_failed' });
         }
     });
 
@@ -391,6 +396,31 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             deviceAuthWarning: requestIsSecure(req) ? undefined :
                 'HTTP 不提供传输加密，长期设备令牌可能被局域网或链路攻击者窃取。轮换、短时票据与撤销只能降低后果。',
         });
+    });
+
+    const gameLoginGuard = new AccountLoginGuard();
+    app.post('/api/account-auth/game-login', sameOrigin, async (req, res) => {
+        const keys = [`game:${req.ip || req.socket.remoteAddress || 'unknown'}`];
+        if (gameLoginGuard.check(keys).blocked) return res.status(429).json({ success: false, error: 'rate_limited' });
+        const code = typeof req.body?.code === 'string' ? req.body.code.trim().toUpperCase() : '';
+        const ticket = /^[A-Z2-9]{6}$/.test(code) && dependencies.consumeGameLoginTicket?.(code, 'login');
+        if (!ticket || ticket.purpose !== 'login') {
+            const blocked = gameLoginGuard.recordFailure(keys).blocked;
+            return res.status(blocked ? 429 : 401).json({ success: false, error: blocked ? 'rate_limited' : 'game_code_invalid_or_expired' });
+        }
+        try {
+            const { identity, account } = await service.findOrCreateSteamAccount(ticket.steamId, { name: ticket.name });
+            const issued = bootstrapTickets.issue({
+                identityId: identity.identityId, accountUpdatedAt: account.updatedAt, playerOnly: true,
+            }, 30_000);
+            gameLoginGuard.clear(keys);
+            return res.json({ success: true, sessionBootstrapTicket: issued.ticket, sessionBootstrapExpiresAt: issued.expiresAt });
+        } catch (err) {
+            const reason = err instanceof Error ? err.message : '';
+            if (reason === 'account_disabled') return res.status(403).json({ success: false, error: reason });
+            if (reason === 'steam_identity_in_use') return res.status(409).json({ success: false, error: reason });
+            return res.status(503).json({ success: false, error: 'game_login_unavailable' });
+        }
     });
 
     app.post('/api/account-auth/login', sameOrigin, async (req, res) => {
@@ -435,7 +465,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             return res.status(401).json({ success: false, error: 'session_bootstrap_invalid' });
         }
         try {
-            const created = await centerSessions.create(ticket.identityId, account.updatedAt, ticket.currentDeviceTokenId, usesPlayerView(req));
+            const created = await centerSessions.create(ticket.identityId, account.updatedAt, ticket.currentDeviceTokenId, ticket.playerOnly || usesPlayerView(req));
             if (service.deviceWasForgotten(ticket.currentDeviceTokenId)) {
                 await centerSessions.revokeCurrent(created.rawToken);
                 return res.status(401).json({ success: false, error: 'session_bootstrap_invalid' });
@@ -443,7 +473,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             setPlayerCenterCookie(req, res, created.rawToken, req.body?.temporary === true ? undefined : created.session.absoluteExpiresAt - Date.now());
             return res.json({
                 success: true,
-                profile: playerCenterProfile(ticket.identityId),
+                profile: playerCenterProfile(ticket.identityId, created.session.playerOnly),
                 ...playerCenterMatchView(ticket.identityId),
             });
         } catch {
@@ -480,9 +510,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         return res.download(path.join(archive.directory, requestedFile));
     });
 
-    function archiveSteamIds(identityId: string): string[] {
-        const identity = service.getIdentity(identityId);
-        return [...(identity?.steamId && identity.gameBoundAt ? [identity.steamId] : []), ...(identity?.additionalSteamIds ?? [])];
+    function archiveSteamIds(identityId: string) {
+        return service.archiveKeys(identityId);
     }
 
     app.get('/api/player-center/me', async (req, res) => {
@@ -490,7 +519,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         if (!session) return;
         return res.json({
             success: true,
-            profile: playerCenterProfile(session.identityId),
+            profile: playerCenterProfile(session.identityId, session.playerOnly),
             ...playerCenterMatchView(session.identityId),
         });
     });
@@ -525,7 +554,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         const host = Object.values(room.players).find(player => player.role === 'Admin' && player.identityId === centerSession.identityId);
         if (centerSession.playerOnly || !room.desktopFormalRoom || !host || !identity || typeof steamId !== 'string' ||
             host.steamId !== steamId || !desktopRoomAdmins.allows(centerSession.identityId, service) ||
-            !isVerifiedSteamIdentity(identity, steamId)) {
+            !canPlay(identity, steamId)) {
             return res.status(403).json({ success: false, error: 'admin_required' });
         }
         const issued = matchSocketTickets.issue({
@@ -586,7 +615,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         return res.json({ success: true, ...playerCenterMatchView(centerSession.identityId) });
     };
     app.post('/api/player-center/match/leave', sameOrigin, leaveMatch(false));
-    app.post('/api/player-center/desktop-room/leave', sameOrigin, leaveMatch(true));
+    app.post(['/api/player-center/desktop-room/leave', '/api/player-center/room/leave'], sameOrigin, leaveMatch(true));
 
     app.post('/api/player-center/account/erase', sameOrigin, async (req, res) => {
         const current = await requirePlayerCenterSession(req, res);
@@ -683,7 +712,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             });
             return res.json({
                 success: true,
-                profile: playerCenterProfile(session.identityId),
+                profile: playerCenterProfile(session.identityId, session.playerOnly),
                 revocation: {
                     revokeOtherPlayerCenterSessions: true,
                     otherWebSessionsRevoked: webRevocation.revokedSessionIds.length,

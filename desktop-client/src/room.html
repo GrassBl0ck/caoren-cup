@@ -10,14 +10,16 @@
   <script defer src="room-keybinds.js"></script>
   <script defer src="room-resources.js"></script>
   <script defer src="room-tutorial.js"></script>
+  <script defer src="room-hints.js"></script>
 </head>
 <body class="at-home">
+  <div id="button-hint" popover="manual" aria-hidden="true"></div>
   <nav class="bar" aria-label="客户端">
     <button class="brand" id="home" type="button" aria-label="草台杯，本场比赛" aria-current="page">
       <img class="brand-image" src="brand.png" width="106" height="34" alt="草台杯">
     </button>
     <div class="bar-actions">
-      <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">资源</button>
+      <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">地图资源</button>
       <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
       <button id="account-toggle" class="bar-icon" type="button" aria-label="账户中心" title="账户中心" popovertarget="account-menu">
         <span id="guest-icon" data-room-icon="account" aria-hidden="true"></span>
@@ -39,7 +41,7 @@
       <button id="skins" type="button" hidden>换肤中心</button>
     </div>
     <div id="room-menu" popover>
-      <button id="history" type="button" hidden>战绩与 Demo</button>
+      <button id="history" type="button" hidden>战绩与录像</button>
       <button id="updates" type="button" hidden>更新公告</button>
       <button id="player-view" type="button" hidden>参赛视图</button>
       <button id="host-view" type="button" hidden>房间管理</button>
@@ -52,6 +54,7 @@
       <div>
         <h1 id="phase" hidden></h1>
         <button id="server-activity-guide" class="server-activity-guide" type="button" title="查看服务器当前玩法" hidden></button>
+        <p id="next-step" role="status"></p>
         <div class="match-action" id="match-action" hidden>
           <button id="join-player" class="primary" type="button" hidden>加入比赛</button>
           <button id="ready" class="primary" type="button" aria-pressed="false" hidden>准备</button>
@@ -73,7 +76,7 @@
           <button type="button" data-tutorial-topic="keys">游戏键位</button>
           <button type="button" data-tutorial-topic="modes">模式玩法</button>
           <button type="button" data-tutorial-topic="skins">换肤</button>
-          <button type="button" data-tutorial-topic="history">战绩与 Demo</button>
+          <button type="button" data-tutorial-topic="history">战绩与录像</button>
         </div>
         <button type="button" id="tutorial-close">结束教程</button>
       </div>
@@ -111,11 +114,11 @@
           <p id="match-details" hidden></p>
           <div class="actions">
             <button id="join-host" type="button" hidden>以管理员身份进入</button>
-            <button id="start" class="primary" type="button" hidden>开始游戏</button>
+            <button id="start" class="primary" type="button" hidden>开始分队</button>
             <button id="force" type="button" hidden>强制准备</button>
             <button id="phase-page" type="button" hidden>继续当前阶段</button>
             <button id="open-server" class="primary" type="button" hidden>开服候场</button>
-            <button id="game-ready" type="button" hidden>进服确认</button>
+            <button id="game-ready" class="primary" type="button" hidden>进服确认</button>
             <button id="copy-connect" type="button" hidden class="icon-text" data-room-icon="copy">复制连接指令</button>
           </div>
           <label class="auto" id="auto-join-label" hidden><input type="checkbox" id="auto-join">开服后自动加入</label>
@@ -151,7 +154,6 @@
           <span data-kind="occupied">已占用</span><span data-kind="important">重要操作</span>
           <span data-kind="unknown">未知或不可选</span>
         </div>
-        <p id="keybinds-detail"></p>
       </div>
       <div class="key-map-scroll">
         <div id="keybinds-devices" aria-label="键盘和鼠标"></div>
@@ -161,10 +163,11 @@
       <div id="keybinds-list" aria-label="可绑定的动作"></div>
       <section class="key-guide" aria-labelledby="keybinds-action">
         <h3 id="keybinds-action">选择要绑定的动作</h3>
-        <p id="keybinds-instructions">点击动作旁的按键，再按实体键或点上方键鼠图。三个主动技能键可以分别选择。</p>
-        <p id="keybinds-help">按键没反应？客户端可能没识别到这个键，请换一个键试试。</p>
+        <p id="keybinds-instructions">点技能旁的按键，再按一个新键。保存前可以确认原用途。</p>
+        <p id="keybinds-help">不想改键？在游戏聊天框输入技能旁的指令也能发动。</p>
         <div id="keybinds-suggestions" hidden></div>
         <label id="keybinds-recommendation-options" hidden><input type="checkbox" id="keybinds-keyboard-only">只推荐键盘按键</label>
+        <p id="keybinds-detail"></p>
         <p id="keybinds-status" role="status" aria-live="polite"></p>
         <div class="key-actions">
           <button id="keybinds-cancel" type="button" hidden>取消选择</button>
@@ -172,7 +175,10 @@
         </div>
       </section>
     </div>
-    <p class="key-footnote">下次从客户端启动 CS2 时生效。保持登录并绑定 Steam，游戏内会同步显示三个技能键。</p>
+    <div class="key-footnote">
+      <p id="key-sync-note">下次从客户端启动 CS2 时生效。</p>
+      <button id="key-sync-profile" type="button" hidden>去验证</button>
+    </div>
   </dialog>
   <dialog id="force-dialog" aria-labelledby="force-title">
     <header class="sheet-heading"><h2 id="force-title">确认强制准备</h2></header>
@@ -215,15 +221,16 @@
           <label class="choose-avatar">上传自己的图片<input id="profile-image" type="file" accept="image/png,image/jpeg,image/webp"></label>
         </div>
       </div>
-      <p>保存 Steam 头像选项后，客户端会读取已绑定账号的头像并同步给草台杯。换用 Logo 或自己上传的图片，会清除已保存的 Steam 头像。</p>
-      <label class="profile-field">游戏昵称<input id="profile-name" maxlength="64" autocomplete="nickname"></label>
+      <p>这里只修改你在草台杯显示的头像，不会改变 Steam 个人资料。</p>
+      <label class="profile-field">游戏昵称<input id="profile-name" maxlength="32" autocomplete="nickname"></label>
       <p id="profile-message" role="status"></p>
+      <button id="profile-verify" type="button" hidden>去账户资料验证</button>
     </div>
     <div class="dialog-actions"><button id="profile-cancel" type="button">取消</button><button id="profile-save" class="primary" type="button">保存</button></div>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <header class="sheet-heading sheet-heading-actions">
-      <h2 id="history-title">战绩与 Demo</h2>
+      <h2 id="history-title">战绩与录像</h2>
       <button id="history-close" class="dialog-close" data-room-icon="close" type="button" aria-label="关闭" title="关闭"></button>
     </header>
     <div class="sheet-content"><p id="history-status" role="status"></p><ul id="history-matches"></ul>

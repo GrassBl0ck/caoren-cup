@@ -89,7 +89,7 @@ public partial class CaorenCupPlugin
             var now = Server.EngineTime;
             if (now < _nextBindingReminder.GetValueOrDefault(steamId)) continue;
             _nextBindingReminder[steamId] = now + BindingReminderInterval;
-            CaorenCupChat.PrintToChat(player, "绑定账号后即可加入队伍。输入 /ccbind 获取绑定码，按屏幕中央指引完成绑定。");
+            CaorenCupChat.PrintToChat(player, "绑定账号后即可加入队伍。输入 /ccbind bind 获取绑定码，按屏幕中央指引完成绑定。");
         }
         if (bindingCompleted) EnforceTeamAssignments();
     }

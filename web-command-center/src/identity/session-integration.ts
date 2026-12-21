@@ -11,7 +11,7 @@ export const applyMembershipToPlayer = (player: Player, membership: LobbyMembers
     player.confirmationState = membership.confirmationState;
     player.confirmationReason = membership.confirmationReason;
     player.steamId = membership.identityLevel === 'longTerm'
-        ? (membership.trustedSteamId || membership.claimedSteamId || player.steamId)
+        ? (membership.desktopSteamId || membership.trustedSteamId || membership.claimedSteamId || player.steamId)
         : undefined;
     return player;
 };

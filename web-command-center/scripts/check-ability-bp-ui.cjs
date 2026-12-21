@@ -122,7 +122,7 @@ const preGameSetupEnd = lobbyJs.indexOf("if (state.phase === 'LiveGame') {", pre
 const preGameSetupSource = preGameSetupStart >= 0 && preGameSetupEnd > preGameSetupStart
   ? lobbyJs.slice(preGameSetupStart, preGameSetupEnd)
   : '';
-const playerTableStart = lobbyJs.indexOf("const useMatchZyStartStatus = isCompetitiveMatchzyState(state);");
+const playerTableStart = lobbyJs.indexOf("playerTable += rosterCards(state, visiblePlayers);");
 const warningPredicateSandbox = {};
 vm.runInNewContext(
   `${shouldShowAbilityPluginSyncWarningSource}\nthis.shouldShowAbilityPluginSyncWarning = shouldShowAbilityPluginSyncWarning;`,

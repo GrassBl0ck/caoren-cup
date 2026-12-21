@@ -37,7 +37,7 @@
                     <a href="#rules-join">进入房间</a>
                     <a href="#rules-modes">对局模式</a>
                     <a href="#rules-cs2">进入 CS2</a>
-                    <a href="#rules-client-use">键位、换肤、战绩与 Demo</a>
+                    <a href="#rules-client-use">键位、换肤、战绩与录像</a>
                     <a href="#rules-conduct">通用规则</a>
                     <a href="#rules-help" data-room-icon="keybinds">常用指令与帮助</a>
                 </aside>
@@ -46,7 +46,7 @@
                     <section id="rules-join" class="rules-section" aria-labelledby="rules-join-title">
                         <span class="rules-eyebrow">第一步</span>
                         <h2 id="rules-join-title">进入比赛房间</h2>
-                        <p>首次使用，请在官网下载安装包。已安装官网旧版时，按提示下载适用的增量更新。打开新版后可以点「开始教程」，跟着真实页面操作；也可以直接登录或打开「使用指引」。管理员参赛时请选择「玩家身份」。</p>
+                        <p>普通游玩无需注册，在首页点「用 Steam 连接」即可。参赛时打开客户端，点「开始教程」跟着操作。提示版本过低时点「更新」，等客户端自动重开。</p>
                         <div class="rules-card-grid">
                             <div class="rules-card">
                                 <h3>邮箱注册与登录</h3>
@@ -60,15 +60,15 @@
                                 <h3>首次参加 CS 比赛</h3>
                                 <ol class="rules-steps">
                                     <li>在 Steam 登录本场比赛要使用的账号。</li>
-                                    <li>在候场页核对头像和名称，点击「绑定此账号」，在 Steam 完成授权。</li>
-                                    <li>回到客户端，点击「加入比赛」，再点击「准备」。</li>
+                                    <li>核对 Steam 账号，点击「绑定此账号」。如果弹出 Steam 官方页面，请按提示验证后返回。</li>
+                                    <li>点「加入比赛」，看到自己的名字后点「准备」。房主也要参赛时请选择「玩家身份」。</li>
                                 </ol>
-                                <p class="rules-small-note">已绑定当前 Steam 账号的玩家可以直接加入比赛。</p>
+                                <p class="rules-small-note">跟随房间提示分队、选图和选边。房主开服后点「进入 CS2」，进服后按提示返回房间确认。</p>
                             </div>
                         </div>
                         <div class="rules-card">
                             <h3>使用网页版参赛</h3>
-                            <p>官网点「使用网页端」，阅读功能差异警告，15 秒后可确认进入。登录后选择本场 Steam 账号，首次可点「通过 Steam 验证新账号」，然后点「加入比赛」和「准备」。换设备时使用同一草台杯账号和本场 Steam 账号，就能接回原席位。</p>
+                            <p>在普通服的聊天框输入 <code>/ccbind</code>，回到首页点「游戏码登录」。还没进服时可用 Steam 官方验证。选择参赛账号，点击「加入比赛」和「准备」。</p>
                             <p>比赛名单和地图投票与客户端同步。主持比赛、管理本地录像和进服前自动检查工坊资源请使用客户端。</p>
                             <p>请自己核对本机 Steam 账号，并启动国际服 CS2。网页可以请求 Steam 连接或复制控制台指令。收到比赛服回报后才显示「已进服」。</p>
                         </div>
@@ -166,6 +166,8 @@
                             <h3>随机乱斗</h3>
                             <p>每个人用自己的强化券在候选中购买或升级。首回合关掉玩法指引后才弹出选牌；之后有牌可选时在冻结期自动打开。买好或明确点跳过才算完成，关菜单不算。常规冻结 25 秒，从第二回合起全员完成选牌后最多剩 10 秒；首回合不会用这条规则缩短。</p>
                             <p>在购买时间内能打开 <code>/randombuffs</code> 查看已拥有强化、可买项目和换牌选项。主动强化最多占三个技能位；如果选到第四个按提示替换，未确认不扣券。本模式不使用游戏语音，仍可文字聊天。</p>
+                            <p>「散花投法」也能分裂手投高爆手雷。「充盈投掷物」和「核弹」可以叠加购买上限。直接奖励可突破购买上限；买、捡和自动吸取都按当前数量判断。</p>
+                            <p>「闪光换雷」每次手投闪光弹都可补给手雷。有人持有「散养加餐」时，每回合全图补足 10 只中立鸡，宠物和召唤鸡不计。</p>
                             <p>主动键看客户端「游戏键位」、游戏内战斗 HUD 或 <code>/rbkeys</code>。也可输入 <code>/rbskill</code> 加主动技能名发动。每个技能的能用时机和次数以卡面及回执为准。</p>
                         </div>
                         <div class="rules-card" id="guide-duel">
@@ -208,17 +210,18 @@
                     </section>
 
                     <section id="rules-client-use" class="rules-section" aria-labelledby="rules-client-use-title">
-                        <h2 id="rules-client-use-title">游戏键位、换肤、战绩与 Demo</h2>
+                        <h2 id="rules-client-use-title">游戏键位、换肤、战绩与录像</h2>
                         <div class="rules-card-grid">
                             <div class="rules-card">
-                                <h3>独立安排游戏键位</h3>
-                                <p>从房间账户菜单打开「游戏键位」，核对 Steam 账号，选动作后按想用的键。按住式和按一下式动作分开标出。有冲突时先看原用途，确定才替换。不同模式的专属动作可以共用同一个键，同一模式或通用操作重复会提示。</p>
-                                <p>键位从草台杯客户端下次启动 CS2 时加载。游戏内常用入口：<code>/cm</code> 本局与常用、<code>/cv</code> 投票、<code>/ws</code> 换肤。</p>
+                                <h3>设置主动技能键</h3>
+                                <p>打开「账户中心 → 游戏键位」，点主动技能旁的按键，再按想用的键。确认原用途后保存，下次从客户端启动 CS2 时生效。</p>
+                                <p>要让游戏里显示键位，请先验证当前 Steam 账号。仅用「绑定此账号」报名的玩家，可在普通服输入 <code>/ccbind bind</code>，再到账户资料填入绑定码。</p>
+                                <p>用 <code>/rbkeys</code> 查看技能键。没有改键也可以在聊天框输入 <code>/rbcast 1</code>、<code>/rbcast 2</code>、<code>/rbcast 3</code>。</p>
                             </div>
                             <div class="rules-card">
                                 <h3>换肤、战绩与录像</h3>
                                 <p>登录后从账户菜单进「换肤中心」，挑选武器和外观后保存。服务器掉线或未启用换肤时按游戏内实际回执处理。</p>
-                                <p>从「更多 → 战绩与 Demo」选择要查看的比赛。成绩和比分在比赛详情中，录像如已公开，可选择文件下载。下载完点「打开位置」找到录像。</p>
+                                <p>从「更多 → 战绩与录像」选择要查看的比赛。成绩和比分在比赛详情中，录像如已公开，可选择文件下载。下载完点「打开文件位置」找到录像。</p>
                             </div>
                         </div>
                     </section>
@@ -258,7 +261,7 @@
                             <div><dt><code>/tech</code></dt><dd>技术暂停</dd></div>
                             <div><dt><code>/sp 1</code>、<code>/sp 3</code>、<code>/sp 5</code>、<code>/sp r</code></dt><dd>非对称竞技：按固定或随机点数申请技能</dd></div>
                             <div><dt><code>/ws</code></dt><dd>打开换肤界面</dd></div>
-                            <div><dt><code>/ccbind</code></dt><dd>获取一次性绑定码。在客户端右上角的账户菜单打开「账户资料」，展开「CS 游戏身份与绑定码」填写。</dd></div>
+                            <div><dt><code>/ccbind</code></dt><dd>获取一次性网页登录码。要给已登录的账号绑定 Steam，请用 <code>/ccbind bind</code>，再到个人资料填写绑定码。</dd></div>
                         </dl>
                         <p>如有规则问题，可联系 GrassBl0ck / 草方块，QQ：3465434029。</p>
                         <a class="rules-download-link" href="/downloads/caoren-cup-full-rules.pdf" download>下载完整规则 PDF</a>

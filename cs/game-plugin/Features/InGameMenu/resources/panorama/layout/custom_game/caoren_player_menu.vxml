@@ -1079,7 +1079,13 @@
                             </Panel>
                         </Panel>
                         <Panel id="player_random" class="CaorenMenuSection Hidden">
-                            <Panel class="CaorenRandomHeader"><Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" /><Label text="选一张强化" class="SettingsSectionTitleLabel RbOfferOnly" /><Panel class="RbTicketBalance"><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /><Label text="{s:random_balance}" /></Panel></Panel>
+                            <Panel class="CaorenRandomHeader" hittest="false">
+                                <Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" hittest="false" />
+                                <Panel class="RbTicketBalance" hittest="false">
+                                    <Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" />
+                                    <Label text="{s:random_balance}" hittest="false" />
+                                </Panel>
+                            </Panel>
                             <Label id="random_status_hint" text="{s:random_status}" class="CaorenRandomStatus" />
                             <Panel id="random_collection_nav" class="MenuCategories">
                                 <Panel id="random_offers_host" class="CaorenButtonHost CategoryTabHost">
@@ -1941,7 +1947,7 @@
                                         <Panel class="RbStat"><Label class="RbStatName" text="免伤值" hittest="false" /><Label class="RbStatValue" text="{s:random_stat_reduction}" hittest="false" /></Panel>
                                     </Panel>
                                     <Panel class="RbStatRow RbGrenadeCaps">
-                                        <Label class="RbStatName" text="道具上限" hittest="false" />
+                                        <Label class="RbStatName" text="购买上限" hittest="false" />
                                         <Panel class="RbGrenadeCap"><Label class="RbStatName" text="总" hittest="false" /><Label class="RbStatValue" text="{s:random_stat_grenade_total}" hittest="false" /></Panel>
                                         <Panel class="RbGrenadeCap"><Image class="RbStatGrenadeIcon" src="s2r://panorama/images/icons/equipment/smokegrenade.vsvg" hittest="false" /><Label class="RbStatValue" text="{s:random_stat_grenade_smoke}" hittest="false" /></Panel>
                                         <Panel class="RbGrenadeCap"><Image class="RbStatGrenadeIcon" src="s2r://panorama/images/icons/equipment/molotov.vsvg" hittest="false" /><Label class="RbStatValue" text="{s:random_stat_grenade_fire}" hittest="false" /></Panel>

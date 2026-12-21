@@ -1,3 +1,7 @@
+import { configuredSite } from './linked-site';
+import { prepareVerifiedLink } from './verified-profile';
+import { resolveRoomName, uniqueRoomName } from './room-names';
+import { canPlay, declared, claimDesktopSeat, archiveKeys, validSteam } from './desktop-play';
 import crypto from 'node:crypto';
 import { generateRandomInitialPassword, generateRandomLoginName, validateLoginName } from './account-foundation';
 import { IdentityStore } from './identity-store';
@@ -84,7 +88,17 @@ export class LobbyIdentityService {
         this.randomBytes = options.randomBytes || crypto.randomBytes;
     }
 
-    async joinPlayerCenterMatch(identityId: string, sessionId: string, allowPendingBinding = false, selectedSteamId?: string) {
+    claimDesktopSteam(identityId: string, updatedAt: number, steamId: string) {
+        return this.store.mutate(data => claimDesktopSeat(data, identityId, updatedAt, steamId));
+    }
+
+    archiveKeys(identityId: string) {
+        return archiveKeys(this.store.snapshot(), identityId);
+    }
+
+    async joinPlayerCenterMatch(identityId: string, sessionId: string, allowPendingBinding = false,
+        selectedSteamId?: string, allowDesktop = false) {
+        const verifiedName = selectedSteamId ? await resolveRoomName(this.getIdentity(identityId), selectedSteamId) : '';
         const now = this.now();
         return this.store.mutate((data) => {
             const identity = data.identities[identityId];
@@ -93,7 +107,8 @@ export class LobbyIdentityService {
                 (account.passwordState === 'active' && !account.password)) {
                 return { ok: false as const, reason: 'account_unavailable' as const };
             }
-            if (selectedSteamId !== undefined && !isVerifiedSteamIdentity(identity, selectedSteamId)) {
+            if (selectedSteamId !== undefined && !(allowDesktop ? canPlay(identity, selectedSteamId)
+                : isVerifiedSteamIdentity(identity, selectedSteamId))) {
                 return { ok: false as const, reason: 'game_binding_required' as const };
             }
             const boundSteamId = selectedSteamId ?? (identity.gameBoundAt ? identity.steamId : undefined);
@@ -108,13 +123,16 @@ export class LobbyIdentityService {
             }
             const active = memberships.find((membership) => !membership.leftAt);
             if (active) {
-                if (selectedSteamId !== undefined && selectedSteamId !== active.trustedSteamId) {
+                if (selectedSteamId !== undefined && selectedSteamId !== (active.desktopSteamId || active.trustedSteamId)) {
                     return { ok: false as const, reason: 'match_steam_locked' as const };
                 }
                 return { ok: true as const, membership: active, created: false };
             }
 
-            const nickname = selectedSteamId === undefined ? identity.steamNickname || identity.displayName : identity.displayName;
+            const fromDesktop = !!boundSteamId && declared(identity, boundSteamId);
+            const preferred = !identity.customDisplayName && verifiedName || identity.displayName;
+            const nickname = selectedSteamId === undefined ? identity.steamNickname || identity.displayName
+                : uniqueRoomName(preferred, data.memberships, sessionId, identityId);
             const nicknameInUse = Object.values(data.memberships).some((membership) =>
                 membership.sessionId === sessionId && membership.identityId !== identityId &&
                 !membership.leftAt && !membership.blockedAt && membership.nickname === nickname,
@@ -128,10 +146,11 @@ export class LobbyIdentityService {
                 identityId,
                 nickname,
                 identityLevel: 'longTerm',
-                confirmationState: boundSteamId ? 'confirmed' : 'unavailable',
+                confirmationState: fromDesktop ? 'pending' : boundSteamId ? 'confirmed' : 'unavailable',
                 confirmationReason: boundSteamId ? undefined : 'steam_not_available',
-                trustedSteamId: boundSteamId,
-                confirmedAt: boundSteamId ? now : undefined,
+                trustedSteamId: fromDesktop ? undefined : boundSteamId,
+                desktopSteamId: fromDesktop ? boundSteamId : undefined,
+                confirmedAt: boundSteamId && !fromDesktop ? now : undefined,
                 joinedAt: now,
                 updatedAt: now,
             };
@@ -164,7 +183,9 @@ export class LobbyIdentityService {
     }
 
     getLoginAccount(identityId: string) {
-        return this.store.record('accounts', identityId);
+        const account = this.store.record('accounts', identityId);
+        if (configuredSite && account?.passwordState !== 'steam_only' && !configuredSite.enrolled(identityId)) return;
+        return account;
     }
 
     getIdentity(identityId: string) {
@@ -249,11 +270,15 @@ export class LobbyIdentityService {
         const steamId = strictSteamId(steamIdRaw);
         if (!steamId) throw new Error('steam_id_invalid');
         return this.store.mutate((data) => {
-            const identity = data.identities[identityId];
-            if (!identity || !data.accounts[identityId]?.enabled) throw new Error('account_unavailable');
-            const owner = Object.values(data.identities).find((candidate) => ownsSteamIdentity(candidate, steamId));
-            if (owner && owner.identityId !== identityId) throw new Error('steam_identity_in_use');
-            if (identity.steamId && identity.steamId !== steamId) throw new Error('steam_already_bound');
+            const upgrade = declared(data.identities[identityId], steamId);
+            const identity = prepareVerifiedLink(data, identityId, steamId);
+            if (identity.steamId && identity.steamId !== steamId) {
+                if (isVerifiedSteamIdentity(identity, steamId)) return identity;
+                if (!upgrade) throw new Error('steam_already_bound');
+                (identity.additionalSteamIds ??= []).push(steamId);
+                identity.updatedAt = this.now();
+                return identity;
+            }
             identity.steamId = steamId;
             identity.steamNickname = String(nicknameRaw || '').trim().slice(0, 128) || identity.displayName;
             if (!identity.customDisplayName) identity.displayName = identity.steamNickname;
@@ -261,7 +286,7 @@ export class LobbyIdentityService {
             identity.gameBoundAt = now;
             identity.updatedAt = now;
             for (const membership of Object.values(data.memberships)) {
-                if (!sessionId || membership.sessionId !== sessionId || membership.identityId !== identityId
+                if (membership.desktopSteamId || !sessionId || membership.sessionId !== sessionId || membership.identityId !== identityId
                     || membership.identityLevel !== 'longTerm' || membership.leftAt || membership.blockedAt
                     || (membership.trustedSteamId && membership.trustedSteamId !== steamId)) continue;
                 membership.confirmationState = 'confirmed';
@@ -279,10 +304,7 @@ export class LobbyIdentityService {
         const steamId = strictSteamId(verifiedSteamId);
         if (!steamId) throw new Error('steam_id_invalid');
         return this.store.mutate((data) => {
-            const identity = data.identities[identityId];
-            if (!identity || !data.accounts[identityId]?.enabled) throw new Error('account_unavailable');
-            const owner = Object.values(data.identities).find((candidate) => ownsSteamIdentity(candidate, steamId));
-            if (owner && owner.identityId !== identityId) throw new Error('steam_identity_in_use');
+            const identity = prepareVerifiedLink(data, identityId, steamId);
             const now = this.now();
             if (!identity.steamId || identity.steamId === steamId) {
                 identity.steamId = steamId;
@@ -379,24 +401,29 @@ export class LobbyIdentityService {
         return Object.fromEntries(entries);
     }
 
-    gameAccountIds(steamIds: readonly unknown[]): Record<string, string | null> {
+    gameAccountIds(steamIds: readonly unknown[], profiles?: Map<string, string>): Record<string, string | null> {
         const requested = new Set(steamIds.slice(0, 128).map(strictSteamId).filter((id): id is string => !!id));
         const result: Record<string, string | null> = Object.fromEntries([...requested].map(id => [id, null]));
         const data = this.store.snapshot();
         for (const identity of Object.values(data.identities)) {
             if (!data.accounts[identity.identityId]?.enabled) continue;
             for (const id of requested) {
-                if (isVerifiedSteamIdentity(identity, id)) result[id] = identity.identityId;
+                if (isVerifiedSteamIdentity(identity, id)) {
+                    result[id] = identity.identityId;
+                    if (identity.playerProfileId) profiles?.set(id, identity.playerProfileId);
+                }
             }
         }
         return result;
     }
 
-    async findOrCreateSteamAccount(steamIdRaw: unknown) {
+    async findOrCreateSteamAccount(steamIdRaw: unknown, verified?: { name?: string }) {
         const steamId = strictSteamId(steamIdRaw);
         if (!steamId) throw new Error('steam_id_invalid');
         const now = this.now();
         return this.store.mutate((data) => {
+            if (!validSteam(steamId)) throw new Error('steam_id_invalid');
+            if (Object.values(data.identities).some(i => declared(i, steamId))) throw new Error('steam_identity_in_use');
             const matches = Object.values(data.identities).filter((identity) => ownsSteamIdentity(identity, steamId));
             if (matches.length > 1) throw new Error('steam_identity_conflict');
             let identity = matches[0];
@@ -411,7 +438,18 @@ export class LobbyIdentityService {
                 };
                 data.identities[identityId] = identity;
             }
+            if (verified && identity.steamId === steamId && !identity.gameBoundAt) {
+                identity.gameBoundAt = now;
+                identity.updatedAt = now;
+                const nickname = verified.name?.trim().slice(0, 128);
+                if (nickname) {
+                    identity.steamNickname = nickname;
+                    if (!identity.customDisplayName) identity.displayName = nickname;
+                }
+            }
             let account = data.accounts[identity.identityId];
+            if (configuredSite && account && account.passwordState !== 'steam_only' && !configuredSite.enrolled(identity.identityId))
+                throw new Error('account_disabled');
             if (account && !account.enabled) throw new Error('account_disabled');
             if (!account) {
                 account = {
@@ -446,6 +484,8 @@ export class LobbyIdentityService {
 
     async authenticateLoginAccount(input: LoginAccountAuthenticationInput) {
         const account = input.email !== undefined ? this.findAccountByEmail(input.email) : this.findAccountByLoginName(input.loginName);
+        if (configuredSite && account && !configuredSite.enrolled(account.identityId))
+            return { ok: false as const, reason: 'invalid_credentials' as const };
         if (!account || account.passwordState !== 'active' || !account.password) {
             return { ok: false as const, reason: 'invalid_credentials' as const };
         }
@@ -722,7 +762,7 @@ export class LobbyIdentityService {
         const ids = new Set(
             Object.values(this.store.snapshot().memberships)
                 .filter((membership) => membership.sessionId === sessionId && !membership.leftAt && !membership.blockedAt)
-                .map((membership) => strictSteamId(membership.trustedSteamId || membership.claimedSteamId))
+                .map((membership) => strictSteamId(membership.desktopSteamId || membership.trustedSteamId || membership.claimedSteamId))
                 .filter((steamId): steamId is string => !!steamId),
         );
         return [...ids].sort();
@@ -769,6 +809,7 @@ export class LobbyIdentityService {
             if (!identity || (!identity.steamId && !data.accounts[token.identityId]?.emailVerifiedAt)) return { ok: false as const, reason: 'identity_not_confirmed' };
             const account = data.accounts[token.identityId];
             if (!account) return { ok: false as const, reason: 'account_unavailable' };
+            if (configuredSite && !configuredSite.enrolled(account.identityId)) return { ok: false as const, reason: 'account_disabled' };
             if (!account.enabled) return { ok: false as const, reason: 'account_disabled' };
             if (account.passwordState === 'active' && !account.password) {
                 return { ok: false as const, reason: 'password_state_invalid' };
@@ -960,6 +1001,7 @@ export class LobbyIdentityService {
         const presenceFor = (membership: LobbyMembershipRecord, identity?: IdentityRecord) => {
             if (!identity || membership.sessionId !== sessionId || membership.identityLevel !== 'longTerm' ||
                 membership.blockedAt || membership.leftAt) return;
+            if (membership.desktopSteamId) return;
             const steamId = membership.trustedSteamId || identity.steamId;
             if (!steamId || !ownsSteamIdentity(identity, steamId) || !trustedPlayers.has(steamId) ||
                 (membership.claimedSteamId && membership.claimedSteamId !== steamId)) return;

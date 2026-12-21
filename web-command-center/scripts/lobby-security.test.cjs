@@ -17,7 +17,7 @@ test('account and game binding forms block native submissions even before the ha
         assert.match(html.split('</head>')[0], /<meta http-equiv="Content-Security-Policy" content="form-action 'none'">/);
         const source = page === 'cs' ? lobby : html;
         const forms = [...source.matchAll(/<form\b[^>]*>/g)];
-        assert.equal(forms.length, { cs: 1, login: 3, profile: 4 }[page]);
+        assert.equal(forms.length, { cs: 1, login: 4, profile: 4 }[page]);
         for (const [tag] of forms) assert.match(tag, /\bmethod="post"/i);
     }
 });
@@ -132,4 +132,32 @@ test('match settings send a proof obtained from the current connection', async (
     ctx.ws.connected = false;
     await assert.rejects(ctx.postMatchAdmin('/api/admin/game-mode'));
     assert.equal(sent, undefined);
+});
+
+test('the phase prompt only offers an action that can be taken now', () => {
+    const ctx = vm.createContext({});
+    vm.runInContext(between('function phaseDisplayName(', 'function renderPregameReadinessCard(')
+        + between('function readySummary(', 'function renderCaorenMatchRuntimePanel('), ctx);
+    const a = { role: 'Player', rosterTeam: 'A', lobbyReady: 'self' };
+    const b = { role: 'Player' };
+    const state = { phase: 'Lobby', desktopFormalRoom: true, players: { a, b } };
+    assert.match(ctx.phaseAction(state).reason, /1 人未准备/);
+    b.lobbyReady = 'self';
+    assert.match(ctx.phaseAction(state).label, /队长/);
+    state.phase = 'PlayerDraft';
+    assert.match(ctx.phaseAction(state).reason, /分配 1 人/);
+    b.rosterTeam = 'B';
+    assert.match(ctx.phaseAction(state).label, /地图/);
+    state.phase = 'PreGameSetup';
+    state.matchOptions = { matchRuntimeEnabled: true, matchController: 'caoren' };
+    state.formalServerAvailable = true;
+    assert.match(ctx.phaseAction(state).reason, /开服候场/);
+    state.formalServer = { stage: 'ready' };
+    const seat = { connected: false, confirmed: true, onExpectedSide: true };
+    state.matchRuntime = { stage: 'readyCheck', readySeats: [seat] };
+    assert.match(ctx.phaseAction(state).reason, /1 人未就绪/);
+    seat.connected = true;
+    assert.match(ctx.phaseAction(state).reason, /全员就绪/);
+    seat.onExpectedSide = false;
+    assert.match(ctx.phaseAction(state).reason, /未就绪/);
 });

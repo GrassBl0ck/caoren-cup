@@ -3178,3 +3178,54 @@ body.web-skins #weaponpaints-panel { margin-block: 16px; }
     html:not([data-caoren-window]) .site-header { flex-wrap: wrap; gap: 8px; }
     html:not([data-caoren-window]) .site-header-actions { max-width: 100%; flex-wrap: wrap; justify-content: flex-start; }
 }
+
+.room-lineup {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.room-member {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+}
+.room-member[data-team="A"] { border-left: 3px solid #db8339; }
+.room-member[data-team="B"] { border-left: 3px solid #5698d3; }
+.room-member img { width: 40px; height: 40px; border-radius: 9px; object-fit: cover; }
+.room-member div { min-width: 0; }
+.room-member b { display: block; overflow-wrap: anywhere; }
+.room-member small { display: block; margin-top: 3px; opacity: .8; }
+
+/* Keep collapsed audio controls in the page flow, clear of the last roster row. */
+body[data-page="cs"] .cc-audio-panel.minimized {
+    position: static !important;
+    margin: 12px 16px 16px auto;
+}
+#caoren-match-runtime-panel > ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+    gap: 6px 18px;
+    list-style: none;
+    padding: 0;
+    overflow-wrap: anywhere;
+}
+body.desktop-player:has(.desktop-match-action:not([hidden])) .room-confirm-seat { display: none; }
+
+.identity-toolbar-actions #timer-display {
+    position: static;
+    transform: none;
+    inset: auto;
+    width: auto;
+    min-width: 0;
+    margin: 0;
+    padding: 4px 10px;
+    font-size: 16px;
+    box-shadow: none;
+}
+#lobby-area:has(#stage-content:not([hidden]) .inline-timer-text) #timer-display,
+.identity-toolbar-actions #timer-display:empty { display: none !important; }

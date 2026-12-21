@@ -2,7 +2,7 @@ import express from 'express';
 import { EphemeralTicketService, PlayerCenterBootstrapTicket } from './auth-core';
 import { LobbyIdentityService } from './identity-service';
 import { PlayerCenterSessionStore } from './player-center-session-store';
-import { SteamOpenIdFlowStore, steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
+import { steamProvider, SteamOpenIdFlowStore, steamOpenIdUrl, verifySteamOpenIdAssertion } from './steam-openid';
 
 const FLOW_COOKIE = 'caoren_steam_flow';
 const SESSION_COOKIE = 'caoren_player_center';
@@ -12,6 +12,8 @@ export interface SteamAuthDependencies {
     sessions: PlayerCenterSessionStore;
     bootstrapTickets: EphemeralTicketService<PlayerCenterBootstrapTicket>;
     publicBaseUrl?: string;
+    proxyUrl?: string;
+    webOnly?: boolean;
     flows?: SteamOpenIdFlowStore;
     verify?: typeof verifySteamOpenIdAssertion;
 }
@@ -25,15 +27,21 @@ const cookie = (req: express.Request, name: string): string => {
 export function registerSteamAuthRoutes(app: express.Express, dependencies: SteamAuthDependencies) {
     const flows = dependencies.flows || new SteamOpenIdFlowStore();
     const verify = dependencies.verify || verifySteamOpenIdAssertion;
+    const provider = steamProvider(dependencies.proxyUrl);
+    app.use('/api/steam-auth', (_req, res, next) => {
+        res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        next();
+    });
     let origin: string | undefined;
     try {
         const url = new URL(dependencies.publicBaseUrl || '');
         if (url.protocol === 'https:' && url.username === '' && url.password === '' && url.pathname === '/' &&
             !url.search && !url.hash) origin = url.origin;
     } catch { /* A missing HTTPS origin leaves Steam login disabled. */ }
-    const available = (req: express.Request) => !!origin && req.secure && req.hostname === new URL(origin).hostname;
+    const available = (req: express.Request) => provider.enabled && !!origin && req.secure && req.get('host')?.toLowerCase() === new URL(origin).host;
     const callbackUrl = (id: string) => `${origin}/api/steam-auth/callback?flow=${encodeURIComponent(id)}`;
-    const failure = (res: express.Response, reason: string) => res.redirect(303, `/?steam_error=${reason}`);
+    const landing = dependencies.webOnly ? '/login' : '/';
+    const failure = (res: express.Response, reason: string) => res.redirect(303, landing + '?steam_error=' + reason);
 
     app.get('/api/steam-auth/capabilities', (req, res) => res.json({ success: true, enabled: available(req) }));
 
@@ -47,6 +55,7 @@ export function registerSteamAuthRoutes(app: express.Express, dependencies: Stea
     });
 
     app.post('/api/steam-auth/desktop/start', (req, res) => {
+        if (dependencies.webOnly) return res.sendStatus(404);
         if (!available(req)) return res.status(403).json({ success: false, error: 'https_required' });
         const flow = flows.start('desktop');
         return res.json({
@@ -64,7 +73,7 @@ export function registerSteamAuthRoutes(app: express.Express, dependencies: Stea
         if (mode === 'web' && !webCookie.startsWith(`${id}.`)) return failure(res, 'invalid');
         const query = new URLSearchParams(req.originalUrl.split('?').slice(1).join('?'));
         query.delete('flow');
-        const steamId = await verify(query, callbackUrl(id));
+        const steamId = await verify(query, callbackUrl(id), provider.send);
         if (!steamId || flows.complete(id, steamId) !== mode) return failure(res, 'verification_failed');
         if (mode === 'desktop') {
             return res.type('html').send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>草人杯 Steam 验证</title><p>Steam 验证完成，请返回草人杯客户端。此页面可以关闭。</p></html>');
@@ -73,19 +82,20 @@ export function registerSteamAuthRoutes(app: express.Express, dependencies: Stea
         const handoff = flows.consumeWeb(id, webCookie.slice(id.length + 1));
         if (handoff.status !== 'complete') return failure(res, 'invalid');
         try {
-            const { identity, account } = await dependencies.service.findOrCreateSteamAccount(handoff.steamId);
-            const created = await dependencies.sessions.create(identity.identityId, account.updatedAt);
+            const { identity, account } = await dependencies.service.findOrCreateSteamAccount(handoff.steamId, {});
+            const created = await dependencies.sessions.create(identity.identityId, account.updatedAt, undefined, true);
             res.cookie(SESSION_COOKIE, created.rawToken, {
                 httpOnly: true, secure: true, sameSite: 'lax', path: '/',
                 maxAge: created.session.absoluteExpiresAt - Date.now(),
             });
-            return res.redirect(303, '/');
+            return res.redirect(303, landing);
         } catch (error) {
             return failure(res, error instanceof Error && error.message === 'account_disabled' ? 'account_disabled' : 'account_error');
         }
     });
 
     app.post('/api/steam-auth/desktop/complete', async (req, res) => {
+        if (dependencies.webOnly) return res.sendStatus(404);
         if (!available(req)) return res.status(403).json({ success: false, error: 'https_required' });
         const id = String(req.body?.flowId || '');
         const secret = String(req.header('authorization') || '').replace(/^Bearer /, '');

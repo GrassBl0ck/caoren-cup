@@ -271,3 +271,17 @@ test('version one bindings keep the original native action when the old profile 
   await f.select('buffs', null);
   assert.match((await f.cold()).text, /bind "MOUSE4" "\+voicerecord"/);
 });
+
+test('recognize existing direct and shared CS2 bindings without claiming the original keys', async t => {
+  const f = await fixture(t);
+  await f.setKeys('"Z" "css_rbcast 1" "X" "css_cckey duel-guns rb-2" "K" "say hi"');
+  const model = await f.service.list(f.steam);
+  assert.deepEqual(model.actions.filter(a => a.id.startsWith('rb-')).map(a => a.key), ['Z', 'X', null]);
+  assert.match(model.layout.K.label, /say hi/);
+  assert.deepEqual(await f.review('rb-1', 'Z'), { unchanged: true });
+  assert.deepEqual(await f.review('rb-2', 'X'), { unchanged: true });
+  assert.equal((await f.review('rb-3', 'Z')).current, 'css_rbcast 1');
+  assert.equal((await f.cold()).text, '');
+  await f.setKeys('"Z" "css_rbcast 1" "X" "css_rbcast 1"');
+  assert.equal((await f.service.list(f.steam)).actions.find(a => a.id === 'rb-1').key, null);
+});

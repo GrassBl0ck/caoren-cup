@@ -50,13 +50,16 @@ export const resolvePlayerCenterSkinActor = async (input: {
     );
     const account = session ? input.service.getLoginAccount(identityId) : undefined;
     const identity = session ? input.service.getIdentity(identityId) : undefined;
-    if (!session || !account || !identity || !account.enabled || account.passwordState !== 'active' ||
-        !account.password || account.updatedAt !== session.accountUpdatedAt) {
+    const usable = account?.passwordState === 'active' ? !!account.password
+        : account?.passwordState === 'steam_only' && !!identity?.gameBoundAt;
+    if (!session || !account?.enabled || !identity || !usable || account.updatedAt !== session.accountUpdatedAt) {
         delete input.socketData.identityId;
         delete input.socketData.playerCenterSessionId;
         throw new Error('玩家中心会话已失效，请重新登录。');
     }
-    return resolveSkinActor({ identityId, steamId: identity.steamId }, input.requestedSteamId, new Set());
+    const selected = String(input.requestedSteamId || identity.steamId || '');
+    const steamId = isVerifiedSteamIdentity(identity, selected) ? selected : identity.gameBoundAt ? identity.steamId : undefined;
+    return resolveSkinActor({ identityId, steamId }, input.requestedSteamId, new Set());
 };
 
 export const authorizeWeaponPaintsSocketActor = async (input: {
@@ -141,10 +144,11 @@ async function handleSkinGroupAction(
     identityId: string,
 ) {
     const groups = weaponPaintsRuntime.requireGroupRepository();
-    const current = await groups.listGroups(identityId);
     const identity = lobbyIdentityService.getIdentity(identityId);
     if (!identity || !lobbyIdentityService.getLoginAccount(identityId)?.enabled ||
         !isVerifiedSteamIdentity(identity, actor.targetSteamId)) throw new Error('请先验证草台杯账号的 Steam 绑定。');
+    identityId = identity.playerProfileId || identityId;
+    const current = await groups.listGroups(identityId);
     const sourceIds = [identity.steamId, ...identity.additionalSteamIds ?? []]
         .filter((id): id is string => !!id && isVerifiedSteamIdentity(identity, id));
     const refreshIds = connectedProfileSteamIds(getSession(), sourceIds);
@@ -269,9 +273,9 @@ export const registerWeaponPaintsSocketHandlers = (socket: Socket) => {
                 if (skinGroupsEnabled() && legacyMutations.has(input.action)) {
                     const owner = lobbyIdentityService.findIdentityBySteamId(actor.targetSteamId);
                     if (owner && isVerifiedSteamIdentity(owner, actor.targetSteamId)) {
-                        const { active } = await weaponPaintsRuntime.requireGroupRepository().listGroups(owner.identityId);
+                        const { active } = await weaponPaintsRuntime.requireGroupRepository().listGroups(owner.playerProfileId || owner.identityId);
                         if (active) throw new Error('该玩家正在使用共享组，请由组主人修改。');
-                        scope = { identityId: owner.identityId, active: null };
+                        scope = { identityId: owner.playerProfileId || owner.identityId, active: null };
                     }
                 }
                 data = await executeResolvedWeaponPaintsAction(service, actor, input, scope);

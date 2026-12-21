@@ -57,7 +57,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         {
             var result = provider.OnStopped(context);
             if (!result.Success || result.Pending) return result;
-            cvars.ResetOwner(Owner(provider), context.ExecuteServerCommand);
+            ResetManaged(cvars, provider.Descriptor, context.ExecuteServerCommand);
             layers.End();
             _active = null;
             return result;
@@ -74,7 +74,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         try
         {
             // The framework has unloaded this provider; do not call its callbacks again.
-            cvars.ResetOwner(Owner(provider), context.ExecuteServerCommand);
+            ResetManaged(cvars, provider.Descriptor, context.ExecuteServerCommand);
             layers.End();
             _active = null;
             previousMode = provider.Descriptor.Id;
@@ -106,9 +106,14 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         {
             string value = layers.DefaultFor(setting);
             layers.Track(setting.Name, value);
-            cvars.Set(Owner(provider), setting.Name, value, setting.DefaultValue, context.ExecuteServerCommand);
+            cvars.Set(Owner(provider.Descriptor), setting.Name, value, setting.DefaultValue, context.ExecuteServerCommand);
         }
     }
 
-    private static string Owner(ICaorenCupWaitingModeProvider provider) => $"waiting:{provider.Descriptor.Id}";
+    internal static void ResetManaged(ManagedCvarScope managed, GameModeDescriptor? waiting, Action<string> execute)
+    {
+        if (waiting is not null) managed.ResetOwner(Owner(waiting), execute);
+    }
+
+    private static string Owner(GameModeDescriptor descriptor) => $"waiting:{descriptor.Id}";
 }

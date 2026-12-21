@@ -6,13 +6,15 @@
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供坐垫战争等自研玩法。官网推荐 Windows 客户端，也提供浏览器参赛入口。两端共用比赛名单和进度，主持人在客户端开赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.7/CaotaiCupClient-Setup-v2.8.7.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.7 发行说明](docs/releases/v2.8.7.md)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.9/CaotaiCupClient-Setup-v2.8.9.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.9 发行说明](docs/releases/v2.8.9.md)
 
 [CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
 ## 草人杯 CS
 
 ### 比赛与身份玩法
+
+普通游玩可以直接连接游戏服，无需注册。参赛或换肤时，可在普通服聊天框输入 `/ccbind`，回到网站选择「游戏码登录」。已有账号要绑定 Steam 则输入 `/ccbind bind`，在个人资料中填写绑定码。桌面玩家可以使用邮箱登录，按房间里的下一步提示操作。
 
 网站与游戏服务器通过桥接插件同步比赛状态，支持从组队到结算的完整流程：
 
@@ -35,7 +37,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
 | 异能模式 | 网页职业 Ban/Pick、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
 | 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
-| 随机乱斗 | 每回合选择、购买和升级强化，卡池含 73 项 Buff，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
+| 随机乱斗 | 每回合选择、购买和升级强化，卡池含 97 项强化，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
 | 自由死斗与无限热身 | 开机进入不限时的真人自由死斗，用原生购买菜单选本阵营枪械，不买投掷物，备弹无限但仍需换弹。管理员可用 `/gm warmup` 切到无限热身，`/gm stop` 或正式赛结算后也回热身。 |
 | CS2 小游戏 | `/snake` 玩贪吃蛇，`/tetris` 玩俄罗斯方块；成绩和排行榜由同一组件维护。详见[组件说明](cs/mini-games-plugin/README.md)。 |

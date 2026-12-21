@@ -97,16 +97,21 @@ public sealed partial class CaorenCupRandomPlugin
     }
 
     private CHEGrenadeProjectile? CreateHe(CCSPlayerController player, Vector position, string card,
-        float delay, float damageScale, float radiusScale)
+        float delay, float damageScale, float radiusScale, Vector? initialVelocity = null)
     {
         if (player.PlayerPawn.Value is not { IsValid: true } pawn) return null;
+        CHEGrenadeProjectile? he = null;
         try
         {
-            var angle = System.Random.Shared.NextDouble() * Math.PI * 2;
-            var velocity = new Vector((float)Math.Cos(angle) * 140, (float)Math.Sin(angle) * 140, 160);
+            var velocity = initialVelocity;
+            if (velocity is null)
+            {
+                var angle = System.Random.Shared.NextDouble() * Math.PI * 2;
+                velocity = new Vector((float)Math.Cos(angle) * 140, (float)Math.Sin(angle) * 140, 160);
+            }
             var angles = new QAngle(0, 0, 0);
             var spin = new Vector(0, 0, 0);
-            var he = HeFactory.Value.Invoke(position.Handle, angles.Handle, velocity.Handle, spin.Handle, pawn.Handle, 44);
+            he = HeFactory.Value.Invoke(position.Handle, angles.Handle, velocity.Handle, spin.Handle, pawn.Handle, 44);
             if (he is not { IsValid: true }) return null;
             // A resolved factory address alone does not prove that this build armed the projectile.
             if (!float.IsFinite(he.Damage) || !float.IsFinite(he.DmgRadius) || he.Damage <= 0 || he.DmgRadius <= 0)
@@ -117,12 +122,13 @@ public sealed partial class CaorenCupRandomPlugin
             }
             he.Damage *= damageScale;
             he.DmgRadius *= radiusScale;
-            he.DetonateTime = Server.CurrentTime + delay;
+            if (float.IsFinite(delay) && delay > 0) he.DetonateTime = Server.CurrentTime + delay;
             MarkProjectile(he, player, card);
             return he;
         }
         catch (Exception error)
         {
+            if (he is { IsValid: true }) he.Remove();
             Logger.LogError(error, "随机乱斗高爆子雷生成失败，释放本次额度");
             return null;
         }

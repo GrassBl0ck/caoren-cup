@@ -303,25 +303,3 @@ export const sanitizeGameStateForViewer = (session: GameSession, viewerId?: stri
     }
     return state;
 };
-
-// ========== CSV export helpers ==========
-export const toNumber = (value: unknown): number => {
-    const n = Number(String(value ?? '').trim());
-    return Number.isFinite(n) ? n : 0;
-};
-
-export const parseCsvLine = (line: string): string[] => {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-        const ch = line[i];
-        const next = line[i + 1];
-        if (ch === '"' && inQuotes && next === '"') { current += '"'; i++; continue; }
-        if (ch === '"') { inQuotes = !inQuotes; continue; }
-        if (ch === ',' && !inQuotes) { result.push(current.trim()); current = ''; continue; }
-        current += ch;
-    }
-    result.push(current.trim());
-    return result;
-};

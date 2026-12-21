@@ -4,6 +4,8 @@
   var webLogin = /^\/login\/?$/i.test(window.location.pathname || '');
   var challenges = Object.create(null);
   var mailAvailable = false;
+  var accountChangesAvailable = true;
+  var activeTab = 'login';
   var busy = new WeakSet();
   var lastSessionFailureStatus;
   var byId = function (id) { return document.getElementById(id); };
@@ -21,6 +23,11 @@
     age_confirmation_required: '草台杯仅向已满 14 周岁的玩家开放。',
     account_registration_on_web: '这个游戏身份尚无老账号，请先使用邮箱注册，再绑定 CS 游戏身份。',
     use_email_recovery: '这个账号已绑定邮箱，请使用邮箱验证码找回密码。',
+    registration_result_unknown: '暂时无法确认注册结果。请稍后用刚才的邮箱登录，不用重复注册。',
+    primary_account_required: '这里暂时无法修改账号资料。',
+    steam_profile_in_room: '请先在网页退出本场，再重新验证 Steam。',
+    blocked_for_session: '你已被移出本场比赛。',
+    game_login_unavailable: '登录暂时不可用，请稍后重新获取登录码。',
     rate_limited: '操作过于频繁，请稍后重试。', origin_not_allowed: '请在草台杯客户端中重试。',
     safe_storage_unavailable: 'Windows 安全凭据存储不可用，请取消“记住此设备”后登录。',
     player_center_session_invalid: '登录已失效，请重新登录。', DEVICE_AUTH_TRANSPORT_NOT_ALLOWED: '请重新打开客户端并登录。'
@@ -41,12 +48,23 @@
     if (!response.ok || !data.success) {
       var error = new Error(messages[data.error] || '操作未能完成，请检查信息后重试。');
       error.status = response.status;
+      if (url === '/api/account-auth/game-login' && data.error === 'steam_identity_in_use')
+        error.message = '这个 Steam 账号只登记了参赛。请用原邮箱登录，在账户资料中用 /ccbind bind 完成验证。';
+      if (url === '/api/player-center/account/steam' && ['game_code_invalid', 'game_code_invalid_or_expired'].includes(data.error))
+        error.message = '绑定码不正确或已过期，请在游戏里输入 /ccbind bind 获取新码。';
       throw error;
     }
     return data;
   }
   function values(form) { var result = {}; new FormData(form).forEach(function (value, key) { result[key] = value; }); return result; }
+  function updateMailHint() {
+    const note = byId('mail-availability');
+    if (!note) return;
+    note.hidden = mailAvailable || !['register', 'reset-password'].includes(activeTab);
+  }
   function switchTab(tab) {
+    activeTab = tab;
+    updateMailHint();
     document.querySelectorAll('[data-auth-panel]').forEach(function (panel) { panel.hidden = panel.dataset.authPanel !== tab; });
     document.querySelectorAll('[data-auth-tab]').forEach(function (button) { button.setAttribute('aria-pressed', String(button.dataset.authTab === tab)); });
     message('auth-message', '');
@@ -60,17 +78,34 @@
     if (byId('profile-link')) byId('profile-link').hidden = false;
     var profile = data.profile || {};
     if (byId('account-name')) byId('account-name').textContent = profile.steamNickname || profile.email || '玩家';
-    if (byId('login-name-status')) byId('login-name-status').textContent = profile.email || '';
+    var gameOnly = profile.hasBackupPassword === false && !profile.emailVerified;
+    if (byId('login-name-status')) byId('login-name-status').textContent = profile.email || (gameOnly ? '当前使用游戏身份登录。' : '尚未绑定邮箱。');
+    if (byId('device-settings')) byId('device-settings').hidden = gameOnly;
+    for (const id of ['password-settings', 'email-settings', 'erase-account-form']) {
+      if (byId(id)) byId(id).hidden = gameOnly || !accountChangesAvailable;
+    }
     if (byId('email-status')) byId('email-status').textContent = profile.emailVerified ? '已验证：' + profile.email : '尚未绑定邮箱。';
     if (byId('bind-email-form')) byId('bind-email-form').hidden = !!profile.emailVerified;
-    if (byId('steam-status')) byId('steam-status').textContent = profile.hasSteamBinding ? '已绑定：' + (profile.steamNickname || 'CS 游戏身份') : '尚未绑定。参加 CS 比赛前请绑定游戏身份。';
-    if (byId('bind-steam-form')) byId('bind-steam-form').hidden = !!profile.hasSteamBinding;
+    if (byId('steam-status')) byId('steam-status').textContent = profile.hasSteamBinding
+      ? '已登记：' + (profile.steamNickname || 'CS 游戏身份') : '首次参赛前请先绑定游戏身份。';
+    const verified = profile.hasVerifiedSteamBinding ?? profile.hasSteamBinding;
+    const canVerify = !verified || profile.hasPendingDesktopBinding === true;
+    if (byId('bind-steam-form')) byId('bind-steam-form').hidden = !canVerify;
+    if (byId('steam-status') && profile.hasSteamBinding && canVerify) {
+      const details = byId('steam-status').closest('details');
+      if (details) details.open = true;
+      byId('steam-status').textContent = '已可参赛。要同步键位和游戏头像，请验证 Steam。';
+    }
     var next = new URLSearchParams(window.location.search).get('next');
     if (window.caorenDesktop && (next === 'cs-skins' || next === 'cs-updates')) {
       window.location.replace('/cs?desktopView=' + next.slice(3));
       return;
     }
     if (webLogin && !['room', 'phase', 'skins', 'profile'].includes(next)) next = 'room';
+    if (webLogin && profile.ageConfirmed === false) {
+      window.location.replace('/profile?returnTo=' + next + '#age-confirmation');
+      return;
+    }
     if (['cs', 'profile', 'room', 'phase', 'skins'].includes(next)) window.location.replace('/' + next);
   }
   async function refresh() {
@@ -171,6 +206,11 @@
     this.disabled = true;
     try {
       await request('/api/player-center/account/age', { age14: true });
+      const returnTo = new URLSearchParams(window.location.search).get('returnTo');
+      if (!window.caorenDesktop && ['room', 'phase', 'skins', 'profile'].includes(returnTo)) {
+        window.location.replace('/' + returnTo);
+        return;
+      }
       await refresh();
       message('account-message', '已确认，可以返回房间。');
     } catch (error) { this.disabled = false; message('account-message', error.message, true); }
@@ -205,11 +245,38 @@
     await window.caorenDesktop?.logoutDevice?.();
     window.location.replace('/');
   }, 'account-message');
+  if (webLogin && !window.caorenDesktop && byId('game-login-tab')) {
+    byId('game-login-tab').hidden = false;
+    switchTab('game');
+    const steamError = new URLSearchParams(window.location.search).get('steam_error');
+    if (steamError) message('auth-message', steamError === 'account_disabled'
+      ? messages.account_disabled : 'Steam 验证未完成，请重试或改用游戏码。', true);
+    request('/api/steam-auth/capabilities').then(function (data) {
+      byId('steam-login').hidden = !data.enabled;
+    }).catch(function () { /* 游戏码登录仍可用。 */ });
+    handleForm('game-login-form', async function (input, form) {
+      var code = input.code.trim();
+      if (!code) throw new Error('请输入游戏里收到的登录码。');
+      var result = await request('/api/account-auth/game-login', { code: code });
+      form.reset();
+      await acceptBootstrap(result, false);
+    }, 'auth-message');
+  }
   handleForm('login-form', async function (input) { await authenticate(input); }, 'auth-message');
   handleForm('register-form', async function (input) {
-    await request('/api/account-auth/register', emailProof('register', Object.assign({}, input, { age14: input.age14 === 'on' })));
+    var result = await request('/api/account-auth/register', emailProof('register', Object.assign({}, input, { age14: input.age14 === 'on' })));
     delete challenges.register;
-    await refresh();
+    if (typeof result.ready !== 'boolean') return refresh();
+
+    // Registration was handled by the primary site. Never transfer its session.
+    byId('register-form').reset();
+    switchTab('login');
+    byId('login-form').elements.namedItem('email').value = input.email;
+    if (result.ready) {
+      try { return await authenticate({ email: input.email, password: input.password }); }
+      catch (_) { /* Retry login, not registration, after the account sync. */ }
+    }
+    message('auth-message', '注册成功。账号正在同步，请稍后用刚才的密码登录。');
   }, 'auth-message');
   handleForm('reset-form', async function (input, form) {
     var result = await request('/api/account-recovery/email', emailProof('reset-password', input));
@@ -245,10 +312,19 @@
   if (window.caorenDesktop && typeof window.caorenDesktop.loginPlayerCenter === 'function' && byId('remember-device-label')) byId('remember-device-label').hidden = false;
   request('/api/public/account-capabilities').then(function (data) {
     mailAvailable = data.emailRegistrationAvailable === true;
+    accountChangesAvailable = data.accountChangesAvailable !== false;
+    if (!accountChangesAvailable) {
+      const recovery = document.querySelector('[data-auth-tab="reset-password"]');
+      if (recovery) recovery.hidden = true;
+      if (activeTab === 'reset-password') switchTab('login');
+      for (const id of ['password-settings', 'email-settings', 'erase-account-form']) {
+        if (byId(id)) byId(id).hidden = true;
+      }
+    }
     if (!mailAvailable) {
       if (!byId('mail-availability')) return;
-      byId('mail-availability').hidden = false;
-      byId('mail-availability').textContent = '[草台杯]邮箱服务暂未启用。已有账号仍可登录，新用户请稍后注册。';
+      byId('mail-availability').textContent = '邮件服务暂不可用，已有账号仍可登录。';
+      updateMailHint();
     }
   }).catch(function () { message('auth-message', '暂时无法读取服务状态，请稍后重试。', true); });
   refresh().then(async function (signedIn) {

@@ -26,7 +26,10 @@ public sealed class RandomDescriptionTests
         Assert.Contains("25%", upgraded.Description(RandomDescriptionMode.Detailed));
         Assert.DoesNotContain("15%", upgraded.Description(RandomDescriptionMode.Detailed));
         Assert.DoesNotContain("25%", upgraded.Description(RandomDescriptionMode.Simple));
-        Assert.Contains("总上限12", RandomCatalog.Find("grenade_reserve")!.View(2).NumericDescription);
+        Assert.Contains("购买上限：总量12", RandomCatalog.Find("grenade_reserve")!.View(2).NumericDescription);
+        var conversion = RandomCatalog.Find("flash_to_he")!.View(1);
+        Assert.Contains("可突破购买上限", conversion.NumericDescription);
+        Assert.DoesNotContain("每回合", conversion.DetailedDescription);
         Assert.DoesNotContain("50点", RandomCatalog.Find("pocket_medkit")!.View(1).SimpleDescription);
         var tierThree = RandomCatalog.Find("reload_aftercare")!.View(3);
         Assert.DoesNotContain("补满护甲", tierThree.Description(RandomDescriptionMode.Detailed));

@@ -178,8 +178,13 @@ public sealed class RandomMenuTests
             Assert.StartsWith("random_owned_item_", (string)card.Attribute("id")!));
         var nav = ById("random_collection_nav");
         Assert.DoesNotContain("Hidden", (string?)nav.Attribute("class") ?? "");
-        foreach (var id in new[] { "random_offers", "random_owned", "random_overview" })
+        foreach (var id in new[] { "random_offers", "random_owned", "random_overview", "random_skip" })
             Assert.Contains(nav, ById(id).Ancestors());
+        var header = ById("player_random").Elements().Single(e => (string?)e.Attribute("class") == "CaorenRandomHeader");
+        Assert.DoesNotContain(header.Descendants("Label"), label => (string?)label.Attribute("text") == "选一张强化");
+        Assert.Contains(header.Descendants("Label"), label => (string?)label.Attribute("text") == "{s:random_balance}");
+        Assert.Equal("{s:random_status}", (string?)ById("random_status_hint").Attribute("text"));
+        Assert.Equal(ById("player_exit_host"), ById("player_exit").Parent);
         Assert.Equal("强化三选一", (string?)ById("random_offers").Element("Label")?.Attribute("text"));
         var style = File.ReadAllText(Path.Combine(root, "styles", "custom_game", "caoren_player_menu.vcss"));
         Assert.Matches(@"\.RbBaseTile\s*\{[^}]*height:\s*fit-children;", style);

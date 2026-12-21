@@ -167,71 +167,69 @@
   }
   function render() {
     list.replaceChildren();
-    const groups = [
-      ['随机乱斗', action => action.mode === 'random'],
-      ['通用', action => !action.mode && !action.admin],
-      ['其他模式', action => action.mode && action.mode !== 'random'],
-      ['管理员', action => action.admin],
-    ];
-    for (const [title, matches] of groups) {
-      const heading = document.createElement('h3');
-      heading.textContent = title;
-      list.append(heading);
-      for (const action of model.actions.filter(matches)) {
-        const row = document.createElement('div');
-        row.className = 'keybind-row';
-        const name = document.createElement('span');
-        name.textContent = (title === '其他模式' ? actionName(action) : action.name) + (action.hold ? '（按住）' : '');
-        if (model.live && action.id.startsWith('rb-')) {
-          const active = model.live[Number(action.id.slice(3)) - 1];
-          if (active !== (action.key || '')) {
-            const note = document.createElement('small');
-            note.textContent = '本局：' + (active === null ? '未确认' : active ? showKey(active) : '未绑定');
-            name.append(note);
-          }
+    const heading = document.createElement('h3');
+    heading.textContent = '随机乱斗 · 主动技能';
+    list.append(heading);
+    for (const action of model.actions.filter(item => /^rb-[123]$/.test(item.id))) {
+      const row = document.createElement('div');
+      row.className = 'keybind-row';
+      const name = document.createElement('span');
+      name.textContent = action.name;
+      const command = document.createElement('small');
+      command.textContent = '/rbcast ' + action.id.slice(3);
+      command.title = '也可以在游戏聊天框输入这条指令';
+      name.append(command);
+      if (model.live && action.id.startsWith('rb-')) {
+        const active = model.live[Number(action.id.slice(3)) - 1];
+        if (active !== (action.key || '')) {
+          const note = document.createElement('small');
+          note.textContent = '本局：' + (active === null ? '未确认' : active ? showKey(active) : '未绑定');
+          name.append(note);
         }
-        const choose = document.createElement('button');
-        choose.type = 'button';
-        choose.textContent = action.key ? showKey(action.key) : '未绑定';
-        choose.dataset.saved = choose.textContent;
-        choose.setAttribute('aria-label', action.name + '，' + choose.textContent + '，点此选键');
-        choose.onclick = () => {
-          if (writing) return;
-          reset();
-          selected = action;
-          actionTitle.textContent = actionName(action);
-          instructions.textContent = '请按键或点击上方键鼠图，按 Esc 取消。要绑定滚轮，请在图上滚动。';
-          highlight(action.key);
-          suggestKeys();
-          elem('recommendation-options').hidden = false;
-          cancel.hidden = false;
-          choose.classList.add('listening');
-          choose.textContent = '等待按键…';
-        };
-        row.append(name, choose);
-        if (action.key) {
-          const clear = document.createElement('button');
-          clear.type = 'button'; clear.textContent = '清除';
-          clear.setAttribute('aria-label', '清除' + action.name + '的绑定');
-          clear.onclick = () => { if (!writing) { reset(); void review(action, null); } };
-          row.append(clear);
-        }
-        list.append(row);
       }
+      const choose = document.createElement('button');
+      choose.type = 'button';
+      choose.textContent = action.key ? showKey(action.key) : '未绑定';
+      choose.dataset.saved = choose.textContent;
+      choose.setAttribute('aria-label', action.name + '，' + choose.textContent + '，点此选键');
+      choose.onclick = () => {
+        if (writing) return;
+        reset();
+        selected = action;
+        actionTitle.textContent = actionName(action);
+        instructions.textContent = '请按键或点击上方键鼠图，按 Esc 取消。要绑定滚轮，请在图上滚动。';
+        highlight(action.key);
+        suggestKeys();
+        elem('recommendation-options').hidden = false;
+        cancel.hidden = false;
+        choose.classList.add('listening');
+        choose.textContent = '等待按键…';
+      };
+      row.append(name, choose);
+      if (action.key && !action.detectedOnly) {
+        const clear = document.createElement('button');
+        clear.type = 'button'; clear.textContent = '清除';
+        clear.setAttribute('aria-label', '清除' + action.name + '的绑定');
+        clear.onclick = () => { if (!writing) { reset(); void review(action, null); } };
+        row.append(clear);
+      }
+      list.append(row);
     }
   }
   async function reload(message = '') {
-    reset(message);
+    reset('正在读取 Steam 账号…');
     const ticket = revision;
     try {
       const result = await ipc('list');
       if (ticket !== revision || !dialog.open) return;
       if (result.error) throw Error(result.error);
       model = result;
+      document.dispatchEvent(new CustomEvent('caoren-keys-loaded', { detail: { steamId: model.steamId } }));
       elem('account').textContent = 'Steam 账号 · ' + (model.persona ? model.persona + ' · ' : '') + model.steamId;
       drawDevices();
       render();
-      if (!Object.values(model.layout).some(info => !['locked', 'unknown'].includes(info.kind))) {
+      status.textContent = [message, model.readError].filter(Boolean).join('\n');
+      if (!status.textContent && !Object.values(model.layout).some(info => !['locked', 'unknown'].includes(info.kind))) {
         status.textContent = '暂时无法确认 CS2 的原键位。请确认 Steam 已登录，稍后重新打开游戏键位。';
       }
     } catch (err) {
@@ -251,7 +249,11 @@
       const result = await ipc('review', request);
       if (ticket !== revision || !dialog.open) return;
       if (result.error) throw Error(result.error);
-      if (result.unchanged) { reset('这个动作已经使用该键位。'); return; }
+      if (result.unchanged) {
+        reset('这个动作已经使用该键位。');
+        highlight(key);
+        return;
+      }
       const lines = [];
       if (key) {
         lines.push(showKey(key) + ' 上次保存为：' + display(result.current, result.label));
@@ -285,7 +287,7 @@
     elem('map').hidden = true;
     list.replaceChildren(); elem('account').textContent = '';
     dialog.showModal();
-    void reload('正在读取 Steam 账号…');
+    void reload();
   });
   elem('close').onclick = () => { if (!writing) dialog.close(); };
   cancel.onclick = () => { if (!writing) reset('已取消选择。'); };

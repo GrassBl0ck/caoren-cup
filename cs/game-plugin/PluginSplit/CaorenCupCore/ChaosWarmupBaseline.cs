@@ -10,7 +10,7 @@ namespace CaorenCup.Core;
 // duplicate assignments or unrecognised commands is left entirely to the engine's normal exec.
 internal sealed class ChaosWarmupBaseline
 {
-    internal sealed record Variable(ConVarType Type, Func<string> Read, Action<string> Write);
+    internal sealed record Variable(ConVarType Type, Func<string> Read, Action<string> Write, bool Buffered = false);
     private sealed record Setting(Variable Variable, string Value);
     private sealed record Applied(Variable Variable, string Before, string After);
     private readonly List<Setting> _settings = [];
@@ -25,8 +25,20 @@ internal sealed class ChaosWarmupBaseline
         var lines = File.ReadAllLines(path);
         if (!IsShippedFile(lines)) return null;
         return Parse(lines, name => ManagedCvarScope.FindVariable(name) is { } cvar
-            ? new Variable(cvar.Type, () => cvar.ValueAsString, value => cvar.ValueAsString = value)
+            ? Bind(name, cvar.Type, () => cvar.ValueAsString, value => cvar.ValueAsString = value,
+                CaorenCupCorePlugin.ExecuteModeCommand)
             : null);
+    }
+
+    internal static Variable Bind(string name, ConVarType type, Func<string> read,
+        Action<string> write, Action<string> execute)
+    {
+        if (type != ConVarType.Int32 || !name.Equals("bot_quota", StringComparison.OrdinalIgnoreCase))
+            return new(type, read, write);
+        // A guarded zero also enters the command buffer. Queue any rollback
+        // after it, even if the mode is stopped before the next tick.
+        return new(type, read, value => execute("bot_quota " +
+            int.Parse(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)), Buffered: true);
     }
 
     internal static bool IsShippedFile(IEnumerable<string> lines)
@@ -102,7 +114,7 @@ internal sealed class ChaosWarmupBaseline
             // Record before mutation so partial failure can still unwind subsequently.
             _undo.Add(new(variable, before, target));
             variable.Write(target);
-            _undo[^1] = new(variable, before, variable.Read());
+            if (!variable.Buffered) _undo[^1] = new(variable, before, variable.Read());
             Changed++;
             written++;
         }
@@ -114,7 +126,9 @@ internal sealed class ChaosWarmupBaseline
         for (int i = _undo.Count - 1; i >= 0; i--)
         {
             var change = _undo[i];
-            if (Equal(change.Variable.Type, change.Variable.Read(), change.After))
+            string actual = change.Variable.Read();
+            if (Equal(change.Variable.Type, actual, change.After) ||
+                (change.Variable.Buffered && Equal(change.Variable.Type, actual, change.Before)))
                 change.Variable.Write(change.Before);
             _undo.RemoveAt(i);
         }

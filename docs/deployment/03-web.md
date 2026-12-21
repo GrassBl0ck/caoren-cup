@@ -8,12 +8,25 @@
 
 镜像应使用带版本的地址、提供附件文件名和 HTTP Range，发布前核对与官网原包逐字节一致。启用后先测试实际下载线路；不提高 CS2 同机下载上限来替代独立分发。
 
+官网版客户端直接连接官网站点。2.8.8 起，用户点「更新」即可自动下载、验签、安装并重启。2.8.7 及更早版本需要先运行一次过渡更新。自建服请使用独立站点配置，保留自己的下载入口。
+
+提供签名增量更新时，请一起核对以下配置：
+
+| 变量 | 用途 |
+|---|---|
+| `CAOTAI_INSTALLER_PATH`、`CAOTAI_INSTALLER_VERSION` | 本地安装包路径与三段版本号，例如 `2.8.9` |
+| `CAOTAI_DESKTOP_MIN_VERSION` | 最低可用版本。发布强制更新时应与签名清单和目标版本一致，且高于待升级版本 |
+| `CAOTAI_DESKTOP_PATCH_PATH`、`CAOTAI_DESKTOP_MANIFEST_PATH` | 本地增量程序和配套签名清单 |
+| `CAOTAI_DESKTOP_PUBLIC_KEY_PATH` | 与客户端信任的签名密钥配套的 Ed25519 公钥文件。私钥由打包端保管 |
+
+用 `/api/public/desktop-installer` 核对版本、最低版本、可用状态和签名信息。下载 `/downloads/caotai-cup-update.exe`，核对字节数、SHA-256 及签名，再用旧版客户端实际更新。客户端按三段版本号比较，不能用同号新包替换已发布的客户端。
+
 ## 1. 解压并确认入口
 
 新安装先确认 `web` 目录为空。Ubuntu SSH 终端执行，文件名替换为所选 Release。
 
 ```bash
-unzip "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.2.1.zip" -d "$HOME/caoren/web"
+unzip "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.8.9.zip" -d "$HOME/caoren/web"
 cd "$HOME/caoren/web"
 ls package.json package-lock.json src/server.ts pages/cs.html
 npm ci
@@ -22,7 +35,7 @@ npm ci
 Windows 服务端路线未验证。在开服机器 PowerShell 执行。
 
 ```powershell
-Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaorenCupWeb-网页端-v2.2.1.zip' -DestinationPath 'C:\Caoren\web'
+Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaorenCupWeb-网页端-v2.8.9.zip' -DestinationPath 'C:\Caoren\web'
 Set-Location 'C:\Caoren\web'
 Get-Item package.json, package-lock.json, src/server.ts, pages/cs.html
 npm.cmd ci
@@ -104,9 +117,21 @@ $env:SMTP_USER='REPLACE_MAILBOX@163.com'
 $env:SMTP_PASSWORD='REPLACE_MAIL_AUTH_CODE'
 ```
 
+### CS 登录和参赛
+
+普通玩家可在首页直接连接 CS2。网页免注册登录需要配套的游戏桥接插件，登录码和绑定码的联调步骤见[网站与游戏联通](06-integration.md)。邮箱注册、登录和密码找回仍单独保留。
+
+- 将 `STEAM_BINDING_ORIGIN` 设为玩家实际访问的 HTTPS 站点来源，例如 `https://cup.example.org`。非默认端口要写明，不能带路径。用浏览器测试 Steam 官方验证及回调。
+- 桌面一键登记仅供参赛。官网环境按需启用 `CAOREN_DESKTOP_PLAY=1`，要求有效的桌面登录会话、已验证邮箱和年龄确认。普通自建站点保留 Steam 官方授权即可。
+- 如需从 Steam 获取房间昵称，启用 `CAOREN_STEAM_ROOM_NAMES=1`。重名时只区分本场显示名，保留自定义昵称。
+
 ## 4. 公网运行与持久化启动
 
 在发布给其他人前，先完成[HTTPS 配置](07-networking.md)。同机反向代理情况下使用 `NODE_ENV=production`、`WEB_BIND_HOST=127.0.0.1`、`TRUST_PROXY=loopback`。开发模式的本机 HTTP 仅用于前面自检。
+
+反向代理需转发 Socket.IO 的 WebSocket 升级请求，并保留实际站点的 Host、来源和会话。用客户端分别打开管理员和玩家视角，确认两边都能进入对应页面。连接被拒绝时检查站点来源、会话和角色，不要关闭验证。
+
+不登录也应能打开 `/rules`、`/rules.html` 和 `/downloads/caoren-cup-full-rules.pdf`，并加载指引使用的样式与图标。单独放行这些公开资源和指定下载文件；个人资料、管理、插件和比赛录像仍按原权限校验。
 
 Ubuntu 可使用 PM2。在 Ubuntu 网站目录，先用 Ctrl+C 结束前台网站，再执行。
 
@@ -151,4 +176,4 @@ exit $LASTEXITCODE
 网站的 `runtime/` 保存长期账户、会话和比赛状态。首次启动后确认其写入权限，升级前停下相关写入并完整备份。数据损坏时根据错误定位主副本，按[维护章节](08-maintenance.md)恢复。
 
 
-官网推荐使用 Windows 客户端。网页玩家从 `/room` 进入，与客户端共用房间、名单和比赛进度。v2.5.1 网页包附带按需加载的换肤缩略图。部署时保留现有 `runtime/`、换肤数据库、安装包和进程配置。详情见[账户与网页参赛说明](../../web-command-center/ACCOUNT-SETUP.md)。
+官网推荐使用 Windows 客户端。网页玩家从 `/room` 进入，与客户端共用房间、名单和比赛进度。网页包附带按需加载的换肤缩略图。部署时保留现有 `runtime/`、换肤数据库、安装包和进程配置。详情见[账户与网页参赛说明](../../web-command-center/ACCOUNT-SETUP.md)。

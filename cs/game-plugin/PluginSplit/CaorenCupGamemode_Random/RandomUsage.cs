@@ -3,6 +3,11 @@ namespace CaorenCup.Gamemodes.Random;
 public readonly record struct BuffReservation(long Id, int Round);
 public readonly record struct BuffUsage(int Used, int Pending, double NextAllowed, long Generation);
 
+internal readonly record struct ShotRefund(bool FreePistol, long? AmmoCoupon, long? MagazineRepeat)
+{
+    public bool Any => FreePistol || AmmoCoupon.HasValue || MagazineRepeat.HasValue;
+}
+
 public sealed partial class RandomMatch
 {
     private sealed class UseState
@@ -34,12 +39,24 @@ public sealed partial class RandomMatch
     {
         lock (_gate)
         {
-            var card = _cards.FirstOrDefault(item => item.Key == key);
+            var card = LevelCard(key);
             if (card is null || !_players.ContainsKey(id)) return default;
             if (!_uses.TryGetValue((UsageOwner(id, card), CounterKey(key, channel)), out var state)) return default;
             return new(state.Used, state.Pending, state.NextAllowed, state.Generation);
         }
     }
+
+    // Take the same ownership snapshot as other delayed supplies, without a
+    // per-shot dictionary or a queued callback when nothing can be refunded.
+    internal ShotRefund CaptureShotRefund(string id, bool pistol)
+    {
+        long? Generation(string key) => Level(id, key) > 0 ? Usage(id, key).Generation : null;
+        return new(pistol && Level(id, RandomCatalog.PistolMaster) > 0,
+            Generation("ammo_coupon"), Generation("magazine_repeat"));
+    }
+
+    internal bool StillOwnsRefund(string id, string key, long? generation) =>
+        generation.HasValue && Level(id, key) > 0 && Usage(id, key).Generation == generation;
 
     public bool TryReserve(string id, string key, int limit, double cooldown, double now,
         out BuffReservation reservation, int amount = 1, string channel = "")

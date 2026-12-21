@@ -76,6 +76,8 @@ public sealed partial class CaorenCupRandomPlugin
             BreakCloak(attacker!);
         var excluded = ExcludedDamage(damage);
         var generated = Generated(damage);
+        var enhancedHe = RandomBatchCombatRules.ReceivesHeBuffs(weapon, generated,
+            generated ? _generatedProjectiles.GetValueOrDefault(damage.Inflictor.Raw)?.Card : null);
         if (Participant(attacker) && attacker!.Slot != victim.Slot && !excluded && OldEra(attacker))
         {
             if (generated || !IsKnife(weapon))
@@ -86,7 +88,8 @@ public sealed partial class CaorenCupRandomPlugin
             if (Enemy(attacker, victim))
             {
                 NormalizeMovementForDamage(victim);
-                _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
+                if (_match.Level(id, "legacy_double") > 0)
+                    _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
                 damage.Damage = RandomThirdRules.OldEraDamage(pawn.MaxHealth, (attacker.Buttons & PlayerButtons.Attack2) != 0);
                 damage.DamageFlags |= TakeDamageFlags_t.DFLAG_IGNORE_ARMOR;
                 ReserveInsurance(id, damage);
@@ -149,8 +152,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (RandomBatchCombatRules.CountsAsOutgoing(source) && Participant(attacker))
         {
             var attackerId = Id(attacker!);
-            if (!generated && !excluded && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon) ||
-                RandomBatchCombatRules.IsManualHighExplosive(weapon, generated) || fire))
+            if (!excluded && (enhancedHe || !generated && (CaorenCupDamageSources.IsGun(weapon) || IsKnife(weapon) || fire)))
                 damage.Damage = RandomAttributes.UpgradedDamage(damage.Damage, _match.BaseLevels(attackerId).Damage);
             changes = GeneralAttackAdjustment(attackerId, changes);
         }
@@ -165,7 +167,9 @@ public sealed partial class CaorenCupRandomPlugin
             damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
             return false;
         }
-        _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
+        // Only the legacy drop needs the victim's inventory from before the hit.
+        if (_match.Level(id, "legacy_double") > 0)
+            _deathInventory[pawn.EntityHandle.Raw] = CaorenCupGrenadeSupply.Inventory(pawn);
         var attackId = Id(attacker!);
         if (!generated && CaorenCupDamageSources.IsGun(weapon))
         {
@@ -182,7 +186,7 @@ public sealed partial class CaorenCupRandomPlugin
             if (!generated && (weapon.Contains("knife", StringComparison.Ordinal) || weapon.Contains("bayonet", StringComparison.Ordinal)) &&
                 _match.Level(attackId, RandomCatalog.Light) > 0)
                 changes += RandomAttributes.LightKnifeDamage(_match.Growth(attackId, RandomCatalog.Light)) - 1f;
-            if (RandomBatchCombatRules.IsManualHighExplosive(weapon, generated))
+            if (enhancedHe)
                 changes += _match.Level(attackId, RandomCatalog.Nuke) switch { 1 => 0.20f, 2 => 0.40f, _ => 0f };
             damage.Damage = RandomBatchCombatRules.Damage(damage.Damage, changes);
         }
@@ -270,7 +274,8 @@ public sealed partial class CaorenCupRandomPlugin
         var weapon = DamageWeapon(damage, attacker);
         var gun = !generated && CaorenCupDamageSources.IsGun(weapon);
         RecordOpenings(attacker!, victim!);
-        if (RandomBatchCombatRules.IsManualHighExplosive(weapon, generated))
+        var sourceCard = generated ? _generatedProjectiles.GetValueOrDefault(damage.Inflictor.Raw)?.Card : null;
+        if (RandomBatchCombatRules.ReceivesHeBuffs(weapon, generated, sourceCard))
             RecordBloodGrenadeDamage(attacker!, damage, actual);
         if (gun && attacker!.PawnIsAlive && _match.Level(Id(attacker), RandomCatalog.PistolMaster) > 0 &&
             Pistol(damage.Ability.Value?.As<CBasePlayerWeapon>() ?? attacker.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value) &&
@@ -281,7 +286,7 @@ public sealed partial class CaorenCupRandomPlugin
             var key = (Id(attacker!), pawn.EntityHandle.Raw);
             _directDamage[key] = _directDamage.GetValueOrDefault(key) + actual;
         }
-        if (gun && attacker!.PawnIsAlive)
+        if (gun && attacker!.PawnIsAlive && _match.Level(Id(attacker), "lifesteal") > 0)
         {
             var attackId = Id(attacker);
             var health = attacker.PlayerPawn.Value!;
@@ -294,7 +299,7 @@ public sealed partial class CaorenCupRandomPlugin
             attacker!.PlayerPawn.Value is { IsValid: true } sourcePawn)
             KnockUpAgain(pawn, sourcePawn);
         if (_match.Level(Id(attacker!), RandomCatalog.RootBomb) > 0 &&
-            RandomBatchCombatRules.CanRoot(DamageWeapon(damage, attacker), generated, actual))
+            RandomBatchCombatRules.CanRoot(weapon, generated, actual, sourceCard))
             RootEnemy(pawn);
         if (!saved) EmergencyHeal(victim);
         if (gun) ArmorBuddy(victim);

@@ -1,5 +1,6 @@
 const { BrowserWindow, screen, shell } = require('electron');
 const fs = require('node:fs');
+const { EmbeddedPage } = require('./page-stack');
 const path = require('node:path');
 
 const brandImage = fs.readFileSync(path.join(__dirname, 'brand.png')).toString('base64');
@@ -136,7 +137,7 @@ function createPopupManager(origin, userAgentToken) {
     });
     contents.ipc.on('caoren:popup:layout', (event, next) => {
       if (event.senderFrame !== contents.mainFrame || !sameSite(event.senderFrame.url) || !Object.hasOwn(layouts, next)) return;
-      if (layout !== next && !win.isMaximized()) win.setBounds(popupBounds(win, next));
+      if (!(win instanceof EmbeddedPage) && layout !== next && !win.isMaximized()) win.setBounds(popupBounds(win, next));
       layout = next;
       guardSkinEdits = next === 'skins';
       win.setTitle(layouts[next][2] + ' · 草台杯');
@@ -162,7 +163,12 @@ function createPopupManager(origin, userAgentToken) {
     });
     return win;
   }
-  return { supports, returnsToRoom, canNavigate: win => prepareNavigation.get(win)(), create: (parent, layout) => configure(new BrowserWindow(options(parent, layout)), parent, layout) };
+  function create(parent, layout, separate = false) {
+    const settings = options(parent, layout);
+    const win = separate ? new BrowserWindow(settings) : new EmbeddedPage(parent, settings);
+    return configure(win, parent, layout);
+  }
+  return { supports, returnsToRoom, canNavigate: win => prepareNavigation.get(win)(), create };
 }
 
 function noticePage(title, message, action, destination) {

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import stat
 import subprocess
 import sys
 import tempfile
@@ -44,13 +45,25 @@ class IncrementalUpdateTests(unittest.TestCase):
             for source, target in [(old, target_a), (current, target_b)]:
                 with self.subTest(runtime=source.name):
                     original = (source / archive).read_bytes()
+                    for file in (source / exe, source / archive):
+                        file.chmod(stat.S_IREAD)
+                    config = source / "server.json"
+                    config.write_bytes(b"unchanged")
                     for _ in range(2):
                         self.assertEqual(upgrade(source), 0)
                         self.assertEqual((source / exe).read_bytes(), (target / exe).read_bytes())
                         self.assertEqual((source / archive).read_bytes(), b"v3")
+                        self.assertEqual(config.read_bytes(), b"unchanged")
+                        for file in (source / exe, source / archive):
+                            self.assertFalse(file.stat().st_mode & stat.S_IWRITE)
+                    for file in (source / exe, source / archive):
+                        file.chmod(stat.S_IREAD | stat.S_IWRITE)
                     (source / archive).write_bytes(original)
                     self.assertEqual(upgrade(source), 0)
                     self.assertEqual((source / archive).read_bytes(), b"v3")
+                    (source / exe).write_bytes(b"A" * 70000 if source == old else b"B" * 80000)
+                    self.assertEqual(upgrade(source), 0)
+                    self.assertEqual((source / exe).read_bytes(), (target / exe).read_bytes())
                     self.assertFalse(list(source.rglob("*.caoren-*")))
 
 

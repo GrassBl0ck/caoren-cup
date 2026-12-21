@@ -47,6 +47,8 @@ internal static class RandomReferenceRules
         _ => 0
     };
 
+    internal static int ForkCount(int level) => Tier(level, 1, 2, 4);
+
     internal static int LogicalWeaponTeam(int side, int round) => round <= 12 ? side : 5 - side;
 
     internal static int Salary(int level) => Tier(level, 1500, 2000, 3000);

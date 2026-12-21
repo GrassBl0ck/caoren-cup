@@ -19,37 +19,91 @@
     return { modeId: activity.modeId, title: '服内：' + guideModes.get(activity.modeId) + ' · 指引' };
   }
 
+  const prompts = {
+    roll: ['轮到你掷点', '点「掷点」，决定哪队先选人。'],
+    draft: ['轮到你选人', '从待选名单中点一位队友。'],
+    map: ['轮到你选地图', '点一张不想玩的地图，投票排除它。'],
+    side: ['轮到你选边', '投票决定你们先当进攻方还是防守方。'],
+    'ability-ban': ['轮到你禁用职业', '选出你不想在本局遇到的职业。'],
+    'ability-draft': ['轮到你选职业', '选择本局使用的职业并确认。'],
+  };
+
   function matchStep(state) {
     if (!state.account) return {
-      title: '登录草台杯账号', description: '点「登录 / 注册」打开账号窗口，完成后回到客户端。', target: 'enter-room',
+      title: '先登录', description: '第一次来？点「登录 / 注册」，用邮箱注册。', target: 'enter-room',
     };
-    if (!state.inRoom) return {
-      title: '打开比赛房间', description: '点「进入房间」；有管理权限时请选择玩家身份。', target: 'enter-room',
+    if (!state.inRoom) {
+      if (state.agePending) return {
+        title: '确认年龄', description: '点「确认年龄」，完成后再进房。', target: 'enter-room',
+      };
+      return {
+        title: '进入房间', description: state.canHost ? '自己也要上场？选「玩家身份」，仍可管理比赛。' : '进房后先核对用来比赛的 Steam 账号。', target: 'enter-room',
+      };
+    }
+    if (state.loading) return { title: '正在进房', description: '正在读取房间和 Steam 账号。', target: null };
+    if (state.bindingFlow) return { title: '确认授权', description: '在 Steam 官方页面确认后，回到这里。', target: null };
+    if (state.needsSteam || state.switched) return {
+      title: '核对 Steam', description: state.switched ? '切回本场使用的 Steam 账号，再点「重新检测」。' : '先登录 Steam，再点「重新检测」。',
+      target: 'onboarding-action',
     };
     if (!state.steamBound) return {
-      title: '核对并绑定 Steam', description: '打开 Steam 登录想参赛的账号。客户端会显示检测结果；绑定时请到 Steam 页面确认授权。', target: 'onboarding-action',
+      title: '绑定 Steam', description: '确认下面是你要用的账号，再点「绑定此账号」。', target: 'onboarding-action',
     };
+    if (state.isHost && !state.isPlayer && state.phase !== 'Lobby') {
+      return state.canOpenServer
+        ? { title: '可以开服了', description: '点「开服候场」，等地图加载完成。', target: 'open-server' }
+        : { title: '管理本场', description: '打开「管理比赛」，查看当前阶段和下一步。', target: 'phase-page' };
+    }
     if (state.canJoin) return {
-      title: '加入本场比赛', description: '点「加入比赛」，看到自己出现在参赛阵容后再继续。', target: 'join-player',
+      title: '报名参赛', description: '点「加入比赛」，你的名字就会出现在阵容里。', target: 'join-player',
     };
     if (state.canReady) return {
-      title: '准备参赛', description: '确认阵容和本场模式，点「准备」。选队长、选图或选边时按房间实际提示操作。', target: 'ready',
+      title: '准备参赛', description: '有空打完这局，就点「准备」。开赛前还能取消。', target: 'ready',
+    };
+    if (state.phase === 'Lobby') {
+      if (state.canStart) return { title: '全员已准备', description: '点「开始分队」，进入赛前流程。', target: 'start' };
+      if (state.isReady) return { title: '已准备', description: state.waitingFor
+        ? '还有 ' + state.waitingFor + ' 人没准备。轮到你时会有提醒。' : '等房主开始分队，先不用操作。', target: null };
+      return { title: '等玩家加入', description: '等参赛者都点好「准备」就能开始分队。', target: null };
+    }
+    if (state.canOpenServer) return { title: '可以开服了', description: '点「开服候场」，等地图加载完成。', target: 'open-server' };
+    if (state.pendingJoin && !state.connected) return {
+      title: '正在连接', description: '等游戏载入。进入服务器后，回到这里确认。', target: null,
+    };
+    if (state.phase === 'Scoreboard') return {
+      title: '比赛结束', description: '查看本场结果。录像整理好后，在「更多」里下载。', target: 'phase-page',
+    };
+    if (state.needsSide) return {
+      title: '请换边', description: '回到游戏，加入' + (state.expectedSide || '本场分配给你的阵营') + '。', target: null,
     };
     if (state.connected && state.canConfirmGameReady) return {
-      title: '完成进服确认', description: '回到房间点「进服确认」，等服务器收到后再继续。', target: 'game-ready',
+      title: '确认进服', description: '点「进服确认」，让房主知道你已经到场。', target: 'game-ready',
+    };
+    if (state.phase === 'PostGameAccusation') return {
+      title: '赛后指认', description: '打开比赛页面，选出你认为的卧底。', target: 'phase-page',
     };
     if (state.connected) return {
-      title: '已进服', description: '首次参赛教程已完成。游戏内输入 /cm 打开「本局与常用」；首回合开打前会出现本局玩法指引。', target: null,
+      title: '已进服', description: state.phase === 'PreGameSetup' ? '已确认，回到游戏等开赛即可。' : '回到游戏。想看本局怎么玩，在聊天框输入 /cm。', target: null,
     };
     if (state.canConnect) return {
-      title: '进入 CS2', description: '服务器已可连接。点「进入 CS2」，游戏连接后回到房间，按实际提示做进服确认。', target: 'connect',
+      title: '服务器已就绪', description: '点「进入 CS2」。进服后回到这里，看是否需要确认。', target: 'connect',
     };
-    if (state.canContinue) return {
-      title: '完成当前赛前步骤', description: '点「继续当前阶段」，按本场的分队、选图或选边提示完成操作。开服后客户端会显示进入 CS2。', target: 'phase-page',
+    if (state.phase === 'LiveGame' || state.phase === 'MidGameQA') return {
+      title: '比赛进行中', description: '掉线后回到这里，点「重新连接」回到比赛。', target: null,
     };
-    return {
-      title: '等管理员开放本场', description: '当前没有下一步可执行。房间开放或服务器可连接后，教程会提醒你下一步；你也可以先去设置键位。', target: null,
+    if (state.phase === 'PreGameSetup') return {
+      title: '等待开服', description: state.hasTasks ? '先打开比赛页面，确认你的卧底任务。' : '等「进入 CS2」出现。想自动进服，可以勾选「开服后自动加入」。',
+      target: state.hasTasks ? 'phase-page' : null,
     };
+    if (state.canContinue) {
+      const prompt = prompts[state.reminder?.split(':')[0]];
+      if (prompt) return { title: prompt[0], description: '打开比赛页面，' + prompt[1], target: 'phase-page' };
+      if (state.phase === 'CaptainSelection') return {
+        title: '选择队长', description: '打开比赛页面，查看队长人选。', target: 'phase-page',
+      };
+      return { title: '查看本场进度', description: '可以打开比赛页面看进度。轮到你时会有提醒。', target: 'phase-page' };
+    }
+    return { title: '等下一场开放', description: '本场暂时不能加入。可以先去设置游戏键位。', target: null };
   }
 
   if (typeof module !== 'undefined' && module.exports) {
@@ -68,19 +122,19 @@
   const extras = {
     keys: {
       title: '设置自己的游戏键位',
-      description: '打开游戏键位，选择动作，按键或点击键鼠图。先看原用途和冲突提示，再确认保存。按键没反应时，请换一个键试试。',
+      description: '点技能旁的按键，再按新键。看清原用途后保存。',
       target: 'keybinds-open', launcher: 'account-toggle', label: '打开游戏键位',
     },
     skins: {
-      title: '换肤', description: '打开换肤中心，选武器和外观后保存。回到游戏时，可按本局的换肤规则使用。',
+      title: '换肤', description: '先选武器，再挑外观。保存后按页面提示进游戏。',
       target: 'skins', launcher: 'account-toggle', label: '打开换肤中心', login: true,
     },
     history: {
-      title: '战绩与 Demo', description: '打开战绩与 Demo，选一场比赛看比分和个人数据；在该场详情选择录像文件，下载后可打开文件位置。',
-      target: 'history', launcher: 'more', label: '打开战绩与 Demo', login: true,
+      title: '战绩与录像', description: '选一场比赛看比分。打开详情可以下载录像。',
+      target: 'history', launcher: 'more', label: '打开战绩与录像', login: true,
     },
     modes: {
-      title: '查模式完整玩法', description: '打开指引查当前模式。手册按模式介绍整局流程、身份目标、按键、命令和注意事项。',
+      title: '这局怎么玩？', description: '进房后打开指引，会直接跳到本场玩法。',
       target: 'rules', label: '打开玩法手册',
     },
   };
@@ -95,16 +149,21 @@
   const isVisible = node => !!node && !node.closest('[hidden]') && node.getClientRects().length > 0;
 
   function render() {
+    const previous = highlighted;
     unhighlight();
+    const current = matchStep(state);
+    const hint = byId('next-step');
+    const nextText = panel.hidden && !state.loading && (!state.inRoom || state.steamBound) ? current.description : '';
+    if (hint.textContent !== nextText) hint.textContent = nextText;
     if (panel.hidden) return;
-    let step = topic === 'match' ? matchStep(state) : extras[topic];
+    let step = topic === 'match' ? current : extras[topic];
     if (step.login && !state.account) step = {
       title: step.title,
-      description: '这一功能需要登录。请点「登录 / 注册」登录，然后回到本章节继续。',
+      description: '先登录，再回到这里继续。',
       target: 'enter-room',
     };
-    title.textContent = step.title;
-    description.textContent = step.description;
+    if (title.textContent !== step.title) title.textContent = step.title;
+    if (description.textContent !== step.description) description.textContent = step.description;
     for (const chapter of chapters)
       chapter.setAttribute('aria-pressed', String(chapter.dataset.tutorialTopic === topic));
     const target = step.target ? byId(step.target) : null;
@@ -115,6 +174,10 @@
     if (canPoint) {
       highlighted = focus;
       focus.classList.add('tutorial-focus');
+      if (previous !== focus && state.inRoom && focus.getBoundingClientRect && !document.querySelector('dialog[open]')) {
+        const rect = focus.getBoundingClientRect();
+        if (rect.bottom > innerHeight - 12 || rect.top < 0) focus.scrollIntoView({ block: 'nearest' });
+      }
     }
     action.hidden = !step.label || !canPoint;
     action.disabled = !canPoint || target.disabled;
@@ -130,12 +193,12 @@
     topic = 'match';
     panel.hidden = false;
     render();
-    title.focus();
-    panel.scrollIntoView({ block: 'nearest' });
+    title.focus({ preventScroll: true });
+    if (!highlighted || !state.inRoom) panel.scrollIntoView({ block: 'nearest' });
   });
   byId('tutorial-close').addEventListener('click', () => {
     panel.hidden = true;
-    unhighlight();
+    render();
     if (!byId('tutorial-start').hidden) byId('tutorial-start').focus();
   });
   for (const chapter of chapters) chapter.addEventListener('click', () => {
