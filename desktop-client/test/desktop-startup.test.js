@@ -62,7 +62,7 @@ function startup({ choices = [], managed = false, failDownloads = 0 } = {}) {
     './windows-steam': { inspectWindowsSteam: async () => ({ ok: false, reason: 'steam_not_signed_in' }) },
   };
   const context = {
-    __dirname: path.dirname(file), process, URL, AbortSignal,
+    __dirname: path.dirname(file), process, URL, AbortSignal, AbortController,
     require: name => mocks[name] ?? createRequire(file)(name),
     fetch: () => new Promise(resolve => {
       if (completeCheck) resolve(completeCheck);
@@ -119,6 +119,30 @@ test('a same-origin embedded frame is not trusted for desktop IPC', async () => 
   const embedded = { url: mainFrame.url, parent: mainFrame };
   await assert.rejects(handler({ sender, senderFrame: embedded }), /IPC_SOURCE_NOT_ALLOWED/);
   assert.equal((await handler({ sender, senderFrame: mainFrame })).reason, 'steam_not_signed_in');
+});
+
+test('only the local home page can request quick play and it uses a public request without cookies', async () => {
+  const client = startup();
+  const launched = client.launch();
+  client.setMinimum('2.8.1');
+  await launched;
+  const handler = client.handlers.get('caoren:game:connect');
+  const sender = client.windows[0].webContents;
+  const requests = [];
+  Object.assign(sender, {
+    isDestroyed: () => false, once() {}, removeListener() {},
+    session: { async fetch(url, options) {
+      requests.push([url, options.credentials, options.redirect, options.cache]);
+      return { ok: true, json: async () => ({ success: true, online: false }) };
+    } },
+  });
+  const request = () => handler({ sender, senderFrame: sender.mainFrame }, { casual: true, connectUrl: 'steam://connect/ignored' });
+  sender.mainFrame = { parent: null, url: 'https://cup.example.org/cs' };
+  await assert.rejects(request(), /IPC_SOURCE_NOT_ALLOWED/);
+  sender.mainFrame = { parent: null, url: client.navigations.at(-1) };
+  assert.equal((await request()).reason, 'server_offline');
+  assert.deepEqual(requests, [['https://cup.example.org/api/public/server-status', 'omit', 'error', 'no-store']]);
+  assert.deepEqual(client.external, []);
 });
 
 test('managed client retries a failed update in the app, never exposing the room or opening a browser', async () => {

@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('caorenDesktop', Object.freeze({
   clearRejectedDeviceCredential: () => ipcRenderer.invoke('caoren:player-center:clear-rejected-device'),
   connectGameServer: (connectUrl, expectedSteamId) => ipcRenderer.invoke('caoren:game:connect', { connectUrl, expectedSteamId }),
   ...(process.isMainFrame && location.protocol === 'file:' ? {
+    connectCasualGame: () => ipcRenderer.invoke('caoren:game:connect', { casual: true }),
     cancelGameConnection: () => ipcRenderer.send('caoren:game:cancel-connect'),
     keybinds: (operation, request) => ipcRenderer.invoke('caoren:keybinds', operation, request),
     workshopMaps: (operation, id) => ipcRenderer.invoke('caoren:workshop-maps', operation, id),

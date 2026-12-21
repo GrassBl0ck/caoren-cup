@@ -90,12 +90,17 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
         const heartbeatFresh = !!lastHeartbeatAt && now - Number(lastHeartbeatAt) < V1333_PLUGIN_ONLINE_TTL_MS;
         const pluginReady = live?.pluginConnected === true && heartbeatFresh;
         const serverActivity = currentServerActivity(live, now);
+        const joinAllowed = !!V1333_GAME_SERVER_CONNECT_URL && (!formalServerLifecycle.isAvailableFor(session)
+            || session.matchOptions?.matchRuntimeEnabled !== true
+            || (pluginReady && session.formalServer?.matchId === session.matchId && session.formalServer.stage === 'ready'));
+        // A ready match can reuse the ordinary server's address, but only its players should be directed there.
+        const casualJoinAllowed = pluginReady && joinAllowed && (!session.formalServer || session.formalServer.stage === 'closed');
         res.json({
             success: true,
             online: pluginReady,
             pluginReady,
-            joinAllowed: !!V1333_GAME_SERVER_CONNECT_URL && (!formalServerLifecycle.isAvailableFor(session) || session.matchOptions?.matchRuntimeEnabled !== true
-                || (pluginReady && session.formalServer?.matchId === session.matchId && session.formalServer.stage === 'ready')),
+            joinAllowed,
+            casualJoinAllowed,
             pluginConnected: live?.pluginConnected === true,
             heartbeatFresh,
             lastHeartbeatAt,

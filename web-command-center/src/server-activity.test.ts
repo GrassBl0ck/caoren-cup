@@ -8,6 +8,7 @@ import type { GameSession } from './types';
 test('ordered bridge heartbeats publish waiting activities without changing formal results', async t => {
     const token = 'synthetic-server-activity-fixture';
     process.env.PLUGIN_TOKEN = token;
+    process.env.GAME_SERVER_CONNECT_URL = 'steam://connect/play.example.org:27015';
     const [{ GamePhase }, { getSession }, { registerPluginRoutes }, { registerGameCodeLogin },
         { V1333_PLUGIN_ONLINE_TTL_MS }] = await Promise.all([
         import('./types.js'), import('./session-manager.js'), import('./plugin-api.js'), import('./v1333-game-login.js'),
@@ -60,6 +61,12 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     assert.equal(room.liveGameData.winnerTeam, 'A');
     assert.deepEqual((await status()).serverActivity, { ...waiting, mapName: 'de_mirage' });
     assert.equal((await status()).mapName, 'de_mirage');
+    assert.equal((await status()).casualJoinAllowed, true);
+    room.formalServer = { matchId: room.matchId, stage: 'ready', mapName: 'de_dust2' };
+    const reserved = await status();
+    assert.equal(reserved.joinAllowed, true);
+    assert.equal(reserved.casualJoinAllowed, false);
+    room.formalServer = undefined;
 
     const stopped = await heartbeat(2, {
         serverActivity: { modeId: 'warmup', phase: 'waiting' }, mapName: 'de_inferno',
@@ -75,6 +82,7 @@ test('ordered bridge heartbeats publish waiting activities without changing form
 
     room.liveGameData.lastPluginHeartbeatAt = Date.now() - V1333_PLUGIN_ONLINE_TTL_MS - 1;
     assert.equal((await status()).serverActivity, null);
+    assert.equal((await status()).casualJoinAllowed, false);
     assert.equal((await heartbeat(3, { serverActivity: { modeId: 'competitive', phase: 'waiting' } })).status, 200);
     assert.equal((await status()).serverActivity, null);
 });

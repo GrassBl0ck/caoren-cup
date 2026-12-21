@@ -30,7 +30,7 @@
 
   function matchStep(state) {
     if (!state.account) return {
-      title: '先登录', description: '第一次来？点「登录 / 注册」，用邮箱注册。', target: 'enter-room',
+      title: '登录后参赛', description: '想打比赛？点「登录 / 注册」。只想玩，直接点「进入游戏」。', target: 'enter-room',
     };
     if (!state.inRoom) {
       if (state.agePending) return {
@@ -153,7 +153,12 @@
     unhighlight();
     const current = matchStep(state);
     const hint = byId('next-step');
-    const nextText = panel.hidden && !state.loading && (!state.inRoom || state.steamBound) ? current.description : '';
+    let nextText = '';
+    if (panel.hidden && !state.inRoom) {
+      nextText = state.account ? '直接玩，或进房间参加比赛。' : '直接玩不用登录，参加比赛再登录。';
+    } else if (panel.hidden && !state.loading && state.steamBound) {
+      nextText = current.description;
+    }
     if (hint.textContent !== nextText) hint.textContent = nextText;
     if (panel.hidden) return;
     let step = topic === 'match' ? current : extras[topic];

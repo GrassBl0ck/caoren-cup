@@ -12,7 +12,7 @@ const { DeviceCredentialStore } = require('./device-credentials');
 const { registerLoginPreferences } = require('./login-preferences');
 const { DesktopAuthClient } = require('./desktop-auth-client');
 const { GameKeybinds } = require('./game-keybinds');
-const { connectGameServer } = require('./game-connect');
+const { connectGameServer, connectCasualGame } = require('./game-connect');
 const { inspectWindowsSteam, launchWorldwide, waitForCs2Window } = require('./windows-steam');
 const { steamProfile } = require('./steam-avatar');
 const { WorkshopMaps } = require('./workshop-maps');
@@ -165,6 +165,8 @@ function registerDesktopIpc() {
   });
   ipcMain.handle('caoren:game:connect', async (event, payload) => {
     requireTrustedIpc(event);
+    const casual = payload?.casual === true;
+    if (casual && !isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
     const sender = event.sender;
     if (gameConnections.has(sender)) {
       return { ok: false, reason: 'game_connect_in_progress', message: '进服准备正在进行，请稍等。' };
@@ -174,10 +176,24 @@ function registerDesktopIpc() {
     gameConnections.set(sender, controller);
     sender.once('destroyed', cancel);
     try {
-      return await connectGameServer(shell, payload?.connectUrl, {
+      const steam = {
         inspect: inspectWindowsSteam, prepareKeys: state => keybinds.prepare(state), launchWorldwide, waitForGame: waitForCs2Window,
         prepareWorkshop: (state, address, signal) => workshop.prepareOfficialResources(address, state, signal),
-      }, isLocalRoomEvent(event) ? payload?.expectedSteamId : undefined, controller.signal);
+      };
+      if (casual) {
+        const url = new URL(roomEndpoints.get('server')[0], commandCenterUrl);
+        const readStatus = async () => {
+          const response = await sender.session.fetch(url.href, {
+            credentials: 'omit', cache: 'no-store', redirect: 'error',
+            headers: { 'X-Caoren-Desktop-Version': app.getVersion() },
+            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+          });
+          return response.ok ? response.json() : null;
+        };
+        return await connectCasualGame(shell, readStatus, steam, controller.signal);
+      }
+      return await connectGameServer(shell, payload?.connectUrl, steam,
+        isLocalRoomEvent(event) ? payload?.expectedSteamId : undefined, controller.signal);
     } finally {
       if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel);
       gameConnections.delete(sender);

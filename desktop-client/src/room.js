@@ -9,6 +9,11 @@ const labels = {
   LiveGame: '比赛进行中', MidGameQA: '比赛进行中', PostGameAccusation: '赛后指认', Scoreboard: '比赛结束',
 };
 const errors = {
+  server_status_unavailable: '暂时查不到服务器状态，请稍后重试。',
+  server_offline: '服务器还没开，请稍后再试。',
+  server_changed: '服务器地址变了，请再点一次「进入游戏」。',
+  casual_unavailable: '普通服暂未开放。要参加比赛，请从房间进入。',
+  game_connect_url_invalid: '服务器地址不可用，请联系服主。',
   steam_not_installed: '请先安装 Steam。',
   steam_not_signed_in: '请打开 Steam 并登录想使用的账号。',
   steam_detection_failed: '暂时无法读取当前 Steam 登录状态。',
@@ -244,6 +249,7 @@ function render() {
   const currentMode = room?.modes?.find(mode => mode.id === selectedModeId);
   document.body.classList.toggle('at-home', !inRoom);
   setVisible('phase', inRoom);
+  setVisible('quick-play', !inRoom);
   setVisible('enter-room', !inRoom);
   setVisible('enter-host', !inRoom && account?.ageConfirmed !== false && account?.canHost === true);
   byId('tutorial-start').textContent = inRoom ? '下一步怎么做？' : '开始教程';
@@ -731,11 +737,41 @@ async function openEntryViews() {
   }
 }
 byId('home').onclick = () => { leaveRoomView(); void refresh(); };
+function lockEntry(locked) {
+  for (const id of ['quick-play', 'enter-room', 'enter-host']) byId(id).disabled = locked;
+}
+
+byId('quick-play').onclick = async () => {
+  const button = byId('quick-play');
+  if (inRoom || button.disabled) return;
+  const message = byId('entry-message');
+  lockEntry(true);
+  button.textContent = '正在连接…';
+  message.textContent = '正在检查服务器和工坊资源，请保持 Steam 开启。';
+  try {
+    const result = await desktop.connectCasualGame();
+    if (result.ok) {
+      message.textContent = result.keyNotice || '已通知 Steam 连接，请切到 CS2。';
+    } else if (result.reason === 'match_steam_locked') {
+      message.textContent = 'Steam 账号变了，请确认后再点「进入游戏」。';
+    } else if (result.reason === 'steam_launch_failed') {
+      message.textContent = '无法打开游戏，请确认 Steam 正在运行后重试。';
+    } else {
+      message.textContent = result.message || errors[result.reason] || '连接失败，请重试。';
+    }
+  } catch {
+    message.textContent = '连接失败，请重试。';
+  } finally {
+    button.textContent = '进入游戏';
+    lockEntry(false);
+  }
+};
+
 async function enterRoom(role) {
+  if (byId('enter-room').disabled || inRoom) return;
   if (!account) return desktop.openRoomPage('login');
   if (account.ageConfirmed === false) return desktop.openRoomPage('account');
-  if (byId('enter-room').disabled || inRoom) return;
-  byId('enter-room').disabled = byId('enter-host').disabled = true;
+  lockEntry(true);
   byId('entry-message').textContent = '';
   try {
     const visit = await desktop.roomRequest('visit', {});
@@ -752,7 +788,7 @@ async function enterRoom(role) {
     render();
     await Promise.all([updateSteam(), refresh()]);
   } catch { byId('entry-message').textContent = '暂时无法进入房间，请重试。'; }
-  finally { byId('enter-room').disabled = byId('enter-host').disabled = false; }
+  finally { lockEntry(false); }
 }
 byId('enter-room').onclick = () => enterRoom(account?.canHost ? 'player' : 'room');
 byId('enter-host').onclick = () => enterRoom('host');

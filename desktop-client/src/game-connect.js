@@ -1,5 +1,34 @@
+async function casualTarget(readStatus) {
+  let status;
+  try {
+    status = await readStatus();
+  } catch {
+    return { ok: false, reason: 'server_status_unavailable' };
+  }
+  if (status?.success !== true) return { ok: false, reason: 'server_status_unavailable' };
+  if (status.online !== true) return { ok: false, reason: 'server_offline' };
+  if (!status.connectUrl) return { ok: false, reason: 'game_connect_url_invalid' };
+  // Older self-hosted sites only publish joinAllowed.
+  if (status.joinAllowed !== true || (status.casualJoinAllowed !== undefined && status.casualJoinAllowed !== true)) {
+    return { ok: false, reason: 'casual_unavailable' };
+  }
+  return { ok: true, url: status.connectUrl };
+}
+
+async function connectCasualGame(shell, readStatus, steam, signal) {
+  const target = await casualTarget(readStatus);
+  if (!target.ok) return target;
+  // Workshop downloads and a cold start can outlast a change to the server's role.
+  return connectGameServer(shell, target.url, steam, undefined, signal, async () => {
+    const latest = await casualTarget(readStatus);
+    if (!latest.ok) return latest;
+    if (latest.url !== target.url) return { ok: false, reason: 'server_changed' };
+    return latest;
+  });
+}
+
 // Report whether Windows accepted the Steam launch request; this cannot confirm a game connection.
-async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal) {
+async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, recheck) {
   const connectUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
   const address = /^steam:\/\/connect\/([A-Za-z0-9\[][A-Za-z0-9.\[\]:_-]*)\/?$/.exec(connectUrl)?.[1];
   if (!address) {
@@ -48,6 +77,11 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal) 
       }
     }
     signal?.throwIfAborted();
+    if (recheck) {
+      const latest = await recheck();
+      if (!latest.ok) return latest;
+      signal?.throwIfAborted();
+    }
     await shell.openExternal(connectUrl);
     return keyNotice ? { ok: true, keyNotice } : { ok: true };
   } catch (_error) {
@@ -56,4 +90,4 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal) 
   }
 }
 
-module.exports = { connectGameServer };
+module.exports = { connectGameServer, connectCasualGame };

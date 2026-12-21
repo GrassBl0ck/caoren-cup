@@ -1,7 +1,64 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { connectGameServer } = require('../src/game-connect');
+const { connectGameServer, connectCasualGame } = require('../src/game-connect');
 const { inspectWindowsSteam, readPersonaName, steamIdFromAccountId } = require('../src/windows-steam');
+
+const publicServer = {
+  success: true, online: true, joinAllowed: true, connectUrl: 'steam://connect/play.example.org:39841',
+};
+
+test('quick play uses the configured server with the active Steam account and prepares workshop resources', async () => {
+  const events = [];
+  const steam = {
+    inspect: async () => ({ ok: true, running: true, steamId: 'active' }),
+    prepareWorkshop: async (state, address) => {
+      events.push([state.steamId, address]);
+      return { ok: true };
+    },
+  };
+  const shell = { openExternal: async url => events.push(url) };
+  const read = async () => { events.push('status'); return publicServer; };
+  assert.deepEqual(await connectCasualGame(shell, read, steam), { ok: true });
+  assert.deepEqual(events, ['status', ['active', 'play.example.org:39841'], 'status', publicServer.connectUrl]);
+});
+
+test('quick play never opens Steam for an offline, reserved or malformed destination', async () => {
+  const calls = [];
+  const shell = { openExternal: async url => calls.push(url) };
+  const steam = { inspect: async () => calls.push('inspect') };
+  for (const [fields, reason] of [
+    [{ success: false }, 'server_status_unavailable'],
+    [{ online: false }, 'server_offline'],
+    [{ joinAllowed: false, casualJoinAllowed: true }, 'casual_unavailable'],
+    [{ casualJoinAllowed: false }, 'casual_unavailable'],
+    [{ connectUrl: 'https://example.org/' }, 'game_connect_url_invalid'],
+  ]) {
+    const result = await connectCasualGame(shell, async () => ({ ...publicServer, ...fields }), steam);
+    assert.deepEqual(result, { ok: false, reason });
+  }
+  assert.deepEqual(calls, []);
+});
+
+test('quick play checks the server again after launch and does not follow a changed address or a newly reserved match', async () => {
+  const opened = [];
+  for (const change of [{ casualJoinAllowed: false }, { connectUrl: 'steam://connect/other.example.org' }, null]) {
+    let running = false;
+    const steam = {
+      inspect: async () => ({ ok: true, running, steamId: 'current' }),
+      launchWorldwide: async () => { running = true; },
+      waitForGame: async () => true,
+    };
+    const read = async () => {
+      if (!running) return publicServer;
+      if (!change) throw Error('unreachable');
+      return { ...publicServer, ...change };
+    };
+    const result = await connectCasualGame({ openExternal: async url => opened.push(url) }, read, steam);
+    assert.equal(running, true);
+    assert.equal(result.ok, false);
+  }
+  assert.deepEqual(opened, []);
+});
 
 test('game connection waits for the OS launch request and surfaces failure', async () => {
   const url = 'steam://connect/play.cup.example.org:27015';

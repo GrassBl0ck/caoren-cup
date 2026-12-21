@@ -193,9 +193,15 @@ h1 {
   box-shadow: 0 5px 18px #0005;
 }
 .entry-arrow { font: 400 1.25em/1 Arial, sans-serif; }
-#enter-host { background: #212224e8; border-color: #8e8b86; font-weight: 700; }
-#enter-host:hover { background: #343537; }
-#entry-message:not(:empty) { margin-top: 12px; background: #171a1edb; padding: 6px 10px; }
+#quick-play::after {
+  content: "";
+  border-block: .32em solid transparent;
+  border-left: .5em solid currentColor;
+}
+#quick-play:disabled::after { visibility: hidden; }
+#enter-room, #enter-host { background: #212224e8; border-color: #8e8b86; font-weight: 700; }
+#enter-room:hover, #enter-host:hover { background: #343537; }
+#entry-message:not(:empty) { margin-top: 12px; max-width: 28em; background: #171a1edb; padding: 6px 10px; }
 .floor {
   display: grid;
   grid-template-columns: minmax(0, 1.62fr) minmax(210px, .88fr);
