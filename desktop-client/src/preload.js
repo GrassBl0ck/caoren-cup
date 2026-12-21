@@ -9,6 +9,7 @@ contextBridge.exposeInMainWorld('caorenDesktop', Object.freeze({
   connectGameServer: (connectUrl, expectedSteamId) => ipcRenderer.invoke('caoren:game:connect', { connectUrl, expectedSteamId }),
   ...(process.isMainFrame && location.protocol === 'file:' ? {
     connectCasualGame: () => ipcRenderer.invoke('caoren:game:connect', { casual: true }),
+    casualTarget: () => ipcRenderer.invoke('caoren:game:casual-target'),
     cancelGameConnection: () => ipcRenderer.send('caoren:game:cancel-connect'),
     keybinds: (operation, request) => ipcRenderer.invoke('caoren:keybinds', operation, request),
     workshopMaps: (operation, id) => ipcRenderer.invoke('caoren:workshop-maps', operation, id),

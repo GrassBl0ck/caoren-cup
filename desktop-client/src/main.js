@@ -12,7 +12,7 @@ const { DeviceCredentialStore } = require('./device-credentials');
 const { registerLoginPreferences } = require('./login-preferences');
 const { DesktopAuthClient } = require('./desktop-auth-client');
 const { GameKeybinds } = require('./game-keybinds');
-const { connectGameServer, connectCasualGame } = require('./game-connect');
+const { connectGameServer, connectCasualGame, casualTarget, parseDestination, steamAddress } = require('./game-connect');
 const { inspectWindowsSteam, launchWorldwide, waitForCs2Window } = require('./windows-steam');
 const { steamProfile } = require('./steam-avatar');
 const { WorkshopMaps } = require('./workshop-maps');
@@ -160,6 +160,20 @@ function registerDesktopIpc() {
     roleWindows.get('player')?.webContents.send('caoren:popup:player-action', action);
   });
   const gameConnections = new Map();
+  async function readCasualStatus(sender, signal) {
+    const url = new URL(roomEndpoints.get('server')[0], commandCenterUrl);
+    const timeout = AbortSignal.timeout(8000);
+    const response = await sender.session.fetch(url.href, {
+      credentials: 'omit', cache: 'no-store', redirect: 'error',
+      headers: { 'X-Caoren-Desktop-Version': app.getVersion() },
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    });
+    return response.ok ? response.json() : null;
+  }
+  ipcMain.handle('caoren:game:casual-target', async event => {
+    if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
+    return casualTarget(() => readCasualStatus(event.sender));
+  });
   ipcMain.on('caoren:game:cancel-connect', event => {
     if (isLocalRoomEvent(event)) gameConnections.get(event.sender)?.abort();
   });
@@ -181,15 +195,7 @@ function registerDesktopIpc() {
         prepareWorkshop: (state, address, signal) => workshop.prepareOfficialResources(address, state, signal),
       };
       if (casual) {
-        const url = new URL(roomEndpoints.get('server')[0], commandCenterUrl);
-        const readStatus = async () => {
-          const response = await sender.session.fetch(url.href, {
-            credentials: 'omit', cache: 'no-store', redirect: 'error',
-            headers: { 'X-Caoren-Desktop-Version': app.getVersion() },
-            signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
-          });
-          return response.ok ? response.json() : null;
-        };
+        const readStatus = () => readCasualStatus(sender, controller.signal);
         return await connectCasualGame(shell, readStatus, steam, controller.signal);
       }
       return await connectGameServer(shell, payload?.connectUrl, steam,
@@ -253,11 +259,12 @@ function registerDesktopIpc() {
       openRoleWindow('host', section, page);
     }
   });
-  ipcMain.handle('caoren:room:copy-connect', (event, url) => {
+  ipcMain.handle('caoren:room:copy-connect', async (event, url) => {
     if (!isLocalRoomEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
-    const address = /^steam:\/\/connect\/([A-Za-z0-9\[][A-Za-z0-9.\[\]:_-]*)\/?$/.exec(url)?.[1];
-    if (!address) return false;
-    clipboard.writeText('connect ' + address);
+    const target = parseDestination(url);
+    if (!target) return false;
+    const address = await steamAddress(target);
+    clipboard.writeText('connect ' + (address || target.address));
     return true;
   });
   ipcMain.handle('caoren:room:download-demo', (event, matchId, file) => {

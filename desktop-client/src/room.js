@@ -14,6 +14,7 @@ const errors = {
   server_changed: '服务器地址变了，请再点一次「进入游戏」。',
   casual_unavailable: '普通服暂未开放。要参加比赛，请从房间进入。',
   game_connect_url_invalid: '服务器地址不可用，请联系服主。',
+  game_dns_failed: '没能解析服务器地址，请检查网络后重试。',
   steam_not_installed: '请先安装 Steam。',
   steam_not_signed_in: '请打开 Steam 并登录想使用的账号。',
   steam_detection_failed: '暂时无法读取当前 Steam 登录状态。',
@@ -689,6 +690,7 @@ function selectView(view) {
 }
 
 function leaveRoomView(closeWindows = true) {
+  resetQuickHelp();
   if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
   if (byId('profile-dialog').open) byId('profile-dialog').close();
   viewEpoch++;
@@ -736,31 +738,81 @@ async function openEntryViews() {
     await desktop.openRoomPage('host-with-room', 'overview');
   }
 }
-byId('home').onclick = () => { leaveRoomView(); void refresh(); };
+byId('home').onclick = () => {
+  if (inRoom) leaveRoomView();
+  void refresh();
+};
 function lockEntry(locked) {
   for (const id of ['quick-play', 'enter-room', 'enter-host']) byId(id).disabled = locked;
 }
 
+let quickHelpTimer;
+let quickAttempt = 0;
+function resetQuickHelp() {
+  clearTimeout(quickHelpTimer);
+  quickAttempt++;
+  setVisible('quick-copy', false);
+}
+
+async function checkQuickPlay(copy) {
+  const attempt = quickAttempt;
+  const message = byId('entry-message');
+  try {
+    const target = await desktop.casualTarget();
+    if (attempt !== quickAttempt || inRoom) return;
+    if (!target.ok) {
+      setVisible('quick-copy', false);
+      message.textContent = errors[target.reason] || errors.server_status_unavailable;
+    } else if (copy) {
+      const copied = await desktop.copyConnectCommand(target.url);
+      if (attempt !== quickAttempt) return;
+      message.textContent = copied ? '已复制。在 CS2 控制台粘贴，按回车连接。' : '复制失败，请重试。';
+    } else {
+      // Anonymous players have no match seat. An online server does not prove this player joined.
+      message.textContent = '还在主菜单？自动连接可能失败了。请复制指令，在 CS2 控制台粘贴后按回车。';
+    }
+  } catch {
+    if (attempt === quickAttempt) message.textContent = copy ? '复制失败，请重试。' : errors.server_status_unavailable;
+  }
+}
+
+byId('quick-copy').onclick = async () => {
+  const button = byId('quick-copy');
+  if (inRoom || button.hidden || button.disabled) return;
+  clearTimeout(quickHelpTimer);
+  quickAttempt++;
+  button.disabled = true;
+  try { await checkQuickPlay(true); }
+  finally { button.disabled = false; }
+};
+
 byId('quick-play').onclick = async () => {
   const button = byId('quick-play');
   if (inRoom || button.disabled) return;
+  resetQuickHelp();
+  const attempt = quickAttempt;
   const message = byId('entry-message');
   lockEntry(true);
   button.textContent = '正在连接…';
   message.textContent = '正在检查服务器和工坊资源，请保持 Steam 开启。';
   try {
     const result = await desktop.connectCasualGame();
+    if (attempt !== quickAttempt || inRoom) return;
     if (result.ok) {
-      message.textContent = result.keyNotice || '已通知 Steam 连接，请切到 CS2。';
+      message.textContent = result.keyNotice || '已请求 Steam 连接。没进服？可复制指令手动连接。';
+      setVisible('quick-copy', true);
+      quickHelpTimer = setTimeout(() => checkQuickPlay(false), 25_000);
     } else if (result.reason === 'match_steam_locked') {
       message.textContent = 'Steam 账号变了，请确认后再点「进入游戏」。';
     } else if (result.reason === 'steam_launch_failed') {
-      message.textContent = '无法打开游戏，请确认 Steam 正在运行后重试。';
+      message.textContent = '连接失败，请确认 Steam 正在运行，也可以复制指令手动连接。';
+      setVisible('quick-copy', true);
     } else {
       message.textContent = result.message || errors[result.reason] || '连接失败，请重试。';
+      setVisible('quick-copy', result.reason === 'cs2_start_timeout');
     }
   } catch {
-    message.textContent = '连接失败，请重试。';
+    if (attempt === quickAttempt) message.textContent = '连接失败，请重试。';
   } finally {
     button.textContent = '进入游戏';
     lockEntry(false);
@@ -769,10 +821,11 @@ byId('quick-play').onclick = async () => {
 
 async function enterRoom(role) {
   if (byId('enter-room').disabled || inRoom) return;
+  resetQuickHelp();
+  byId('entry-message').textContent = '';
   if (!account) return desktop.openRoomPage('login');
   if (account.ageConfirmed === false) return desktop.openRoomPage('account');
   lockEntry(true);
-  byId('entry-message').textContent = '';
   try {
     const visit = await desktop.roomRequest('visit', {});
     if (!visit.body.success) {

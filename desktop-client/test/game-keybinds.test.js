@@ -207,7 +207,7 @@ test('cold launch receives the generated config; a running game does not get new
   const steam = { inspect: async () => f.steam, prepareKeys: state => f.service.prepare(state),
     launchWorldwide: async (exe, file) => { launches.push(file); f.steam.running = true; }, waitForGame: async () => true };
   const shell = { openExternal: async () => {} };
-  for (let i = 0; i < 2; i++) assert.deepEqual(await connectGameServer(shell, 'steam://connect/game.test', steam), { ok: true });
+  for (let i = 0; i < 2; i++) assert.deepEqual(await connectGameServer(shell, 'steam://connect/192.0.2.1', steam), { ok: true });
   assert.deepEqual(launches, ['caorencup_keys_' + f.steam.steamId + '.cfg']);
   assert.equal((await inspectConfig(f.steam)).cfg, f.cfg);
 });

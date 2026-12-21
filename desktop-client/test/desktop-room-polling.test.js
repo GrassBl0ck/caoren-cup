@@ -8,6 +8,46 @@ const vm = require('node:vm');
 
 const code = fs.readFileSync(path.resolve(__dirname, '../src/room.js'), 'utf8');
 
+test('an unconfirmed quick join offers manual connection and checks admission before copying', async () => {
+  const nodes = new Map();
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, { addEventListener() {}, dataset: {}, textContent: '' });
+    return nodes.get(id);
+  };
+  let timer, reserved = false;
+  const copied = [];
+  const desktop = {
+    onPlayerAction() {}, onRoomHome() {}, onRoomGuide() {}, onRoomArchive() {},
+    roomRequest: async () => ({ status: 401, body: { success: false } }),
+    connectCasualGame: async () => ({ ok: true }),
+    casualTarget: async () => reserved ? { ok: false, reason: 'casual_unavailable' }
+      : { ok: true, url: 'steam://connect/192.0.2.1:39841' },
+    copyConnectCommand: async url => { copied.push(url); return true; },
+  };
+  const context = vm.createContext({
+    window: { caorenDesktop: desktop, addEventListener() {} },
+    document: { getElementById: get }, setInterval() {},
+    setTimeout(fn, delay) { timer = { fn, delay }; return timer; },
+    clearTimeout(handle) { if (handle === timer) timer = undefined; },
+  });
+  vm.runInContext(code, context);
+  vm.runInContext('render = () => {}', context);
+  await get('quick-play').onclick();
+  assert.equal(get('quick-copy').hidden, false);
+  assert.equal(timer.delay, 25_000);
+  await timer.fn();
+  assert.match(get('entry-message').textContent, /自动连接可能失败/);
+  await get('quick-copy').onclick();
+  assert.match(get('entry-message').textContent, /已复制/);
+  assert.equal(timer, undefined);
+  assert.deepEqual(copied, ['steam://connect/192.0.2.1:39841']);
+  reserved = true;
+  await get('quick-copy').onclick();
+  assert.equal(copied.length, 1);
+  assert.equal(get('quick-copy').hidden, true);
+  assert.match(get('entry-message').textContent, /暂未开放/);
+});
+
 async function joinedRoom({ modern, joined = true }) {
   const requests = [];
   const steamId = '76561198000000001';

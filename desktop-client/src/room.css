@@ -202,6 +202,8 @@ h1 {
 #enter-room, #enter-host { background: #212224e8; border-color: #8e8b86; font-weight: 700; }
 #enter-room:hover, #enter-host:hover { background: #343537; }
 #entry-message:not(:empty) { margin-top: 12px; max-width: 28em; background: #171a1edb; padding: 6px 10px; }
+#quick-copy { margin-top: 8px; background: #212224ee; border-color: #8e8b86; font-weight: 700; }
+#quick-copy:hover { background: #343537; }
 .floor {
   display: grid;
   grid-template-columns: minmax(0, 1.62fr) minmax(210px, .88fr);

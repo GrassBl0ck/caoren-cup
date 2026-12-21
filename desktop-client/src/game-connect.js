@@ -1,3 +1,39 @@
+const { lookup } = require('node:dns/promises');
+const { isIP } = require('node:net');
+
+function parseDestination(url) {
+  if (typeof url !== 'string') return null;
+  const parts = /^steam:\/\/connect\/([a-z0-9][a-z0-9._-]*|\[[a-f0-9:]+\])(?::(\d{1,5}))?\/?$/i.exec(url.trim());
+  if (!parts) return null;
+  const [, host, port] = parts;
+  if (port && (Number(port) === 0 || Number(port) > 65535)) return null;
+  if (host.startsWith('[') && isIP(host.slice(1, -1)) !== 6) return null;
+  const suffix = port ? ':' + port : '';
+  return { host, suffix, address: host + suffix };
+}
+
+// Steam can accept a domain link without ever contacting CS2. Resolve on each
+// attempt, keeping the original host for workshop policy and server comparisons.
+async function steamAddress(target, resolve = lookup) {
+  if (isIP(target.host) || target.host.startsWith('[')) return target.address;
+  let timer;
+  try {
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('lookup timeout')), 6000);
+    });
+    const addresses = await Promise.race([resolve(target.host, { all: true }), timeout]);
+    const ipv4 = addresses.find(item => isIP(item.address) === 4);
+    if (ipv4) return ipv4.address + target.suffix;
+    const ipv6 = addresses.find(item => isIP(item.address) === 6);
+    if (ipv6) return '[' + ipv6.address + ']' + target.suffix;
+    return null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function casualTarget(readStatus) {
   let status;
   try {
@@ -7,7 +43,7 @@ async function casualTarget(readStatus) {
   }
   if (status?.success !== true) return { ok: false, reason: 'server_status_unavailable' };
   if (status.online !== true) return { ok: false, reason: 'server_offline' };
-  if (!status.connectUrl) return { ok: false, reason: 'game_connect_url_invalid' };
+  if (!parseDestination(status.connectUrl)) return { ok: false, reason: 'game_connect_url_invalid' };
   // Older self-hosted sites only publish joinAllowed.
   if (status.joinAllowed !== true || (status.casualJoinAllowed !== undefined && status.casualJoinAllowed !== true)) {
     return { ok: false, reason: 'casual_unavailable' };
@@ -29,11 +65,8 @@ async function connectCasualGame(shell, readStatus, steam, signal) {
 
 // Report whether Windows accepted the Steam launch request; this cannot confirm a game connection.
 async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, recheck) {
-  const connectUrl = typeof rawUrl === 'string' ? rawUrl.trim() : '';
-  const address = /^steam:\/\/connect\/([A-Za-z0-9\[][A-Za-z0-9.\[\]:_-]*)\/?$/.exec(connectUrl)?.[1];
-  if (!address) {
-    return { ok: false, reason: 'game_connect_url_invalid' };
-  }
+  const target = parseDestination(rawUrl);
+  if (!target) return { ok: false, reason: 'game_connect_url_invalid' };
   let keyNotice;
   try {
     signal?.throwIfAborted();
@@ -42,7 +75,7 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
       if (!state.ok) return { ok: false, reason: state.reason };
       if (expectedSteamId && state.steamId !== expectedSteamId) return { ok: false, reason: 'match_steam_locked' };
       if (state.running && state.perfectWorld) return { ok: false, reason: 'cs2_perfect_world_running' };
-      const workshop = await steam.prepareWorkshop?.(state, address, signal);
+      const workshop = await steam.prepareWorkshop?.(state, target.address, signal);
       signal?.throwIfAborted();
       if (workshop) {
         if (!workshop.ok) return workshop;
@@ -82,7 +115,10 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
       if (!latest.ok) return latest;
       signal?.throwIfAborted();
     }
-    await shell.openExternal(connectUrl);
+    const address = await steamAddress(target, steam?.lookup);
+    signal?.throwIfAborted();
+    if (!address) return { ok: false, reason: 'game_dns_failed' };
+    await shell.openExternal('steam://connect/' + address);
     return keyNotice ? { ok: true, keyNotice } : { ok: true };
   } catch (_error) {
     if (signal?.aborted) return { ok: false, reason: 'game_connect_cancelled' };
@@ -90,4 +126,4 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
   }
 }
 
-module.exports = { connectGameServer, connectCasualGame };
+module.exports = { connectGameServer, connectCasualGame, casualTarget, parseDestination, steamAddress };
