@@ -32,6 +32,26 @@ test('match tutorial follows the real room and steam state', () => {
   assert.equal(matchStep({ ...steam, canConnect: true, canConfirmGameReady: false, connected: true }).target, null);
 });
 
+test('the hidden walkthrough cannot open, but the entry hint still follows the server', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../src/room.html'), 'utf8');
+  assert.match(html, /<button id="tutorial-start"[^>]*\bhidden\b/);
+  const nodes = {
+    'desktop-tutorial': { hidden: true, querySelectorAll: () => [] },
+    'tutorial-start': { hidden: true },
+    'next-step': { textContent: '' },
+  };
+  const handlers = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../src/room-tutorial.js'), 'utf8'), {
+    document: {
+      getElementById: id => nodes[id],
+      addEventListener: (name, callback) => { handlers[name] = callback; },
+    },
+  });
+  handlers['caoren-tutorial-state']({ detail: { quickAccess: { open: false } } });
+  assert.match(nodes['next-step'].textContent, /直连未开放/);
+  assert.equal(nodes['desktop-tutorial'].hidden, true);
+});
+
 test('the renderer opens only by choice and delegates to enabled controls, including collapsed menu entries', () => {
   const nodes = new Map();
   const handlers = {};

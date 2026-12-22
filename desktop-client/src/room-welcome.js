@@ -10,6 +10,7 @@
   const progress = document.getElementById('reading-progress');
   const timer = document.getElementById('reading-time');
   const next = document.getElementById('welcome-next');
+  const tutorial = document.getElementById('tutorial-start');
   let required = true;
   dialog.addEventListener('cancel', event => {
     if (required) event.preventDefault();
@@ -17,7 +18,6 @@
   dialog.addEventListener('keydown', event => {
     if (required && event.key === 'Escape') event.preventDefault();
   });
-  dialog.showModal();
 
   function showTour(show) {
     rules.hidden = show;
@@ -47,31 +47,49 @@
         new Promise(resolve => setTimeout(resolve, 3000)),
       ]);
     } catch { /* Steam may not be running on first launch. */ }
-    const profile = steam?.ok && steam.steamId ? steam.steamId : 'guest';
-    const key = 'caoren:welcome:1:' + profile;
+    const steamId = steam?.ok && steam.steamId;
+    const prefix = 'caoren:welcome:1:';
+    const guestKey = prefix + 'guest';
+    const key = steamId ? prefix + steamId : guestKey;
     let saved;
-    try { saved = localStorage.getItem(key); } catch { /* Read for this session only. */ }
+    try {
+      saved = localStorage.getItem(key);
+      // If Steam is offline, a previous reading on this device is enough.
+      // Only the first identified account may inherit a guest's reading.
+      if (!steamId || localStorage.getItem(guestKey) === 'done') {
+        const hasReader = Object.keys(localStorage).some(name =>
+          name.startsWith(prefix) && name !== guestKey && localStorage.getItem(name) === 'done');
+        if (!steamId && hasReader) saved = 'done';
+        if (steamId && !hasReader) {
+          localStorage.setItem(key, 'done');
+          saved = 'done';
+        }
+      }
+    } catch { /* Read for this session only. */ }
     function save(value) {
-      try { localStorage.setItem(key, String(value)); } catch { /* Storage unavailable. */ }
+      try {
+        localStorage.setItem(key, String(value));
+      } catch { /* Storage unavailable. */ }
     }
     next.onclick = () => {
       if (next.disabled) return;
-      if (required && tour.hidden) return showTour(true);
-      const firstVisit = required;
+      if (required && tour.hidden) {
+        save('done');
+        if (!tutorial.hidden) return showTour(true);
+      }
+      const startTutorial = required && !tutorial.hidden;
       required = false;
       dialog.close();
-      if (firstVisit) {
-        save('done');
-        document.getElementById('tutorial-start').click();
-      }
+      if (startTutorial) tutorial.click();
     };
+    document.body.inert = false;
     if (saved === 'done') {
       required = false;
       next.disabled = false;
-      dialog.close();
       return;
     }
 
+    dialog.showModal();
     let elapsed = Math.max(0, Math.min(duration, Number(saved) || 0));
     let checkpoint = elapsed;
     let previous = performance.now();
@@ -86,7 +104,7 @@
       progress.value = elapsed / 1000;
       timer.textContent = left
         ? '请先读完公约，还剩 ' + Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
-        : '读完后，继续看操作指引。';
+        : '阅读时间已满，请确认已读。';
       if (!left || !visible || elapsed - checkpoint >= 5000) {
         checkpoint = Math.floor(elapsed);
         save(checkpoint);

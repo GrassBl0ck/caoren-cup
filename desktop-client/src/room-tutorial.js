@@ -217,6 +217,8 @@
     state = event.detail;
     render();
   });
+  // Keep the live room hints, but leave the walkthrough dormant until redesigned.
+  if (byId('tutorial-start').hidden) return;
   byId('tutorial-start').addEventListener('click', () => {
     topic = 'match';
     panel.hidden = false;

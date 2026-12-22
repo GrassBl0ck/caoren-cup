@@ -13,7 +13,7 @@
   <script defer src="room-tutorial.js"></script>
   <script defer src="room-hints.js"></script>
 </head>
-<body class="at-home">
+<body class="at-home" inert>
   <div id="button-hint" popover="manual" aria-hidden="true"></div>
   <dialog id="welcome" aria-labelledby="welcome-title" closedby="none">
     <header>
@@ -108,7 +108,7 @@
           <button id="quick-play" type="button" class="primary" aria-disabled="true" aria-describedby="next-step">进入游戏</button>
           <button id="enter-room" type="button"><span id="entry-label">登录 / 注册</span><span class="entry-arrow" aria-hidden="true">→</span></button>
           <button id="enter-host" type="button" hidden>管理员身份<span class="entry-arrow" aria-hidden="true">→</span></button>
-          <button id="tutorial-start" class="tutorial-start icon-text" data-room-icon="guide" type="button">开始教程</button>
+          <button id="tutorial-start" class="tutorial-start icon-text" data-room-icon="guide" type="button" hidden>开始教程</button>
         </div>
         <p id="entry-message" role="status"></p>
         <p id="quick-admin-message" role="status" hidden></p>
