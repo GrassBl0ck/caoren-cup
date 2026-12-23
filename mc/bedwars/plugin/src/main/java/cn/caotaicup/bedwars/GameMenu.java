@@ -82,11 +82,11 @@ final class GameMenu implements Listener {
 
     private ItemStack dye(Player player) {
         boolean ready = plugin.ready() && plugin.match().participant(player.getUniqueId()).ready();
-        return ready ? icon(Material.LIME_DYE, "已准备 · 点击取消") : icon(Material.RED_DYE, "点击准备");
+        return ready ? icon(Material.LIME_DYE, "取消准备") : icon(Material.RED_DYE, "准备");
     }
 
     void equip(Player player) {
-        player.getInventory().setItem(8, icon(Material.COMPASS, "起床战争 · 右键打开"));
+        player.getInventory().setItem(8, icon(Material.COMPASS, "起床战争"));
         if (player.getGameMode() == org.bukkit.GameMode.ADVENTURE) {
             boolean spectator = plugin.ready() && plugin.match().participant(player.getUniqueId()).state() == BedWarsMatch.State.SPECTATOR;
             player.getInventory().setItem(0, spectator ? null : dye(player));
@@ -137,7 +137,7 @@ final class GameMenu implements Listener {
                 if (options.isEmpty()) return;
                 boolean current = plugin.map().bases().size() == count;
                 var button = icon(current ? Material.LIME_DYE : Material.WHITE_BANNER,
-                        count + " 队预设 · " + (current ? "当前" : options.getFirst() + " · 立即清空选队和准备"));
+                        count + " 队预设 · " + (current ? "当前" : options.getFirst() + " · 重置选队和准备"));
                 page.inventory.setItem(slot, button);
             });
             for (int i = 0; i < Math.min(maps.size(), 36); i++) {
@@ -145,12 +145,12 @@ final class GameMenu implements Listener {
                 String name = entry.id() + " · " + entry.bases().size() + " 队";
                 boolean current = entry == plugin.map();
                 page.inventory.setItem(9 + i, icon(current ? Material.FILLED_MAP : Material.MAP,
-                        name + (current ? " · 当前" : " · 立即换图并清空选队和准备")));
+                        name + (current ? " · 当前" : " · 重置选队和准备")));
             }
             for (var mode : MapRotation.Mode.values()) {
                 boolean selected = mode == plugin.rotation().mode();
                 page.inventory.setItem(46 + mode.ordinal(), icon(selected ? Material.LIME_DYE : Material.GRAY_DYE,
-                        mode.label + (selected ? " · 当前" : " · 仅限当前队数")));
+                        mode.label + (selected ? " · 当前" : "")));
             }
         } else if (view == View.VOTE && plugin.rotation().mode() == MapRotation.Mode.VOTE) {
             var choices = plugin.rotation().compatible(plugin.map().bases().size());
@@ -163,7 +163,7 @@ final class GameMenu implements Listener {
         } else if (view == View.STOP_MATCH) {
             page.inventory.setItem(CONFIRM, icon(Material.BARRIER, "确认中止 · 不计战绩"));
         } else if (game.phase() == BedWarsMatch.Phase.WAITING || game.phase() == COUNTDOWN) {
-            page.inventory.setItem(38, icon(Material.ENDER_EYE, member.state() == WAITING ? "切换为旁观" : "加入本局"));
+            page.inventory.setItem(38, icon(Material.ENDER_EYE, member.state() == WAITING ? "旁观" : "加入本局"));
             var bases = plugin.map().bases();
             for (int i = 0; i < bases.size(); i++) {
                 var base = bases.get(i);
@@ -181,7 +181,7 @@ final class GameMenu implements Listener {
             }
         } else if (game.phase() == PLAYING) {
             page.inventory.setItem(22, icon(Material.COMPASS,
-                    member.state() == BedWarsMatch.State.ALIVE ? "阵营追踪 · 本局 " + plugin.map().id() : "选择旁观目标"));
+                    member.state() == BedWarsMatch.State.ALIVE ? "阵营追踪" : "选择旁观目标"));
             if (player.hasPermission(ADMIN)) {
                 page.inventory.setItem(STOP, icon(Material.BARRIER, "中止本局"));
                 page.inventory.setItem(48, icon(Material.CLOCK, "阶段时间与跳转"));
@@ -191,8 +191,8 @@ final class GameMenu implements Listener {
         }
         if (view == View.GAME) {
             page.inventory.setItem(LEAVE, icon(Material.OAK_DOOR, "返回大厅"));
-            page.inventory.setItem(51, icon(Material.FIREWORK_STAR, "起床装扮 · 预览与选择"));
-            page.inventory.setItem(50, icon(Material.BOOK, "个人战绩与排行榜"));
+            page.inventory.setItem(51, icon(Material.FIREWORK_STAR, "装扮"));
+            page.inventory.setItem(50, icon(Material.BOOK, "战绩与排行"));
             page.inventory.setItem(47, icon(Material.PAPER, plugin.teamChannel(player) ? "聊天 · 团队" : "聊天 · 全局"));
             if (player.hasPermission(ADMIN)) page.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "对局管理"));
             page.inventory.setItem(49, icon(Material.COMPARATOR, "个人设置"));
@@ -277,7 +277,7 @@ final class GameMenu implements Listener {
                 var mode = MapRotation.Mode.values()[slot - 46];
                 if (mode != plugin.rotation().mode()) {
                     plugin.rotation().setMode(mode);
-                    plugin.announce("本局起，当前队数的选图方式改为" + mode.label);
+                    plugin.announce("本局选图：" + mode.label);
                 }
             } else if (slot >= 9 && slot - 9 < plugin.maps().size()) {
                 plugin.select(player, plugin.maps().get(slot - 9));
@@ -336,8 +336,8 @@ final class GameMenu implements Listener {
             if (slot == 48 && game.phase() == PLAYING) {
                 open(player, View.TIME);
             } else if (slot == START) {
-                if (game.startNow()) plugin.announce("本局已跳过准备，立即开始");
-                else Messages.tell(player, "至少需要两名玩家和两个参赛阵营");
+                if (game.startNow()) plugin.announce("已跳过准备");
+                else Messages.tell(player, "至少 2 人，分属 2 队");
             } else if (slot == STOP && game.phase() != PLAYING && game.phase() != ENDED) {
                 open(player, View.MAPS);
             } else if (slot == STOP && game.phase() == PLAYING) {
@@ -346,7 +346,7 @@ final class GameMenu implements Listener {
                 plugin.announce("本局已中止，不计战绩");
             } else if (slot == STOP && game.phase() == ENDED) {
                 plugin.skipCelebration();
-                plugin.announce("本局结算已提前结束");
+                plugin.announce("已结束结算");
             }
         }
     }

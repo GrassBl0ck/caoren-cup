@@ -28,6 +28,7 @@ import org.bukkit.inventory.ItemStack;
 import static cn.caotaicup.bedwars.Catalog.Section;
 
 final class ItemShop implements Listener {
+    private static final int HELP = 50;
     private static final List<Integer> GRID = List.of(19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43);
     private static final List<String> DEFAULTS = List.of(
             "wool", "concrete", "END_STONE_BRICKS", "OAK_PLANKS", "glass", "LADDER", "OBSIDIAN",
@@ -82,7 +83,7 @@ final class ItemShop implements Listener {
                 page.quick.addAll(quick);
             } catch (Exception error) {
                 page.writable = false;
-                Messages.tell(player, "快捷设置无法读取，本次使用默认布局，原文件已保留");
+                Messages.tell(player, "快捷设置读取失败，暂用默认布局");
             }
         }
         render(page, player);
@@ -102,17 +103,23 @@ final class ItemShop implements Listener {
         return stack;
     }
 
+    private static ItemStack decoration(Material material) {
+        var item = new ItemStack(material);
+        item.editMeta(meta -> meta.setHideTooltip(true));
+        return item;
+    }
+
     private void render(Page page, Player player) {
         Inventory inv = page.inventory;
         inv.clear();
         java.util.Arrays.fill(page.visible, null);
         if (page.preview || plugin.cosmetics().ocean(player)) {
             for (int slot = 9; slot < 18; slot++) {
-                inv.setItem(slot, icon(slot % 2 == 0 ? Material.CYAN_STAINED_GLASS_PANE
-                        : Material.BLUE_STAINED_GLASS_PANE, "深海集市"));
+                inv.setItem(slot, decoration(slot % 2 == 0 ? Material.CYAN_STAINED_GLASS_PANE
+                        : Material.BLUE_STAINED_GLASS_PANE));
             }
-            inv.setItem(45, icon(Material.NAUTILUS_SHELL, "深海集市"));
-            inv.setItem(53, icon(Material.HEART_OF_THE_SEA, page.preview ? "预览" : "快捷购买"));
+            inv.setItem(45, decoration(Material.NAUTILUS_SHELL));
+            inv.setItem(53, page.preview ? icon(Material.HEART_OF_THE_SEA, "预览") : decoration(Material.HEART_OF_THE_SEA));
         }
         for (var section : Section.values()) {
             String title = section == page.section ? "◆ " + section.label : section.label;
@@ -120,15 +127,21 @@ final class ItemShop implements Listener {
         }
         for (var offer : supplies.equipment(player).upgrades()) page.products.put(offer.id(), offer);
         if (page.targetKey != null) {
+            int selected = page.settings.getInt(page.targetKey, -1);
             for (int i = 0; i < 9; i++) {
-                var button = icon(Material.CHEST, "优先放入第 " + (i + 1) + " 格");
+                var button = icon(i == selected ? Material.ENDER_CHEST : Material.CHEST,
+                        (i == selected ? "◆ " : "") + "第 " + (i + 1) + " 格");
                 button.setAmount(i + 1);
                 inv.setItem(27 + i, button);
             }
-            inv.setItem(49, icon(Material.BARRIER, "取消指定位置"));
+            inv.setItem(49, icon(Material.BARRIER, "取消指定"));
             return;
         }
         boolean editing = page.section == Section.SETTINGS;
+        if (!page.preview) {
+            inv.setItem(HELP, Messages.controls(editing ? "左键选两格交换" : "左键购买",
+                    editing ? "Shift + 左键移除" : "Shift + 左键增删快捷购买", "右键指定快捷栏位置"));
+        }
         List<String> ids = editing || page.section == Section.QUICK ? page.quick
                 : page.products.values().stream().filter(p -> p.section() == page.section).map(Catalog.Offer::id).toList();
         for (int i = 0; i < ids.size(); i++) {
@@ -139,20 +152,15 @@ final class ItemShop implements Listener {
             }
             page.visible[i] = offer.id();
             var stack = offer.item().clone();
-            String action = editing ? "左键选择两格交换 · Shift 左键清除" : "左键购买 · Shift 左键增删快捷";
-            int missing = Math.max(0, offer.price() - balance(player, offer.currency()));
             boolean upgrade = offer.section() == Section.ARMOR || offer.id().equals("pick") || offer.id().equals("axe");
             String title = (page.selected == i ? "◆ " : "") + (upgrade && offer.price() > 0 ? "下一级 · " : "")
                     + offer.name() + " ×" + stack.getAmount();
-            int position = preferred(page, offer);
             stack.editMeta(meta -> {
                 meta.itemName(Component.text(title, NamedTextColor.WHITE));
-                meta.lore(Messages.lore(
-                        Messages.price(offer.currency(), offer.price(), missing),
-                        Component.text(offer.detail(), NamedTextColor.AQUA),
-                        Component.text(action, NamedTextColor.GRAY),
-                        Component.text("右键设置单品位置 · " + (position < 0 ? "自动" : "第 " + (position + 1) + " 格"),
-                                NamedTextColor.GRAY)));
+                Component price = Messages.price(offer.currency(), offer.price());
+                String detail = offer.detail();
+                meta.lore(detail.isEmpty() ? Messages.lore(price)
+                        : Messages.lore(price, Component.text(detail, NamedTextColor.AQUA)));
             });
             inv.setItem(GRID.get(i), stack);
         }
@@ -160,16 +168,8 @@ final class ItemShop implements Listener {
             inv.setItem(46, icon(Material.BARRIER, "清空快捷购买"));
             inv.setItem(52, icon(Material.MILK_BUCKET, "恢复默认布局及位置"));
         } else if (page.section != Section.QUICK) {
-            inv.setItem(49, icon(Material.HOPPER, "设置本分类的快捷栏位置"));
+            inv.setItem(49, icon(Material.HOPPER, "分类快捷栏位置"));
         }
-    }
-
-    static int balance(Player player, Material currency) {
-        int total = 0;
-        for (var stack : player.getInventory().getStorageContents()) {
-            if (stack != null && stack.getType() == currency) total += stack.getAmount();
-        }
-        return total;
     }
 
     private static int preferred(Page page, Catalog.Offer offer) {
@@ -183,7 +183,7 @@ final class ItemShop implements Listener {
         if (page.preview || !(event.getWhoClicked() instanceof Player player) || !events.alive(player)) return;
         int slot = event.getRawSlot();
         ClickType click = event.getClick();
-        if (slot < 0 || slot >= 54 || click != ClickType.LEFT && click != ClickType.RIGHT && click != ClickType.SHIFT_LEFT) return;
+        if (slot < 0 || slot >= 54 || slot == HELP || click != ClickType.LEFT && click != ClickType.RIGHT && click != ClickType.SHIFT_LEFT) return;
         String expected = GRID.contains(slot) ? page.visible[GRID.indexOf(slot)] : null;
         Section section = page.section;
         String target = page.targetKey;
@@ -248,7 +248,7 @@ final class ItemShop implements Listener {
             if (existing >= 0) page.quick.set(existing, "");
             else if (page.quick.contains("")) page.quick.set(page.quick.indexOf(""), id);
             else {
-                Messages.tell(player, "快捷购买已满，请先移除一项");
+                Messages.tell(player, "快捷购买已满");
                 return;
             }
             save(page, player);
@@ -261,13 +261,10 @@ final class ItemShop implements Listener {
                     supplies.refreshEquipment(player);
                     Messages.purchased(plugin, player);
                     player.sendActionBar(Messages.line(NamedTextColor.GREEN, Component.text("已购买 ")
-                            .append(Component.text(offer.name() + " ×" + offer.item().getAmount(), NamedTextColor.AQUA))
-                            .append(Component.text(" · ", NamedTextColor.GRAY))
-                            .append(Messages.amount(offer.currency(), offer.price()))));
+                            .append(Component.text(offer.name() + " ×" + offer.item().getAmount(), NamedTextColor.AQUA))));
                 }
                 case FULL -> Messages.rejected(plugin, player, Component.text("背包空间不足"));
-                case POOR -> Messages.rejected(plugin, player, Messages.shortage(offer.currency(),
-                        offer.price() - balance(player, offer.currency())));
+                case POOR -> Messages.insufficient(plugin, player);
                 case MAXED -> Messages.rejected(plugin, player, Component.text("已满级"));
                 case MISSING -> Messages.rejected(plugin, player, Component.text("请先把原工具放回背包"));
             }
@@ -276,7 +273,7 @@ final class ItemShop implements Listener {
 
     private void save(Page page, Player player) {
         if (!page.writable) {
-            Messages.tell(player, "原设置无法读取，本次编辑暂不保存");
+            Messages.tell(player, "快捷设置只读");
             return;
         }
         try {
@@ -287,7 +284,7 @@ final class ItemShop implements Listener {
             Files.move(temp, page.file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException error) {
             plugin.getLogger().log(Level.WARNING, "[草台杯] 保存商店设置失败", error);
-            Messages.tell(player, "设置保存失败，本次编辑只在当前菜单生效");
+            Messages.tell(player, "保存失败，仅本次生效");
         }
     }
 }

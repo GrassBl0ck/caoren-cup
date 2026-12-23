@@ -94,13 +94,13 @@ final class UtilityItems implements Listener {
         tridents.removeIf(this::trackTrident);
         chunks.releaseUnused();
         for (var bridge : List.copyOf(bridges.values())) follow(bridge);
-        long now = System.nanoTime();
+        long now = plugin.gameMillis();
         for (var player : plugin.world().getPlayers()) {
             if (!events.alive(player)) continue;
             UUID id = player.getUniqueId();
-            long next = healing.computeIfAbsent(id, key -> now + 4_000_000_000L);
+            long next = healing.computeIfAbsent(id, key -> now + 4_000);
             if (now >= next) {
-                healing.put(id, now + 4_000_000_000L);
+                healing.put(id, now + 4_000);
                 if (player.getHealth() < 20) player.setHealth(Math.min(20, player.getHealth() + 1));
             }
         }

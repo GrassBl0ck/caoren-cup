@@ -12,7 +12,7 @@ import java.util.UUID;
 final class MatchHistory {
     enum Outcome { WIN, LOSS, DRAW, REMOVED }
     enum Ranking {
-        WINS("wins", "胜场"), KILLS("kills", "击杀"), FINALS("finals", "终杀"), BEDS("beds", "拆床"),
+        WINS("wins", "胜场"), KILLS("kills", "击杀"), FINALS("finals", "最终击杀"), BEDS("beds", "拆床"),
         VOID("voids", "虚空死亡"), FIRE("fireballs", "使用火球"), TNT("tnt", "使用 TNT"),
         SURVIVAL("bedless", "无床生存秒数"), BLOCKS("placed", "搭建方块"), LOOT("loot", "拾取资源");
 

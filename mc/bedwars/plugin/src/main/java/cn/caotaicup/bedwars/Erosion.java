@@ -3,43 +3,44 @@ package cn.caotaicup.bedwars;
 import java.util.ArrayDeque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
-import java.util.logging.Logger;
-import org.bukkit.Bukkit;
+import java.util.concurrent.ThreadLocalRandom;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Chunk;
-import org.bukkit.WorldBorder;
-import org.bukkit.block.Block;
-import org.bukkit.entity.FallingBlock;
-import org.bukkit.entity.Player;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.World;
+import org.bukkit.block.Block;
 import org.bukkit.block.Container;
+import org.bukkit.entity.FallingBlock;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
+import org.bukkit.entity.Player;
 
-/** Advance a square ring at a time, with a time and column limit per tick. */
+/** Queue columns by sweep time; each block gets one independent collapse deadline. */
 final class Erosion {
-    private record Column(int x, int z) {}
+    private record Column(int x, int z, int swept) {}
+    private record Tile(Block block, int source, boolean surface) {}
     private final BedWarsPlugin plugin;
     private final RoundEvents events;
+    private final TreeMap<Integer, ArrayDeque<Column>> rings = new TreeMap<>();
     private final ArrayDeque<Column> pending = new ArrayDeque<>();
+    private final TreeMap<Integer, ArrayDeque<Tile>> falling = new TreeMap<>();
     private final Set<Long> loaded = new HashSet<>();
     private final Map<Long, CompletableFuture<Chunk>> loading = new HashMap<>();
     private final Set<Long> empty = new HashSet<>();
+    private final Set<FallingBlock> debris = new HashSet<>();
     private int centerX;
     private int centerZ;
     private int initial;
-    private int islandEdge;
-    private int radius;
-    private int boundary;
-    private WorldBorder border;
-    private final Map<Player, WorldBorder> previous = new HashMap<>();
-    private final Set<FallingBlock> debris = new HashSet<>();
-    private final Map<Block, Integer> cracks = new HashMap<>();
-    private int lastPreview;
+    private ErosionPlan plan;
+    private ErosionBoundary boundary;
+    private int elapsed;
     private int serial;
     private int spawned;
     private int removed;
@@ -54,11 +55,7 @@ final class Erosion {
 
     void reset() {
         clear();
-        lastPreview = -1;
-        pending.clear();
-        loaded.clear();
-        loading.clear();
-        empty.clear();
+        elapsed = -1;
         completed = false;
         removed = 0;
         maxNanos = 0;
@@ -68,70 +65,59 @@ final class Erosion {
         centerZ = (int) Math.round(bases.stream().mapToInt(ArenaMap.Base::bedZ).average().orElseThrow());
         int distance = 0;
         for (var base : bases) distance = Math.max(distance, distance(base.forge().at(plugin.world())));
-        initial = radius = boundary = distance + 32;
-        islandEdge = distance;
+        initial = distance + 32;
+        int islandEdge = distance;
         for (var base : bases) {
             islandEdge = Math.max(islandEdge, distance(base.min().at(plugin.world())));
             islandEdge = Math.max(islandEdge, distance(base.max().at(plugin.world())));
         }
-        islandEdge = Math.min(initial, islandEdge + 1);
+        plan = new ErosionPlan(Math.min(initial, islandEdge + 1), bases.size() == 8);
+        boundary = new ErosionBoundary(plan, centerX, centerZ);
+        for (int dx = -initial; dx <= initial; dx++) {
+            for (int dz = -initial; dz <= initial; dz++) {
+                int swept = plan.sweptAt(dx, dz);
+                if (swept != ErosionPlan.NEVER) {
+                    rings.computeIfAbsent(swept, unused -> new ArrayDeque<>())
+                            .add(new Column(centerX + dx, centerZ + dz, swept));
+                }
+            }
+        }
     }
 
     private int distance(Location point) {
         return Math.max(Math.abs(point.getBlockX() - centerX), Math.abs(point.getBlockZ() - centerZ));
     }
 
+    private int sweep(Location point) {
+        return plan.sweptAt(point.getBlockX() - centerX, point.getBlockZ() - centerZ);
+    }
+
     boolean inside(Location point) {
-        return distance(point) <= radius;
+        return distance(point) <= initial && elapsed - ErosionPlan.MAX_DELAY < sweep(point);
     }
 
     boolean buildable(Location point) {
-        return distance(point) <= boundary;
+        return distance(point) <= initial && elapsed < sweep(point);
+    }
+
+    void pause() {
+        if (boundary != null) boundary.pause();
     }
 
     void detach(Player player) {
-        if (previous.containsKey(player)) player.setWorldBorder(previous.remove(player));
+        if (boundary != null) boundary.detach(player);
     }
 
     void clear() {
-        for (Player player : Set.copyOf(previous.keySet())) detach(player);
-        border = null;
+        if (boundary != null) boundary.clear();
         for (FallingBlock block : debris) block.remove();
         debris.clear();
-        cracks.clear();
-    }
-
-    private int groundAt(int seconds) {
-        return seconds < 1500 + Timeline.GRACE ? initial : Timeline.radiusAt(islandEdge, seconds);
-    }
-
-    private void showBoundary(int seconds) {
-        int next = Timeline.boundaryAt(islandEdge, seconds);
-        if (border == null) {
-            // A viewer border renders the vanilla wall without damaging or trapping stragglers.
-            border = Bukkit.createWorldBorder();
-            border.setCenter(centerX + .5, centerZ + .5);
-            border.setDamageAmount(0);
-            border.setWarningDistance(0);
-            border.setWarningTimeTicks(0);
-        }
-        if (boundary != next || border.getSize() != 2 * next + 1) {
-            boundary = next;
-            border.setSize(2 * next + 1);
-        }
-        for (Player player : plugin.world().getPlayers()) {
-            if (!previous.containsKey(player)) {
-                previous.put(player, player.getWorldBorder());
-                player.setWorldBorder(border);
-            }
-        }
-    }
-
-    private void report(Player viewer) {
-        if (!buildable(viewer.getLocation())) {
-            viewer.sendActionBar(net.kyori.adventure.text.Component.text("越过边界！地面即将崩塌，立即返回中岛",
-                    net.kyori.adventure.text.format.NamedTextColor.GOLD));
-        }
+        rings.clear();
+        pending.clear();
+        falling.clear();
+        loaded.clear();
+        loading.clear();
+        empty.clear();
     }
 
     private static boolean visible(Block block) {
@@ -139,55 +125,31 @@ final class Erosion {
                 && block.getType() != Material.LIGHT && block.getType() != Material.STRUCTURE_VOID;
     }
 
-    private void warn(Block block, float progress) {
-        int source = cracks.computeIfAbsent(block, unused -> --serial);
-        for (var player : previous.keySet()) {
-            if (player.getWorld() == block.getWorld() && player.getLocation().distanceSquared(block.getLocation()) < 24 * 24) {
-                player.sendBlockDamage(block.getLocation(), progress, source);
+    private void preview(List<Player> viewers) {
+        var warnings = falling.subMap(elapsed, false, elapsed + ErosionPlan.WARNING, true);
+        for (Player viewer : viewers) {
+            Location here = viewer.getLocation();
+            if (elapsed % 20 == 0 && !buildable(here)) {
+                viewer.sendActionBar(Component.text("越过边界！地面即将崩塌，立即返回中岛", NamedTextColor.GOLD));
             }
-        }
-    }
-
-    // Only inspect the two-second warning band near players, never load a chunk for effects.
-    private void preview(int seconds) {
-        if (seconds == lastPreview) return;
-        lastPreview = seconds;
-        int outer = groundAt(seconds);
-        int soon = groundAt(seconds + 2);
-        int urgent = groundAt(seconds + 1);
-        World world = plugin.world();
-        Set<Block> seen = new HashSet<>();
-        for (Player viewer : previous.keySet()) {
-            if (viewer.getWorld() != world) continue;
-            report(viewer);
-            Location at = viewer.getLocation();
-            if (outer <= soon || distance(at) < soon - 18 || distance(at) > radius + 18) continue;
-            for (int x = at.getBlockX() - 16; x <= at.getBlockX() + 16; x++) {
-                for (int z = at.getBlockZ() - 16; z <= at.getBlockZ() + 16; z++) {
-                    int ring = Math.max(Math.abs(x - centerX), Math.abs(z - centerZ));
-                    if (ring <= soon || ring > outer
-                            || !world.isChunkLoaded(x >> 4, z >> 4)) continue;
-                    float progress = ring > urgent ? .9f : .45f;
-                    // A roof or invisible ceiling may be far above a bridge. Warn
-                    // the exposed surfaces at the player's height, not just the height map.
-                    int top = Math.min(at.getBlockY() + 5, world.getMaxHeight() - 1);
-                    int bottom = Math.max(world.getMinHeight(), at.getBlockY() - 12);
-                    boolean covered = false;
-                    for (int y = top; y >= bottom; y--) {
-                        Block block = world.getBlockAt(x, y, z);
-                        boolean solid = visible(block);
-                        if (solid && (!covered || events.placed(block)) && seen.add(block)) warn(block, progress);
-                        covered = solid;
+            for (var batch : warnings.entrySet()) {
+                float progress = 1 - (batch.getKey() - elapsed) / (ErosionPlan.WARNING + 1f);
+                for (Tile tile : batch.getValue()) {
+                    Block block = tile.block();
+                    double dx = block.getX() + .5 - here.getX();
+                    double dy = block.getY() + .5 - here.getY();
+                    double dz = block.getZ() + .5 - here.getZ();
+                    if (dx * dx + dy * dy + dz * dz > 24 * 24 || !visible(block)) continue;
+                    if (tile.surface() || !visible(block.getRelative(0, 1, 0))) {
+                        viewer.sendBlockDamage(block.getLocation(), progress, tile.source());
                     }
                 }
             }
         }
     }
 
-    private void fall(Block block, boolean warned) {
-        if (!visible(block) || !block.getType().isSolid()) return;
-        // Reserve animation capacity for the blocks players just saw cracking.
-        if (debris.size() >= (warned ? 128 : 64) || spawned >= (warned ? 64 : 8)) return;
+    private void fall(Block block) {
+        if (debris.size() >= 128 || spawned >= 32 || !visible(block) || !block.getType().isSolid()) return;
         Location point = block.getLocation().toCenterLocation();
         if (block.getWorld().getNearbyPlayers(point, 40).isEmpty()) return;
         FallingBlock falling = block.getWorld().spawnFallingBlock(point, block.getBlockData());
@@ -199,10 +161,14 @@ final class Erosion {
         spawned++;
     }
 
-    void tick(int seconds) {
-        if (seconds < 1500) return;
+    void tick(int progressTicks) {
+        if (progressTicks < ErosionPlan.START) return;
         long start = System.nanoTime();
-        showBoundary(seconds);
+        int next = progressTicks - ErosionPlan.START;
+        var viewers = plugin.world().getPlayers();
+        boundary.update(viewers, next);
+        boolean advanced = next != elapsed;
+        elapsed = next;
         debris.removeIf(block -> {
             if (!block.isValid()) return true;
             if (block.getTicksLived() < 30) return false;
@@ -211,23 +177,28 @@ final class Erosion {
         });
         if (completed) return;
         spawned = 0;
-        preview(seconds);
-        int target = groundAt(seconds);
-        while (radius > target) enqueue(radius--);
-        // Large administrative jumps enqueue many rings at once. The clock budget
-        // still protects the tick, while empty columns can be retired in bulk.
+        // After a stage jump, warn at the new front first. Backlogged outer
+        // columns are already out of play and can use the remaining tick budget.
+        while (!rings.isEmpty() && rings.firstKey() <= elapsed) {
+            var ring = rings.pollFirstEntry().getValue();
+            while (!ring.isEmpty()) pending.addFirst(ring.removeLast());
+        }
         collectLoadedChunks();
+        // Bound terrain work even if a jump crosses several rings at once.
+        collapse(start);
         int budget = Math.min(768, pending.size());
-        while (budget-- > 0) {
+        while (budget-- > 0 && System.nanoTime() - start < 3_000_000L) {
             Column column = pending.removeFirst();
             if (!ready(column)) pending.addLast(column);
-            else erase(column);
-            if (System.nanoTime() - start > 3_000_000L) break;
+            else schedule(column);
         }
-        if (seconds >= lastCleanup + 5 || radius == 7 && pending.isEmpty()) {
+        if (advanced && elapsed % 5 == 0) preview(viewers);
+        completed = rings.isEmpty() && pending.isEmpty() && falling.isEmpty();
+        int seconds = progressTicks / 20;
+        if (seconds >= lastCleanup + 5 || completed) {
             if (lastCleanup == 0 || seconds / 30 != lastCleanup / 30) {
-                plugin.getLogger().info("[草台杯] 侵蚀进度 " + seconds + " 秒，半径 " + radius
-                        + "，积压列 " + pending.size() + "，已清 " + removed);
+                plugin.getLogger().info("[草台杯] 侵蚀进度 " + seconds + " 秒，边界半径 "
+                        + (int) Math.floor(plan.halfSize(elapsed)) + "，积压列 " + pending.size() + "，已清 " + removed);
             }
             lastCleanup = seconds;
             for (var entity : plugin.world().getEntities()) {
@@ -235,20 +206,9 @@ final class Erosion {
             }
         }
         maxNanos = Math.max(maxNanos, System.nanoTime() - start);
-        if (radius == 7 && pending.isEmpty()) {
-            completed = true;
-            Logger logger = plugin.getLogger();
-            logger.info("[草台杯] 侵蚀完成：中心 " + centerX + "," + centerZ + " 半径 7，清除 "
+        if (completed) {
+            plugin.getLogger().info("[草台杯] 侵蚀完成：中心 " + centerX + "," + centerZ + " 半径 7，清除 "
                     + removed + " 格，区块 " + loaded.size() + "，单次最大耗时 " + maxNanos / 1_000_000.0 + " ms");
-        }
-    }
-
-    private void enqueue(int ring) {
-        for (int offset = -ring; offset < ring; offset++) {
-            pending.add(new Column(centerX + offset, centerZ - ring));
-            pending.add(new Column(centerX + ring, centerZ + offset));
-            pending.add(new Column(centerX - offset, centerZ + ring));
-            pending.add(new Column(centerX - ring, centerZ - offset));
         }
     }
 
@@ -288,20 +248,41 @@ final class Erosion {
         return true;
     }
 
-    private void erase(Column column) {
+    private void schedule(Column column) {
         World world = plugin.world();
         long key = ((long) (column.x >> 4) << 32) ^ ((column.z >> 4) & 0xffffffffL);
         if (empty.contains(key)) return;
         int top = world.getHighestBlockYAt(column.x, column.z, org.bukkit.HeightMap.WORLD_SURFACE);
         for (int y = top; y >= world.getMinHeight(); y--) {
-            var block = world.getBlockAt(column.x, y, column.z);
-            boolean warned = cracks.remove(block) != null;
+            Block block = world.getBlockAt(column.x, y, column.z);
             if (block.getType().isAir()) continue;
-            if (block.getState(false) instanceof Container container) container.getInventory().clear();
-            if (warned || y == top || events.placed(block)) fall(block, warned);
-            events.removePlaced(block);
-            block.setType(Material.AIR, false);
-            removed++;
+            boolean surface = y == top || events.placed(block) || !visible(block.getRelative(0, 1, 0));
+            int due = column.swept + ThreadLocalRandom.current()
+                    .nextInt(ErosionPlan.MIN_DELAY, ErosionPlan.MAX_DELAY + 1);
+            if (due <= elapsed) erase(block, surface && elapsed - due < 20);
+            else falling.computeIfAbsent(due, unused -> new ArrayDeque<>()).add(new Tile(block, --serial, surface));
         }
+    }
+
+    private void collapse(long start) {
+        while (!falling.isEmpty() && falling.firstKey() <= elapsed) {
+            int due = falling.firstKey();
+            var batch = falling.get(due);
+            while (!batch.isEmpty()) {
+                Tile tile = batch.removeFirst();
+                erase(tile.block(), tile.surface() && elapsed - due < 20);
+                if (System.nanoTime() - start >= 3_000_000L) return;
+            }
+            falling.pollFirstEntry();
+        }
+    }
+
+    private void erase(Block block, boolean surface) {
+        if (block.getType().isAir()) return;
+        if (block.getState(false) instanceof Container container) container.getInventory().clear();
+        if (surface) fall(block);
+        events.removePlaced(block);
+        block.setType(Material.AIR, false);
+        removed++;
     }
 }

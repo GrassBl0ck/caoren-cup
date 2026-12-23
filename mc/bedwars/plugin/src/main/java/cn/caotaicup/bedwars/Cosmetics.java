@@ -4,11 +4,11 @@ import cn.caotaicup.bedwars.BedWarsMatch.Hit;
 import cn.caotaicup.core.CaotaiCupCore;
 import java.time.Duration;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -30,7 +30,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 final class Cosmetics implements Listener {
     private enum Style {
-        FINAL(Material.DIAMOND_SWORD, "终杀", "碎星"),
+        FINAL(Material.DIAMOND_SWORD, "最终击杀", "碎星"),
         BED(Material.RED_BED, "拆床", "落樱"),
         WIN(Material.FIREWORK_ROCKET, "胜利之舞", "环形星轨"),
         TRAIL(Material.ARROW, "投掷拖尾", "青焰"),
@@ -60,6 +60,7 @@ final class Cosmetics implements Listener {
     private final NamespacedKey key;
     private final Map<UUID, Trail> trails = new HashMap<>();
     private int ticks;
+    private long secondBedBeat;
 
     Cosmetics(BedWarsPlugin plugin) {
         this.plugin = plugin;
@@ -79,13 +80,11 @@ final class Cosmetics implements Listener {
         for (Style style : Style.values()) {
             boolean active = selected(player, style);
             var item = new ItemStack(style.icon);
-            item.editMeta(meta -> {
-                meta.itemName(Component.text(style.title + " · " + (active ? style.name : "默认"), NamedTextColor.AQUA));
-                meta.lore(Messages.lore(Component.text("左键切换为" + (active ? "默认" : style.name), NamedTextColor.WHITE),
-                        Component.text("右键预览 · " + style.name, NamedTextColor.GRAY)));
-            });
+            String title = (active ? "◆ " : "") + style.title + " · " + style.name;
+            item.editMeta(meta -> meta.itemName(Component.text(title, active ? NamedTextColor.AQUA : NamedTextColor.WHITE)));
             page.inventory.setItem(19 + style.ordinal(), item);
         }
+        page.inventory.setItem(50, Messages.controls("左键启用，再点恢复默认", "右键预览", "◆ 已启用"));
         player.openInventory(page.inventory);
     }
 
@@ -116,7 +115,7 @@ final class Cosmetics implements Listener {
         Location ahead = player.getEyeLocation().add(player.getEyeLocation().getDirection().multiply(2));
         switch (style) {
             case SOUND -> sound(player, true);
-            case MESSAGE -> Messages.tell(player, "预览：" + player.getName() + " 送对手下班了");
+            case MESSAGE -> Messages.tell(player, "预览： " + player.getName() + " 击败了对手 · 下班了");
             case SHOP -> plugin.events().previewShop(player);
             case FINAL -> player.spawnParticle(Particle.END_ROD, ahead, 22, .4, .6, .4, .05);
             case BED -> player.spawnParticle(Particle.CHERRY_LEAVES, ahead, 24, .8, .5, .8, .05);
@@ -170,10 +169,16 @@ final class Cosmetics implements Listener {
         }
     }
 
+    private void bedBeat(Player viewer, float pitch) {
+        float volume = core.volume(viewer);
+        if (volume > 0) viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASEDRUM, volume, pitch);
+    }
+
     void allBeds(java.util.Set<String> alreadyGone) {
+        secondBedBeat = plugin.gameMillis() + 350;
         for (var viewer : plugin.world().getPlayers()) {
             bedTitle(viewer, "所有床已被摧毁");
-            viewer.playSound(viewer.getLocation(), Sound.ENTITY_WITHER_DEATH, .65f * core.volume(viewer), 1f);
+            bedBeat(viewer, .75f);
             for (var base : plugin.map().bases()) {
                 if (!alreadyGone.contains(base.team())) bedBurst(viewer, base, false);
             }
@@ -183,22 +188,23 @@ final class Cosmetics implements Listener {
     void erosionStarts() {
         for (var viewer : plugin.world().getPlayers()) {
             viewer.showTitle(Title.title(Component.text("虚空侵蚀", NamedTextColor.LIGHT_PURPLE),
-                    Component.text("边界外禁止搭建 · 地面 5 秒后崩塌", NamedTextColor.GOLD)));
+                    Component.text("边界外禁建 · 4～5 秒后崩塌", NamedTextColor.GOLD)));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, .5f * core.volume(viewer), .85f);
         }
     }
 
     void warning(int seconds, boolean beds) {
+        float pitch = beds ? 1f + (5 - seconds) * .22f : (seconds <= 3 ? 1.6f : 1.1f);
         for (var viewer : plugin.world().getPlayers()) {
             viewer.showTitle(Title.title(Component.text(seconds, seconds <= 3 ? NamedTextColor.RED : NamedTextColor.GOLD),
                     Component.text(beds ? "全场毁床" : "虚空侵蚀 · 撤往中岛", NamedTextColor.WHITE),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(750), Duration.ofMillis(150))));
             viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING,
-                    .55f * core.volume(viewer), seconds <= 3 ? 1.6f : 1.1f);
+                    .55f * core.volume(viewer), pitch);
         }
     }
 
-    private Component killLine(Component victim, Component killer, Hit cause, boolean fell) {
+    private Component killLine(Component victim, Component killer, Hit cause, boolean fell, boolean chinese) {
         if (fell && killer != null) {
             String weapon = switch (cause) {
                 case WIND -> "风弹";
@@ -229,7 +235,7 @@ final class Cosmetics implements Listener {
                 case TNT -> "explosion";
                 default -> "generic";
             };
-            return Component.translatable("death.attack." + key, victim);
+            return Component.translatable("death.attack." + key, chinese ? victim.appendSpace() : victim);
         }
         if (cause == Hit.GOLEM || cause == Hit.SILVERFISH) {
             return Component.empty().append(killer).append(Component.text(" 的 "))
@@ -245,6 +251,10 @@ final class Cosmetics implements Listener {
             case FIREBALL -> "fireball";
             default -> "player";
         };
+        if (chinese) {
+            victim = victim.appendSpace();
+            killer = Component.space().append(killer).appendSpace();
+        }
         return Component.translatable("death.attack." + key, victim, killer);
     }
 
@@ -252,20 +262,29 @@ final class Cosmetics implements Listener {
         UUID id = victim.getUniqueId();
         boolean eliminated = plugin.match().participant(id).state() == BedWarsMatch.State.ELIMINATED;
         Player killer = killerId == null ? null : Bukkit.getPlayer(killerId);
-        Component message = killLine(plugin.playerName(id), killerId == null ? null : plugin.playerName(killerId), cause, fell);
-        if (selected(killer, Style.MESSAGE)) message = message.append(Component.text(" · 下班了", NamedTextColor.GOLD));
-        if (eliminated) message = message.append(Component.text("  终杀！", NamedTextColor.AQUA));
-        plugin.announce(message);
+        Component target = plugin.playerName(id);
+        Component source = killerId == null ? null : plugin.playerName(killerId);
+        Component suffix = Component.empty();
+        if (selected(killer, Style.MESSAGE)) suffix = suffix.append(Component.text(" · 下班了", NamedTextColor.GOLD));
+        if (eliminated) suffix = suffix.appendSpace()
+                .append(Component.text("最终击杀", NamedTextColor.AQUA, TextDecoration.BOLD));
+        var standard = killLine(target, source, cause, fell, false).append(suffix);
+        var chinese = killLine(target, source, cause, fell, true).append(suffix);
+        plugin.announce(standard, chinese);
         if (eliminated) plugin.events().announceElimination(id);
+        boolean impact = killerId != null && cause.meleeImpact(fell);
         if (killer != null && killer.getWorld() == plugin.world()) {
             sound(killer, selected(killer, Style.SOUND));
-            killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .8f * core.volume(killer), 1f);
+            if (impact) {
+                killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .8f * core.volume(killer), 1f);
+            }
         }
+        if (!impact && !eliminated) return;
         Location point = victim.getLocation().add(0, 1, 0);
         for (var viewer : plugin.world().getPlayers()) {
             int level = core.visuals(viewer);
             if (level == 0) continue;
-            viewer.spawnParticle(Particle.CRIT, point, level * 14, .36, .52, .36, .3);
+            if (impact) viewer.spawnParticle(Particle.CRIT, point, level * 14, .36, .52, .36, .3);
             if (eliminated) viewer.spawnParticle(selected(killer, Style.FINAL) ? Particle.END_ROD : Particle.FIREWORK,
                     point, level * 12, .35, .5, .35, .07);
         }
@@ -280,6 +299,10 @@ final class Cosmetics implements Listener {
     }
 
     void update() {
+        if (secondBedBeat != 0 && plugin.gameMillis() >= secondBedBeat) {
+            secondBedBeat = 0;
+            for (Player viewer : plugin.world().getPlayers()) bedBeat(viewer, .5f);
+        }
         if (++ticks % 2 != 0) return;
         trails.values().removeIf(trail -> !trail.entity.isValid() || !trail.match.equals(plugin.match().id()));
         for (Trail trail : trails.values()) {
@@ -294,6 +317,7 @@ final class Cosmetics implements Listener {
 
     void clear() {
         ticks = 0;
+        secondBedBeat = 0;
         trails.clear();
     }
 
@@ -305,7 +329,7 @@ final class Cosmetics implements Listener {
             String title = team == null ? "平局" : won ? "胜利" : plugin.menu().label(team) + "获胜";
             var stats = plugin.match().combatStats(viewer.getUniqueId());
             viewer.showTitle(Title.title(Component.text(title, won ? NamedTextColor.GOLD : NamedTextColor.AQUA),
-                    Component.text("击杀 " + stats.kills() + " · 终杀 " + stats.finalKills()
+                    Component.text("击杀 " + stats.kills() + " · 最终击杀 " + stats.finalKills()
                             + " · 拆床 " + plugin.match().brokenBeds(viewer.getUniqueId())),
                     Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofSeconds(1))));
         }

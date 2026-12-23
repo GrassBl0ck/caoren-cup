@@ -91,13 +91,13 @@ final class Administration implements Listener {
 
     private void confirm(Player actor, String title, Consumer<Player> action) {
         var page = new Page(plugin.match(), "确认操作");
-        page.add(22, Material.REDSTONE_BLOCK, title + " · 点击确认", action);
+        page.add(22, Material.REDSTONE_BLOCK, "确认" + title, action);
         actor.openInventory(page.inventory);
     }
 
     private void forceResult(Player actor, String team) {
         if (!plugin.match().forceResult(team)) {
-            Messages.tell(actor, "阵营或对局状态已变化，未调整结果");
+            Messages.tell(actor, "对局状态已变化");
         }
     }
 
@@ -141,9 +141,9 @@ final class Administration implements Listener {
             }
         }
         if (actor != target && core.role(actor).mayRemove(core.role(target))) {
-            page.add(39, Material.OAK_DOOR, "移回大厅", admin -> confirm(admin, "移回大厅：" + target.getName(),
+            page.add(39, Material.OAK_DOOR, "移回大厅", admin -> confirm(admin, "移回大厅： " + target.getName(),
                     a -> remove(a, target, false)));
-            page.add(41, Material.BARRIER, "断开连接", admin -> confirm(admin, "断开连接：" + target.getName(),
+            page.add(41, Material.BARRIER, "断开连接", admin -> confirm(admin, "断开连接： " + target.getName(),
                     a -> remove(a, target, true)));
         }
         actor.openInventory(page.inventory);
@@ -197,7 +197,7 @@ final class Administration implements Listener {
             player.closeInventory();
             if (!player.hasPermission("caotaicup.manage.match") || !plugin.ready() || plugin.match() != page.match
                     || page.phase != page.match.phase()) {
-                Messages.tell(player, "权限或对局状态已变化，请重新打开菜单");
+                Messages.tell(player, "状态已变化，请重开菜单");
                 return;
             }
             action.accept(player);

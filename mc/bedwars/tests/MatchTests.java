@@ -157,6 +157,17 @@ public final class MatchTests {
         check(match.participant(B).state() == ELIMINATED, "no-bed quit cancels pending respawn");
     }
 
+    private static void finishingBlows() {
+        check(BedWarsMatch.Hit.MELEE.meleeImpact(false), "direct melee impact");
+        check(BedWarsMatch.Hit.MACE.meleeImpact(false), "mace impact");
+        for (var cause : BedWarsMatch.Hit.values()) {
+            check(!cause.meleeImpact(true), "no melee impact after void fall: " + cause);
+            if (cause != BedWarsMatch.Hit.MELEE && cause != BedWarsMatch.Hit.MACE) {
+                check(!cause.meleeImpact(false), "no melee impact: " + cause);
+            }
+        }
+    }
+
     private static void voidCredit() {
         BedWarsMatch match = duel();
         match.recordHit(A, B, BedWarsMatch.Hit.ARROW);
@@ -175,6 +186,32 @@ public final class MatchTests {
         match.breakBed(B, "red");
         match.die(A, B);
         check(match.combatStats(B).finalKills() == 1, "final kill recorded once");
+    }
+
+    private static void separateClocks() {
+        long[] game = {0};
+        long[] wall = {1_000_000};
+        BedWarsMatch match = new BedWarsMatch(List.of("red", "blue"), () -> game[0], () -> wall[0]);
+        match.join(A, false);
+        match.join(B, false);
+        match.choose(A, "red");
+        match.choose(B, "blue");
+        check(match.startNow(), "start with independent clocks");
+        match.die(B, A);
+        wall[0] += 60_000;
+        match.tick();
+        check(match.timeline().seconds() == 0 && match.secondsRemaining(B) == 5, "freeze pauses gameplay");
+        game[0] += 5_000;
+        match.tick();
+        check(match.participant(B).state() == ALIVE && match.protectedFromDamage(B), "step advances respawn");
+        match.disconnect(A);
+        match.disconnect(B);
+        game[0] += 900_000;
+        match.tick();
+        check(match.result() == null && match.timeline().seconds() == 905, "sprint does not expire reconnect grace");
+        wall[0] += 600_000;
+        match.tick();
+        check(match.result().reason() == OFFLINE_TIMEOUT, "frozen server still expires real offline grace");
     }
 
     private static void timers() {
@@ -336,16 +373,27 @@ public final class MatchTests {
         int progress = timeline.progress();
         timeline.resetStage();
         check(timeline.progress() == progress, "reset cannot rebuild islands");
-        check(Timeline.radiusAt(100, 1499) == 100 && Timeline.radiusAt(100, 1770) == 7, "safe center");
-        for (int radius : List.of(94, 114, 121)) {
-            check(Timeline.radiusAt(radius, 1769) > 7 && Timeline.radiusAt(radius, 1770) == 7
-                    && Timeline.radiusAt(radius, 1799) == 7, "last ring only at 29:30");
+        for (boolean octagon : List.of(false, true)) {
+            var plan = new ErosionPlan(95, octagon);
+            check(plan.halfSize(0) == 95.5 && plan.halfSize(5300) == 7.5, "border end points");
+            check(plan.sweptAt(7, 7) == ErosionPlan.NEVER && plan.sweptAt(-7, -7) == ErosionPlan.NEVER,
+                    "centre corners remain");
+            check(plan.sweptAt(8, 0) == 5300 && plan.sweptAt(0, -8) + ErosionPlan.MAX_DELAY == 5400,
+                    "last ring cleared by 29:30");
+            for (int r = 8; r <= 96; r++) {
+                check(plan.sweptAt(r, 0) == plan.sweptAt(0, -r), "mirrored axes");
+                check(plan.sweptAt(r, r) <= plan.sweptAt(r, 0), "corners swept no later than axes");
+                check(plan.sweptAt(r, 0) < plan.sweptAt(r - 1, 0), "continuous shrink");
+            }
+            check(plan.sweptAt(50, 49) == plan.sweptAt(-49, 50), "diagonal symmetry");
+            if (octagon) {
+                check(plan.sweptAt(8, 8) < plan.sweptAt(8, 0), "last diagonal touches before square");
+                check(Math.abs(plan.sweptAt(71, 0) - plan.sweptAt(51, -48)) < 100, "windmill homes within 5s");
+                check(plan.corner(0) < plan.halfSize(0) && plan.corner(5300) == 7.5, "octagon to square");
+            } else {
+                check(plan.sweptAt(50, 49) == plan.sweptAt(50, 0), "vanilla square");
+            }
         }
-        for (int second = 1500; second <= 1765; second++) {
-            check(Timeline.boundaryAt(115, second) == Timeline.radiusAt(115, second + 5),
-                    "five seconds between border and collapse");
-        }
-        check(Timeline.boundaryAt(115, 1765) == 7 && Timeline.radiusAt(115, 1765) > 7, "final grace");
         check(!timeline.setRemaining(301), "cannot extend past stage start");
         timeline.jump(1800);
         game.tick();
@@ -372,8 +420,10 @@ public final class MatchTests {
         lossOfBed();
         reconnect();
         respawn();
+        finishingBlows();
         voidCredit();
         timers();
+        separateClocks();
         management();
         System.out.println("PASS: " + checks + " BedWars checks");
     }

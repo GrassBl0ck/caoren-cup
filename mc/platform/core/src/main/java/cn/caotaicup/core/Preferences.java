@@ -93,11 +93,11 @@ final class Preferences implements Listener {
             return;
         }
         var page = new Page();
-        page.button(10, Material.NOTE_BLOCK, "音效：" + config.getInt("effects", 100) + "% · 左减右加");
+        page.button(10, Material.NOTE_BLOCK, "音效： " + config.getInt("effects", 100) + "% · 左减右加");
         page.button(29, Material.SPYGLASS, "视觉效果：" + config.getString("visual", "完整"));
         page.button(31, Material.FIREWORK_ROCKET, "庆祝：" + toggle(config, "celebrate"));
-        page.button(46, Material.SUNFLOWER, "标准 · 完整视觉");
-        page.button(52, Material.FEATHER, "精简 · 减少视觉，保留音效设置");
+        page.button(46, Material.SUNFLOWER, "标准视觉");
+        page.button(52, Material.FEATHER, "精简视觉");
         page.button(49, Material.MILK_BUCKET, "恢复默认");
         player.openInventory(page.inventory);
     }

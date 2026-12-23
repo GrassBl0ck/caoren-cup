@@ -65,7 +65,7 @@ final class BaseSupplies implements Listener {
 
     void start() {
         seconds = 0;
-        nextSecond = System.nanoTime() + 1_000_000_000L;
+        nextSecond = plugin.gameMillis() + 1_000;
         for (var base : plugin.map().bases()) {
             String bed = base.bed(plugin.world()).getType().name();
             wool.put(base.team(), Material.valueOf(bed.replace("_BED", "_WOOL")));
@@ -100,8 +100,8 @@ final class BaseSupplies implements Listener {
     }
 
     void tick() {
-        if (System.nanoTime() < nextSecond) return;
-        nextSecond += 1_000_000_000L;
+        if (plugin.gameMillis() < nextSecond) return;
+        nextSecond += 1_000;
         seconds++;
         for (var forge : forges) {
             if (!events.inside(forge.location)) continue;

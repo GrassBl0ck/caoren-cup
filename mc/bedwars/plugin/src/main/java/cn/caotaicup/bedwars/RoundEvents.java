@@ -77,6 +77,8 @@ final class RoundEvents implements Listener {
         countdowns.remove(id);
     }
 
+    void pauseBoundary() { erosion.pause(); }
+
     void stopCombat() {
         erosion.clear();
         utilities.clear();
@@ -87,7 +89,9 @@ final class RoundEvents implements Listener {
     void announceElimination(UUID id) {
         String team = plugin.match().participant(id).team();
         if (team != null && !plugin.match().contending(team)) {
-            plugin.announce(Component.empty().append(plugin.teamName(team)).append(Component.text(" 已被淘汰")));
+            plugin.announce(Component.empty()
+                    .append(Component.text("☠ ", net.kyori.adventure.text.format.NamedTextColor.DARK_RED))
+                    .append(plugin.teamName(team)).append(Component.text("已淘汰")));
         }
     }
 
@@ -263,7 +267,7 @@ final class RoundEvents implements Listener {
             if (alive(player) && player.getY() < plugin.map().buildMin()) voidDeath(player);
         }
         if (plugin.match().phase() != PLAYING) return;
-        erosion.tick(timeline.progress());
+        erosion.tick(timeline.progressTicks());
         supplies.tick();
         upgrades.tick();
         utilities.tick();
@@ -446,7 +450,10 @@ final class RoundEvents implements Listener {
         if (hand == Material.MACE) return Hit.MACE;
         if (hand == Material.TRIDENT) return Hit.TRIDENT;
         if (hand.name().endsWith("_SPEAR")) return Hit.SPEAR;
-        return Hit.MELEE;
+        return switch (hit.getCause()) {
+            case ENTITY_ATTACK, ENTITY_SWEEP_ATTACK -> Hit.MELEE;
+            default -> Hit.OTHER;
+        };
     }
 
     private static Hit environmental(EntityDamageEvent.DamageCause cause) {
@@ -511,7 +518,7 @@ final class RoundEvents implements Listener {
                 syncBeds();
                 plugin.cosmetics().broken(player, base);
                 plugin.announce(Component.empty().append(plugin.playerName(player.getUniqueId()))
-                        .append(Component.text(" 摧毁了 ")).append(plugin.teamName(base.team())).append(Component.text(" 的床")));
+                        .append(Component.text(" 摧毁了")).append(plugin.teamName(base.team())).append(Component.text("的床")));
                 return;
             }
         }

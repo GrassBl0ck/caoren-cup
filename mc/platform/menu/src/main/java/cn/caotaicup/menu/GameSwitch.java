@@ -125,9 +125,9 @@ final class GameSwitch implements Listener {
             }
             if (!page.confirm) {
                 var confirm = new Page(page.source, page.state, true);
-                confirm.add(13, Material.PAPER, "游戏服全员先回厅再跟随，原大厅玩家不动", null);
+                confirm.add(13, Material.PAPER, "仅游戏服玩家跟随", null);
                 confirm.add(22, Material.REDSTONE_BLOCK,
-                        "确认切换至" + board.modes().get(target) + " · 进行中的对局将中止，不记战绩", target);
+                        "确认切换至" + board.modes().get(target) + " · 进行中切换将中止且不计战绩", target);
                 confirm.add(26, Material.BARRIER, "取消", "");
                 player.openInventory(confirm.inventory);
             } else if (menu.canTravel(player)) {

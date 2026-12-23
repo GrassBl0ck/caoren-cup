@@ -127,7 +127,6 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             player.getInventory().setItem(0, icon(Material.COMPASS, "选择游戏"));
             player.getInventory().setHeldItemSlot(0);
             player.setFoodLevel(20);
-            player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "原版即可游玩。Noxesium 为可选增强，不需要降级安装。"));
         } catch (Exception error) {
             getLogger().log(Level.SEVERE, "[草台杯] 玩家进入大厅失败", error);
             player.kick(CaotaiCupCore.notice(NamedTextColor.GREEN, "无法安全进入大厅"));
@@ -139,12 +138,14 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         var games = new Games(menu.currentGame());
         boolean ready = java.nio.file.Files.isRegularFile(java.nio.file.Path.of(
                 System.getProperty("caotaicup.control", getDataFolder().getPath()), "game.ready"));
-        games.inventory.setItem(22, icon(Material.RED_BED, games.label + " · " + (ready ? "点击进入" : "点击启动并进入")));
+        games.inventory.setItem(22, icon(Material.RED_BED, games.label + (ready ? "" : " · 启动并进入")));
         if (player.hasPermission("caotaicup.manage.kick")) {
             games.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "大厅管理"));
         }
         LEGACY.forEach((slot, name) -> games.inventory.setItem(slot, icon(Material.GRAY_DYE, name + " · 未适配")));
-        games.inventory.setItem(49, icon(Material.COMPARATOR, "个人设置"));
+        var settings = icon(Material.COMPARATOR, "个人设置");
+        settings.editMeta(meta -> meta.lore(java.util.List.of(Component.text("可选增强： Noxesium", NamedTextColor.GRAY))));
+        games.inventory.setItem(49, settings);
         player.openInventory(games.inventory);
     }
 
@@ -159,7 +160,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             page.targets.put(slot, target.getUniqueId());
             page.inventory.setItem(slot++, icon(Material.PLAYER_HEAD, target.getName() + " · 断开连接"));
         }
-        if (slot == 0) page.inventory.setItem(22, icon(Material.PAPER, "大厅中没有可管理的玩家"));
+        if (slot == 0) page.inventory.setItem(22, icon(Material.PAPER, "暂无可管理玩家"));
         actor.openInventory(page.inventory);
     }
 
@@ -186,7 +187,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         } else if (slot == 22) {
             actor.closeInventory();
             if (!menu.connected(target)) {
-                actor.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "跨服入口尚未就绪，未移出玩家"));
+                actor.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "入口未就绪，未移出玩家"));
                 return;
             }
             menu.eject(target);

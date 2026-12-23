@@ -42,19 +42,21 @@ final class TeamUpgrades implements Listener {
     private int ticks;
 
     private static final class Recall {
-        final long deadline = System.nanoTime() + 8_000_000_000L;
+        final long deadline;
         long sneakingSince;
+
+        Recall(long now) { deadline = now + 8_000; }
     }
 
     private static final class Page implements InventoryHolder {
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("团队强化与陷阱"));
         private final TeamState state;
-        private final Player viewer;
+        private final UUID owner;
         private TeamState.Ticket confirming;
 
-        Page(TeamState state, Player viewer) {
+        Page(TeamState state, UUID owner) {
+            this.owner = owner;
             this.state = state;
-            this.viewer = viewer;
         }
         @Override public Inventory getInventory() { return inventory; }
 
@@ -66,10 +68,9 @@ final class TeamUpgrades implements Listener {
 
         void offer(int slot, Material icon, String title, int cost, String detail) {
             button(slot, icon, title);
-            int missing = cost - ItemShop.balance(viewer, Material.DIAMOND);
             var effect = Component.text(detail, NamedTextColor.AQUA);
             inventory.getItem(slot).editMeta(meta -> meta.lore(cost > 0
-                    ? Messages.lore(Messages.price(Material.DIAMOND, cost, missing), effect)
+                    ? Messages.lore(Messages.amount(Material.DIAMOND, cost), effect)
                     : Messages.lore(effect)));
         }
     }
@@ -141,8 +142,8 @@ final class TeamUpgrades implements Listener {
                     : "升至 " + (page.state.level(upgrade) + 1) + " 级");
             int next = Math.min(page.state.level(upgrade) + 1, upgrade.prices.length);
             String detail = switch (upgrade) {
-                case SHARP -> "全队剑与斧获得锋利 I";
-                case ARMOR -> "全身护甲保护 " + next;
+                case SHARP -> "剑、斧锋利 I";
+                case ARMOR -> "护甲保护 " + next;
                 case MINER -> "镐、斧与剪刀效率 +" + next;
                 case FORGE -> switch (next) {
                     case 1 -> "铁金产量 ×1.5";
@@ -160,20 +161,22 @@ final class TeamUpgrades implements Listener {
         for (var trap : TeamState.Trap.values()) {
             String state = !bed ? " · 床已毁" : price == 0 ? " · 队列已满" : "";
             String detail = switch (trap) {
-                case COUNTER -> "基地内队友速度额外 +1、急迫 II，持续 15 秒";
-                case FATIGUE -> "入侵者挖掘疲劳 I，持续 3 秒";
-                case LIGHTNING -> "造成 6 点基础伤害并解除隐身";
-                case WIND -> "从床向外击退入侵者，不造成伤害";
-                case RECALL -> "基地外队友可在 8 秒内连续潜行 2 秒回家";
-                case ALARM -> "入侵者发光 15 秒，不解除隐身";
+                case COUNTER -> "基地内速度 +1 · 急迫 II · 15 秒";
+                case FATIGUE -> "挖掘疲劳 I · 3 秒";
+                case LIGHTNING -> "解除隐身";
+                case WIND -> "将入侵者推离床";
+                case RECALL -> "8 秒内潜行 2 秒回家";
+                case ALARM -> "入侵者发光 15 秒";
             };
             page.offer(28 + trap.ordinal(), TRAPS.get(trap.ordinal()), trap.title + state,
                     bed ? price : 0, detail);
         }
         var queue = page.state.queue();
         for (int i = 0; i < queue.size(); i++) {
-            var trap = queue.get(i).trap();
-            page.button(QUEUE.get(i), TRAPS.get(trap.ordinal()), (i + 1) + " · " + trap.title + " · 购买者可移除");
+            var ticket = queue.get(i);
+            var trap = ticket.trap();
+            String action = ticket.buyer().equals(page.owner) ? " · 移除" : "";
+            page.button(QUEUE.get(i), TRAPS.get(trap.ordinal()), (i + 1) + " · " + trap.title + action);
         }
     }
 
@@ -183,7 +186,7 @@ final class TeamUpgrades implements Listener {
         Player player = event.getPlayer();
         if (!events.alive(player) || event.getHand() != EquipmentSlot.HAND) return;
         var team = side(player);
-        var page = new Page(teams.get(team), player);
+        var page = new Page(teams.get(team), player.getUniqueId());
         render(page, team);
         player.openInventory(page.inventory);
     }
@@ -217,13 +220,27 @@ final class TeamUpgrades implements Listener {
                     Messages.purchased(plugin, player);
                     notifyTeam(team, Component.text(offer.title + "已升至 ")
                             .append(Messages.level(page.state.level(offer))).append(Component.text(" 级")));
-                } else reject(player, page.state.price(offer), "已满级或队友已购买");
+                } else if (page.state.price(offer) == 0) {
+                    Messages.rejected(plugin, player, Component.text("已满级"));
+                } else if (quote != page.state.level(offer)) {
+                    Messages.rejected(plugin, player, Component.text("队友已升级"));
+                } else {
+                    Messages.insufficient(plugin, player);
+                }
             } else if (slot >= 28 && slot < 34) {
                 var trap = TeamState.Trap.values()[slot - 28];
                 if (plugin.match().beds().contains(team) && page.state.buy(buyer, trap, quote, pay)) {
                     Messages.purchased(plugin, player);
                     notifyTeam(team, "已布置" + trap.title);
-                } else reject(player, page.state.nextPrice(), "请检查床和陷阱空槽");
+                } else if (!plugin.match().beds().contains(team)) {
+                    Messages.rejected(plugin, player, Component.text("床已毁"));
+                } else if (page.state.nextPrice() == 0) {
+                    Messages.rejected(plugin, player, Component.text("陷阱已满"));
+                } else if (page.state.nextPrice() != quote) {
+                    Messages.rejected(plugin, player, Component.text("价格已变化"));
+                } else {
+                    Messages.insufficient(plugin, player);
+                }
             } else if (QUEUE.contains(slot) && QUEUE.indexOf(slot) < currentQueue.size()) {
                 var ticket = currentQueue.get(QUEUE.indexOf(slot));
                 if (ticket.buyer().equals(buyer)) page.confirming = ticket;
@@ -231,11 +248,6 @@ final class TeamUpgrades implements Listener {
             }
             render(page, team);
         });
-    }
-
-    private void reject(Player player, int cost, String reason) {
-        int missing = cost - ItemShop.balance(player, Material.DIAMOND);
-        Messages.rejected(plugin, player, missing > 0 ? Messages.shortage(Material.DIAMOND, missing) : Component.text(reason));
     }
 
     static void enchant(ItemStack item, Enchantment type, int level) {
@@ -285,11 +297,11 @@ final class TeamUpgrades implements Listener {
     }
 
     void milk(Player player) {
-        immuneUntil.put(player.getUniqueId(), System.nanoTime() + 30_000_000_000L);
+        immuneUntil.put(player.getUniqueId(), plugin.gameMillis() + 30_000);
     }
 
     boolean immune(Player player) {
-        return immuneUntil.getOrDefault(player.getUniqueId(), 0L) > System.nanoTime();
+        return immuneUntil.getOrDefault(player.getUniqueId(), 0L) > plugin.gameMillis();
     }
 
     private void buff(Player player, PotionEffectType type, int level, int ticks) {
@@ -326,11 +338,11 @@ final class TeamUpgrades implements Listener {
         UUID id = player.getUniqueId();
         var window = recalls.get(id);
         if (window == null) return;
-        long now = System.nanoTime();
+        long now = plugin.gameMillis();
         if (now >= window.deadline) recalls.remove(id);
         else if (!player.isSneaking()) window.sneakingSince = 0;
         else if (window.sneakingSince == 0) window.sneakingSince = now;
-        else if (now - window.sneakingSince >= 2_000_000_000L && player.teleport(home.spawn(plugin.world()))) {
+        else if (now - window.sneakingSince >= 2_000 && player.teleport(home.spawn(plugin.world()))) {
             player.setFallDistance(0);
             recalls.remove(id);
         }
@@ -356,8 +368,8 @@ final class TeamUpgrades implements Listener {
                     if (!events.alive(defender) || !base.team().equals(side(defender))) continue;
                     boolean inside = base.contains(defender.getLocation());
                     if (trap == TeamState.Trap.RECALL && !inside) {
-                        recalls.put(defender.getUniqueId(), new Recall());
-                        Messages.tell(defender, "8 秒内连续潜行 2 秒可回到基地");
+                        recalls.put(defender.getUniqueId(), new Recall(plugin.gameMillis()));
+                        Messages.tell(defender, "8 秒内潜行 2 秒回家");
                     } else if (trap == TeamState.Trap.COUNTER && inside) {
                         var speed = defender.getPotionEffect(PotionEffectType.SPEED);
                         int next = speed == null ? 1 : speed.getAmplifier() + 2;

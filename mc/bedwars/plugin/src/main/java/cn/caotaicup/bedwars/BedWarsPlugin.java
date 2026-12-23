@@ -49,6 +49,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private boolean loadingSelection;
     private boolean failed;
     private int lastCountdown;
+    private long gameMillis;
     private long celebrationEnd;
     private CompletableFuture<Void> transition;
 
@@ -145,7 +146,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             arena = null;
             map = next;
             lastCountdown = 0;
-            announce("已清空选队和准备，正在切换至 " + map.id() + " · " + map.bases().size() + " 队");
+            announce("选队和准备已重置 · " + map.id() + " · " + map.bases().size() + " 队");
         } catch (IOException error) {
             fail(error);
         }
@@ -154,7 +155,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private void prepare() throws IOException {
         if (!loadingSelection) {
             match = new BedWarsMatch(map.bases().stream().map(ArenaMap.Base::team).toList(),
-                    () -> System.nanoTime() / 1_000_000);
+                    this::gameMillis, () -> System.nanoTime() / 1_000_000);
         }
         arena = new ArenaWorld(this, waiting.getWorld(), match.id(), folders.get(map.id()));
         transition = arena.prepare();
@@ -182,7 +183,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             rotation.remove(player.getUniqueId());
             teamChat.remove(player.getUniqueId());
             menu.equip(player);
-            Messages.tell(player, watching ? "已切换为旁观，本局不参与准备" : "已加入等待，请重新选队");
+            Messages.tell(player, watching ? "已切换为旁观" : "请重新选队");
         }
     }
     Location waiting() { return waiting.clone(); }
@@ -208,7 +209,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             }
             teamChat.add(id);
         }
-        Messages.tell(player, teamChat.contains(id) ? "已切到团队聊天，! 临时发全局" : "已切到全局聊天");
+        Messages.tell(player, teamChat.contains(id) ? "团队聊天 · ! 发全局" : "全局聊天");
     }
 
     private boolean sendTeam(Player player, String text) {
@@ -219,7 +220,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             return true;
         }
         var component = Messages.line(NamedTextColor.YELLOW, Component.text("[团队] ")
-                .append(playerName(player.getUniqueId())).append(Component.text("：" + text)));
+                .append(playerName(player.getUniqueId())).append(Component.text(" » " + text)));
         for (var member : members.values()) {
             var target = match.participant(member.getUniqueId());
             if (team.equals(target.team()) && target.state() != BedWarsMatch.State.REMOVED
@@ -234,6 +235,13 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
 
     void announce(Component message) {
         Messages.announce(members.values(), message);
+    }
+
+    void announce(Component standard, Component chinese) {
+        for (var viewer : members.values()) {
+            Component body = viewer.locale().getLanguage().equals("zh") ? chinese : standard;
+            viewer.sendMessage(Messages.line(NamedTextColor.RED, body));
+        }
     }
 
     Component playerName(UUID id) {
@@ -259,7 +267,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         try {
             snapshots.restore(player);
             if (failed) {
-                player.kick(Messages.personal("地图尚未就绪，请稍后再试"));
+                player.kick(Messages.personal("地图加载中"));
                 return;
             }
             snapshots.capture(player);
@@ -319,9 +327,15 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    long gameMillis() { return gameMillis; }
+
     private void pulse() {
         if (failed) return;
         try {
+            // Bukkit still invokes scheduled tasks during /tick freeze. Count only
+            // simulated ticks, including individual steps and every sprint tick.
+            boolean advancing = Bukkit.getServerTickManager().isRunningNormally();
+            if (advancing) gameMillis += 50;
             if (transition != null) {
                 if (!transition.isDone()) return;
                 transition.join();
@@ -343,7 +357,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                 }
                 getLogger().info("[草台杯] 已就绪 " + map.id() + " " + match.id());
             }
-            match.tick();
+            match.tick(); // The reconnect timeout still runs on wall time while frozen.
+            if (!advancing && match.phase() != ENDED) {
+                events.pauseBoundary();
+                return;
+            }
             if (match.phase() == ENDED) {
                 conclude();
                 return;
@@ -408,11 +426,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                 announce(Component.text(forced ? "指定结果：" : "").append(outcome)
                         .append(Component.text(result.recordStats() ? "！" : "，本局不计战绩")));
             }
-            celebrationEnd = System.nanoTime() + (normal ? 60_000_000_000L : 0L);
+            celebrationEnd = gameMillis + (normal ? 60_000L : 0L);
             for (Player player : members.values()) events.watch(player);
         }
-        if (System.nanoTime() < celebrationEnd) {
-            cosmetics.celebrate(match.result().winningTeam());
+        if (gameMillis < celebrationEnd) {
+            if (Bukkit.getServerTickManager().isRunningNormally()) cosmetics.celebrate(match.result().winningTeam());
             return;
         }
         if (!history.saved() || getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).switching()) return;
@@ -441,7 +459,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     }
 
     void skipCelebration() {
-        if (celebrationEnd != 0) celebrationEnd = System.nanoTime();
+        if (celebrationEnd != 0) celebrationEnd = gameMillis;
     }
 
     void fail(Exception error) {

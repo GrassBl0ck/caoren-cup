@@ -117,7 +117,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
         var stats = data.totals;
         page.icon(4, Material.BOOK, "累计战绩 · 最近 50 局",
                 stats.wins() + " 胜 · " + stats.losses() + " 负 · " + stats.draws() + " 平",
-                "击杀 " + stats.kills() + " · 终杀 " + stats.finals() + " · 拆床 " + stats.beds(),
+                "击杀 " + stats.kills() + " · 最终击杀 " + stats.finals() + " · 拆床 " + stats.beds(),
                 "死亡 " + stats.deaths() + " · 最终死亡 " + stats.finalDeaths() + " · 虚空 " + stats.voids(),
                 "资源 " + stats.loot() + " · 放置 " + stats.placed() + " · 挖掘 " + stats.mined(),
                 "火球 " + stats.fireballs() + " · TNT " + stats.tnt() + " · 无床 " + stats.bedless() + " 秒");
@@ -133,7 +133,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
                 };
                 page.icon(9 + i - page.offset, Material.FILLED_MAP, game.map() + " · " + outcome,
                         TIME.format(Instant.ofEpochMilli(game.ended())),
-                        "击杀 " + game.kills() + " · 终杀 " + game.finals() + " · 拆床 " + game.beds());
+                        "击杀 " + game.kills() + " · 最终击杀 " + game.finals() + " · 拆床 " + game.beds());
             }
             if (page.offset > 0) page.icon(45, Material.ARROW, "上一页");
             if (page.offset + 36 < data.recent.size()) page.icon(53, Material.ARROW, "下一页");
@@ -143,7 +143,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
             for (int i = 0; i < data.leaders.size(); i++) {
                 var row = data.leaders.get(i);
                 page.icon(10 + i / 5 * 9 + i % 5, Material.NAME_TAG,
-                        (i + 1) + " · " + row.name(), ranking.label + "：" + row.value());
+                        (i + 1) + " · " + row.name(), ranking.label + "： " + row.value());
             }
             page.icon(45, Material.ARROW, "上一榜");
             page.icon(49, Material.GOLD_INGOT, ranking.label + "榜 · 返回战绩");

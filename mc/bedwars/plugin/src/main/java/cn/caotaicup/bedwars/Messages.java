@@ -7,6 +7,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
@@ -54,18 +55,26 @@ final class Messages {
         return Component.text(count, unit.color()).appendSpace().append(unit);
     }
 
-    static Component shortage(Material type, int count) {
-        return Component.text("还差 ", WHITE).append(amount(type, count));
+    static Component price(Material type, int cost) {
+        return cost == 0 ? Component.text("已满级", GRAY) : amount(type, cost);
     }
 
-    static Component price(Material type, int cost, int missing) {
-        if (cost == 0) return Component.text("已满级", GRAY);
-        Component label = amount(type, cost);
-        return missing <= 0 ? label : label.append(Component.text(" · ", DARK_GRAY)).append(shortage(type, missing));
+    static void insufficient(BedWarsPlugin plugin, Player buyer) {
+        rejected(plugin, buyer, Component.text("资源不足"));
     }
 
     static List<Component> lore(Component... lines) {
         return java.util.Arrays.stream(lines).map(line -> line.decoration(TextDecoration.ITALIC, false)).toList();
+    }
+
+    static ItemStack controls(String... actions) {
+        var book = new ItemStack(Material.BOOK);
+        book.editMeta(meta -> {
+            meta.itemName(Component.text("操作说明", AQUA));
+            meta.lore(lore(java.util.Arrays.stream(actions)
+                    .map(action -> Component.text(action, WHITE)).toArray(Component[]::new)));
+        });
+        return book;
     }
 
     static void purchased(BedWarsPlugin plugin, Player buyer) {

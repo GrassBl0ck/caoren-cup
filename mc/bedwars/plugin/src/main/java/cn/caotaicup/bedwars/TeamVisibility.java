@@ -178,7 +178,7 @@ final class TeamVisibility {
         };
         var stats = match.combatStats(id);
         display.line(line++, life + " · 拆床 " + match.brokenBeds(id), NamedTextColor.AQUA);
-        display.line(line, "击杀 " + stats.kills() + " · 终杀 " + stats.finalKills(), NamedTextColor.WHITE);
+        display.line(line, "击杀 " + stats.kills() + " · 最终击杀 " + stats.finalKills(), NamedTextColor.WHITE);
         boolean eroding = stage == 6 && seconds < 1770;
         boolean show = match.phase() == BedWarsMatch.Phase.PLAYING && stage >= 4 && stage < Timeline.ENDS.size()
                 && (eroding || remaining <= 60);

@@ -10,28 +10,15 @@ final class Timeline {
     private static final List<Integer> ALERTS = List.of(1140, 1170, 1190, 1440, 1470, 1490);
     private final LongSupplier clock;
     private long origin;
-    private int highWater;
+    private int highWaterTicks;
     private int delivered;
 
     Timeline(LongSupplier clock) { this.clock = clock; }
 
     void start() {
         origin = clock.getAsLong();
-        highWater = 0;
+        highWaterTicks = 0;
         delivered = 0;
-    }
-
-    static final int GRACE = 5;
-
-    static int boundaryAt(int startRadius, int seconds) {
-        int duration = 270 - GRACE;
-        int elapsed = Math.clamp(seconds - 1500, 0, duration);
-        if (elapsed == duration) return 7;
-        return Math.max(8, startRadius - (int) Math.ceil((startRadius - 7) * elapsed / (double) duration));
-    }
-
-    static int radiusAt(int startRadius, int seconds) {
-        return boundaryAt(startRadius, seconds - GRACE);
     }
 
     int seconds() {
@@ -39,8 +26,13 @@ final class Timeline {
     }
 
     int progress() {
-        highWater = Math.max(highWater, seconds());
-        return highWater;
+        return progressTicks() / 20;
+    }
+
+    int progressTicks() {
+        int current = (int) Math.clamp((clock.getAsLong() - origin) / 50, 0, 36_000);
+        highWaterTicks = Math.max(highWaterTicks, current);
+        return highWaterTicks;
     }
 
     long end() { return origin + 1_800_000; }

@@ -60,6 +60,7 @@ public final class BedWarsMatch {
 
     private final UUID id = UUID.randomUUID();
     private final LongSupplier clock;
+    private final LongSupplier offlineClock;
     private List<String> teams;
     private final Map<UUID, Player> players = new LinkedHashMap<>();
     private final Set<String> beds = new HashSet<>();
@@ -71,6 +72,11 @@ public final class BedWarsMatch {
     private Result result;
 
     public BedWarsMatch(List<String> teams, LongSupplier clock) {
+        this(teams, clock, clock);
+    }
+
+    BedWarsMatch(List<String> teams, LongSupplier clock, LongSupplier offlineClock) {
+        this.offlineClock = Objects.requireNonNull(offlineClock);
         this.teams = List.copyOf(teams);
         this.clock = Objects.requireNonNull(clock);
         timeline = new Timeline(clock);
@@ -168,7 +174,11 @@ public final class BedWarsMatch {
 
     enum Hit {
         MELEE, ARROW, TRIDENT, SPEAR, MACE, FIREBALL, TNT, WIND, EGG, GOLEM, SILVERFISH,
-        FALL, VOID, FIRE, DROWN, LIGHTNING, SUFFOCATION, OTHER
+        FALL, VOID, FIRE, DROWN, LIGHTNING, SUFFOCATION, OTHER;
+
+        boolean meleeImpact(boolean fell) {
+            return !fell && (this == MELEE || this == MACE);
+        }
     }
 
     String playerName(UUID id) {
@@ -492,7 +502,7 @@ public final class BedWarsMatch {
         } else if (online) {
             offlineEnd = Long.MAX_VALUE;
         } else if (offlineEnd == Long.MAX_VALUE) {
-            offlineEnd = clock.getAsLong() + OFFLINE_LIMIT;
+            offlineEnd = offlineClock.getAsLong() + OFFLINE_LIMIT;
         }
     }
 
@@ -501,9 +511,11 @@ public final class BedWarsMatch {
         if (phase == Phase.COUNTDOWN && now >= countdownEnd) startNow();
         if (phase != Phase.PLAYING) return;
 
-        // Compare deadlines, not callback order: a delayed tick can cross both.
+        // Only compare absolute deadlines on the same time base. When simulation
+        // is stepped, a simultaneous natural finish takes precedence over timeout.
         long matchEnd = timeline.end();
-        if (now >= offlineEnd && offlineEnd < matchEnd) {
+        if (offlineEnd != Long.MAX_VALUE && offlineClock.getAsLong() >= offlineEnd
+                && (now < matchEnd || clock == offlineClock && offlineEnd < matchEnd)) {
             finish(Reason.OFFLINE_TIMEOUT, null);
             return;
         }

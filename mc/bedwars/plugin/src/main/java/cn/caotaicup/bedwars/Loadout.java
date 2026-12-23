@@ -170,7 +170,7 @@ final class Loadout {
         Material payment = armor == 0 ? IRON_INGOT : armor == 1 ? GOLD_INGOT : EMERALD;
         offers.add(new Catalog.Offer("armor", ARMOR, ARMOR_NAMES[next] + "护腿和靴子",
                 Catalog.durable(Material.valueOf(ARMOR_TYPES[next] + "_LEGGINGS")), payment, armorCost));
-        offers.add(new Catalog.Offer("shears", TOOLS, "永久剪刀", tool("shears", 1), IRON_INGOT, shears ? 0 : 20));
+        offers.add(new Catalog.Offer("shears", TOOLS, "剪刀", tool("shears", 1), IRON_INGOT, shears ? 0 : 20));
         offers.add(nextTool("pick", pick, PICK_NAMES));
         offers.add(nextTool("axe", axe, AXE_NAMES));
         return offers;

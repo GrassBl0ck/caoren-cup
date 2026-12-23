@@ -118,7 +118,7 @@ public final class CaotaiCupProxy {
             if (data.length == 0 || data.length > 2048 || backend.getServer() != lobby && backend.getServer() != game) return;
             String text = new String(data, java.nio.charset.StandardCharsets.UTF_8).strip();
             if (text.isBlank() || text.codePoints().anyMatch(Character::isISOControl)) return;
-            Component broadcast = notice(NamedTextColor.RED, "[全局] " + player.getUsername() + "：" + text);
+            Component broadcast = notice(NamedTextColor.RED, "[全局] " + player.getUsername() + " » " + text);
             proxy.getAllPlayers().forEach(recipient -> recipient.sendMessage(broadcast));
             return;
         }
@@ -212,7 +212,7 @@ public final class CaotaiCupProxy {
     private void returnGroup(Rotation change) {
         change.step = Step.RETURNING;
         Component broadcast = notice(NamedTextColor.RED, "正在切换至" + board.modes().get(change.target)
-                + "，游戏服全员先回大厅，原大厅玩家不跟随");
+                + "，仅游戏服玩家跟随");
         proxy.getAllPlayers().forEach(player -> player.sendMessage(broadcast));
         for (Player player : java.util.List.copyOf(change.followers.values())) {
             if (at(player, game)) connect(player, lobby);
@@ -232,7 +232,7 @@ public final class CaotaiCupProxy {
             return;
         }
         Component broadcast = notice(NamedTextColor.RED, board.modes().get(change.target)
-                + "已就绪，原游戏服玩家正在进入");
+                + "已就绪");
         proxy.getAllPlayers().forEach(player -> player.sendMessage(broadcast));
         for (Player player : java.util.List.copyOf(change.followers.values())) {
             if (player.isActive() && proxy.getPlayer(player.getUniqueId()).orElse(null) == player
@@ -242,7 +242,7 @@ public final class CaotaiCupProxy {
 
     private void advanceSwitch(Rotation change) throws IOException {
         if (System.nanoTime() >= change.deadline) {
-            finishSwitch(change, "玩法切换超时，不再自动带队，请在大厅重新选择");
+            finishSwitch(change, "切换超时，请重新选择");
             return;
         }
         if (change.step == Step.APPROVING) {
@@ -270,7 +270,7 @@ public final class CaotaiCupProxy {
         }
         String result = board.read("switch.result");
         if (result.equals(change.id + " failed")) {
-            finishSwitch(change, "目标玩法启动失败，已留在大厅，请重新选择");
+            finishSwitch(change, "启动失败，请重新选择");
         } else if (result.startsWith(change.id + " ok ")) {
             var slot = board.current();
             if (slot.mode().equals(change.target) && result.equals(change.id + " ok " + slot.epoch())

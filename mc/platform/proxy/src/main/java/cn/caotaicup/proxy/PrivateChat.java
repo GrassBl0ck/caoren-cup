@@ -34,7 +34,7 @@ final class PrivateChat implements SimpleCommand {
         String[] args = invocation.arguments();
         boolean reply = "r".equalsIgnoreCase(invocation.alias());
         if (args.length < (reply ? 1 : 2)) {
-            tell(from, reply ? "用法：/r 内容" : "用法：/msg 玩家 内容");
+            tell(from, reply ? "用法： /r 内容" : "用法： /msg 玩家 内容");
             return;
         }
         UUID sender = from.getUniqueId();
@@ -50,8 +50,8 @@ final class PrivateChat implements SimpleCommand {
         }
         String body = String.join(" ", Arrays.copyOfRange(args, reply ? 0 : 1, args.length)).strip();
         if (body.isBlank()) return;
-        tell(from, "你 → " + to.getUsername() + "：" + body);
-        tell(to, from.getUsername() + " → 你：" + body);
+        tell(from, "你 → " + to.getUsername() + " » " + body);
+        tell(to, from.getUsername() + " → 你 » " + body);
         last.put(sender, to.getUniqueId());
         last.put(to.getUniqueId(), sender);
     }

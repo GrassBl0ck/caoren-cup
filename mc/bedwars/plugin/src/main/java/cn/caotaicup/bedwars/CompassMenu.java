@@ -115,7 +115,7 @@ final class CompassMenu implements Listener {
                 page.icon(slot, Material.PLAYER_HEAD, status);
                 page.targets.put(slot++, player.getUniqueId());
             }
-            if (slot == 0) page.icon(22, Material.CLOCK, "暂时没有可跟随的玩家");
+            if (slot == 0) page.icon(22, Material.CLOCK, "暂无跟随目标");
         } else {
             if (!canTrack(viewer)) {
                 Messages.tell(viewer, "仅己方有床或全场无床时可追踪");
@@ -128,9 +128,8 @@ final class CompassMenu implements Listener {
                 page.sides.put(slot, team);
                 Component label = Component.text(plugin.menu().label(team), TeamVisibility.color(team));
                 page.icon(slot++, Material.COMPASS, label.append(paid
-                        ? Component.text(" · 开始追踪", NamedTextColor.WHITE)
-                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(Material.EMERALD, 2))
-                                .append(Component.text(" · 死亡失效", NamedTextColor.GRAY))));
+                        ? Component.text(" · 追踪", NamedTextColor.WHITE)
+                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(Material.EMERALD, 2))));
             }
         }
         viewer.openInventory(page.inventory);
@@ -156,8 +155,7 @@ final class CompassMenu implements Listener {
                 if (!plugin.match().contending(team) || team.equals(plugin.match().participant(id).team())) return;
                 Set<String> bought = purchased.computeIfAbsent(id, key -> new HashSet<>());
                 if (!bought.contains(team) && !Purchase.charge(player.getInventory(), Material.EMERALD, 2)) {
-                    Messages.rejected(plugin, player, Messages.shortage(Material.EMERALD,
-                            2 - ItemShop.balance(player, Material.EMERALD)));
+                    Messages.insufficient(plugin, player);
                     return;
                 }
                 if (bought.add(team)) Messages.purchased(plugin, player);
@@ -183,7 +181,7 @@ final class CompassMenu implements Listener {
         Player player = event.getPlayer();
         if (event.isSneaking() && restricted(player) && player.getSpectatorTarget() != null) {
             paused.add(player.getUniqueId());
-            Messages.tell(player, "已退出跟随，用指南针重新选择队友");
+            Messages.tell(player, "已退出跟随");
         }
     }
 

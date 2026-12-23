@@ -92,7 +92,7 @@ final class InventoryRules implements Listener {
             if (block.equals(base.chest().at(plugin.world()).getBlock()) && block.getState() instanceof Chest chest) {
                 if (!base.team().equals(plugin.match().participant(player.getUniqueId()).team())
                         && plugin.match().contending(base.team())) {
-                    Messages.tell(player, "该队仍在场，不能打开对方的箱子");
+                    Messages.tell(player, "对方淘汰后才能开箱");
                     return;
                 }
                 destination = chest.getBlockInventory();
@@ -117,7 +117,7 @@ final class InventoryRules implements Listener {
             var excess = destination.addItem(item.clone());
             inventory.setItem(i, excess.get(0));
             if (!excess.isEmpty()) {
-                Messages.tell(player, "箱子已满，剩余物品保留在背包");
+                Messages.tell(player, "箱子已满");
                 break;
             }
         }

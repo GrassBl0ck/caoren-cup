@@ -26,41 +26,40 @@ final class Catalog {
     }
 
     record Offer(String id, Section section, String name, ItemStack item, Material currency, int price) {
+        // The shop already renders price, amount and vanilla item components.
+        // Only describe exceptions a player needs to know before buying.
         String detail() {
             if (section == Section.BLOCKS) {
                 String type = item.getType().name();
-                if (BlastRules.breaks(BlastRules.Kind.FIREBALL, type)) return "火球、TNT 均可破坏";
-                if (BlastRules.breaks(BlastRules.Kind.TNT, type)) return "防火球，TNT 可破坏";
-                return type.endsWith("_STAINED_GLASS") ? "防爆并遮挡后方方块" : "抵抗火球和 TNT";
+                if (type.endsWith("_STAINED_GLASS")) return "保护后方方块免受爆炸";
+                if (!BlastRules.breaks(BlastRules.Kind.FIREBALL, type)
+                        && BlastRules.breaks(BlastRules.Kind.TNT, type)) return "防火球，不防 TNT";
+                return "";
+            }
+            if (section == Section.ARMOR) {
+                return item.getType() == NETHERITE_LEGGINGS ? "死亡后降为钻石" : "死亡保留";
+            }
+            if (section == Section.TOOLS) {
+                return item.getType() == SHEARS ? "死亡保留" : "死亡降一级，保底木制";
             }
             return switch (item.getType()) {
-                case MACE -> "基础 4 点，落差至少 2 格时每格 +0.8，最高 14";
-                case GOLDEN_APPLE -> "恢复 II 10 秒 · 伤害吸收 I 120 秒";
-                case SNOWBALL -> "召唤蠹虫 15 秒 · 生命 8 · 攻击 2";
-                case IRON_GOLEM_SPAWN_EGG -> "耐久 20 · 最长 120 秒 · 用铁修理";
-                case FIRE_CHARGE -> "直线飞行 · 自伤 2 · 对敌 6 · 冷却 0.5 秒";
-                case TNT -> "3 秒引爆 · 自伤最高 6 · 对敌最高 12";
-                case ENDER_PEARL -> "传送不扣血 · 死亡后失效";
-                case WATER_BUCKET -> "放水后不留空桶，无法制造无限水";
-                case EGG -> "自动搭桥 · 宽 2 格 · 最长 64 格 · 冷却 1 秒";
-                case MILK_BUCKET -> "清空效果，30 秒内免疫负面效果和陷阱";
-                case SPONGE -> "吸收附近的水并产生烟雾";
-                case CHEST -> "生成羊毛防御塔与梯子 · 冷却 3 秒";
-                case WIND_CHARGE -> "击退但不伤人，飞出 10 格后引爆";
-                case ICE_BALL -> "保留原版冰球效果";
-                case CHORUS_FRUIT -> "随机传送至合法位置";
-                case HONEY_BOTTLE -> "只清除负面效果和发光，保留正面效果";
-                case SHEARS -> "本局永久保留";
-                default -> switch (section) {
-                    case ARMOR -> "逐级升级，死亡时仅下界合金降为钻石";
-                    case TOOLS -> "原位升级 · 死亡降一级，最低保留 I 级";
-                    case POTIONS -> "同级刷新时间，死亡清除";
-                    case RANGED -> item.getType() == CROSSBOW ? "快捷栏和副手合计限一把已装填弩" : "死亡不保留";
-                    default -> "无限耐久 · 可转交，死亡不保留";
-                };
+                case MACE -> "下落 2 格起增伤";
+                case GOLDEN_APPLE -> "生命恢复 II · 10 秒";
+                case SNOWBALL -> "存活 15 秒";
+                case IRON_GOLEM_SPAWN_EGG -> "存活 120 秒 · 可用铁修理";
+                case FIRE_CHARGE -> "冷却 0.5 秒";
+                case TNT -> "放下 3 秒后引爆";
+                case ENDER_PEARL -> "传送不扣血";
+                case WATER_BUCKET -> "不能造无限水";
+                case EGG -> "宽 2 格 · 最长 64 格 · 冷却 1 秒";
+                case MILK_BUCKET -> "免疫负面效果和陷阱 30 秒";
+                case CHEST -> "羊毛塔带梯子 · 冷却 3 秒";
+                case WIND_CHARGE -> "飞出 10 格后引爆";
+                case HONEY_BOTTLE -> "清除负面效果和发光";
+                case CROSSBOW -> "快捷栏和副手限一把已装填弩";
+                default -> "";
             };
         }
-
     }
 
     private Catalog() {}
