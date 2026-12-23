@@ -1,6 +1,18 @@
 package cn.caotaicup.bedwars;
 
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import io.papermc.paper.datacomponent.item.BlocksAttacks;
+import io.papermc.paper.datacomponent.item.ItemAttributeModifiers;
+import io.papermc.paper.datacomponent.item.attribute.AttributeModifierDisplay;
+import io.papermc.paper.datacomponent.item.blocksattacks.DamageReduction;
+import io.papermc.paper.registry.RegistryKey;
+import io.papermc.paper.registry.set.RegistrySet;
 import java.util.List;
+import org.bukkit.NamespacedKey;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeModifier;
+import org.bukkit.damage.DamageType;
+import org.bukkit.inventory.EquipmentSlotGroup;
 import org.bukkit.Material;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
@@ -13,7 +25,7 @@ import static org.bukkit.Material.*;
 
 final class Catalog {
     enum Section {
-        QUICK("快捷购买", NETHER_STAR), BLOCKS("方块", BRICKS), MELEE("近战", IRON_SWORD),
+        QUICK("快捷购买", NETHER_STAR), BLOCKS("方块", BRICKS), MELEE("武器与护甲", IRON_SWORD),
         ARMOR("护甲", IRON_BOOTS), TOOLS("工具", IRON_PICKAXE), RANGED("远程", BOW),
         POTIONS("药水", POTION), UTILITY("实用", TNT), SETTINGS("设置", COMPARATOR);
 
@@ -43,6 +55,7 @@ final class Catalog {
                 return item.getType() == SHEARS ? "死亡保留" : "死亡降一级，保底木制";
             }
             return switch (item.getType()) {
+                case WOODEN_SWORD -> "无蓄力 · 右键格挡正面近战和箭伤 50%";
                 case MACE -> "下落 2 格起增伤";
                 case GOLDEN_APPLE -> "生命恢复 II · 10 秒";
                 case SNOWBALL -> "存活 15 秒";
@@ -78,6 +91,7 @@ final class Catalog {
                 blocks("黏液块", SLIME_BLOCK, 4, GOLD_INGOT, 4),
                 blocks("脚手架", SCAFFOLDING, 16, IRON_INGOT, 8),
                 blocks("干草块", HAY_BLOCK, 4, GOLD_INGOT, 2),
+                classicSword(),
                 melee("铜剑", COPPER_SWORD, IRON_INGOT, 10),
                 melee("铁剑", IRON_SWORD, GOLD_INGOT, 5),
                 melee("钻石剑", DIAMOND_SWORD, EMERALD, 3),
@@ -129,6 +143,30 @@ final class Catalog {
         ItemStack item = new ItemStack(type);
         item.editMeta(meta -> meta.setUnbreakable(true));
         return item;
+    }
+
+    private static Offer classicSword() {
+        ItemStack sword = durable(WOODEN_SWORD);
+        // Preserve the vanilla attack damage and any other default attributes.
+        var attributes = ItemAttributeModifiers.itemAttributes();
+        for (var entry : sword.getData(DataComponentTypes.ATTRIBUTE_MODIFIERS).modifiers()) {
+            if (entry.attribute() != Attribute.ATTACK_SPEED) {
+                attributes.addModifier(entry.attribute(), entry.modifier(), entry.modifier().getSlotGroup(), entry.display());
+            }
+        }
+        attributes.addModifier(Attribute.ATTACK_SPEED, new AttributeModifier(
+                new NamespacedKey("caotaicup", "classic_sword"), 96, AttributeModifier.Operation.ADD_NUMBER,
+                EquipmentSlotGroup.MAINHAND), EquipmentSlotGroup.MAINHAND, AttributeModifierDisplay.hidden());
+        sword.setData(DataComponentTypes.ATTRIBUTE_MODIFIERS, attributes);
+        var attacks = RegistrySet.keySetFromValues(RegistryKey.DAMAGE_TYPE, List.of(
+                DamageType.PLAYER_ATTACK, DamageType.MOB_ATTACK, DamageType.MOB_ATTACK_NO_AGGRO,
+                DamageType.MACE_SMASH, DamageType.SPEAR, DamageType.ARROW));
+        var guard = DamageReduction.damageReduction().type(attacks)
+                .horizontalBlockingAngle(90).base(0).factor(.5f).build();
+        sword.setData(DataComponentTypes.BLOCKS_ATTACKS, BlocksAttacks.blocksAttacks()
+                .blockDelaySeconds(0).disableCooldownScale(0).damageReductions(List.of(guard))
+                .blockSound(org.bukkit.Sound.ITEM_SHIELD_BLOCK));
+        return new Offer(WOODEN_SWORD.name(), Section.MELEE, "经典木剑", sword, GOLD_INGOT, 6);
     }
 
     private static Offer melee(String name, Material type, Material currency, int price, Enchantment... enchantments) {

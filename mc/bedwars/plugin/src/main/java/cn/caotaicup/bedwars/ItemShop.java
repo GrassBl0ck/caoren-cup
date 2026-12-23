@@ -28,6 +28,9 @@ import static cn.caotaicup.bedwars.Catalog.Section;
 
 final class ItemShop implements Listener {
     private static final int HELP = 50;
+    // Keep ARMOR as a product category for upgrades and existing saved preferences.
+    private static final List<Section> TABS = List.of(Section.QUICK, Section.BLOCKS, Section.MELEE,
+            Section.TOOLS, Section.RANGED, Section.POTIONS, Section.UTILITY);
     private static final List<Integer> GRID = List.of(19,20,21,22,23,24,25,28,29,30,31,32,33,34,37,38,39,40,41,42,43);
     private static final List<String> DEFAULTS = List.of(
             "wool", "concrete", "END_STONE_BRICKS", "OAK_PLANKS", "glass", "LADDER", "OBSIDIAN",
@@ -108,6 +111,11 @@ final class ItemShop implements Listener {
         return item;
     }
 
+    private static void tab(Page page, int slot, Section section) {
+        String title = section == page.section ? "◆ " + section.label : section.label;
+        page.inventory.setItem(slot, icon(section.icon, title));
+    }
+
     private void render(Page page, Player player) {
         Inventory inv = page.inventory;
         inv.clear();
@@ -120,10 +128,8 @@ final class ItemShop implements Listener {
             inv.setItem(45, decoration(Material.NAUTILUS_SHELL));
             inv.setItem(53, page.preview ? icon(Material.HEART_OF_THE_SEA, "预览") : decoration(Material.HEART_OF_THE_SEA));
         }
-        for (var section : Section.values()) {
-            String title = section == page.section ? "◆ " + section.label : section.label;
-            inv.setItem(section.ordinal(), icon(section.icon, title));
-        }
+        for (int slot = 0; slot < TABS.size(); slot++) tab(page, slot, TABS.get(slot));
+        tab(page, 8, Section.SETTINGS);
         for (var offer : supplies.equipment(player).upgrades()) page.products.put(offer.id(), offer);
         if (page.targetKey != null) {
             int selected = page.settings.getInt(page.targetKey, -1);
@@ -143,8 +149,12 @@ final class ItemShop implements Listener {
         }
         List<String> ids = editing || page.section == Section.QUICK ? page.quick
                 : page.products.values().stream().filter(p -> p.section() == page.section).map(Catalog.Offer::id).toList();
-        for (int i = 0; i < ids.size(); i++) {
-            var offer = page.products.get(ids.get(i));
+        for (int i = 0; i < GRID.size(); i++) {
+            // Leave the third row to the single armour upgrade without changing
+            // product ids, quick-buy positions or the armour transaction.
+            String id = i < ids.size() ? ids.get(i) : "";
+            if (page.section == Section.MELEE && GRID.get(i) == 40) id = "armor";
+            var offer = page.products.get(id);
             if (offer == null) {
                 if (editing) inv.setItem(GRID.get(i), icon(Material.GRAY_STAINED_GLASS_PANE, "空位"));
                 continue;
@@ -199,7 +209,8 @@ final class ItemShop implements Listener {
 
     private void handle(Page page, Player player, int slot, ClickType click) {
         if (slot < 9) {
-            page.section = Section.values()[slot];
+            if (slot >= TABS.size() && slot != 8) return;
+            page.section = slot == 8 ? Section.SETTINGS : TABS.get(slot);
             page.targetKey = null;
             page.selected = -1;
             return;

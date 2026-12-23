@@ -34,6 +34,7 @@ final class Summons implements Listener {
         final int range;
         int remaining;
         int durability = 20;
+        int displayedHealth;
         UUID provokedBy;
 
         Minion(Mob mob, UUID owner, String team, boolean golem) {
@@ -75,6 +76,7 @@ final class Summons implements Listener {
         boolean golem = minion.mob instanceof IronGolem;
         int max = golem ? 20 : 8;
         int hp = golem ? minion.durability : (int) Math.ceil(minion.mob.getHealth());
+        minion.displayedHealth = hp;
         int bars = Math.clamp((hp * 10 + max - 1) / max, 0, 10);
         int seconds = (minion.remaining + 19) / 20;
         var color = bars <= 3 ? NamedTextColor.RED : bars <= 6 ? NamedTextColor.YELLOW : NamedTextColor.GREEN;
@@ -108,7 +110,8 @@ final class Summons implements Listener {
                 iterator.remove();
                 continue;
             }
-            if (minion.remaining % 20 == 0) display(minion);
+            if (minion.remaining % 20 == 0 || minion.mob instanceof Silverfish
+                    && minion.displayedHealth != (int) Math.ceil(minion.mob.getHealth())) display(minion);
             if (minion.remaining % 10 != 0) continue;
             Player nearest = null;
             double distance = minion.range * minion.range;
@@ -148,8 +151,12 @@ final class Summons implements Listener {
             event.setCancelled(true);
             if (event.getEntity() instanceof Player victim && enemy(attacker, victim)) {
                 boolean golem = attacker.mob instanceof IronGolem;
-                events.damageFrom(victim, attacker.owner, golem ? BedWarsMatch.Hit.GOLEM : BedWarsMatch.Hit.SILVERFISH,
-                        golem ? 6 : 2);
+                // The replacement hit has no position. Preserve the direction check
+                // already made by the server for the original mob attack.
+                double damage = golem ? 6 : 2;
+                if (event.getDamage(EntityDamageEvent.DamageModifier.BLOCKING) < 0) damage *= .5;
+                events.damageFrom(victim, attacker.owner,
+                        golem ? BedWarsMatch.Hit.GOLEM : BedWarsMatch.Hit.SILVERFISH, damage);
             }
             return;
         }

@@ -46,6 +46,7 @@ final class TeamVisibility {
         final int previousOrder;
         final Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
         final Map<String, Team> teams = new HashMap<>();
+        final Set<UUID> concealed = new HashSet<>();
         final Objective sidebar;
         final Objective health;
         final BossBar alert = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
@@ -83,6 +84,7 @@ final class TeamVisibility {
 
     private final Map<UUID, Display> displays = new HashMap<>();
     private final Set<UUID> hidden = new HashSet<>();
+    private final Map<UUID, Integer> lastHealth = new HashMap<>();
     private final BedWarsPlugin plugin;
     private boolean running;
     private int ticks;
@@ -144,6 +146,8 @@ final class TeamVisibility {
         if (!running) return;
         displays.computeIfAbsent(player.getUniqueId(), id -> new Display(player, plugin.map(), true));
         syncPlayers();
+        syncVisibility();
+        ticks = 0;
         render(player);
     }
 
@@ -153,13 +157,23 @@ final class TeamVisibility {
             if (player.getScoreboard() == display.board) player.setScoreboard(display.previous);
             player.setPlayerListOrder(display.previousOrder);
             player.hideBossBar(display.alert);
+            for (UUID id : display.concealed) {
+                Player target = Bukkit.getPlayer(id);
+                if (target != null) player.showPlayer(plugin, target);
+            }
         }
-        for (var other : displays.values()) {
+        for (var entry : displays.entrySet()) {
+            Display other = entry.getValue();
+            if (other.concealed.remove(player.getUniqueId())) {
+                Player viewer = Bukkit.getPlayer(entry.getKey());
+                if (viewer != null) viewer.showPlayer(plugin, player);
+            }
             Team team = other.board.getEntryTeam(player.getName());
             if (team != null) team.removeEntry(player.getName());
             other.board.resetScores(player.getName());
         }
         hidden.remove(player.getUniqueId());
+        lastHealth.remove(player.getUniqueId());
     }
 
     void clear() {
@@ -169,6 +183,7 @@ final class TeamVisibility {
         }
         displays.clear();
         hidden.clear();
+        lastHealth.clear();
         running = false;
     }
 
@@ -187,6 +202,27 @@ final class TeamVisibility {
             for (Display display : displays.values()) {
                 Team team = display.teams.get(name);
                 if (team != null && !team.hasEntry(player.getName())) team.addEntry(player.getName());
+            }
+        }
+    }
+
+    // Paper also uses canSee when checking projectile hits and block placement.
+    // Restore only the visibility changes owned by this plugin.
+    private void syncVisibility() {
+        boolean playing = plugin.match().phase() == BedWarsMatch.Phase.PLAYING;
+        for (var entry : displays.entrySet()) {
+            Player viewer = Bukkit.getPlayer(entry.getKey());
+            if (viewer == null) continue;
+            boolean active = playing && plugin.events().alive(viewer);
+            boolean limited = playing && plugin.compass().restricted(viewer);
+            Set<UUID> concealed = entry.getValue().concealed;
+            for (UUID id : displays.keySet()) {
+                Player target = Bukkit.getPlayer(id);
+                if (target == null || target == viewer) continue;
+                boolean hide = active && !plugin.events().alive(target)
+                        || limited && !java.util.Objects.equals(side(target), side(viewer));
+                if (hide && concealed.add(id)) viewer.hidePlayer(plugin, target);
+                if (!hide && concealed.remove(id)) viewer.showPlayer(plugin, target);
             }
         }
     }
@@ -264,15 +300,21 @@ final class TeamVisibility {
 
     void update() {
         boolean refresh = ticks++ % 10 == 0;
+        if (refresh) syncVisibility();
         var players = plugin.world().getPlayers();
         for (Player target : players) {
             UUID id = target.getUniqueId();
             if (refresh) render(target);
             boolean invisible = target.hasPotionEffect(PotionEffectType.INVISIBILITY);
             boolean change = invisible ? hidden.add(id) : hidden.remove(id);
-            if (!refresh && !change) continue;
+            // Sample after healing and combat every tick. Only fan out a changed
+            // value; the independently refreshed sidebar still updates at 2 Hz.
+            int hp = !plugin.events().alive(target) || target.isSneaking()
+                    ? -1 : (int) Math.ceil(target.getHealth() + target.getAbsorptionAmount());
+            Integer previous = lastHealth.put(id, hp);
+            if (!refresh && !change && previous != null && previous == hp) continue;
             var changes = new EnumMap<EquipmentSlot, ItemStack>(EquipmentSlot.class);
-            if (invisible || change) {
+            if (invisible && refresh || change) {
                 for (var slot : ARMOR) changes.put(slot, invisible ? new ItemStack(Material.AIR) : target.getInventory().getItem(slot));
             }
             for (Player viewer : players) {
@@ -281,11 +323,9 @@ final class TeamVisibility {
                 boolean ally = java.util.Objects.equals(side(target), side(viewer));
                 if (!ally && !changes.isEmpty()) viewer.sendEquipmentChange(target, changes);
                 var health = display.health.getScore(target.getName());
-                if (target.isSneaking() || target.getGameMode() == org.bukkit.GameMode.SPECTATOR
-                        || !ally && (invisible || plugin.compass().restricted(viewer))) {
+                if (hp < 0 || !ally && (invisible || plugin.compass().restricted(viewer))) {
                     if (health.isScoreSet()) health.resetScore();
                 } else {
-                    int hp = (int) Math.ceil(target.getHealth() + target.getAbsorptionAmount());
                     if (!health.isScoreSet() || health.getScore() != hp) {
                         health.setScore(hp);
                         health.numberFormat(NumberFormat.styled(hp > 20 ? NamedTextColor.GOLD : hp > 10

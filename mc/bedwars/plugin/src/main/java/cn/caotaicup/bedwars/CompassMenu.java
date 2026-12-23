@@ -1,6 +1,5 @@
 package cn.caotaicup.bedwars;
 
-import com.destroystokyo.paper.event.player.PlayerStartSpectatingEntityEvent;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -10,14 +9,13 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
+import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -28,6 +26,7 @@ final class CompassMenu implements Listener {
     private final BedWarsPlugin plugin;
     private final Map<UUID, Set<String>> purchased = new HashMap<>();
     private final Map<UUID, String> following = new HashMap<>();
+    private final Map<UUID, UUID> focus = new HashMap<>();
     private final Set<UUID> parked = new HashSet<>();
     private final Set<UUID> paused = new HashSet<>();
     private final boolean teamOnly;
@@ -67,6 +66,7 @@ final class CompassMenu implements Listener {
     void forget(UUID id) {
         purchased.remove(id);
         following.remove(id);
+        focus.remove(id);
         parked.remove(id);
         paused.remove(id);
     }
@@ -74,6 +74,7 @@ final class CompassMenu implements Listener {
     void clear() {
         purchased.clear();
         following.clear();
+        focus.clear();
         parked.clear();
         paused.clear();
     }
@@ -115,7 +116,7 @@ final class CompassMenu implements Listener {
                 page.icon(slot, Material.PLAYER_HEAD, status);
                 page.targets.put(slot++, player.getUniqueId());
             }
-            if (slot == 0) page.icon(22, Material.CLOCK, "暂无跟随目标");
+            if (slot == 0) page.icon(22, Material.CLOCK, "暂无旁观目标");
         } else {
             if (!canTrack(viewer)) {
                 Messages.tell(viewer, "仅己方有床或全场无床时可追踪");
@@ -146,8 +147,8 @@ final class CompassMenu implements Listener {
             player.closeInventory();
             if (page.spectator && page.targets.containsKey(slot)) {
                 var target = Bukkit.getPlayer(page.targets.get(slot));
-                if (target != null && player.getGameMode() == GameMode.SPECTATOR && canSee(player, target)) {
-                    follow(player, target);
+                if (target != null && plugin.match().participant(player.getUniqueId()).state() != ALIVE && canSee(player, target)) {
+                    visit(player, target);
                 }
             } else if (canTrack(player) && page.sides.containsKey(slot)) {
                 String team = page.sides.get(slot);
@@ -165,21 +166,34 @@ final class CompassMenu implements Listener {
         });
     }
 
-    private void follow(Player viewer, Player target) {
-        UUID id = viewer.getUniqueId();
-        paused.remove(id);
-        parked.remove(id);
-        if (viewer.getWorld() != target.getWorld() && !viewer.teleport(target)) {
-            plugin.fail(new java.io.IOException("无法进入旁观目标所在世界"));
-            return;
+    private boolean visit(Player viewer, Player target) {
+        Location eye = target.getEyeLocation();
+        var behind = eye.getDirection().setY(0);
+        if (behind.lengthSquared() < .001) behind.setZ(1);
+        behind.normalize().multiply(-2);
+        for (int i = 0; i < 8; i++) {
+            Location spot = eye.clone().add(behind);
+            var ray = spot.toVector().subtract(eye.toVector());
+            if (!viewer.collidesAt(spot) && eye.getWorld().rayTraceBlocks(eye, ray, ray.length()) == null) {
+                spot.setDirection(eye.toVector().subtract(spot.toVector().add(new org.bukkit.util.Vector(0, 1.6, 0))));
+                if (!viewer.teleport(spot)) break;
+                viewer.setFlying(true);
+                UUID id = viewer.getUniqueId();
+                parked.remove(id);
+                paused.remove(id);
+                if (restricted(viewer)) focus.put(id, target.getUniqueId());
+                return true;
+            }
+            behind.rotateAroundY(Math.PI / 4);
         }
-        viewer.setSpectatorTarget(target);
+        Messages.tell(viewer, "目标附近没有空位");
+        return false;
     }
 
     @EventHandler(ignoreCancelled = true)
     public void sneak(org.bukkit.event.player.PlayerToggleSneakEvent event) {
         Player player = event.getPlayer();
-        if (event.isSneaking() && restricted(player) && player.getSpectatorTarget() != null) {
+        if (event.isSneaking() && restricted(player) && focus.remove(player.getUniqueId()) != null) {
             paused.add(player.getUniqueId());
             Messages.tell(player, "已退出跟随");
         }
@@ -188,42 +202,45 @@ final class CompassMenu implements Listener {
     @EventHandler(ignoreCancelled = true)
     public void move(org.bukkit.event.player.PlayerMoveEvent event) {
         Player player = event.getPlayer();
-        if (restricted(player) && player.getSpectatorTarget() == null && event.hasChangedPosition()) {
-            event.setCancelled(true);
-        }
-    }
-
-    @EventHandler public void spectate(PlayerStartSpectatingEntityEvent event) {
-        if (restricted(event.getPlayer()) && (!(event.getNewSpectatorTarget() instanceof Player target)
-                || !canSee(event.getPlayer(), target))) event.setCancelled(true);
-    }
-
-    @EventHandler public void teleport(PlayerTeleportEvent event) {
-        if (event.getCause() == PlayerTeleportEvent.TeleportCause.SPECTATE && restricted(event.getPlayer())) {
-            event.setCancelled(true);
-        }
+        if (!restricted(player) || !event.hasChangedPosition()) return;
+        UUID targetId = focus.get(player.getUniqueId());
+        Player target = targetId == null ? null : Bukkit.getPlayer(targetId);
+        if (target == null || !canSee(player, target) || target.getWorld() != event.getTo().getWorld()
+                || target.getLocation().distanceSquared(event.getTo()) > 16) event.setCancelled(true);
     }
 
     void update(Player viewer) {
         UUID id = viewer.getUniqueId();
         if (restricted(viewer)) {
             if (!paused.contains(id)) {
-                if (viewer.getSpectatorTarget() instanceof Player current && canSee(viewer, current)) return;
-                Player ally = plugin.world().getPlayers().stream().filter(target -> canSee(viewer, target))
-                        .findFirst().orElse(null);
+                UUID targetId = focus.get(id);
+                Player ally = targetId == null ? null : Bukkit.getPlayer(targetId);
+                if (ally == null || !canSee(viewer, ally)) {
+                    ally = plugin.world().getPlayers().stream().filter(target -> canSee(viewer, target))
+                            .findFirst().orElse(null);
+                }
                 if (ally != null) {
-                    follow(viewer, ally);
-                    return;
+                    if (ally.getUniqueId().equals(targetId) && viewer.getWorld() == ally.getWorld()
+                            && viewer.getLocation().distanceSquared(ally.getLocation()) <= 16) return;
+                    if (visit(viewer, ally)) return;
+                    paused.add(id);
                 }
             }
-            if (parked.add(id)) {
-                viewer.setSpectatorTarget(null);
-                if (!viewer.teleport(plugin.waiting())) plugin.fail(new java.io.IOException("无法安全退出旁观"));
+            focus.remove(id);
+            if (parked.add(id) && !viewer.teleport(plugin.waiting())) {
+                plugin.fail(new java.io.IOException("无法安全退出旁观"));
             }
             return;
         }
+        focus.remove(id);
         paused.remove(id);
-        if (parked.remove(id)) viewer.teleport(plugin.map().bases().getFirst().spawn(plugin.world()));
+        if (parked.remove(id)) {
+            try {
+                plugin.events().returnToFlight(viewer);
+            } catch (java.io.IOException error) {
+                plugin.fail(error);
+            }
+        }
         String target = following.get(id);
         if (target == null || !canTrack(viewer) || ticks % 20 != 0
                 || viewer.getOpenInventory().getType() != InventoryType.CRAFTING) return;

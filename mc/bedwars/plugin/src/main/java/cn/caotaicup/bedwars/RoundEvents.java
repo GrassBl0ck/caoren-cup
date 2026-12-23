@@ -58,6 +58,7 @@ final class RoundEvents implements Listener {
         upgrades = new TeamUpgrades(plugin, this);
         supplies = new BaseSupplies(plugin, this, upgrades);
         utilities = new UtilityItems(plugin, this, supplies, upgrades);
+        plugin.getServer().getPluginManager().registerEvents(new PlayerInteractions(plugin, this), plugin);
         plugin.getServer().getPluginManager().registerEvents(new InventoryRules(plugin, this), plugin);
         plugin.getServer().getPluginManager().registerEvents(supplies, plugin);
     }
@@ -131,8 +132,10 @@ final class RoundEvents implements Listener {
         player.getInventory().clear();
         player.getEnderChest().clear();
         player.getActivePotionEffects().forEach(effect -> player.removePotionEffect(effect.getType()));
+        player.clearActiveItem();
+        if (player.isFlying()) player.setFlying(false);
+        player.setAllowFlight(false);
         player.setGameMode(mode);
-        player.setAllowFlight(mode == GameMode.SPECTATOR);
         player.setInvulnerable(false);
         player.setCollidable(true);
         player.setGravity(true);
@@ -203,12 +206,17 @@ final class RoundEvents implements Listener {
     void watch(Player player) throws IOException {
         ItemStack[] ender = enderStorage.remove(player.getUniqueId());
         if (ender == null) ender = player.getEnderChest().getContents();
-        reset(player, GameMode.SPECTATOR);
+        // Adventure keeps normal block collision and a usable hotbar.
+        reset(player, GameMode.ADVENTURE);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+        player.setInvulnerable(true);
+        player.setCollidable(false);
         player.getEnderChest().setContents(ender);
         var member = plugin.match().participant(player.getUniqueId());
-        if (player.getWorld() != plugin.world() || player.getY() < plugin.map().buildMin()) {
-            var base = member.team() == null ? plugin.map().bases().getFirst() : plugin.map().base(member.team());
-            if (!player.teleport(base.spawn(plugin.world()).add(0, 6, 0))) throw new IOException("无法进入旁观区");
+        if (player.getWorld() != plugin.world() || player.getY() < plugin.map().buildMin()
+                || player.collidesAt(player.getLocation())) {
+            returnToFlight(player);
         }
         if (member.state() == RESPAWNING) {
             // A long tick can span the entire respawn countdown.
@@ -217,6 +225,15 @@ final class RoundEvents implements Listener {
         visibility.attach(player);
         plugin.menu().equip(player);
         if (member.state() == ELIMINATED) plugin.compass().update(player);
+    }
+
+    void returnToFlight(Player player) throws IOException {
+        var member = plugin.match().participant(player.getUniqueId());
+        var base = member.team() == null ? plugin.map().bases().getFirst() : plugin.map().base(member.team());
+        Location spot = base.spawn(plugin.world()).add(0, 3, 0);
+        while (spot.getY() < plugin.world().getMaxHeight() - 2 && player.collidesAt(spot)) spot.add(0, 1, 0);
+        if (!player.teleport(spot)) throw new IOException("无法进入旁观区");
+        player.setFlying(true);
     }
 
     void waiting(Player player) {
