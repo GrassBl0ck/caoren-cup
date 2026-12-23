@@ -51,6 +51,8 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             29, "灵空战锋", 30, "坐垫战争", 32, "跨时代", 33, "小游戏合集");
 
     private static final class Games implements InventoryHolder {
+        private final String label;
+        Games(String label) { this.label = label; }
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("\ue001").font(net.kyori.adventure.key.Key.key("caotaicup:cup")).append(
                 Component.text(" 草台杯 · 游戏大厅").font(net.kyori.adventure.key.Key.key("minecraft:default"))));
         @Override public Inventory getInventory() { return inventory; }
@@ -133,10 +135,10 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
 
     private void show(Player player) {
         if (!members.contains(player.getUniqueId())) return;
-        var games = new Games();
+        var games = new Games(menu.currentGame());
         boolean ready = java.nio.file.Files.isRegularFile(java.nio.file.Path.of(
                 System.getProperty("caotaicup.control", getDataFolder().getPath()), "game.ready"));
-        games.inventory.setItem(22, icon(Material.RED_BED, "经典起床战争 · " + (ready ? "点击进入" : "点击启动并进入")));
+        games.inventory.setItem(22, icon(Material.RED_BED, games.label + " · " + (ready ? "点击进入" : "点击启动并进入")));
         if (player.hasPermission("caotaicup.manage.kick")) {
             games.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "大厅管理"));
         }
@@ -149,8 +151,10 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         if (!actor.hasPermission("caotaicup.manage.kick")) return;
         var page = new Moderation();
         int slot = 0;
+        boolean switching = menu.hasAlternatives() && actor.hasPermission("caotaicup.manage.match");
+        if (switching) page.inventory.setItem(53, icon(Material.NETHER_STAR, "切换玩法 · 大厅玩家不跟随"));
         for (var target : Bukkit.getOnlinePlayers()) {
-            if (actor == target || slot >= 54 || !core.role(actor).mayRemove(core.role(target))) continue;
+            if (actor == target || slot >= (switching ? 53 : 54) || !core.role(actor).mayRemove(core.role(target))) continue;
             page.targets.put(slot, target.getUniqueId());
             page.inventory.setItem(slot++, icon(Material.PLAYER_HEAD, target.getName() + " · 断开连接"));
         }
@@ -161,6 +165,11 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
     private void moderate(Player actor, Moderation page, int slot) {
         if (!actor.hasPermission("caotaicup.manage.kick") || !actor.isOnline()
                 || actor.getOpenInventory().getTopInventory() != page.inventory) return;
+        if (page.confirmation == null && slot == 53 && menu.hasAlternatives()
+                && actor.hasPermission("caotaicup.manage.match")) {
+            menu.switchMenu(actor);
+            return;
+        }
         UUID id = page.confirmation == null ? page.targets.get(slot) : page.confirmation;
         if (id == null) return;
         var target = Bukkit.getPlayer(id);
@@ -212,7 +221,10 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
                 player.closeInventory();
                 if (slot == 49) core.settings(player);
                 else if (slot == 53) manage(player);
-                else menu.travel(player, false);
+                else if (!page.label.equals(menu.currentGame())) {
+                    player.sendMessage(Component.text("[草台杯] 当前玩法已切换，请重新选择", NamedTextColor.GREEN));
+                    show(player);
+                } else menu.travel(player, false);
             }
         });
     }

@@ -19,7 +19,10 @@ def compile_sources(files, target, dependencies):
 def build(name, directory, dest, libraries, descriptor="plugin.yml"):
     src = directory / "src/main"
     classes = dest / name
-    compile_sources(sorted((src / "java").rglob("*.java")), classes, libraries)
+    sources = sorted((src / "java").rglob("*.java"))
+    if name in {"CaotaiCupMenu", "CaotaiCupProxy"}:
+        sources.append(MC / "platform/routing/Switchboard.java")
+    compile_sources(sources, classes, libraries)
     # A candidate rebuilt from the same sources must not change with file mtimes.
     with ZipFile(dest / (name + ".jar"), "x") as jar:
         metadata = (src / "resources" / descriptor).read_text(encoding="utf8")

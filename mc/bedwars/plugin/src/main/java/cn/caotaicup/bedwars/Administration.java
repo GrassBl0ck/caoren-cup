@@ -74,6 +74,9 @@ final class Administration implements Listener {
             String label = player.getName() + (team == null ? "" : " · " + plugin.menu().label(team));
             page.add(index++, Material.PLAYER_HEAD, label, admin -> playerPage(admin, player));
         }
+        if (route.hasAlternatives() && match.phase() != BedWarsMatch.Phase.ENDED) {
+            page.add(47, Material.NETHER_STAR, "切换玩法 · 游戏服全员跟随", route::switchMenu);
+        }
         if (match.phase() == PLAYING) {
             page.add(45, Material.REDSTONE, "重开 · 不计战绩",
                     admin -> confirm(admin, "重开本局", a -> {

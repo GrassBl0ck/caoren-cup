@@ -16,9 +16,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** One active menu owner per backend. The dialog carries no permissions or player IDs. */
 public final class CaotaiCupMenu extends JavaPlugin implements Listener {
-    private static final String CHANNEL = "caotaicup:route";
+    static final String CHANNEL = "caotaicup:route";
     private static final Key OPEN = Key.key("caotaicup:open");
     private static final Key LOBBY = Key.key("caotaicup:lobby");
+    private GameSwitch switches;
     private Plugin owner;
     private Consumer<Player> menu;
     private Consumer<Player> back;
@@ -26,6 +27,7 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     @Override public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
         Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHANNEL);
+        switches = new GameSwitch(this);
     }
 
     public void bind(Plugin plugin, Consumer<Player> menu, Consumer<Player> back) {
@@ -34,6 +36,18 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
         this.menu = menu;
         this.back = back;
     }
+
+    public boolean hasAlternatives() { return switches.enabled(); }
+
+    public String currentGame() { return switches.label(); }
+
+    public void switchMenu(Player player) { switches.open(player); }
+
+    public void switchHandler(java.util.function.Supplier<String> state, java.util.function.BooleanSupplier prepare) {
+        switches.bind(state, prepare);
+    }
+
+    public boolean switching() { return switches.holding(); }
 
     @EventHandler public void disabled(PluginDisableEvent event) {
         if (event.getPlugin() == owner) {
@@ -92,7 +106,7 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     public void travel(Player player, boolean toLobby) {
         if (!canTravel(player)) return;
         player.sendPluginMessage(this, CHANNEL, new byte[]{1, (byte) (toLobby ? 0 : 1)});
-        player.sendMessage(Component.text("[草台杯] " + (toLobby ? "正在返回大厅" : "正在准备起床战争"),
+        player.sendMessage(Component.text("[草台杯] " + (toLobby ? "正在返回大厅" : "正在准备" + currentGame()),
                 NamedTextColor.GREEN));
     }
 }

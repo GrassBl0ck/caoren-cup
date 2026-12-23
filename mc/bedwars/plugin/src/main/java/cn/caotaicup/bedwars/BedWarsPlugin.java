@@ -94,7 +94,9 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             getPlugin(cn.caotaicup.core.CaotaiCupCore.class).teamChat(this::sendTeam);
             events = new RoundEvents(this);
             administration = new Administration(this, events);
-            getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).bind(this, menu::show, menu::leave);
+            var route = getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class);
+            route.bind(this, menu::show, menu::leave);
+            route.switchHandler(this::switchCheckpoint, () -> ready() && match.abort(Reason.SWITCH));
             Bukkit.getPluginManager().registerEvents(this, this);
             Bukkit.getPluginManager().registerEvents(menu, this);
             Bukkit.getPluginManager().registerEvents(events, this);
@@ -104,6 +106,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         } catch (Exception error) {
             fail(error);
         }
+    }
+
+    private String switchCheckpoint() {
+        if (!ready() || match.phase() == ENDED) return null;
+        return match.id() + ":" + match.phase();
     }
 
     private void registerMap(ArenaMap candidate, Path folder) throws IOException {
@@ -389,7 +396,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             cosmetics.celebrate(match.result().winningTeam());
             return;
         }
-        if (!history.saved()) return;
+        if (!history.saved() || getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).switching()) return;
         for (Player player : members.values()) waitHere(player);
         getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
         events.clear();

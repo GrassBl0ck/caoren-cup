@@ -41,6 +41,10 @@ python -B source/bedwars/tools/prepare_map.py windmill <原始仓库目录> <运
 
 5. 两个后端强制使用 `http://127.0.0.1:32903/caotaicup.zip`，`resource-pack-sha1` 取清单的 `provenance.network.resourcePackSha1`。同机 CS2 的手动及 systemd 入口须先接入 `source/platform/host/cs2_slot.py`，参数及同系统要求见包内 `source/platform/README.md`。由 `python -B source/platform/host/stack.py <运行根目录>` 启动。连接本机入口 `127.0.0.1:32900`，用 Esc 或指南针选择起床、选队并准备。至少两人、两个阵营。首位请求才启动起床服；原版客户端实际登录及多人手感待验。本机回环资源包地址不适用于远程客户端。
 
+### 管理员切换玩法
+
+本包只带一个已接入玩法，不提供额外演示服。装有其他适配玩法时，可从大厅管理或对局管理进入「切换玩法」。确认将中止当前比赛且不记战绩；原游戏服全员（含旁观者）先回大厅，目标就绪后再进入。原大厅玩家不跟随，途中断线者自行重进。目标启动失败时留厅重选。接入约定见包内 `source/platform/README.md`。
+
 ### 地图与升级
 
 - 公开包不包含任何世界。精灵战争适配两队，原图非商业许可；风车山谷适配八队，保留上游 AGPL 许可和来源。四队需服主另备兼容、获准使用的地图与点位。私服四合院不分发。没有配置的队数不会出现在选图列表里。

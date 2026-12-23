@@ -1,6 +1,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
+import time
 import subprocess
 import sys
 
@@ -106,6 +108,75 @@ class LifecycleTests(unittest.TestCase):
             self.assertNotEqual(failed.returncode, 0)
             with exclusive_slot(control, 'mc') as lock:
                 self.assertFalse(lock.closed)
+
+    def test_private_modes_require_explicit_registration(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder)
+            stack = Stack(root)
+            stack.control.mkdir()
+            registration = stack.control / 'modes.toml'
+            stack.profiles()
+            self.assertEqual(list(stack.games), ['bedwars'])
+            for invalid in ('"../elsewhere"="other"', 'minigames="other"', 'old="坐垫战争"'):
+                registration.write_text('[games]\n' + invalid, encoding='utf8')
+                with self.assertRaises(ValueError):
+                    stack.profiles()
+            registration.write_text('[games]\nextra="附加玩法"', encoding='utf8')
+            stack.profiles()
+            self.assertEqual(stack.directory('extra'), root.resolve() / 'modes' / 'extra')
+            with self.assertRaises(ValueError):
+                stack.directory('minigames')
+
+    def test_switch_requires_current_epoch_approval_and_empty_source(self):
+        with TemporaryDirectory() as folder:
+            stack = Stack(Path(folder))
+            stack.control.mkdir()
+            stack.games['extra'] = '附加玩法'
+            stack.processes['game'] = object()
+            token = 'c' * 32
+            expires = int(time.time() * 1000) + 30_000
+            request = f'{token} {stack.epoch} round extra {expires}'
+            stack.publish('switch.prepare', request)
+            stack.publish('switch.start', token)
+            stack.publish("presence", "1 0 1")
+            with patch.object(stack, 'stop') as stop, patch.object(stack, 'start') as start, \
+                    patch.object(stack, 'check_profile'):
+                self.assertTrue(stack.switch(REQUEST))
+                stack.publish('switch.prepared', token + ' ok')
+                self.assertTrue(stack.switch(None))
+                self.assertTrue(stack.switch(Presence(2, 1, 1)))
+                stack.publish('switch.start', 'b' * 32)
+                self.assertTrue(stack.switch(REQUEST))
+                stack.publish('switch.start', token)
+                stack.publish('switch.prepare', request.replace(stack.epoch, 'old'))
+                self.assertFalse(stack.switch(REQUEST))
+                stack.publish('switch.prepare', request.replace(str(expires), '1'))
+                self.assertFalse(stack.switch(REQUEST))
+                stop.assert_not_called()
+                start.assert_not_called()
+                stack.publish('switch.prepare', request)
+                order = []
+                stop.side_effect = lambda role: order.append(('stop', role))
+                start.side_effect = lambda role: order.append(('start', stack.mode))
+                self.assertTrue(stack.switch(REQUEST))
+                self.assertEqual(order, [('stop', 'game'), ('start', 'extra')])
+                self.assertEqual((stack.control / 'switch.result').read_text(), token + ' ok ' + stack.epoch)
+                stack.mode = 'bedwars'
+                self.assertTrue(stack.switch(REQUEST))
+                start.assert_called_once_with('game')
+
+    def test_readiness_requires_the_new_round_owner(self):
+        with TemporaryDirectory() as folder:
+            stack = Stack(Path(folder))
+            stack.control.mkdir()
+            stack.games['extra'] = '附加玩法'
+            stack.publish('game.ready', '70')
+            self.assertFalse(stack.ready('game', 70))
+            stack.publish('game.round', 'earlier round1')
+            self.assertFalse(stack.ready('game', 70))
+            stack.publish('game.round', stack.epoch + ' waiting')
+            self.assertFalse(stack.ready('game', 71))
+            self.assertTrue(stack.ready('game', 70))
 
     def test_reject_invalid_counts(self):
         for value in ["-1 0 0", "0 1 0", "1 0 -1", "not ready"]:

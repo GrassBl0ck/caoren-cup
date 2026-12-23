@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import os
+import re
+import uuid
 from pathlib import Path
 import subprocess
 import time
@@ -18,6 +20,44 @@ class Stack:
         self.processes = {}
         self.policy = IdlePolicy()
         self.retry_after = 0
+        self.mode = "bedwars"
+        self.epoch = uuid.uuid4().hex
+        self.games = {"bedwars": "经典起床战争"}
+
+    def profiles(self):
+        self.games = {"bedwars": "经典起床战争"}
+        path = self.control / "modes.toml"
+        if not path.exists():
+            return
+        modes = tomllib.loads(path.read_text(encoding="utf8")).get("games")
+        if not isinstance(modes, dict) or len(modes) > 35:
+            raise ValueError("玩法列表无效")
+        reserved = {"灵空战锋", "坐垫战争", "跨时代", "小游戏合集", "经典起床战争"}
+        for key, label in modes.items():
+            if (not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", key)
+                    or key in {"bedwars", "lobby", "spirit_sky", "cushion_wars", "cross_era", "minigames"}
+                    or not isinstance(label, str) or not re.fullmatch(r"[\w一-龥 -]{1,24}", label)
+                    or label.strip() != label or label in reserved or label in self.games.values()):
+                raise ValueError("不可登记的玩法：" + key)
+            self.games[key] = label
+
+    def directory(self, mode):
+        if mode not in self.games:
+            raise ValueError("未知玩法")
+        if mode == "bedwars":
+            return self.root / "game"
+        folder = self.root / "modes" / mode
+        if folder.resolve() != folder:
+            raise ValueError("玩法目录不能使用链接")
+        return folder
+
+    def publish(self, name, text):
+        temp = self.control / (name + ".tmp")
+        temp.write_text(text, encoding="ascii")
+        temp.replace(self.control / name)
+
+    def publish_slot(self, pid=0):
+        self.publish("game.slot", f"{self.epoch} {self.mode} {pid}")
 
     def check_components(self):
         # A partial upgrade can leave two different menu/identity implementations.
@@ -35,8 +75,16 @@ class Stack:
             if not path.is_file() or not path.stat().st_size:
                 raise ValueError(f"缺少必要的运行文件：{relative}")
 
+    @staticmethod
+    def properties(folder):
+        lines = (folder / "server.properties").read_text(encoding="utf8").splitlines()
+        props = dict(line.split("=", 1) for line in lines if line and not line.startswith("#") and "=" in line)
+        props["resource-pack"] = props.get("resource-pack", "").replace(r"\:", ":")
+        return props
+
     def preflight(self):
         self.check_components()
+        self.profiles()
         config = tomllib.loads((self.root / "proxy/velocity.toml").read_text(encoding="utf8"))
         if (config["online-mode"] is not True or config["force-key-authentication"] is not True
                 or config["player-info-forwarding-mode"] != "MODERN"
@@ -57,9 +105,7 @@ class Stack:
         # Minecraft's resource-pack-sha1 property specifies this digest format.
         pack_hash = hashlib.sha1(pack).hexdigest()
         for role, name in (("game", "bedwars"), ("lobby", "lobby")):
-            lines = (self.root / role / "server.properties").read_text(encoding="utf8").splitlines()
-            props = dict(line.split("=", 1) for line in lines if line and not line.startswith("#") and "=" in line)
-            props["resource-pack"] = props.get("resource-pack", "").replace(r"\:", ":")
+            props = self.properties(self.root / role)
             if (props.get("require-resource-pack") != "true" or props.get("resource-pack") != PACK_URL
                     or props.get("resource-pack-sha1") != pack_hash):
                 raise ValueError("公共资源包缺失或版本不符：" + role)
@@ -67,20 +113,69 @@ class Stack:
                     or props["enable-rcon"] != "false" or props["enable-query"] != "false"
                     or config["servers"][name] != "127.0.0.1:" + props["server-port"]):
                 raise ValueError("后端地址或模式不正确：" + role)
+        for mode in self.games:
+            if mode != "bedwars":
+                self.check_profile(mode)
         if not (self.control / "whitelist.txt").is_file():
             raise ValueError("缺少正版 UUID 白名单")
+
+    def check_profile(self, mode):
+        folder = self.directory(mode)
+        game = self.root / "game"
+        # These are different worlds/processes behind the same proxy endpoint.
+        # Validate the alternate profile before stopping a healthy source.
+        for name in ("purpur-26.4.1-2668.jar", "plugins/CaotaiCupCore.jar",
+                     "plugins/CaotaiCupMenu.jar", "plugins/CaotaiCupPlayers.jar"):
+            with (folder / name).open("rb") as left, (game / name).open("rb") as right:
+                if hashlib.file_digest(left, "sha256").digest() != hashlib.file_digest(right, "sha256").digest():
+                    raise ValueError("玩法公共运行组件不匹配：" + mode)
+        settings = self.properties(folder)
+        reference = self.properties(game)
+        for key in ("server-ip", "server-port", "online-mode", "enable-rcon", "enable-query",
+                    "require-resource-pack", "resource-pack", "resource-pack-sha1"):
+            if not reference.get(key) or settings.get(key) != reference[key]:
+                raise ValueError("玩法后端配置不匹配：" + mode + " " + key)
+        expected = f"CaotaiCupGamemode_{mode}.jar"
+        plugins = [p.name for p in (folder / "plugins").glob("CaotaiCupGamemode_*.jar") if p.is_file()]
+        if plugins != [expected]:
+            raise ValueError("独立实例必须只加载指定玩法插件：" + mode)
 
     def signal(self, role):
         return self.control / ("presence" if role == "proxy" else role + ".ready")
 
+    def ready(self, role, pid):
+        try:
+            signal = self.signal(role)
+            if role == "proxy":
+                return signal.is_file()
+            if signal.read_text(encoding="ascii").strip() != str(pid):
+                return False
+            if role == "game" and len(self.games) > 1:
+                # With multiple modes a ready PID alone cannot prove the switch
+                # handler is registered, or that this is the requested generation.
+                state = (self.control / "game.round").read_text(encoding="ascii").split()
+                return len(state) == 2 and state[0] == self.epoch
+            return True
+        except (OSError, UnicodeError):
+            return False
+
     def start(self, role):
         if role in self.processes:
             raise RuntimeError("重复启动 " + role)
+        folder = self.root / role
+        if role == "lobby":
+            self.publish_slot()
+        if role == "game":
+            folder = self.directory(self.mode)
+            self.epoch = uuid.uuid4().hex
         signal = self.signal(role)
         signal.unlink(missing_ok=True)
         args = ["java", "-XX:ActiveProcessorCount=3", "-Xms256M", "-Dfile.encoding=UTF-8",
                 "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8", "-Dterminal.jline=false",
                 "-Dterminal.ansi=false", f"-Dcaotaicup.control={self.control}"]
+        args.append("-Dcaotaicup.games=" + ",".join(f"{k}={v}" for k, v in self.games.items()))
+        if role == "game":
+            args.extend([f"-Dcaotaicup.instance={self.epoch}", f"-Dcaotaicup.mode={self.mode}"])
         if os.name == "nt" and role != "proxy":
             # Windows JDK 25.0.3: the isolated 30-minute run hit an internal G1
             # free-list assertion. Keep the workstation workaround per-process.
@@ -90,7 +185,7 @@ class Stack:
         else:
             args += [f"-Dcaotaicup.ready={signal}", "-Xmx2G", "-jar", "purpur-26.4.1-2668.jar", "--nogui"]
         with (self.control / (role + ".log")).open("ab") as log:
-            child = subprocess.Popen(args, cwd=self.root / role, stdin=subprocess.PIPE,
+            child = subprocess.Popen(args, cwd=folder, stdin=subprocess.PIPE,
                                      stdout=log, stderr=subprocess.STDOUT,
                                      creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.processes[role] = child
@@ -98,7 +193,9 @@ class Stack:
         while time.monotonic() < deadline:
             if child.poll() is not None:
                 break
-            if signal.exists() and (role == "proxy" or signal.read_text().strip() == str(child.pid)):
+            if self.ready(role, child.pid):
+                if role == "game":
+                    self.publish_slot(child.pid)
                 return
             time.sleep(0.25)
         self.stop(role)
@@ -120,6 +217,10 @@ class Stack:
         process.stdin.close()
         self.signal(role).unlink(missing_ok=True)
         del self.processes[role]
+        if role == "game":
+            self.mode = "bedwars"
+            self.epoch = uuid.uuid4().hex
+            self.publish_slot()
 
     def presence(self):
         status = self.signal("proxy")
@@ -130,6 +231,63 @@ class Stack:
         except (ValueError, OSError):
             return None
 
+    def switch(self, presence):
+        """Only a fresh, proxy-acknowledged drain may replace the foreground game."""
+        prepare = self.control / "switch.prepare"
+        try:
+            request = prepare.read_text(encoding="ascii")
+        except FileNotFoundError:
+            return False
+        except (OSError, UnicodeError):
+            return True
+        fields = request.split()
+        if len(fields) != 5:
+            return False
+        nonce, epoch, checkpoint, target, expires = fields
+        if (not re.fullmatch("[a-f0-9]{32}", nonce) or epoch != self.epoch
+                or target not in self.games or target == self.mode
+                or not re.fullmatch("[0-9]{13}", expires) or int(expires) <= time.time() * 1000):
+            return False
+        if presence is None or presence.game or not presence.pending:
+            return True
+        try:
+            result = self.control / "switch.result"
+            if result.is_file() and result.read_text(encoding="ascii").startswith(nonce + " "):
+                return True
+            if (self.control / "switch.start").read_text(encoding="ascii") != nonce:
+                return True
+            if "game" in self.processes:
+                if (self.control / "switch.prepared").read_text(encoding="ascii") != nonce + " ok":
+                    return True
+            elif checkpoint != "idle":
+                return True
+        except (OSError, UnicodeError):
+            return True
+
+        try:
+            if target != "bedwars":
+                self.check_profile(target)
+            if prepare.read_text(encoding="ascii") != request or int(expires) <= time.time() * 1000:
+                return True
+            latest = self.presence()
+            if latest is None or latest.game or not latest.pending:
+                return True
+            self.stop("game")
+            if not prepare.exists() or prepare.read_text(encoding="ascii") != request:
+                return True
+            self.mode = target
+            self.start("game")
+            self.publish("switch.result", f"{nonce} ok {self.epoch}")
+        except (OSError, RuntimeError, ValueError) as error:
+            print("切换失败，玩家留在大厅：", error, flush=True)
+            if "game" not in self.processes:
+                self.mode = "bedwars"
+                self.epoch = uuid.uuid4().hex
+                self.publish_slot()
+            self.retry_after = time.monotonic() + 5
+            self.publish("switch.result", nonce + " failed")
+        return True
+
     def tick(self):
         if any(self.processes[name].poll() is not None for name in ("lobby", "proxy")):
             raise RuntimeError("入口或大厅意外停止")
@@ -138,6 +296,9 @@ class Stack:
             self.stop("game")
             self.retry_after = now + 5
         presence = self.presence()
+        if self.switch(presence):
+            self.policy.check(now, presence, "game" in self.processes, busy=True)
+            return True
         running = "game" in self.processes
         busy = running and not self.signal("game").exists()
         action = self.policy.check(now, presence, running, busy)

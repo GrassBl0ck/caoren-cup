@@ -3,6 +3,8 @@ package cn.caotaicup.proxy;
 import com.velocitypowered.api.command.CommandManager;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.command.SimpleCommand;
+import cn.caotaicup.routing.Switchboard;
+import com.velocitypowered.api.event.connection.DisconnectEvent;
 import com.velocitypowered.api.event.connection.LoginEvent;
 import com.velocitypowered.api.event.connection.PluginMessageEvent;
 import com.velocitypowered.api.event.player.KickedFromServerEvent;
@@ -153,6 +155,117 @@ public final class ProxyTests {
         return event.getResult().isAllowed();
     }
 
+    private static void switchTests() throws Exception {
+        online.clear();
+        var control = Files.createTempDirectory("group-switch-");
+        System.setProperty("caotaicup.control", control.toString());
+        System.setProperty("caotaicup.games", "bedwars=经典起床战争,other=另一玩法");
+        var board = new Switchboard(control);
+        Client host = new Client("Host", lobby);
+        Client watcher = new Client("Watcher", game);
+        Client member = new Client("Member", game);
+        Client absent = new Client("Absent", game);
+        Client bystander = new Client("Bystander", lobby);
+        board.write("whitelist.txt", host.id.toString());
+        board.write("lobby.ready", "103");
+        board.write("roles.properties", host.id + "=MANAGER\n" + member.id + "=SUPER\n");
+        var plugin = new CaotaiCupProxy(proxy());
+        plugin.initialize(new ProxyInitializeEvent());
+        for (var client : List.of(host, watcher, member, absent, bystander)) client.liveRoute = plugin;
+
+        String first = Switchboard.token();
+        board.write("game.slot", first + " bedwars 101");
+        board.write("game.ready", "101");
+        board.write("game.round", first + " round1:PLAYING");
+        var channel = MinecraftChannelIdentifier.from("caotaicup:route");
+        byte[] request = Switchboard.request(board.current(), "round1:PLAYING", "other");
+        plugin.route(new PluginMessageEvent(watcher.backend, watcher.player, channel, request));
+        plugin.route(new PluginMessageEvent(host.player, host.backend, channel, request));
+        plugin.route(new PluginMessageEvent(host.backend, host.player, channel,
+                Switchboard.request(board.current(), "previous", "other")));
+        plugin.route(new PluginMessageEvent(host.backend, host.player, channel,
+                Switchboard.request(board.current(), "round1:PLAYING", "minigames")));
+        assert board.read("switch.prepare").isEmpty();
+
+        plugin.route(new PluginMessageEvent(host.backend, host.player, channel, request));
+        String id = board.read("switch.prepare").split(" ")[0];
+        assert !id.isEmpty();
+        plugin.route(new PluginMessageEvent(member.backend, member.player, channel, request));
+        assert board.read("switch.prepare").startsWith(id + " ");
+        board.write("switch.prepared", Switchboard.token() + " ok");
+        poll.run();
+        assert watcher.transfers == 0 && board.read("switch.start").isEmpty();
+        board.write("switch.prepared", id + " ok");
+        poll.run();
+        assert member.backend.getServer() == lobby && watcher.backend.getServer() == lobby;
+        assert member.transfers == 1 && watcher.transfers == 1 && host.transfers == 0;
+        plugin.disconnect(new DisconnectEvent(absent.player, DisconnectEvent.LoginStatus.SUCCESSFUL_LOGIN));
+        plugin.route(new PluginMessageEvent(bystander.backend, bystander.player, channel, new byte[]{1, 1}));
+        poll.run();
+        assert board.read("switch.start").equals(id);
+        String second = Switchboard.token();
+        board.write("switch.result", id + " ok " + second);
+        board.write("game.slot", second + " other 102");
+        poll.run();
+        assert member.transfers == 1 : "old PID is not ready";
+        board.write("game.ready", "102");
+        board.write("game.round", second + " round2");
+        poll.run();
+        poll.run();
+        assert watcher.transfers == 2 && member.transfers == 2;
+        assert watcher.backend.getServer() == game && member.backend.getServer() == game;
+        assert host.transfers == 0 && bystander.transfers == 0 && absent.transfers == 1;
+        assert board.read("switch.prepare").isEmpty();
+
+        // Replaying an old confirmation must not affect the new round.
+        plugin.route(new PluginMessageEvent(host.backend, host.player, channel, request));
+        assert board.read("switch.prepare").isEmpty();
+        byte[] back = Switchboard.request(board.current(), "round2", "bedwars");
+        plugin.route(new PluginMessageEvent(member.backend, member.player, channel, back));
+        String denied = board.read("switch.prepare").split(" ")[0];
+        board.write("switch.prepared", denied + " denied");
+        poll.run();
+        assert member.transfers == 2 && board.read("switch.prepare").isEmpty();
+
+        // A failed return to the lobby must never authorize stopping a populated backend.
+        watcher.liveRoute = null;
+        plugin.route(new PluginMessageEvent(member.backend, member.player, channel, back));
+        String interrupted = board.read("switch.prepare").split(" ")[0];
+        board.write("switch.prepared", interrupted + " ok");
+        poll.run();
+        poll.run();
+        assert watcher.backend.getServer() == game && !board.read("switch.start").equals(interrupted);
+        assert board.read("switch.prepare").isEmpty();
+
+        watcher.liveRoute = plugin;
+        plugin.route(new PluginMessageEvent(member.backend, member.player, channel, back));
+        String failure = board.read("switch.prepare").split(" ")[0];
+        board.write("switch.prepared", failure + " ok");
+        poll.run();
+        poll.run();
+        assert board.read("switch.start").equals(failure);
+        board.write("switch.result", failure + " failed");
+        poll.run();
+        assert board.read("switch.prepare").isEmpty() && watcher.backend.getServer() == lobby;
+        assert member.backend.getServer() == lobby && host.transfers == 0 && bystander.transfers == 0;
+        // An administrator in an idle lobby may activate another mode, without joining it.
+        board.write("game.slot", Switchboard.token() + " bedwars 0");
+        int transfers = member.transfers + watcher.transfers;
+        byte[] cold = Switchboard.request(board.current(), "idle", "other");
+        plugin.route(new PluginMessageEvent(host.backend, host.player, channel, cold));
+        poll.run();
+        String boot = board.read("switch.prepare").split(" ")[0];
+        assert !boot.isEmpty() && board.read("switch.start").equals(boot);
+        String third = Switchboard.token();
+        board.write("game.slot", third + " other 103");
+        board.write("game.ready", "103");
+        board.write("switch.result", boot + " ok " + third);
+        poll.run();
+        assert board.read("switch.prepare").isEmpty() && host.transfers == 0 && bystander.transfers == 0;
+        assert transfers == member.transfers + watcher.transfers;
+        System.out.println("PASS: group switch, permission, frozen roster, reconnect, stale PID, denial, drain failure, boot failure and idle lobby");
+    }
+
     public static void main(String[] args) throws Exception {
         var control = Files.createTempDirectory("proxy-contract-");
         System.setProperty("caotaicup.control", control.toString());
@@ -223,6 +336,7 @@ public final class ProxyTests {
         assert a.transfers == 3 && a.backend.getServer() == lobby;
         plugin.route(new PluginMessageEvent(a.backend, a.player, route, new byte[]{1, 2}));
         assert a.disconnected && !b.disconnected && !c.disconnected;
+        switchTests();
         System.out.println("PASS: proxy UUID, version, routing, failover, round trip, stale source, kick and chat scopes");
     }
 }
