@@ -75,9 +75,12 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
         }
     }
 
+    public boolean connected(Player player) {
+        return player.isOnline() && player.getListeningPluginChannels().contains(CHANNEL);
+    }
+
     public boolean canTravel(Player player) {
-        if (!player.isOnline()) return false;
-        if (player.getListeningPluginChannels().contains(CHANNEL)) return true;
+        if (connected(player)) return true;
         player.sendMessage(Component.text("[草台杯] 跨服入口尚未就绪，请稍后重试", NamedTextColor.GREEN));
         return false;
     }

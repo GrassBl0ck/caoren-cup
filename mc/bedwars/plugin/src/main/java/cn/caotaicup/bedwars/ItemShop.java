@@ -142,13 +142,16 @@ final class ItemShop implements Listener {
             String action = editing ? "左键选择两格交换 · Shift 左键清除" : "左键购买 · Shift 左键增删快捷";
             int missing = Math.max(0, offer.price() - balance(player, offer.currency()));
             String price = offer.price() == 0 ? "已满级" : offer.price() + " " + offer.unit();
-            String title = (page.selected == i ? "◆ " : "") + offer.name() + " ×" + stack.getAmount();
+            boolean upgrade = offer.section() == Section.ARMOR || offer.id().equals("pick") || offer.id().equals("axe");
+            String title = (page.selected == i ? "◆ " : "") + (upgrade && offer.price() > 0 ? "下一级 · " : "")
+                    + offer.name() + " ×" + stack.getAmount();
             int position = preferred(page, offer);
             stack.editMeta(meta -> {
                 meta.displayName(Component.text(title, NamedTextColor.WHITE));
                 meta.lore(List.of(
                         Component.text(price + (missing > 0 ? " · 还差 " + missing + " " + offer.unit() : ""),
                                 missing > 0 ? NamedTextColor.RED : NamedTextColor.GREEN),
+                        Component.text(offer.detail(), NamedTextColor.AQUA),
                         Component.text(action, NamedTextColor.GRAY),
                         Component.text("右键设置单品位置 · " + (position < 0 ? "自动" : "第 " + (position + 1) + " 格"),
                                 NamedTextColor.GRAY)));
@@ -163,7 +166,7 @@ final class ItemShop implements Listener {
         }
     }
 
-    private static int balance(Player player, Material currency) {
+    static int balance(Player player, Material currency) {
         int total = 0;
         for (var stack : player.getInventory().getStorageContents()) {
             if (stack != null && stack.getType() == currency) total += stack.getAmount();
@@ -255,6 +258,7 @@ final class ItemShop implements Listener {
             var offer = page.products.get(id);
             var outcome = supplies.equipment(player).buy(player.getInventory(), supplies.wool(player), offer,
                     preferred(page, offer));
+            if (outcome == Purchase.Outcome.BOUGHT) supplies.refreshEquipment(player);
             String feedback = switch (outcome) {
                 case BOUGHT -> "已购买 " + offer.name() + " ×" + offer.item().getAmount();
                 case FULL -> "背包空间不足";

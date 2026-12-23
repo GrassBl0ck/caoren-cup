@@ -73,7 +73,7 @@ def exclusive_slot(control: Path, game: str):
         handle.write(game.encode("ascii"))
         handle.flush()
         try:
-            yield
+            yield handle
         finally:
             if os.name == "nt":
                 handle.seek(0)

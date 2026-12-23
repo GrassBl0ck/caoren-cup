@@ -65,11 +65,38 @@ final class RoundEvents implements Listener {
         if (player.getWorld() == plugin.world()) {
             enderStorage.put(id, player.getEnderChest().getContents());
             if (player.getGameMode() == GameMode.SURVIVAL) {
-                supplies.equipment(player).remember(player.getInventory());
+                rememberSlots(player);
                 distribute(player, null);
             }
         }
         countdowns.remove(id);
+    }
+
+    void stopCombat() {
+        utilities.clear();
+        plugin.cosmetics().clear();
+        for (var shot : plugin.world().getEntitiesByClass(Projectile.class)) shot.remove();
+    }
+
+    void announceElimination(UUID id) {
+        String team = plugin.match().participant(id).team();
+        if (team != null && !plugin.match().contending(team)) {
+            plugin.announce(plugin.menu().label(team) + " 已被淘汰");
+        }
+    }
+
+    void retirePlayer(Player player) {
+        UUID id = player.getUniqueId();
+        utilities.leave(id);
+        upgrades.forget(id);
+        plugin.compass().forget(id);
+        countdowns.remove(id);
+    }
+
+    private void rememberSlots(Player player) {
+        supplies.equipment(player).remember(player.getInventory());
+        int slot = player.getInventory().first(Material.COMPASS);
+        if (slot >= 0 && (slot < 36 || slot == 40)) compassSlots.put(player.getUniqueId(), slot);
     }
 
     void clear() {
@@ -86,6 +113,7 @@ final class RoundEvents implements Listener {
     }
 
     static void reset(Player player, GameMode mode) {
+        if (player.getGameMode() == GameMode.SPECTATOR && player.getSpectatorTarget() != null) player.setSpectatorTarget(null);
         player.closeInventory();
         player.setItemOnCursor(null);
         player.getInventory().clear();
@@ -100,6 +128,8 @@ final class RoundEvents implements Listener {
         player.setFallDistance(0);
         player.setFireTicks(0);
         player.setFreezeTicks(0);
+        player.setRemainingAir(player.getMaximumAir());
+        player.setNoDamageTicks(0);
         player.setAbsorptionAmount(0);
         player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(20);
         player.setHealth(20);
@@ -121,6 +151,7 @@ final class RoundEvents implements Listener {
         var inv = player.getInventory();
         int slot = compassSlots.getOrDefault(player.getUniqueId(), 8);
         inv.setItem(slot, new ItemStack(Material.COMPASS));
+        player.setCompassTarget(base.spawn(plugin.world()));
         var gear = supplies.equipment(player);
         gear.applyDeaths(plugin.match().deaths(player.getUniqueId()));
         gear.equip(inv, supplies.wool(player));
@@ -138,6 +169,10 @@ final class RoundEvents implements Listener {
         plugin.compass().forget(player.getUniqueId());
         upgrades.forget(player.getUniqueId());
         if (member.state() == ELIMINATED) {
+            plugin.resetChat(player.getUniqueId());
+            rememberSlots(player);
+            retirePlayer(player);
+            announceElimination(player.getUniqueId());
             watch(player);
         } else if (!moving) {
             spawn(player);
@@ -147,6 +182,7 @@ final class RoundEvents implements Listener {
                 if (!player.teleport(plugin.map().base(member.team()).spawn(plugin.world()))) {
                     throw new IOException("换队传送失败");
                 }
+                supplies.equipment(player).recolor(player.getInventory(), supplies.wool(player));
                 upgrades.applyEquipment(player);
             }
         }
@@ -157,12 +193,18 @@ final class RoundEvents implements Listener {
         if (ender == null) ender = player.getEnderChest().getContents();
         reset(player, GameMode.SPECTATOR);
         player.getEnderChest().setContents(ender);
+        var member = plugin.match().participant(player.getUniqueId());
         if (player.getWorld() != plugin.world() || player.getY() < plugin.map().buildMin()) {
-            var position = plugin.map().bases().getFirst().spawn(plugin.world()).add(0, 6, 0);
-            if (!player.teleport(position)) throw new IOException("无法进入旁观区");
+            var base = member.team() == null ? plugin.map().bases().getFirst() : plugin.map().base(member.team());
+            if (!player.teleport(base.spawn(plugin.world()).add(0, 6, 0))) throw new IOException("无法进入旁观区");
+        }
+        if (member.state() == RESPAWNING) {
+            // A long tick can span the entire respawn countdown.
+            countdowns.put(player.getUniqueId(), -1);
         }
         visibility.attach(player);
         plugin.menu().equip(player);
+        if (member.state() == ELIMINATED) plugin.compass().update(player);
     }
 
     void start(Collection<Player> players) throws IOException {
@@ -185,9 +227,9 @@ final class RoundEvents implements Listener {
                 case 480 -> "绿宝石生成器升至 II 级";
                 case 720 -> "钻石生成器升至 III 级";
                 case 960 -> "绿宝石生成器升至 III 级";
-                case 1140, 1170, 1190 -> (1200 - event) + " 秒后所有床将被摧毁";
+                case 1140, 1170, 1190 -> (1200 - timeline.progress()) + " 秒后所有床将被摧毁";
                 case 1200 -> "所有床已摧毁";
-                case 1440, 1470, 1490 -> (1500 - event) + " 秒后虚空侵蚀，请撤往中岛";
+                case 1440, 1470, 1490 -> (1500 - timeline.progress()) + " 秒后虚空侵蚀，请撤往中岛";
                 case 1500 -> "虚空开始侵蚀，请尽快前往中岛";
                 default -> null;
             };
@@ -260,10 +302,17 @@ final class RoundEvents implements Listener {
 
     boolean build(Block block, Material type) {
         if (!block.getType().isAir() || !canBuild(block)
-                || !block.getWorld().getNearbyPlayers(block.getLocation().toCenterLocation(), 0.75, 1.4, 0.75).isEmpty()) return false;
+                || block.getWorld().getNearbyPlayers(block.getLocation().toCenterLocation(), 0.75, 1.4, 0.75)
+                .stream().anyMatch(this::alive)) return false;
         block.setType(type, false);
         placed.add(block);
         return true;
+    }
+
+    void enemyHit(Player victim, UUID owner) {
+        if (victim.getUniqueId().equals(owner)) return;
+        plugin.match().recordHit(victim.getUniqueId(), owner);
+        victim.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
     }
 
     void damageFrom(Player target, UUID owner, double damage) {
@@ -323,7 +372,9 @@ final class RoundEvents implements Listener {
                 if (hit.getDamager() == attacker && attacker.getInventory().getItemInMainHand().getType() == Material.MACE) {
                     event.setDamage(BlastRules.maceDamage(attacker.getFallDistance(), hit.isCritical()));
                 }
-                match.attack(attackerId);
+                // Firing cancels protection at launch. A late projectile from the
+                // previous life must not strip the next life's protection.
+                if (!(hit.getDamager() instanceof Projectile)) match.attack(attackerId);
                 killer = attacker;
             }
         }
@@ -331,11 +382,11 @@ final class RoundEvents implements Listener {
             event.setCancelled(true);
             return;
         }
-        upgrades.hit(id);
+        if (event.getFinalDamage() > 0) upgrades.hit(id);
         UUID attackerId = specialOwner != null ? specialOwner : killer == null ? null : killer.getUniqueId();
+        if (id.equals(attackerId)) attackerId = null;
         if (attackerId != null && !attackerId.equals(id)) {
-            match.recordHit(id, attackerId);
-            victim.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
+            enemyHit(victim, attackerId);
         }
         if (event.getFinalDamage() >= victim.getHealth() || event.getCause() == EntityDamageEvent.DamageCause.VOID) {
             event.setCancelled(true);
@@ -343,12 +394,8 @@ final class RoundEvents implements Listener {
                     : attackerId;
             if (!match.die(id, credited)) return;
             if (event.getCause() == EntityDamageEvent.DamageCause.VOID) match.add(id, BedWarsMatch.Metric.VOID, 1);
-            utilities.leave(id);
-            upgrades.forget(id);
-            plugin.compass().forget(id);
-            supplies.equipment(victim).remember(victim.getInventory());
-            int slot = victim.getInventory().first(Material.COMPASS);
-            if (slot >= 0 && slot < 36) compassSlots.put(id, slot);
+            retirePlayer(victim);
+            rememberSlots(victim);
             distribute(victim, credited == null ? null : org.bukkit.Bukkit.getPlayer(credited));
             if (match.participant(id).state() == ELIMINATED) plugin.resetChat(id);
             try {
@@ -402,8 +449,20 @@ final class RoundEvents implements Listener {
 
     @EventHandler public void interact(PlayerInteractEvent event) {
         if (!plugin.active(event.getPlayer()) || event.getClickedBlock() == null) return;
-        if (!alive(event.getPlayer()) || event.getClickedBlock().getBlockData() instanceof Bed
-                && event.getAction().isRightClick()) event.setCancelled(true);
+        if (!alive(event.getPlayer())) {
+            event.setCancelled(true);
+            return;
+        }
+        if (!event.getAction().isRightClick()) return;
+        Block block = event.getClickedBlock();
+        // Deny vanilla container, bed and workstation actions without blocking
+        // right-click item use (including placing wool against protected terrain).
+        if (block.getType().isInteractable() || block.getBlockData() instanceof Bed) {
+            event.setUseInteractedBlock(org.bukkit.event.Event.Result.DENY);
+        }
+        if (event.getMaterial().name().endsWith("_AXE") && !placed(block)) {
+            event.setUseItemInHand(org.bukkit.event.Event.Result.DENY);
+        }
     }
 
     @EventHandler public void drop(PlayerDropItemEvent event) {

@@ -174,6 +174,7 @@ final class Summons implements Listener {
             return;
         }
         held.setAmount(held.getAmount() - 1);
+        minion.mob.setHealth(Math.min(minion.mob.getHealth() + 1, 100));
         minion.durability++;
         minion.remaining -= 200;
         display(minion);

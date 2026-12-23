@@ -177,7 +177,8 @@ public final class BedWarsMatch {
     public UUID voidAttacker(UUID victim) {
         Player target = players.get(victim);
         if (target == null || target.lastAttacker == null || clock.getAsLong() - target.hitAt > 15_000) return null;
-        return target.lastAttacker;
+        Player attacker = players.get(target.lastAttacker);
+        return attacker != null && !attacker.team.equals(target.team) ? target.lastAttacker : null;
     }
 
     private void creditKill(UUID playerId, boolean finalKill) {
@@ -206,7 +207,7 @@ public final class BedWarsMatch {
 
     public void attack(UUID id) {
         Player player = players.get(id);
-        if (player != null) player.protectedUntil = 0;
+        if (player != null && player.state == State.ALIVE) player.protectedUntil = 0;
     }
 
     public void join(UUID playerId, boolean spectator) {
@@ -387,6 +388,11 @@ public final class BedWarsMatch {
         else registerDeath(player, 0);
     }
 
+    boolean canRejoin(UUID id) {
+        Player player = players.get(id);
+        return phase == Phase.PLAYING && player != null && !player.online && player.competing();
+    }
+
     public boolean withdraw(UUID playerId, boolean removedByAdmin) {
         tick();
         Player player = players.get(playerId);
@@ -416,6 +422,7 @@ public final class BedWarsMatch {
         player.state = State.ALIVE;
         player.protectedUntil = clock.getAsLong() + 3000;
         player.lastAttacker = null;
+        offlineEnd = Long.MAX_VALUE;
         adminChangedRoster = true;
         return true;
     }
@@ -432,6 +439,7 @@ public final class BedWarsMatch {
         Player player = players.get(playerId);
         if (phase != Phase.PLAYING || player == null || !player.competing()
                 || !teams.contains(team) || team.equals(player.team)) return false;
+        player.lastAttacker = null;
         player.team = team;
         adminChangedRoster = true;
         evaluateTeams();

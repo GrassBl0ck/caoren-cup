@@ -29,6 +29,7 @@ final class CompassMenu implements Listener {
     private final Map<UUID, Set<String>> purchased = new HashMap<>();
     private final Map<UUID, String> following = new HashMap<>();
     private final Set<UUID> parked = new HashSet<>();
+    private final Set<UUID> paused = new HashSet<>();
     private final boolean teamOnly;
     private int ticks;
 
@@ -63,15 +64,17 @@ final class CompassMenu implements Listener {
         purchased.remove(id);
         following.remove(id);
         parked.remove(id);
+        paused.remove(id);
     }
 
     void clear() {
         purchased.clear();
         following.clear();
         parked.clear();
+        paused.clear();
     }
 
-    private boolean restricted(Player viewer) {
+    boolean restricted(Player viewer) {
         if (!teamOnly || !plugin.active(viewer) || !plugin.ready() || plugin.match().phase() != BedWarsMatch.Phase.PLAYING) return false;
         var member = plugin.match().participant(viewer.getUniqueId());
         return member.state() == ELIMINATED && plugin.match().contending(member.team());
@@ -138,7 +141,7 @@ final class CompassMenu implements Listener {
             if (page.spectator && page.targets.containsKey(slot)) {
                 var target = Bukkit.getPlayer(page.targets.get(slot));
                 if (target != null && player.getGameMode() == GameMode.SPECTATOR && canSee(player, target)) {
-                    player.setSpectatorTarget(target);
+                    follow(player, target);
                 }
             } else if (canTrack(player) && page.sides.containsKey(slot)) {
                 String team = page.sides.get(slot);
@@ -156,6 +159,34 @@ final class CompassMenu implements Listener {
         });
     }
 
+    private void follow(Player viewer, Player target) {
+        UUID id = viewer.getUniqueId();
+        paused.remove(id);
+        parked.remove(id);
+        if (viewer.getWorld() != target.getWorld() && !viewer.teleport(target)) {
+            plugin.fail(new java.io.IOException("无法进入旁观目标所在世界"));
+            return;
+        }
+        viewer.setSpectatorTarget(target);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void sneak(org.bukkit.event.player.PlayerToggleSneakEvent event) {
+        Player player = event.getPlayer();
+        if (event.isSneaking() && restricted(player) && player.getSpectatorTarget() != null) {
+            paused.add(player.getUniqueId());
+            Messages.tell(player, "已退出跟随，用指南针重新选择队友");
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void move(org.bukkit.event.player.PlayerMoveEvent event) {
+        Player player = event.getPlayer();
+        if (restricted(player) && player.getSpectatorTarget() == null && event.hasChangedPosition()) {
+            event.setCancelled(true);
+        }
+    }
+
     @EventHandler public void spectate(PlayerStartSpectatingEntityEvent event) {
         if (restricted(event.getPlayer()) && (!(event.getNewSpectatorTarget() instanceof Player target)
                 || !canSee(event.getPlayer(), target))) event.setCancelled(true);
@@ -170,18 +201,22 @@ final class CompassMenu implements Listener {
     void update(Player viewer) {
         UUID id = viewer.getUniqueId();
         if (restricted(viewer)) {
-            if (viewer.getSpectatorTarget() instanceof Player current && canSee(viewer, current)) return;
-            Player ally = plugin.world().getPlayers().stream().filter(target -> canSee(viewer, target)).findFirst().orElse(null);
-            if (ally != null) {
-                parked.remove(id);
-                if (viewer.getWorld() != plugin.world()) viewer.teleport(ally);
-                viewer.setSpectatorTarget(ally);
-            } else if (parked.add(id)) {
+            if (!paused.contains(id)) {
+                if (viewer.getSpectatorTarget() instanceof Player current && canSee(viewer, current)) return;
+                Player ally = plugin.world().getPlayers().stream().filter(target -> canSee(viewer, target))
+                        .findFirst().orElse(null);
+                if (ally != null) {
+                    follow(viewer, ally);
+                    return;
+                }
+            }
+            if (parked.add(id)) {
                 viewer.setSpectatorTarget(null);
-                viewer.teleport(plugin.waiting());
+                if (!viewer.teleport(plugin.waiting())) plugin.fail(new java.io.IOException("无法安全退出旁观"));
             }
             return;
         }
+        paused.remove(id);
         if (parked.remove(id)) viewer.teleport(plugin.map().bases().getFirst().spawn(plugin.world()));
         String target = following.get(id);
         if (target == null || !canTrack(viewer) || ticks % 20 != 0
@@ -191,6 +226,7 @@ final class CompassMenu implements Listener {
                 && target.equals(plugin.match().participant(other.getUniqueId()).team()))
                 .min(Comparator.comparingDouble(other -> other.getLocation().distanceSquared(origin))).orElse(null);
         if (nearest == null) {
+            viewer.setCompassTarget(plugin.map().base(plugin.match().participant(id).team()).spawn(plugin.world()));
             if (!plugin.match().contending(target)) following.remove(id);
             return;
         }

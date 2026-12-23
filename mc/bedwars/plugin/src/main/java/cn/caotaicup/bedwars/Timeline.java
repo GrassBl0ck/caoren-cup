@@ -79,8 +79,14 @@ final class Timeline {
         for (int end : ENDS) {
             if (end > delivered && end <= now) events.add(end);
         }
-        for (int alert : ALERTS) {
-            if (alert > delivered && alert == now) events.add(alert);
+        // A delayed tick can skip an exact second. Never replay expired
+        // warnings after a jump, or flood the player with several at once.
+        for (int alert : ALERTS.reversed()) {
+            int deadline = alert < 1200 ? 1200 : 1500;
+            if (alert > delivered && alert <= now && now < deadline) {
+                events.add(alert);
+                break;
+            }
         }
         delivered = now;
         return events;

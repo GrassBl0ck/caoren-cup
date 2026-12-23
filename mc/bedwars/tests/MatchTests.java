@@ -288,6 +288,34 @@ public final class MatchTests {
         check(team.queue().isEmpty(), "bed destroyed clears traps");
     }
 
+    private static void delayedEvents() {
+        var match = duel();
+        var timeline = match.timeline();
+        advance(match, 1_141_000);
+        check(timeline.drain().equals(List.of(240, 480, 720, 960, 1140)), "late bed warning");
+        advance(match, 60_000);
+        check(timeline.drain().equals(List.of(1200)), "expired warnings discarded");
+        advance(match, 290_000);
+        check(timeline.drain().equals(List.of(1490)), "only most recent erosion warning");
+        advance(match, 10_000);
+        check(timeline.drain().equals(List.of(1500)), "erosion fires once");
+        match = duel();
+        match.addSubstitute(C, "red");
+        match.recordHit(B, A);
+        check(match.changeTeam(A, "blue") && match.voidAttacker(B) == null, "no credit to a new teammate");
+        match.recordHit(A, C);
+        check(match.changeTeam(A, "red") && match.voidAttacker(A) == null, "clear stale hit when changing team");
+        match = duel();
+        match.addSubstitute(C, "blue");
+        match.forceEliminate(C);
+        match.disconnect(A);
+        match.disconnect(B);
+        check(match.canRejoin(A) && !match.canRejoin(C), "only an offline contender can rejoin");
+        check(match.forceRespawn(C), "manager restored the sole online player");
+        advance(match, 600_001);
+        check(match.result() == null, "forced return cancels all-offline deadline");
+    }
+
     private static void clockRules() {
         var game = duel();
         Timeline timeline = game.timeline();
@@ -324,6 +352,7 @@ public final class MatchTests {
         check(!BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_BED"), "bed protects");
         check(BlastRules.maceDamage(1.99, false) == 4 && BlastRules.maceDamage(2, false) == 5.6, "mace threshold");
         check(BlastRules.maceDamage(100, true) == 14, "mace upper bound");
+        delayedEvents();
         clockRules();
         sharedPurchases();
         rotation();

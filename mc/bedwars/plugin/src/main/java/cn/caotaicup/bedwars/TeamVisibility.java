@@ -152,7 +152,7 @@ final class TeamVisibility {
         var member = match.participant(id);
         int line = 0;
         display.line(line++, plugin.map().id() + " · " + format(seconds), NamedTextColor.WHITE);
-        if (stage < EVENTS.size()) {
+        if (match.phase() == BedWarsMatch.Phase.PLAYING && stage < EVENTS.size()) {
             display.line(line++, EVENTS.get(stage) + "  " + format(remaining), NamedTextColor.YELLOW);
         } else display.line(line++, "本局结束", NamedTextColor.GOLD);
         var beds = match.beds();
@@ -207,7 +207,8 @@ final class TeamVisibility {
                 boolean ally = java.util.Objects.equals(side(target), side(viewer));
                 if (!ally && !changes.isEmpty()) viewer.sendEquipmentChange(target, changes);
                 var health = display.health.getScore(target.getName());
-                if (target.isSneaking() || target.getGameMode() == org.bukkit.GameMode.SPECTATOR || invisible && !ally) {
+                if (target.isSneaking() || target.getGameMode() == org.bukkit.GameMode.SPECTATOR
+                        || !ally && (invisible || plugin.compass().restricted(viewer))) {
                     if (health.isScoreSet()) health.resetScore();
                 } else {
                     int hp = (int) Math.ceil(target.getHealth() + target.getAbsorptionAmount());

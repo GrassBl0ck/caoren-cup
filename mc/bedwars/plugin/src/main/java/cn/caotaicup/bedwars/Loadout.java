@@ -132,6 +132,17 @@ final class Loadout {
         inventory.setItem(slot, tool);
     }
 
+    void recolor(PlayerInventory inventory, Material wool) {
+        var color = DyeColor.valueOf(wool.name().replace("_WOOL", "")).getColor();
+        var armor = inventory.getArmorContents();
+        for (ItemStack item : armor) {
+            if (item != null && item.getItemMeta() instanceof LeatherArmorMeta) {
+                item.editMeta(LeatherArmorMeta.class, meta -> meta.setColor(color));
+            }
+        }
+        inventory.setArmorContents(armor);
+    }
+
     private void equipArmor(PlayerInventory inventory, Material wool) {
         var color = DyeColor.valueOf(wool.name().replace("_WOOL", "")).getColor();
         String tier = ARMOR_TYPES[armor];

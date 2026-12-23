@@ -28,6 +28,16 @@ python -B mc/platform/host/stack.py <工作目录>
 - lobby 和 game 都使用 purpur-26.4.1-2668.jar。server.properties 限定本机回环、仅由代理验证账号；在 config/paper-global.yml 启用代理现代转发、代理正版模式及相同的私有密钥。两个主世界都将 menu/pack 目录作为数据包安装；两个 plugins 均放 CaotaiCupCore、CaotaiCupPlayers、CaotaiCupMenu，另分别放 CaotaiCupLobby 或 CaotaiCupGamemode_BedWars。
 - 两个后端都设置 require-resource-pack=true、resource-pack=http://127.0.0.1:32903/caotaicup.zip 和实际 resource-pack-sha1。仅限同机客户端。控制进程只提供这一份资源包。
 - lobby/plugins/CaotaiCupLobby/config.yml 填 world、x、y、z、yaw、floor。原始大厅实测主世界 world 的 563、136、-294，地面 BIRCH_PLANKS；修改地形后复核点位。等待区出生区块由插件持有加载票。
-- control/whitelist.txt 每行一个正版 UUID，空文件拒绝所有账号。可选 roles.properties 每行 UUID=MANAGER 或 UUID=SUPER，未列者为 PLAYER。角色在后端初始化时读取。偏好按 UUID 存入 control/preferences，仅本人通过大厅和起床菜单修改。不要发布 control、日志、真实配置、玩家档及调试探针。
+- control/whitelist.txt 每行一个正版 UUID，空文件拒绝所有账号。可选 roles.properties 每行 UUID=MANAGER 或 UUID=SUPER，未列者为 PLAYER。角色在后端初始化时读取。权限和白名单由服主管理配置，OP 操作走控制台，游戏菜单不授予权限。偏好按 UUID 存入 control/preferences，仅本人通过大厅和起床菜单修改。当前开放音效音量、视觉和庆祝；音乐和大厅装饰后续接入，隐藏期间保留已存偏好。不要发布 control、日志、真实配置、玩家档及调试探针。
 - Windows 本机测试后端单独选用 Parallel GC。初测 Microsoft JDK 25.0.3 的 G1 在 JVM 定时线程出现内部断言，未修改系统默认参数。
-- Ctrl+C 正常停服。启动器在全部进程退出后释放 active.lock。跨产品互斥要求另一个启动器也使用同一把锁；旧 CS2 入口尚未接入。不要与线上或其他未接入锁的启动器并用。
+- Ctrl+C 正常停服。启动器在全部进程退出后释放 active.lock。CS2 与 MC 同机互斥时，两个入口必须在同一操作系统、同一台主机使用同一个运行目录。不要分别在 Windows 和 WSL 中各持一把锁。
+
+## 与 CS2 共用启动锁
+
+同一 Linux 环境的手动开服命令和 systemd 模板的 ExecStart 都应由下列入口直接启动前台进程。参数一是实际 MC 运行根目录（包含 control），不是源码目录。先正常退出另一端，不能直接运行裸服务命令绕开锁。
+
+```text
+python3 /绝对路径/host/cs2_slot.py /绝对路径/MC运行根目录 /绝对路径/cs2 -dedicated <原有其余参数>
+```
+
+使用相同服务账号，或只授予共享锁文件所需的访问权限，不共享转发密钥。入口先非阻塞取得 control/active.lock，冲突时退出，不停止另一方。正式场次把包装命令放在实际前台进程处，不要包在会立即返回的 systemctl start 外。原有工作目录、环境与场次参数保持不变。仅使用模拟进程验过争锁；未改动现有 systemd 单元。

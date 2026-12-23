@@ -39,7 +39,7 @@ python -B source/bedwars/tools/prepare_map.py elves <原始ZIP> <运行根目录
 python -B source/bedwars/tools/prepare_map.py windmill <原始仓库目录> <运行根目录>/game/plugins/CaotaiCupGamemode_BedWars/maps/windmill
 ```
 
-5. 两个后端强制使用 `http://127.0.0.1:32903/caotaicup.zip`，`resource-pack-sha1` 取清单的 `provenance.network.resourcePackSha1`。由 `python -B source/platform/host/stack.py <运行根目录>` 启动。连接本机入口 `127.0.0.1:32900`，用 Esc 或指南针选择起床、选队并准备。至少两人、两个阵营。首位请求才启动起床服；原版客户端实际登录及多人手感待验。本机回环资源包地址不适用于远程客户端。
+5. 两个后端强制使用 `http://127.0.0.1:32903/caotaicup.zip`，`resource-pack-sha1` 取清单的 `provenance.network.resourcePackSha1`。同机 CS2 的手动及 systemd 入口须先接入 `source/platform/host/cs2_slot.py`，参数及同系统要求见包内 `source/platform/README.md`。由 `python -B source/platform/host/stack.py <运行根目录>` 启动。连接本机入口 `127.0.0.1:32900`，用 Esc 或指南针选择起床、选队并准备。至少两人、两个阵营。首位请求才启动起床服；原版客户端实际登录及多人手感待验。本机回环资源包地址不适用于远程客户端。
 
 ### 地图与升级
 

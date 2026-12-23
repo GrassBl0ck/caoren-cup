@@ -50,6 +50,7 @@ final class Blasts implements Listener {
     }
 
     void launch(Player player, Kind kind, Location target) {
+        plugin.match().attack(player.getUniqueId());
         Entity entity = switch (kind) {
             case FIREBALL -> player.launchProjectile(LargeFireball.class,
                     player.getEyeLocation().getDirection().multiply(1.4), fireball -> {
@@ -146,6 +147,7 @@ final class Blasts implements Listener {
         event.setCancelled(true);
         Object hitter = event.getDamager() instanceof Projectile projectile ? projectile.getShooter() : event.getDamager();
         if (hitter instanceof Player player && events.alive(player)) {
+            plugin.match().attack(player.getUniqueId());
             fireball.setShooter(player);
             fireball.setVelocity(player.getEyeLocation().getDirection().multiply(1.4));
             shots.put(fireball.getUniqueId(), shot(fireball, Kind.FIREBALL, player));
@@ -159,11 +161,15 @@ final class Blasts implements Listener {
         if (plugin.match().phase() != BedWarsMatch.Phase.PLAYING) return;
         var kind = shot.kind;
         var world = center.getWorld();
-        world.spawnParticle(Particle.EXPLOSION, center, 1);
-        world.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, 0.8f, kind == Kind.WIND ? 1.7f : 1f);
+        for (var viewer : world.getPlayers()) {
+            if (plugin.core().visuals(viewer) > 0) viewer.spawnParticle(Particle.EXPLOSION, center, 1);
+            float volume = plugin.core().volume(viewer);
+            if (volume > 0) viewer.playSound(center, Sound.ENTITY_GENERIC_EXPLODE, .8f * volume, kind == Kind.WIND ? 1.7f : 1f);
+        }
         for (Player player : world.getPlayers()) {
             if (!events.alive(player)) continue;
             UUID id = player.getUniqueId();
+            if (plugin.match().protectedFromDamage(id)) continue;
             boolean self = id.equals(shot.owner);
             if (!self && shot.team.equals(plugin.match().participant(id).team())) continue;
             Vector offset = player.getLocation().add(0, 0.45, 0).toVector().subtract(center.toVector());
@@ -176,6 +182,7 @@ final class Blasts implements Listener {
             Vector velocity = player.getVelocity().add(impulse);
             double damage = kind.damage(self, distance);
             if (damage > 0) events.damageFrom(player, shot.owner, damage);
+            else if (!self) events.enemyHit(player, shot.owner);
             if (events.alive(player)) player.setVelocity(velocity);
         }
         if (kind == Kind.WIND) return;

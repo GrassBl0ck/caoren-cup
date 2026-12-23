@@ -1,6 +1,7 @@
 package cn.caotaicup.bedwars;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -23,6 +24,7 @@ import static cn.caotaicup.bedwars.BedWarsMatch.State.WAITING;
 final class GameMenu implements Listener {
     private static final String ADMIN = "caotaicup.manage.match";
     private static final List<Integer> TEAM_SLOTS = List.of(10, 12, 14, 16, 19, 21, 23, 25);
+    private static final Map<Integer, Integer> PRESETS = Map.of(1, 2, 4, 4, 7, 8);
     private static final int READY = 31;
     private static final int START = 46;
     private static final int STOP = 52;
@@ -97,7 +99,9 @@ final class GameMenu implements Listener {
 
     void leave(Player player) {
         if (!plugin.active(player)) return;
-        if (plugin.ready() && plugin.match().phase() == PLAYING) {
+        if (plugin.match() != null && plugin.match().phase() == PLAYING) {
+            // Even while a voted arena is loading, Esc must not turn a
+            // deliberate withdrawal into a reconnectable network dropout.
             open(player, View.LEAVE_MATCH);
         } else {
             travel(player);
@@ -128,12 +132,20 @@ final class GameMenu implements Listener {
             page.inventory.setItem(33, icon(Material.LIME_DYE, "剩余时间 +10 秒"));
         } else if (view == View.MAPS && player.hasPermission(ADMIN)) {
             var maps = plugin.maps();
+            PRESETS.forEach((slot, count) -> {
+                var options = plugin.rotation().compatible(count);
+                if (options.isEmpty()) return;
+                boolean current = plugin.map().bases().size() == count;
+                var button = icon(current ? Material.LIME_DYE : Material.WHITE_BANNER,
+                        count + " 队预设 · " + (current ? "当前" : options.getFirst() + " · 立即清空选队和准备"));
+                page.inventory.setItem(slot, button);
+            });
             for (int i = 0; i < Math.min(maps.size(), 36); i++) {
                 var entry = maps.get(i);
                 String name = entry.id() + " · " + entry.bases().size() + " 队";
                 boolean current = entry == plugin.map();
                 page.inventory.setItem(9 + i, icon(current ? Material.FILLED_MAP : Material.MAP,
-                        name + (current ? " · 当前" : " · 立即换图并清空准备")));
+                        name + (current ? " · 当前" : " · 立即换图并清空选队和准备")));
             }
             for (var mode : MapRotation.Mode.values()) {
                 boolean selected = mode == plugin.rotation().mode();
@@ -165,7 +177,7 @@ final class GameMenu implements Listener {
             }
             if (player.hasPermission(ADMIN)) {
                 page.inventory.setItem(START, icon(Material.CLOCK, "直接开始"));
-                page.inventory.setItem(52, icon(Material.MAP, "地图与队数 · " + plugin.map().id()));
+                page.inventory.setItem(52, icon(Material.MAP, "地图与队数预设 · " + plugin.map().id()));
             }
         } else if (game.phase() == PLAYING) {
             page.inventory.setItem(22, icon(Material.COMPASS,
@@ -253,11 +265,19 @@ final class GameMenu implements Listener {
         }
         if (page.view == View.MAPS) {
             if (!player.hasPermission(ADMIN)) return;
-            if (slot >= 46 && slot <= 49) {
+            Integer count = PRESETS.get(slot);
+            if (count != null) {
+                if (plugin.map().bases().size() == count) {
+                    Messages.tell(player, "当前已是 " + count + " 队");
+                    return;
+                }
+                plugin.maps().stream().filter(map -> map.bases().size() == count).findFirst()
+                        .ifPresent(map -> plugin.select(player, map));
+            } else if (slot >= 46 && slot <= 49) {
                 var mode = MapRotation.Mode.values()[slot - 46];
                 if (mode != plugin.rotation().mode()) {
                     plugin.rotation().setMode(mode);
-                    plugin.announce("当前队数的选图方式已改为" + mode.label);
+                    plugin.announce("本局起，当前队数的选图方式改为" + mode.label);
                 }
             } else if (slot >= 9 && slot - 9 < plugin.maps().size()) {
                 plugin.select(player, plugin.maps().get(slot - 9));
@@ -308,7 +328,7 @@ final class GameMenu implements Listener {
             leave(player);
         } else if (slot == CONFIRM_LEAVE && page.view == View.LEAVE_MATCH) {
             if (!org.bukkit.plugin.java.JavaPlugin.getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).canTravel(player)) return;
-            plugin.withdraw(player);
+            plugin.withdraw(player, false);
             travel(player);
         } else if (slot == READY) {
             toggle(player);

@@ -149,7 +149,7 @@ final class Cosmetics implements Listener {
             if (base.team().equals(plugin.match().participant(viewer.getUniqueId()).team())) {
                 viewer.showTitle(Title.title(Component.text("床已被摧毁", NamedTextColor.RED),
                         Component.text("下一次死亡将被淘汰", NamedTextColor.YELLOW)));
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_WITHER_DEATH, .55f, 1.15f);
+                viewer.playSound(viewer.getLocation(), Sound.ENTITY_WITHER_DEATH, .55f * core.volume(viewer), 1.15f);
             }
             if (core.visuals(viewer) > 0) {
                 viewer.spawnParticle(petals ? Particle.CHERRY_LEAVES : Particle.CLOUD, loc,
@@ -171,7 +171,7 @@ final class Cosmetics implements Listener {
         }
         plugin.announce((eliminated ? "终杀 · " : "") + text);
         if (eliminated) {
-            if (!match.contending(state.team())) plugin.announce(plugin.menu().label(state.team()) + " 已被淘汰");
+            plugin.events().announceElimination(victim.getUniqueId());
             for (var viewer : plugin.world().getPlayers()) {
                 if (core.visuals(viewer) > 0) viewer.spawnParticle(selected(killer, Style.FINAL)
                                 ? Particle.END_ROD : Particle.CLOUD, victim.getLocation().add(0, 1, 0),
@@ -208,7 +208,9 @@ final class Cosmetics implements Listener {
 
     void announceResult(String team) {
         for (Player viewer : plugin.world().getPlayers()) {
-            boolean won = team != null && team.equals(plugin.match().participant(viewer.getUniqueId()).team());
+            var member = plugin.match().participant(viewer.getUniqueId());
+            boolean won = team != null && team.equals(member.team())
+                    && member.state() != BedWarsMatch.State.WITHDRAWN && member.state() != BedWarsMatch.State.REMOVED;
             String title = team == null ? "平局" : won ? "胜利" : plugin.menu().label(team) + "获胜";
             var stats = plugin.match().combatStats(viewer.getUniqueId());
             viewer.showTitle(Title.title(Component.text(title, won ? NamedTextColor.GOLD : NamedTextColor.AQUA),
@@ -231,7 +233,9 @@ final class Cosmetics implements Listener {
             if (!core.celebrations(viewer) || core.visuals(viewer) == 0) continue;
             if (core.visuals(viewer) == 1 && ticks % 9 != 0) continue;
             for (var winner : players) {
-                if (!team.equals(plugin.match().participant(winner.getUniqueId()).team())) continue;
+                var member = plugin.match().participant(winner.getUniqueId());
+                if (!team.equals(member.team()) || member.state() == BedWarsMatch.State.WITHDRAWN
+                        || member.state() == BedWarsMatch.State.REMOVED) continue;
                 if (selected(winner, Style.WIN)) stars(viewer, winner.getLocation(), ticks);
                 else if (ticks % 15 == 0) viewer.spawnParticle(Particle.HAPPY_VILLAGER,
                         winner.getLocation().add(0, 1.5, 0), 4, .5, .4, .5, .1);

@@ -37,7 +37,8 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 final class UtilityItems implements Listener {
-    private record Bridge(Egg egg, Location start, Material wool, int dx, int dz) {}
+    private record Bridge(Egg egg, Location start, Material wool, int dx, int dz,
+                          java.util.Set<Block> path) {}
 
     private final BedWarsPlugin plugin;
     private final RoundEvents events;
@@ -146,6 +147,8 @@ final class UtilityItems implements Listener {
         Player player = event.getPlayer();
         if (!events.alive(player) || !event.getAction().isRightClick() || event.getHand() == null) return;
         Material type = event.getMaterial();
+        if (event.getClickedBlock() != null && (event.getClickedBlock().getType() == Material.CHEST
+                || event.getClickedBlock().getType() == Material.ENDER_CHEST)) return;
         if (type != Material.FIRE_CHARGE && type != Material.TNT && type != Material.WIND_CHARGE
                 && type != Material.CHEST && type != Material.IRON_GOLEM_SPAWN_EGG && type != Material.SPONGE) return;
         event.setCancelled(true);
@@ -190,7 +193,12 @@ final class UtilityItems implements Listener {
                 }
             }
         }
-        if (removed) plugin.world().spawnParticle(Particle.CLOUD, center.getLocation(), 25, 1, 1, 1, .03);
+        if (removed) {
+            for (Player viewer : plugin.world().getPlayers()) {
+                int detail = plugin.core().visuals(viewer);
+                if (detail > 0) viewer.spawnParticle(Particle.CLOUD, center.getLocation(), 12 * detail, 1, 1, 1, .03);
+            }
+        }
         return removed;
     }
 
@@ -208,6 +216,7 @@ final class UtilityItems implements Listener {
                 Directional data = (Directional) ladder.getBlockData();
                 data.setFacing(BlockFace.SOUTH);
                 ladder.setBlockData(data, false);
+                placed = true;
             }
         }
         return placed;
@@ -218,10 +227,14 @@ final class UtilityItems implements Listener {
         var entity = event.getEntity();
         if (!(entity.getShooter() instanceof Player player) || !events.alive(player)) return;
         UUID id = entity.getUniqueId();
-        if (entity instanceof EnderPearl pearl) pearls.put(id, pearl);
+        if (entity instanceof EnderPearl pearl) {
+            pearls.put(id, pearl);
+            return;
+        }
+        plugin.match().attack(player.getUniqueId());
         if (entity instanceof Egg egg) {
             boolean x = Math.abs(egg.getVelocity().getX()) > Math.abs(egg.getVelocity().getZ());
-            bridges.put(id, new Bridge(egg, egg.getLocation(), supplies.wool(player), x ? 0 : 1, x ? 1 : 0));
+            bridges.put(id, new Bridge(egg, egg.getLocation(), supplies.wool(player), x ? 0 : 1, x ? 1 : 0, new java.util.HashSet<>()));
             player.setCooldown(Material.EGG, 20);
         }
     }
@@ -229,18 +242,39 @@ final class UtilityItems implements Listener {
     private void follow(Bridge bridge) {
         var egg = bridge.egg;
         Location point = egg.getLocation();
-        if (!egg.isValid() || point.distanceSquared(bridge.start) >= 64 * 64) {
+        if (!egg.isValid() || point.getWorld() != bridge.start.getWorld()
+                || point.distanceSquared(bridge.start) >= 64 * 64) {
             bridges.remove(egg.getUniqueId());
             egg.remove();
             return;
         }
-        Vector offset = egg.getVelocity().multiply(-.5);
-        for (int step = 0; step < 2; step++) {
+        // Sample from the previous position towards the egg. Check the entire
+        // two-block strip before building either half, including the side lane.
+        Vector step = egg.getVelocity().multiply(.5);
+        point.subtract(step);
+        for (int i = 0; i < 2; i++) {
             Block below = point.getBlock().getRelative(0, -2, 0);
-            events.build(below, bridge.wool);
-            events.build(below.getRelative(bridge.dx, 0, bridge.dz), bridge.wool);
-            point.add(offset);
+            Block side = below.getRelative(bridge.dx, 0, bridge.dz);
+            if (!routeClear(bridge, below) || !routeClear(bridge, side)) {
+                bridges.remove(egg.getUniqueId());
+                egg.remove();
+                return;
+            }
+            for (Block block : List.of(below, side)) {
+                if (!bridge.path.contains(block) && events.build(block, bridge.wool)) bridge.path.add(block);
+            }
+            point.add(step);
         }
+    }
+
+    private boolean routeClear(Bridge bridge, Block block) {
+        if (bridge.path.contains(block)) return true;
+        if (!block.getType().isAir()) {
+            // The egg starts over the launch platform.
+            return block.getLocation().toCenterLocation().distanceSquared(bridge.start) < 9;
+        }
+        return events.canBuild(block) && block.getWorld().getNearbyPlayers(block.getLocation().toCenterLocation(),
+                .75, 1.4, .75).stream().noneMatch(events::alive);
     }
 
     @EventHandler public void egg(PlayerEggThrowEvent event) {
@@ -251,12 +285,23 @@ final class UtilityItems implements Listener {
         var projectile = event.getEntity();
         if (projectile.getWorld() != plugin.world() || !(projectile.getShooter() instanceof Player owner)) return;
         if (projectile instanceof Snowball) summons.spawn(owner, projectile.getLocation(), false);
-        if (projectile instanceof Egg) bridges.remove(projectile.getUniqueId());
+        if (projectile instanceof Egg egg && bridges.remove(egg.getUniqueId()) != null
+                && event.getHitEntity() instanceof Player target && events.alive(target)) {
+            var game = plugin.match();
+            UUID victim = target.getUniqueId();
+            if (game.protectedFromDamage(victim) || java.util.Objects.equals(
+                    game.participant(victim).team(), game.participant(owner.getUniqueId()).team())) return;
+            Vector direction = egg.getVelocity().setY(0);
+            if (direction.lengthSquared() > .001) {
+                events.enemyHit(target, owner.getUniqueId());
+                target.setVelocity(target.getVelocity().add(direction.normalize().multiply(.4).setY(.35)));
+            }
+        }
     }
 
     @EventHandler public void harmless(EntityDamageByEntityEvent event) {
         if (event.getEntity().getWorld() != plugin.world()) return;
-        if (event.getDamager() instanceof Egg || event.getDamager() instanceof Snowball) event.setDamage(0);
+        if (event.getDamager() instanceof Egg || event.getDamager() instanceof Snowball) event.setCancelled(true);
     }
 
     @EventHandler public void mite(CreatureSpawnEvent event) {
@@ -268,17 +313,24 @@ final class UtilityItems implements Listener {
     @EventHandler public void teleport(PlayerTeleportEvent event) {
         if (!events.alive(event.getPlayer())) return;
         if (event.getCause() != PlayerTeleportEvent.TeleportCause.CONSUMABLE_EFFECT
+                && event.getCause() != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
                 && event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
         Location target = event.getTo();
         if (target == null || target.getWorld() != plugin.world() || !events.canBuild(target.getBlock())
+                || !events.canBuild(target.getBlock().getRelative(0, 1, 0))
                 || !target.getBlock().isPassable() || !target.getBlock().getRelative(0, 1, 0).isPassable()) {
             event.setCancelled(true);
         }
     }
 
-    @EventHandler public void empty(PlayerBucketEmptyEvent event) {
-        if (!events.alive(event.getPlayer())) return;
-        if (!events.canBuild(event.getBlock())) event.setCancelled(true);
+    @EventHandler(ignoreCancelled = true)
+    public void fill(org.bukkit.event.player.PlayerBucketFillEvent event) {
+        if (plugin.active(event.getPlayer())) event.setCancelled(true);
+    }
+
+    @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent event) {
+        if (!plugin.active(event.getPlayer())) return;
+        if (!events.alive(event.getPlayer()) || !events.canBuild(event.getBlock())) event.setCancelled(true);
         else event.setItemStack(new ItemStack(Material.AIR));
     }
 

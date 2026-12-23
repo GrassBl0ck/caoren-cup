@@ -8,8 +8,8 @@
 |---|---|---|
 | 前台网站 | 对应终端 Ctrl+C | 网站目录执行已配置环境的 `npm start` |
 | PM2 网站 | `pm2 stop caoren-cup-web` | `pm2 start ecosystem.config.cjs`，`pm2 logs caoren-cup-web --lines 100` |
-| CS2 | 服务端控制台 `quit` | 使用 CS 章节中自己保存的启动命令，查看控制台和 CSS 日志 |
-| MC | 服务端控制台 `stop`，等待保存完成 | 实例目录运行 Java 启动命令，日志在 `logs/latest.log` |
+| CS2 | 服务端控制台 `quit` | 使用 CS 章节中自己保存的启动命令（同机 2.9 使用互斥入口），查看控制台和 CSS 日志 |
+| MC | 服务端控制台 `stop`，等待保存完成 | 2.9 用 stack.py 启停整组；独立旧版在实例目录运行 Java 启动命令，日志在 `logs/latest.log` |
 | Windows Caddy | 对应终端 Ctrl+C | 代理目录执行保存的启动命令 |
 
 Ubuntu 的游戏前台会随终端会话结束而受影响。需要 SSH 断开后继续运行时，可安装 `tmux`，分别创建 `tmux new -s caoren-cs`、`tmux new -s caoren-mc`，在对应会话里按组件章节启动。按 Ctrl+B 后按 D 脱离，`tmux attach -t caoren-cs` 返回。机器重启后需要重新启动并验证。Windows 前台窗口关闭、休眠或注销也需要单独测试。

@@ -81,7 +81,7 @@ final class Administration implements Listener {
                     }));
             page.add(49, Material.GOLD_INGOT, "指定胜方", this::winnerPage);
             page.add(53, Material.WHITE_BANNER, "判平 · 不计战绩",
-                    admin -> confirm(admin, "判平", a -> match.forceResult(null)));
+                    admin -> confirm(admin, "判平", a -> forceResult(a, null)));
         }
         actor.openInventory(page.inventory);
     }
@@ -92,6 +92,12 @@ final class Administration implements Listener {
         actor.openInventory(page.inventory);
     }
 
+    private void forceResult(Player actor, String team) {
+        if (!plugin.match().forceResult(team)) {
+            Messages.tell(actor, "阵营或对局状态已变化，未调整结果");
+        }
+    }
+
     private void winnerPage(Player actor) {
         var page = new Page(plugin.match(), "指定胜方 · 本局不计战绩");
         int slot = 10;
@@ -100,7 +106,7 @@ final class Administration implements Listener {
             if (!page.match.contending(team)) continue;
             String label = plugin.menu().label(team) + "获胜";
             page.add(slot++, Material.GOLD_BLOCK, label,
-                    admin -> confirm(admin, label, a -> page.match.forceResult(team)));
+                    admin -> confirm(admin, label, a -> forceResult(a, team)));
         }
         actor.openInventory(page.inventory);
     }
@@ -141,11 +147,11 @@ final class Administration implements Listener {
     }
 
     private void remove(Player actor, Player target, boolean kick) {
-        if (!plugin.active(target) || !core.role(actor).mayRemove(core.role(target)) || !route.canTravel(target)) {
+        if (!plugin.active(target) || !core.role(actor).mayRemove(core.role(target)) || !route.connected(target)) {
             Messages.tell(actor, "无法移出该玩家");
             return;
         }
-        plugin.match().withdraw(target.getUniqueId(), true);
+        plugin.withdraw(target, true);
         if (kick) route.eject(target);
         else route.travel(target, true);
         plugin.announce(target.getName() + (kick ? " 已被断开连接" : " 已被移回大厅"));

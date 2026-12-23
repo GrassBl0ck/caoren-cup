@@ -164,14 +164,21 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         UUID id = page.confirmation == null ? page.targets.get(slot) : page.confirmation;
         if (id == null) return;
         var target = Bukkit.getPlayer(id);
-        if (target == null || actor == target || !core.role(actor).mayRemove(core.role(target))) return;
+        if (target == null || actor == target || !core.role(actor).mayRemove(core.role(target))) {
+            actor.sendMessage(Component.text("[草台杯] 玩家已离线或不再允许此操作", NamedTextColor.GREEN));
+            return;
+        }
         if (page.confirmation == null) {
             var confirm = new Moderation();
             confirm.confirmation = id;
             confirm.inventory.setItem(22, icon(Material.REDSTONE_BLOCK, "确认断开 " + target.getName() + " 的连接"));
             actor.openInventory(confirm.inventory);
-        } else if (slot == 22 && menu.canTravel(target)) {
+        } else if (slot == 22) {
             actor.closeInventory();
+            if (!menu.connected(target)) {
+                actor.sendMessage(Component.text("[草台杯] 跨服入口尚未就绪，未移出玩家", NamedTextColor.GREEN));
+                return;
+            }
             menu.eject(target);
             Bukkit.broadcast(Component.text("[草台杯] " + target.getName() + " 已被断开连接", NamedTextColor.RED));
         }

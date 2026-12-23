@@ -1,6 +1,8 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+import subprocess
+import sys
 
 from lifecycle import Action, IdlePolicy, Presence, exclusive_slot
 from stack import Stack
@@ -79,6 +81,31 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "CaotaiCupProxy"):
                 stack.check_components()
             self.assertFalse(stack.processes)
+
+    def test_foreground_process_shares_stack_slot(self):
+        with TemporaryDirectory() as folder:
+            control = Path(folder) / 'control'
+            control.mkdir()
+            (control / 'whitelist.txt').touch()
+            launcher = [sys.executable, '-B', str(Path(__file__).with_name('cs2_slot.py')), folder]
+            dummy = launcher + [sys.executable, '-B', '-c', 'print("ready", flush=True); input()']
+            with exclusive_slot(control, 'mc'):
+                denied = subprocess.run(dummy, input='', capture_output=True, text=True, timeout=10)
+                self.assertNotEqual(denied.returncode, 0)
+                self.assertNotIn('ready', denied.stdout)
+            with subprocess.Popen(dummy, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as child:
+                try:
+                    self.assertEqual(child.stdout.readline().strip(), 'ready')
+                    with self.assertRaises(OSError):
+                        with exclusive_slot(control, 'mc'):
+                            self.fail('foreground process must retain the shared lock')
+                finally:
+                    child.communicate('\n', timeout=10)
+            self.assertEqual(child.returncode, 0)
+            failed = subprocess.run(launcher + [str(Path(folder) / 'missing')], capture_output=True, timeout=10)
+            self.assertNotEqual(failed.returncode, 0)
+            with exclusive_slot(control, 'mc') as lock:
+                self.assertFalse(lock.closed)
 
     def test_reject_invalid_counts(self):
         for value in ["-1 0 0", "0 1 0", "1 0 -1", "not ready"]:

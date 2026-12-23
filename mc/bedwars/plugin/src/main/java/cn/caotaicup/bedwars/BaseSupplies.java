@@ -212,6 +212,8 @@ final class BaseSupplies implements Listener {
 
     void preview(Player player) { shopMenu.preview(player); }
 
+    void refreshEquipment(Player player) { upgrades.applyEquipment(player); }
+
     Loadout equipment(Player player) {
         return equipment.computeIfAbsent(player.getUniqueId(), id -> new Loadout());
     }

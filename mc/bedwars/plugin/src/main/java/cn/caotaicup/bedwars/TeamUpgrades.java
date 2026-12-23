@@ -49,15 +49,28 @@ final class TeamUpgrades implements Listener {
     private static final class Page implements InventoryHolder {
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("团队强化与陷阱"));
         private final TeamState state;
+        private final Player viewer;
         private TeamState.Ticket confirming;
 
-        Page(TeamState state) { this.state = state; }
+        Page(TeamState state, Player viewer) {
+            this.state = state;
+            this.viewer = viewer;
+        }
         @Override public Inventory getInventory() { return inventory; }
 
         void button(int slot, Material type, String title) {
             var item = new ItemStack(type);
             item.editMeta(meta -> meta.displayName(Component.text(title, NamedTextColor.YELLOW)));
             inventory.setItem(slot, item);
+        }
+
+        void offer(int slot, Material icon, String title, int cost, String detail) {
+            button(slot, icon, title);
+            int missing = cost - ItemShop.balance(viewer, Material.DIAMOND);
+            var effect = Component.text(detail, NamedTextColor.AQUA);
+            inventory.getItem(slot).editMeta(meta -> meta.lore(missing > 0
+                    ? List.of(effect, Component.text("还差 " + missing + " 钻", NamedTextColor.RED))
+                    : List.of(effect)));
         }
     }
 
@@ -122,13 +135,36 @@ final class TeamUpgrades implements Listener {
             int price = page.state.price(upgrade);
             String label = upgrade.title + " · " + (price == 0 ? "已满级"
                     : "升至 " + (page.state.level(upgrade) + 1) + " 级 · " + price + " 钻");
-            page.button(10 + upgrade.ordinal(), UPGRADES.get(upgrade.ordinal()), label);
+            int next = Math.min(page.state.level(upgrade) + 1, upgrade.prices.length);
+            String detail = switch (upgrade) {
+                case SHARP -> "全队剑与斧获得锋利 I";
+                case ARMOR -> "全身护甲保护 " + next;
+                case MINER -> "镐、斧与剪刀效率 +" + next;
+                case FORGE -> switch (next) {
+                    case 1 -> "铁金产量 ×1.5";
+                    case 2 -> "铁金产量 ×2";
+                    case 3 -> "铁金产量 ×2 · 每 60 秒产 1 绿宝石";
+                    default -> "铁金产量 ×3 · 每 30 秒产 1 绿宝石";
+                };
+                case HOME -> "基地内生命恢复 I" + (next == 1 ? "" : next == 2 ? " · 速度 I" : " · 速度 II");
+                case FEATHER -> "靴子摔落保护 " + (next + 1);
+            };
+            page.offer(10 + upgrade.ordinal(), UPGRADES.get(upgrade.ordinal()), label, price, detail);
         }
         boolean bed = plugin.match().beds().contains(team);
         int price = page.state.nextPrice();
         for (var trap : TeamState.Trap.values()) {
             String cost = !bed ? "床已毁" : price == 0 ? "队列已满" : price + " 钻";
-            page.button(28 + trap.ordinal(), TRAPS.get(trap.ordinal()), trap.title + " · " + cost);
+            String detail = switch (trap) {
+                case COUNTER -> "基地内队友速度额外 +1、急迫 II，持续 15 秒";
+                case FATIGUE -> "入侵者挖掘疲劳 I，持续 3 秒";
+                case LIGHTNING -> "造成 6 点基础伤害并解除隐身";
+                case WIND -> "从床向外击退入侵者，不造成伤害";
+                case RECALL -> "基地外队友可在 8 秒内连续潜行 2 秒回家";
+                case ALARM -> "入侵者发光 15 秒，不解除隐身";
+            };
+            page.offer(28 + trap.ordinal(), TRAPS.get(trap.ordinal()), trap.title + " · " + cost,
+                    bed ? price : 0, detail);
         }
         var queue = page.state.queue();
         for (int i = 0; i < queue.size(); i++) {
@@ -143,7 +179,7 @@ final class TeamUpgrades implements Listener {
         Player player = event.getPlayer();
         if (!events.alive(player) || event.getHand() != EquipmentSlot.HAND) return;
         var team = side(player);
-        var page = new Page(teams.get(team));
+        var page = new Page(teams.get(team), player);
         render(page, team);
         player.openInventory(page.inventory);
     }
@@ -167,6 +203,7 @@ final class TeamUpgrades implements Listener {
             if (confirmation != null) {
                 if (slot != 22) return;
                 if (page.state.remove(buyer, confirmation)) notifyTeam(team, "已移除" + confirmation.trap().title);
+                else Messages.tell(player, "该陷阱已失效或触发");
                 page.confirming = null;
             } else if (offer != null) {
                 if (page.state.upgrade(offer, quote, pay)) {
@@ -220,7 +257,14 @@ final class TeamUpgrades implements Listener {
 
     void loseBed(String team) {
         var state = teams.get(team);
-        if (state != null) state.loseBed();
+        if (state == null) return;
+        state.loseBed();
+        for (Player viewer : plugin.world().getPlayers()) {
+            if (viewer.getOpenInventory().getTopInventory().getHolder() instanceof Page page && page.state == state) {
+                page.confirming = null;
+                render(page, team);
+            }
+        }
     }
 
     void hit(UUID id) {
