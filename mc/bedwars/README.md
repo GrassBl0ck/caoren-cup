@@ -52,7 +52,7 @@ emeralds:
 
 ## 外部地图
 
-固定输入的转换工具只写全新目录，需 Python 3.11+ 与 PyYAML。先准备到临时目录，确认后再装入插件目录下的 maps/<文件夹名>/。每个子目录含 arena.yml 和 template/region。启动时登记；管理员在等待区点击「地图与队数」可立即换图，选队和准备清空。
+固定输入的转换工具只写全新目录，需 Python 3.11+ 与 PyYAML（本机验证 6.0.5）。首次安装选精灵战争或风车山谷之一，加 `--primary`，输出到尚不存在的 `game/plugins/CaotaiCupGamemode_BedWars`。这会设置 `waiting-world: world`。四合院不是开服依赖。发行包内将下列命令的 `mc/` 换为 `source/`。追加地图时不加此参数，先在临时目录验证，再装入插件目录下的 `maps/<文件夹名>/`。每个子目录含 arena.yml 和 template/region。启动时登记；管理员在等待区点击「地图与队数」可立即换图，选队和准备清空。
 
 - [Elves War](https://www.curseforge.com/minecraft/worlds/bedwars-map-elves-war-4v4-8v8/files/2527267)：_ForgeUser13686646，CC BY-NC 3.0，只取该版本原 ZIP。两侧床移除，仅对角红蓝两队。命令：`python -B mc/bedwars/tools/prepare_map.py elves <原始ZIP> <新目录>`。
 - [风车山谷](https://github.com/a0571145/a05777MC/blob/535a18c91e4e6336f367690e61cfee056d3c02fd/maps/SOURCES.md)：a0571145，AGPL-3.0-only。获取此提交的原始目录，保留 LICENSE、config/bedwars/arenas/windmill_vale.toml 和 maps/arenas/windmill_vale/region。命令：`python -B mc/bedwars/tools/prepare_map.py windmill <原始仓库目录> <新目录>`。不编译上游服务器。

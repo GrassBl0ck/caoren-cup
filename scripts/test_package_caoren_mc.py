@@ -1,8 +1,9 @@
+"""Packaging behavior checks using isolated temporary repositories."""
 import subprocess
-"""Packaging behavior checks; fixtures stay in ignored release-build for review."""
 from pathlib import Path
 import importlib.util,json,tempfile,unittest,zipfile
 import hashlib
+from package_mc_network import legacy_plugins, validate_proxy
 
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('mc_package',ROOT/'scripts/package-caoren-mc.py')
@@ -11,9 +12,9 @@ spec.loader.exec_module(package)
 
 class McPackageTests(unittest.TestCase):
     def setUp(self):
-        (ROOT/'release-build').mkdir(exist_ok=True)
-        self.root=Path(tempfile.mkdtemp(prefix='mc-package-test-',dir=ROOT/'release-build'))
-        assert self.root.resolve().is_relative_to((ROOT/'release-build').resolve())
+        folder = tempfile.TemporaryDirectory(prefix='mc-package-test-')
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
     def commit_fixture(self, source, *paths):
         if not (source/'.git').is_dir():
             subprocess.run(['git','init','--quiet'],cwd=source,check=True)
@@ -98,6 +99,35 @@ class McPackageTests(unittest.TestCase):
         original=target.read_bytes()
         with self.assertRaises(FileExistsError): package.write_bundle(stage,target,'v2.0.0',{})
         self.assertEqual(target.read_bytes(),original)
+
+    def test_velocity_identity_and_entry_point(self):
+        proxy = self.root / 'proxy.jar'
+        meta = {'id': 'caotaicup', 'name': 'CaotaiCupProxy', 'version': '2.9.0-dev',
+                'main': 'cn.caotaicup.proxy.CaotaiCupProxy'}
+        with zipfile.ZipFile(proxy, 'w') as jar:
+            jar.writestr('velocity-plugin.json', json.dumps(meta))
+        with self.assertRaisesRegex(ValueError, 'entry point'):
+            validate_proxy(proxy)
+        with zipfile.ZipFile(proxy, 'a') as jar:
+            jar.writestr('cn/caotaicup/proxy/CaotaiCupProxy.class', b'fixture')
+        validate_proxy(proxy)
+
+    def test_legacy_bundle_requires_pinned_hash(self):
+        bundle = self.root / 'old.zip'
+        bundle.write_bytes(b'unverified')
+        with self.assertRaisesRegex(ValueError, 'v2.7.2'):
+            legacy_plugins(bundle, [], ROOT / 'mc', self.root)
+        self.assertFalse(list(self.root.glob('*.jar')))
+
+    def test_menu_pack_has_pause_dialog_and_no_world(self):
+        target = self.root / 'menu.zip'
+        package.pack_datapack(ROOT / 'mc/platform/menu/pack', target)
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(set(archive.namelist()), {
+                'pack.mcmeta', 'data/caotaicup/dialog/menu.json',
+                'data/minecraft/tags/dialog/pause_screen_additions.json'})
+            for name in archive.namelist():
+                json.loads(archive.read(name))
 
     def test_retired_board_pack_is_excluded_but_rule_and_menu_packs_remain_installable(self):
         stage=self.root/'retained-stage'

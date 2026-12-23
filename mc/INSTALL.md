@@ -1,8 +1,8 @@
-# 草人杯 MC 服务器内容包 2.2.3
+# 草人杯 MC 服务器内容包 · 2.9
 
 首次安装或升级时，请先按[服主地址配置](../docs/deployment/11-server-addresses.md)填写本站网址和游戏地址。
 
-从空机器开服请先阅读[完整部署指南](../docs/deployment/README.md)，再按本文件选择玩法。发行包中也附有完整指南，Windows 服务端路线未验证。
+从空机器开服请先阅读[完整部署指南](../docs/deployment/README.md)，再按本文件选择玩法。发行包中也附有完整指南，2.9 入口已做 Windows 本机进程联测，独立旧玩法按各自验证记录执行。
 
 本包按玩法组织，配合共用网页端和独立的 CS 服务器包发布。Minecraft 服务端本体、完整世界及音频资源需要单独准备；网站账户与 Minecraft 正版账号分别承担网站登录和游戏入服验证。
 
@@ -10,6 +10,7 @@
 
 | 目录 | 内容与状态 |
 |---|---|
+| `network/` | 2.9 正版代理、大厅、起床、两份菜单数据包及轻量公共资源包；本机联测版 |
 | `cushion-wars/cushion-wars-a/plugins/` | 自研 CushionWarsProbe 插件，内含坐垫战争 A；Java 25、Paper API 26.3，试玩待真人验收 |
 | `cushion-wars/cushion-wars-a/datapacks/` | 世界规则 cw-entry 与 Esc 地图菜单 cw-maps-menu；棋盘由插件管理 |
 | `cushion-wars/cushion-wars-a/diagnostics/` | 仅保留独立 P0 能力探针；不作为普通玩法安装步骤 |
@@ -21,6 +22,30 @@
 | `licenses/` | 许可汇总；各第三方原文件同时保留在源码中 |
 
 所有玩法分别选择安装。包内没有自动启用实验插件或一键覆盖现有服务器的启动脚本，也没有玩家账号、背包或存档进度。
+
+## 2.9 独立大厅与起床战争（本机候选）
+
+使用正版 Java 26.4.1、JDK 25 和 Python 3.11+。服务器、地图、账号和私有配置另备。新入口为 Velocity → 常驻大厅 → 按需起床服。它不替换原来的 26.3 实例；大厅里灵空战锋、坐垫战争、跨时代和小游戏合集只显示“未适配”。两个版本不要共用目录、世界或玩家数据。
+
+### 从空目录安装
+
+1. 解压到新的暂存目录。核对包的 SHA-256、`package-manifest.json` 逐文件大小和摘要。在另一空目录准备运行根目录，按原层级复制 `network/` 的四个子目录。代理只装 Proxy，大厅和起床分别装 Lobby 和 Gamemode_BedWars，Core、Menu、Players 两边相同。两个 `world/datapacks/caotaicup-menu.zip` 都要保留，不重复安装旧菜单。不要把 `source/`、实验探针或旧插件扔进 plugins。
+2. 依照包内 `source/platform/README.md` 另取 Velocity 4.4.1 build 1 和 Purpur 26.4.1 build 2668，核对摘要。将程序分别命名为 `proxy/velocity.jar`、`lobby/purpur-26.4.1-2668.jar` 和 `game/purpur-26.4.1-2668.jar`。在空白测试实例准备好依赖及配置后再接插件。大厅地图 Dempedius 从作者页单独获取，只用副本；配置出生点和地面。起床等待世界名为 `world`，出生处应有实心地面和两格净空。
+3. 配置代理和后端。仅代理执行正版登录，开启强制密钥认证、MODERN 转发，关闭 BungeeCord 插件消息通道。为本套实例独立生成转发密钥并在两个后端启用 Velocity 正版身份转发。仅绑定本机：代理 32900、大厅 32901、起床 32902，资源包 32903。白名单和权限文件均用正版 UUID，空白名单拒绝全部连接。不要将本机后端端口开放给外部。
+4. **先安装一张主图。** 不需要私人四合院。工具需安装 PyYAML（本机验证 6.0.5，建议使用独立 Python 环境），来源、固定版本与授权见 `source/bedwars/README.md`。以下从解压目录执行，输出位置必须不存在。示例以精灵战争作为首图，再可选加风车山谷；也可以只拿风车山谷，改为输出到主目录并加 `--primary`。不要在已有插件数据目录上执行。
+
+```text
+python -B source/bedwars/tools/prepare_map.py elves <原始ZIP> <运行根目录>/game/plugins/CaotaiCupGamemode_BedWars --primary
+python -B source/bedwars/tools/prepare_map.py windmill <原始仓库目录> <运行根目录>/game/plugins/CaotaiCupGamemode_BedWars/maps/windmill
+```
+
+5. 两个后端强制使用 `http://127.0.0.1:32903/caotaicup.zip`，`resource-pack-sha1` 取清单的 `provenance.network.resourcePackSha1`。由 `python -B source/platform/host/stack.py <运行根目录>` 启动。连接本机入口 `127.0.0.1:32900`，用 Esc 或指南针选择起床、选队并准备。至少两人、两个阵营。首位请求才启动起床服；原版客户端实际登录及多人手感待验。本机回环资源包地址不适用于远程客户端。
+
+### 地图与升级
+
+- 公开包不包含任何世界。精灵战争适配两队，原图非商业许可；风车山谷适配八队，保留上游 AGPL 许可和来源。四队需服主另备兼容、获准使用的地图与点位。私服四合院不分发。没有配置的队数不会出现在选图列表里。
+- 停止接收新局，确认无在局玩家并正常停服后再备份。分开保留程序与配置、世界与玩家、白名单及角色、恢复快照、商店和战绩、资源包。先在新目录还原验证，再切换程序。回退时保留新产生的数据与故障现场，兼容才复用最新数据，不兼容则停在隔离状态；不要把老快照直接盖回去。
+- 下文为旧实例和独立实验的安装说明。它们不经 2.9 代理自动接入。
 
 ## 坐垫战争 A
 
@@ -43,7 +68,7 @@
 
 ## 灵空战锋
 
-将 `spirit-sky/plugins/CaorenSpiritSky.jar` 安装到所选 Paper 26.3 测试实例。按 `spirit-sky/map-template.json` 从同版本 Release 下载原创地图模板并校验 SHA-256，解压到新世界目录；配置插件世界名后执行 `/sss admin validate`。默认世界为空，对局不会自动开始。完整规则、安装和少人数测试说明见 `source/spirit-sky/README.md`。
+将 `spirit-sky/plugins/CaorenSpiritSky.jar` 安装到所选 Paper 26.3 测试实例。按 `spirit-sky/map-template.json` 从指定的 v2.2.3 Release 下载原创地图模板并校验 SHA-256，解压到新世界目录；配置插件世界名后执行 `/sss admin validate`。默认世界为空，对局不会自动开始。完整规则、安装和少人数测试说明见 `source/spirit-sky/README.md`。
 
 当前地图为粗模；八人客户端、载具操控、长期兵线性能、平衡和连续两局仍待用户验收。不要在未备份的现有世界上覆盖安装。
 
@@ -65,7 +90,7 @@ OldCombatMechanics 的完整参考源码、原 MPL-2.0 许可和 Gradle Wrapper 
 
 ## 复现、许可与版本
 
-`package-manifest.json` 记录本包相对路径、大小、SHA-256、来源与组件状态。坐垫战争内部插件版本仍为 0.1.0，观察探针仍为 stage03；2.2.3 是草人杯整体发行版本。
+`package-manifest.json` 记录本包相对路径、大小、SHA-256、来源与组件状态。坐垫战争内部插件版本仍为 0.1.0，观察探针仍为 stage03；新入口与起床内部版本为 2.9.0-dev，草人杯整体版本以本包清单 version 为准。
 
 自研代码采用 MIT。OCM 源码保留 MPL-2.0；Gradle Wrapper 保留原许可。根 MIT 不覆盖这些第三方内容。
 

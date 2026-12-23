@@ -2,9 +2,11 @@
 
 只用于本机联测。拓扑为正版 Velocity → 常驻大厅 → 单个按需起床后端。旧玩法保留原入口和存档；本大厅的四个旧入口只提示未适配，不连接旧世界。
 
+发行包用户将 `network/` 的内容复制到新的运行目录，从包内 `source/platform/host/stack.py` 启动，无须从源码再构建。源码命令对应仓库根目录。发行包里已安装菜单 ZIP；不要再复制一份同名数据包。
+
 ## 固定输入
 
-- JDK 25、Python 3.11+。Purpur 26.4.1 build 2668（服务端 SHA-256 2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886），[Velocity](https://papermc.io/downloads/velocity) 4.4.1 build 1（SHA-256 b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78）。运行依赖另取，不打包上游程序。
+- JDK 25、Python 3.11+。[Purpur](https://purpurmc.org/downloads) 26.4.1 build 2668（服务端 SHA-256 2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886），[Velocity](https://papermc.io/downloads/velocity) 4.4.1 build 1（SHA-256 b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78）。运行依赖另取，不打包上游程序。
 - 私服大厅：[Dempedius，aphom 发布](https://www.planetminecraft.com/project/dempedius-minigames-lobby-spawn-download/)。原始 ZIP 的 SHA-256 为 0076b2f282783705a20939d6ca7d0a6ba6a7699cd125db201619ba6c7448b33f。请从作者页获取；作者禁止未经允许重新上传。禁止把地图或转换后的副本放进公开包。只用独立副本的地形区块，不导入旧玩家、身份文件或服务器配置。
 - 起床模板见 [起床说明](../bedwars/README.md)。自研模块按本仓 MIT 约定，具体条款见[同仓自研许可](../spirit-sky/LICENSE)。公共资源包使用原创字形和原版声音事件引用。
 

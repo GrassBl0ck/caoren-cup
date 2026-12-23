@@ -63,7 +63,7 @@ dotnet publish cs/game-plugin/CaorenCup.csproj -c Release -o release-build/funco
 
 ## 4. MC 构建与当前缺口
 
-在仓库根目录执行 `java -version`、`javac -version`、`python --version`，应分别为 Java/JDK 25 和 Python 3.12。以下为自研玩法入口。
+在仓库根目录执行 `java -version`、`javac -version`、`python --version`，应分别为 Java/JDK 25 和 Python 3.12。2.9 起床及公共组件按 [MC 打包说明](../../mc/README.md) 构建，使用独立的 Purpur 26.4.1 依赖和 Velocity 程序；[安装时](../../mc/INSTALL.md) 区分新旧实例。下列坐垫战争命令只用旧版依赖。
 
 ```text
 python -B mc/cushion-wars/cushion-wars-a/tools/test_match_rules.py

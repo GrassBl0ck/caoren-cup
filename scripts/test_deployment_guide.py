@@ -94,6 +94,10 @@ class DeploymentGuideTests(unittest.TestCase):
         self.assertEqual((stage / 'INSTALL.md').read_bytes(), b'original')
         self.assertFalse((stage / 'guide').exists())
 
+    def test_explicit_html_anchor_excludes_code_examples(self):
+        text = '<a id="wsl2"></a>\n```html\n<a id="example"></a>\n```\n'
+        self.assertEqual(guide.heading_anchors(text), {'wsl2'})
+
     def test_heading_and_outside_repository_links_are_checked(self):
         self.assertGreater(guide.check_documentation(self.root), 0)
         self.put(self.files[1], '# 安装\n[缺失](#不存在)\n')

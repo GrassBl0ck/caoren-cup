@@ -2,6 +2,7 @@
 """Build one MC release bundle with separate game and experimental directories."""
 from pathlib import Path, PurePosixPath
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
+from package_mc_network import LEGACY_HASH, legacy_plugins, stage_network
 from deployment_guide import copy_deployment_guide, documentation_outputs
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -94,7 +95,10 @@ def write_bundle(stage,output,version,provenance):
         rows.append({'path':name,'size':len(raw),'sha256':digest(raw)})
         executable=name.endswith('.sh') or path.name in {'mapctl','mcctl','gradlew'}
         files.append((name,raw,executable))
-    manifest={'version':version,'modules':['CushionWarsA','CushionWarsRealtime','CrossEraExperiments','CrossEraCombat','SpiritSky'],'provenance':provenance,'files':rows}
+    modules = ['CushionWarsA','CushionWarsRealtime','CrossEraExperiments','CrossEraCombat','SpiritSky']
+    if 'network' in provenance:
+        modules.extend(['VelocityEntry', 'Lobby', 'BedWars'])
+    manifest = {'version': version, 'modules': modules, 'provenance': provenance, 'files': rows}
     raw=(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
     (stage/'package-manifest.json').write_bytes(raw);files.append(('package-manifest.json',raw,False))
     write_zip(files,output)
@@ -146,27 +150,50 @@ def stage_cushion_datapacks(mc,stage):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version',required=True)
+    parser.add_argument('--purpur-libraries', type=Path, help='Purpur 26.4.1 build 2668 libraries')
+    parser.add_argument('--velocity', type=Path, help='Velocity 4.4.1 build 1 JAR')
+    parser.add_argument('--checker-qual', type=Path, help='Checker Qual for proxy event tests')
+    parser.add_argument('--legacy-bundle', type=Path, help='Verified v2.7.2 MC ZIP instead of local 26.3 builds')
+    parser.add_argument('--output-root', type=Path, default=ROOT)
     args=parser.parse_args()
     if not re.fullmatch(r'v\d+\.\d+\.\d+',args.version): raise ValueError('Use a concrete vX.Y.Z release version')
+    network = tuple(map(int, args.version[1:].split('.'))) >= (2, 9, 0)
+    if network and (not args.purpur_libraries or not args.velocity):
+        parser.error("2.9+ requires --purpur-libraries and --velocity")
     documentation_outputs(ROOT, args.version, 'mc/INSTALL.md')
-    output=ROOT/'release-output'/('CaorenCupMC-服务器内容-'+args.version+'.zip')
+    if network:
+        guide = json.loads((ROOT / 'scripts/deployment-guide-manifest.json').read_text(encoding='utf-8-sig'))
+        scope = ['mc', 'scripts/package-caoren-mc.py', 'scripts/package_mc_network.py',
+                 'scripts/deployment_guide.py', 'scripts/deployment-guide-manifest.json', 'LICENSE', *guide['files']]
+        if subprocess.check_output(['git', 'status', '--porcelain', '-uall', '--', *scope], cwd=ROOT):
+            raise ValueError('Commit the MC sources, packaging scripts and deployment guide before packaging')
+    output=args.output_root/'release-output'/('CaorenCupMC-服务器内容-'+args.version+'.zip')
     if output.exists(): raise FileExistsError(output.name)
-    cushion=MC/'cushion-wars/cushion-wars-a/dist/CushionWarsProbe-0.1.0.jar'
-    validate_plugin(cushion,'CushionWarsProbe','0.1.0')
-    realtime=MC/'cushion-wars/cushion-wars-b/dist/CushionWarsRealtime-0.1.0.jar'
-    combat=MC/'cross-era-pvp/combat/build/libs/CrossEraCombat-0.1.0-dev.jar'
-    validate_plugin(realtime,'CushionWarsRealtime','0.1.0')
-    validate_plugin(combat,'CrossEraCombat','0.1.0-dev')
-    spirit_root=MC/'spirit-sky/plugin'
-    spirit=Path((spirit_root/'build/latest.txt').read_text(encoding='utf-8').strip())/'CaorenSpiritSky.jar'
-    if not spirit.resolve().is_relative_to((spirit_root/'build').resolve()): raise ValueError('Spirit Sky artifact escapes build root')
-    validate_plugin(spirit,'CaorenSpiritSky','0.1.0')
-    with zipfile.ZipFile(spirit) as z:
-        if any('RuntimeBoot' in name for name in z.namelist()): raise ValueError('Do not distribute Spirit Sky runtime test plugin')
-    work=ROOT/'release-build'/('mc-package-'+uuid.uuid4().hex);work.mkdir(parents=True)
-    stage=work/'stage';stage.mkdir()
-    imported=json.loads((MC/'source-manifest.json').read_text(encoding='utf-8-sig'))
-    selected=source_files(MC)
+    work = args.output_root / "release-build" / ("mc-package-" + uuid.uuid4().hex)
+    work.mkdir(parents=True)
+    selected = source_files(MC)
+    if args.legacy_bundle:
+        cushion, realtime, combat, spirit, probe = legacy_plugins(args.legacy_bundle, selected, MC, work)
+    else:
+        cushion = MC / "cushion-wars/cushion-wars-a/dist/CushionWarsProbe-0.1.0.jar"
+        realtime = MC / "cushion-wars/cushion-wars-b/dist/CushionWarsRealtime-0.1.0.jar"
+        combat = MC / "cross-era-pvp/combat/build/libs/CrossEraCombat-0.1.0-dev.jar"
+        spirit_root = MC / "spirit-sky/plugin/build"
+        spirit = Path((spirit_root / "latest.txt").read_text(encoding="utf-8").strip()) / "CaorenSpiritSky.jar"
+        if not spirit.resolve().is_relative_to(spirit_root.resolve()):
+            raise ValueError("Spirit Sky artifact escapes build root")
+        probe = compile_probe(work)
+    validate_plugin(cushion, "CushionWarsProbe", "0.1.0")
+    validate_plugin(realtime, "CushionWarsRealtime", "0.1.0")
+    validate_plugin(combat, "CrossEraCombat", "0.1.0-dev")
+    validate_plugin(spirit, "CaorenSpiritSky", "0.1.0")
+    validate_plugin(probe, "CrossEraProbe", "0.0.1-stage03")
+    with zipfile.ZipFile(spirit) as archive:
+        if any("RuntimeBoot" in name for name in archive.namelist()):
+            raise ValueError("Do not distribute Spirit Sky runtime test plugin")
+    stage = work / "stage"
+    stage.mkdir()
+    imported = json.loads((MC / "source-manifest.json").read_text(encoding="utf-8-sig"))
     names={p.relative_to(MC).as_posix() for p in selected}
     if not imported_current_paths(imported,json.loads((MC/'source-layout.json').read_text(encoding='utf-8'))).issubset(names): raise ValueError('Source selection omitted an imported file')
     for file in selected: copy(file,stage/'source'/file.relative_to(MC))
@@ -177,9 +204,9 @@ def main():
     stage_cushion_datapacks(MC,stage)
     copy(spirit,stage/'spirit-sky/plugins/CaorenSpiritSky.jar')
     copy(MC/'spirit-sky/map-template.json',stage/'spirit-sky/map-template.json')
-    (stage/'spirit-sky/README.md').write_text('灵空战锋 v0.1：Paper 26.3 / Java 25，正式4v4，支持管理员少人数测试。默认世界未配置，不自动开局。原创地图模板从同版本 Release 附件单独下载，并按 map-template.json 核对 SHA-256；不覆盖已有玩家世界。完整安装、规则和验证边界见 ../source/spirit-sky/README.md。八人真实客户端、长期性能和平衡仍待验收。\n',encoding='utf-8')
+    (stage/'spirit-sky/README.md').write_text('灵空战锋 v0.1：Paper 26.3 / Java 25，正式4v4，支持管理员少人数测试。默认世界未配置，不自动开局。原创地图模板按 map-template.json 的固定版本另行下载，并按 map-template.json 核对 SHA-256；不覆盖已有玩家世界。完整安装、规则和验证边界见 ../source/spirit-sky/README.md。八人真实客户端、长期性能和平衡仍待验收。\n',encoding='utf-8')
     for name in ['mapctl','mcctl']: copy(MC/'cushion-wars/cushion-wars-a/deploy/server'/name,stage/'shared/tools'/name,lf=True)
-    probe=compile_probe(work);copy(probe,stage/'experiments/cross-era/plugins'/probe.name)
+    copy(probe,stage/'experiments/cross-era/plugins'/probe.name)
     copy(combat,stage/'experiments/cross-era/plugins'/combat.name)
     for example in ['combat-config.yml','ocm-config.yml']:
         copy(MC/'cross-era-pvp/combat/examples'/example,stage/'experiments/cross-era/examples'/example)
@@ -189,7 +216,18 @@ def main():
     (stage/'experiments/cross-era/README.md').write_text('研究与观察原型，默认不启用。新增阶段04 CrossEraCombat 管理插件，需要单独准备 OCM v2.8.0；配置示例仅供手动核对，不自动覆盖现有配置。阶段03探针和阶段02数据包继续保留。当前未完成真实战斗与原版对照，不代表已还原旧版战斗。按单实例、只启用当前地图插件的边界选择安装，详见 ../../source/cross-era-pvp/combat/README.md。OCM 完整参考源码、原许可及构建入口位于 ../../source/third-party/old-combat-mechanics/；本包不提供 OCM 组合 JAR。\n',encoding='utf-8')
     for source,name in [(ROOT/'LICENSE','CaorenCup-MIT.txt'),(MC/'third-party/old-combat-mechanics/LICENCE','OldCombatMechanics-MPL-2.0.txt'),(MC/'third-party/gradle-wrapper-LICENSE.txt','Gradle-Wrapper-LICENSE.txt')]: copy(source,stage/'licenses'/name)
     (stage/'SOURCE.md').write_text('对应源码：https://github.com/GrassBl0ck/caoren-cup/tree/'+args.version+'/mc\n本包 source/ 同时保留全部收录源码及第三方原许可。自研 MIT 不覆盖第三方组件。\n',encoding='utf-8')
-    provenance={'java':25,'paperApi':'26.3','experimentalDefaultEnabled':False,'sourceFiles':len(selected),'cushionJarSha256':digest(cushion.read_bytes()),'realtimeJarSha256':digest(realtime.read_bytes()),'combatJarSha256':digest(combat.read_bytes()),'probeJarSha256':digest(probe.read_bytes()),'spiritSkyJarSha256':digest(spirit.read_bytes()),'spiritSkyMapTemplate':json.loads((MC/'spirit-sky/map-template.json').read_text(encoding='utf-8')),'crossEraArtifact':'Source-identical verified candidate; 24 build inputs checked; fresh Gradle run blocked by release environment','ocmBuild':'Complete reference source and Gradle build entry; no bundled shaded OCM binary'}
+    provenance={'java':25,'paperApi':'26.3','experimentalDefaultEnabled':False,'sourceFiles':len(selected),'cushionJarSha256':digest(cushion.read_bytes()),'realtimeJarSha256':digest(realtime.read_bytes()),'combatJarSha256':digest(combat.read_bytes()),'probeJarSha256':digest(probe.read_bytes()),'spiritSkyJarSha256':digest(spirit.read_bytes()),'spiritSkyMapTemplate':json.loads((MC/'spirit-sky/map-template.json').read_text(encoding='utf-8')),'ocmBuild':'Complete reference source and Gradle build entry; no bundled shaded OCM binary'}
+    provenance['sourceCommit'] = subprocess.check_output(
+        ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    provenance['legacy'] = {"paperApi": "26.3"}
+    if args.legacy_bundle:
+        provenance['legacy'].update(release="v2.7.2", sha256=LEGACY_HASH)
+    else:
+        provenance['legacy']['source'] = 'local builds'
+    if network:
+        provenance.pop('paperApi')
+        provenance['network'] = stage_network(MC, work, stage, args, validate_plugin=validate_plugin,
+                                              pack_datapack=pack_datapack, copy=copy)
     write_bundle(stage,output,args.version,provenance)
     print(json.dumps({'path':str(output),'sha256':digest(output.read_bytes()),'sourceFiles':len(selected),'experimentalDefaultEnabled':False},ensure_ascii=False))
 

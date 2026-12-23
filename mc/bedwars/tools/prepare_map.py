@@ -91,10 +91,14 @@ def main():
     parser.add_argument("map", choices=("elves", "windmill"))
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--primary", action="store_true",
+                        help="Prepare the first arena in a new plugin directory (waiting world: world)")
     args = parser.parse_args()
     config, regions, sources = (elves if args.map == "elves" else windmill)(args.source)
     if len(regions) != 4:
         raise ValueError("Expected four regions")
+    if args.primary:
+        config["waiting-world"] = "world"
     args.output.mkdir(parents=True, exist_ok=False)
     target = args.output / "template/region"
     target.mkdir(parents=True)

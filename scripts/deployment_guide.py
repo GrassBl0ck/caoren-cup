@@ -148,6 +148,10 @@ def heading_anchors(text):
     anchors = set()
     counts = {}
     for line, prose in markdown_lines(text):
+        if prose:
+            explicit = re.fullmatch(r'''<a\s+id=(["'])([^"'<>]+)\1></a>''', line.strip(), re.IGNORECASE)
+            if explicit:
+                anchors.add(explicit.group(2))
         match = re.match(r'^#{1,6}\s+(.+?)\s*#*\s*$', line) if prose else None
         if match is None:
             continue

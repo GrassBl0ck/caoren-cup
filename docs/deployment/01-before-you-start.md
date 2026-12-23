@@ -50,8 +50,8 @@ flowchart LR
 | 网站 | Node.js 22 LTS、完整 npm 依赖 | 原 CI 使用 Node 20，迁到 22 的部署需实测 |
 | CS 运行 | 与当前 CS2 匹配的 MetaMod、CounterStrikeSharp with-runtime | 框架组合见[版本页](10-reference.md)；工坊分发还需 MultiAddonManager |
 | CS 编译 | .NET 10 SDK | 安装发行包时通常使用框架附带运行时 |
-| MC 自研玩法运行和编译 | Java/JDK 25、对应 Paper 26.3 API | 依具体玩法核对版本与验收状态 |
-| MC 资源下载 | Python 3.12 | 仅下载第三方大资源或使用构建工具时需要 |
+| MC 自研玩法运行和编译 | JDK 25；新入口为 26.4.1，旧玩法为 26.3 | 依具体玩法核对版本与验收状态 |
+| MC 工具和本机入口 | Python 3.12 | 2.9 启动器、构建和地图准备；外部起床地图转换另需 PyYAML |
 
 Node 20 已结束官方维护，新部署选择仍受支持的 LTS。教程采用 Node 22 以便与现有本地检查环境衔接，完整兼容性以自己环境测试为准。[Node 发布状态](https://nodejs.org/en/about/previous-releases)
 
