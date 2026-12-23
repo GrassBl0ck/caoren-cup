@@ -25,8 +25,8 @@ final class Loadout {
     private static final int[] PICK_SPEED = {1, 2, 3, 4};
     private static final int[] AXE_SPEED = {0, 3, 2, 5};
     private static final int[] TOOL_COSTS = {10, 10, 3, 6};
-    private static final String[] PICK_NAMES = {"木镐 · 效率 I", "铜镐 · 效率 II", "金镐 · 效率 III", "钻石镐 · 效率 IV"};
-    private static final String[] AXE_NAMES = {"木斧", "木斧 · 效率 III", "金斧 · 效率 II", "铜斧 · 效率 V"};
+    private static final String[] PICK_NAMES = {"木镐", "铜镐", "金镐", "钻石镐"};
+    private static final String[] AXE_NAMES = {"木斧", "木斧", "金斧", "铜斧"};
 
     private int deaths;
     private int armor;

@@ -16,6 +16,10 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 /** One active menu owner per backend. The dialog carries no permissions or player IDs. */
 public final class CaotaiCupMenu extends JavaPlugin implements Listener {
+    static Component notice(NamedTextColor channel, String text) {
+        return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
+    }
+
     static final String CHANNEL = "caotaicup:route";
     private static final Key OPEN = Key.key("caotaicup:open");
     private static final Key LOBBY = Key.key("caotaicup:lobby");
@@ -95,7 +99,7 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
 
     public boolean canTravel(Player player) {
         if (connected(player)) return true;
-        player.sendMessage(Component.text("[草台杯] 跨服入口尚未就绪，请稍后重试", NamedTextColor.GREEN));
+        player.sendMessage(notice(NamedTextColor.GREEN, "跨服入口尚未就绪，请稍后重试"));
         return false;
     }
 
@@ -106,7 +110,6 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     public void travel(Player player, boolean toLobby) {
         if (!canTravel(player)) return;
         player.sendPluginMessage(this, CHANNEL, new byte[]{1, (byte) (toLobby ? 0 : 1)});
-        player.sendMessage(Component.text("[草台杯] " + (toLobby ? "正在返回大厅" : "正在准备" + currentGame()),
-                NamedTextColor.GREEN));
+        player.sendMessage(notice(NamedTextColor.GREEN, toLobby ? "正在返回大厅" : "正在准备" + currentGame()));
     }
 }

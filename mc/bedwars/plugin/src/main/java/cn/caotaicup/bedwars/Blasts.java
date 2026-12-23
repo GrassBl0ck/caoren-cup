@@ -106,9 +106,21 @@ final class Blasts implements Listener {
 
     @EventHandler public void impact(ProjectileHitEvent event) {
         Shot shot = shots.get(event.getEntity().getUniqueId());
-        if (shot == null || shot.kind != Kind.FIREBALL) return;
+        if (shot == null) return;
+        if (shot.kind == Kind.WIND && event.getHitBlock() != null) {
+            // Paper suppresses the block's onProjectileHit hook but still runs the native wind burst.
+            event.setCancelled(true);
+            return;
+        }
+        if (shot.kind != Kind.FIREBALL) return;
         event.setCancelled(true);
         fireball(shot);
+    }
+
+    @EventHandler public void interact(org.bukkit.event.entity.EntityInteractEvent event) {
+        if (event.getEntity() instanceof WindCharge && shots.containsKey(event.getEntity().getUniqueId())) {
+            event.setCancelled(true);
+        }
     }
 
     @EventHandler(ignoreCancelled = true) public void prime(ExplosionPrimeEvent event) {
@@ -168,7 +180,7 @@ final class Blasts implements Listener {
         }
         boolean self = shot.owner.equals(player.getUniqueId());
         if (shot.kind == Kind.WIND) {
-            if (!self && event.getKnockback().lengthSquared() > 0) events.enemyHit(player, shot.owner);
+            if (!self && event.getKnockback().lengthSquared() > 0) events.enemyHit(player, shot.owner, BedWarsMatch.Hit.WIND);
         } else if (self && event.getKnockback().lengthSquared() > 0) {
             // Replace, rather than stack onto, the vanilla impulse for close TNT jumps.
             Location center = shot.entity.getLocation();
@@ -220,8 +232,10 @@ final class Blasts implements Listener {
             Vector offset = offset(player, center);
             double distance = offset.length();
             if (distance >= radius || screened(center, player.getLocation().add(0, 0.8, 0))) continue;
-            Vector velocity = player.getVelocity().add(impulse(offset, 1 - distance / radius, 1.30, 0.86));
-            events.damageFrom(player, shot.owner, player.getUniqueId().equals(shot.owner) ? 2 : 6);
+            boolean self = player.getUniqueId().equals(shot.owner);
+            Vector velocity = player.getVelocity().add(impulse(offset, 1 - distance / radius,
+                    self ? 1.43 : 1.30, self ? 1.075 : 0.86));
+            events.damageFrom(player, shot.owner, BedWarsMatch.Hit.FIREBALL, self ? 2 : 6);
             if (events.alive(player)) player.setVelocity(velocity);
         }
         int range = (int) Math.ceil(radius);

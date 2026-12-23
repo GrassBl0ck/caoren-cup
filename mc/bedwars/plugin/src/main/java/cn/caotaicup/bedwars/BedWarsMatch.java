@@ -50,6 +50,7 @@ public final class BedWarsMatch {
         long survived;
         String name;
         UUID lastAttacker;
+        Hit lastHit = Hit.MELEE;
         long hitAt;
 
         boolean competing() {
@@ -165,12 +166,31 @@ public final class BedWarsMatch {
         return new MatchHistory.Game(id, map, timestamp, scores);
     }
 
+    enum Hit {
+        MELEE, ARROW, TRIDENT, SPEAR, MACE, FIREBALL, TNT, WIND, EGG, GOLEM, SILVERFISH,
+        FALL, VOID, FIRE, DROWN, LIGHTNING, SUFFOCATION, OTHER
+    }
+
+    String playerName(UUID id) {
+        Player player = players.get(id);
+        return player == null || player.name == null ? "玩家" : player.name;
+    }
+
+    Hit lastHit(UUID id) {
+        return players.get(id).lastHit;
+    }
+
     public void recordHit(UUID victim, UUID attacker) {
+        recordHit(victim, attacker, Hit.MELEE);
+    }
+
+    void recordHit(UUID victim, UUID attacker, Hit cause) {
         Player target = players.get(victim);
         Player source = players.get(attacker);
         if (phase != Phase.PLAYING || source == null || target == null || !target.online
                 || target.state != State.ALIVE || source.team == null || source.team.equals(target.team)) return;
         target.lastAttacker = attacker;
+        target.lastHit = cause;
         target.hitAt = clock.getAsLong();
     }
 

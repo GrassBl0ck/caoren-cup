@@ -48,8 +48,12 @@ final class CompassMenu implements Listener {
         @Override public Inventory getInventory() { return inventory; }
 
         void icon(int slot, Material type, String title) {
+            icon(slot, type, Component.text(title, NamedTextColor.AQUA));
+        }
+
+        void icon(int slot, Material type, Component label) {
             var icon = new ItemStack(type);
-            icon.editMeta(meta -> meta.displayName(Component.text(title, NamedTextColor.AQUA)));
+            icon.editMeta(meta -> meta.itemName(label));
             inventory.setItem(slot, icon);
         }
     }
@@ -122,8 +126,11 @@ final class CompassMenu implements Listener {
                 if (team.equals(member.team()) || !game.contending(team)) continue;
                 boolean paid = purchased.getOrDefault(id, Set.of()).contains(team);
                 page.sides.put(slot, team);
-                page.icon(slot++, Material.COMPASS, plugin.menu().label(team)
-                        + (paid ? " · 开始追踪" : " · 2 绿宝石 · 死亡失效"));
+                Component label = Component.text(plugin.menu().label(team), TeamVisibility.color(team));
+                page.icon(slot++, Material.COMPASS, label.append(paid
+                        ? Component.text(" · 开始追踪", NamedTextColor.WHITE)
+                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(Material.EMERALD, 2))
+                                .append(Component.text(" · 死亡失效", NamedTextColor.GRAY))));
             }
         }
         viewer.openInventory(page.inventory);
@@ -149,7 +156,8 @@ final class CompassMenu implements Listener {
                 if (!plugin.match().contending(team) || team.equals(plugin.match().participant(id).team())) return;
                 Set<String> bought = purchased.computeIfAbsent(id, key -> new HashSet<>());
                 if (!bought.contains(team) && !Purchase.charge(player.getInventory(), Material.EMERALD, 2)) {
-                    Messages.tell(player, "追踪需要 2 绿宝石");
+                    Messages.rejected(plugin, player, Messages.shortage(Material.EMERALD,
+                            2 - ItemShop.balance(player, Material.EMERALD)));
                     return;
                 }
                 if (bought.add(team)) Messages.purchased(plugin, player);

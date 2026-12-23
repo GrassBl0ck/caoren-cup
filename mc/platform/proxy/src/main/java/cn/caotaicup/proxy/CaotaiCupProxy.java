@@ -32,6 +32,10 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 
 public final class CaotaiCupProxy {
+    static Component notice(NamedTextColor channel, String text) {
+        return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
+    }
+
     private static final MinecraftChannelIdentifier ROUTE = MinecraftChannelIdentifier.from("caotaicup:route");
     private static final MinecraftChannelIdentifier CHAT = MinecraftChannelIdentifier.from("caotaicup:chat");
     private final ProxyServer proxy;
@@ -77,7 +81,7 @@ public final class CaotaiCupProxy {
     }
 
     private static Component message(String text) {
-        return Component.text("[草台杯] " + text, NamedTextColor.GREEN);
+        return notice(NamedTextColor.GREEN, text);
     }
 
     @Subscribe public void login(LoginEvent event) {
@@ -114,8 +118,7 @@ public final class CaotaiCupProxy {
             if (data.length == 0 || data.length > 2048 || backend.getServer() != lobby && backend.getServer() != game) return;
             String text = new String(data, java.nio.charset.StandardCharsets.UTF_8).strip();
             if (text.isBlank() || text.codePoints().anyMatch(Character::isISOControl)) return;
-            Component broadcast = Component.text("[草台杯] [全局] " + player.getUsername() + "：" + text,
-                    NamedTextColor.RED);
+            Component broadcast = notice(NamedTextColor.RED, "[全局] " + player.getUsername() + "：" + text);
             proxy.getAllPlayers().forEach(recipient -> recipient.sendMessage(broadcast));
             return;
         }
@@ -208,9 +211,9 @@ public final class CaotaiCupProxy {
 
     private void returnGroup(Rotation change) {
         change.step = Step.RETURNING;
-        Component notice = Component.text("[草台杯] 正在切换至" + board.modes().get(change.target)
-                + "，游戏服全员先回大厅，原大厅玩家不跟随", NamedTextColor.RED);
-        proxy.getAllPlayers().forEach(player -> player.sendMessage(notice));
+        Component broadcast = notice(NamedTextColor.RED, "正在切换至" + board.modes().get(change.target)
+                + "，游戏服全员先回大厅，原大厅玩家不跟随");
+        proxy.getAllPlayers().forEach(player -> player.sendMessage(broadcast));
         for (Player player : java.util.List.copyOf(change.followers.values())) {
             if (at(player, game)) connect(player, lobby);
         }
@@ -228,9 +231,9 @@ public final class CaotaiCupProxy {
             }
             return;
         }
-        Component notice = Component.text("[草台杯] " + board.modes().get(change.target)
-                + "已就绪，原游戏服玩家正在进入", NamedTextColor.RED);
-        proxy.getAllPlayers().forEach(player -> player.sendMessage(notice));
+        Component broadcast = notice(NamedTextColor.RED, board.modes().get(change.target)
+                + "已就绪，原游戏服玩家正在进入");
+        proxy.getAllPlayers().forEach(player -> player.sendMessage(broadcast));
         for (Player player : java.util.List.copyOf(change.followers.values())) {
             if (player.isActive() && proxy.getPlayer(player.getUniqueId()).orElse(null) == player
                     && at(player, lobby)) connect(player, game);

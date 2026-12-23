@@ -34,7 +34,7 @@ final class Preferences implements Listener {
 
         void button(int slot, Material type, String title) {
             ItemStack stack = new ItemStack(type);
-            stack.editMeta(meta -> meta.displayName(Component.text(title, NamedTextColor.WHITE)));
+            stack.editMeta(meta -> meta.itemName(Component.text(title, NamedTextColor.WHITE)));
             inventory.setItem(slot, stack);
         }
     }
@@ -89,7 +89,7 @@ final class Preferences implements Listener {
     void open(Player player) {
         var config = cache.get(player.getUniqueId());
         if (config == null) {
-            player.sendMessage(Component.text("[草台杯] 个人设置无法读取", NamedTextColor.GREEN));
+            player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "个人设置无法读取"));
             return;
         }
         var page = new Page();
@@ -156,7 +156,7 @@ final class Preferences implements Listener {
             cache.remove(id);
             load(player);
             player.closeInventory();
-            player.sendMessage(Component.text("[草台杯] 个人设置保存失败", NamedTextColor.GREEN));
+            player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "个人设置保存失败"));
         }
     }
 }

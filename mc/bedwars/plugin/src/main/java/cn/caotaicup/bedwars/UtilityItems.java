@@ -302,7 +302,7 @@ final class UtilityItems implements Listener {
                     game.participant(victim).team(), game.participant(owner.getUniqueId()).team())) return;
             Vector direction = egg.getVelocity().setY(0);
             if (direction.lengthSquared() > .001) {
-                events.enemyHit(target, owner.getUniqueId());
+                events.enemyHit(target, owner.getUniqueId(), BedWarsMatch.Hit.EGG);
                 target.setVelocity(target.getVelocity().add(direction.normalize().multiply(.4).setY(.35)));
             }
         }
@@ -313,8 +313,11 @@ final class UtilityItems implements Listener {
         if (event.getDamager() instanceof Egg || event.getDamager() instanceof Snowball) event.setCancelled(true);
     }
 
-    @EventHandler public void mite(CreatureSpawnEvent event) {
-        if (event.getLocation().getWorld() == plugin.world() && event.getEntityType() == org.bukkit.entity.EntityType.ENDERMITE) {
+    @EventHandler public void spawn(CreatureSpawnEvent event) {
+        if (event.getLocation().getWorld() != plugin.world()) return;
+        if (event.getEntityType() == org.bukkit.entity.EntityType.ENDERMITE
+                || event.getEntity() instanceof org.bukkit.entity.Mob
+                && event.getSpawnReason() != CreatureSpawnEvent.SpawnReason.CUSTOM) {
             event.setCancelled(true);
         }
     }

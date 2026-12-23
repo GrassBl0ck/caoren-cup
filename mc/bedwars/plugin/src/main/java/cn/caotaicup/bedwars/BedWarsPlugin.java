@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
@@ -78,6 +80,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             if (!lobby.getName().equals(config.getString("waiting-world"))) {
                 throw new IOException("等待世界不匹配");
             }
+            cn.caotaicup.core.CaotaiCupCore.configureMinigame(lobby);
             waiting = lobby.getSpawnLocation().toCenterLocation();
             waiting.setY(lobby.getSpawnLocation().getBlockY());
             lobby.addPluginChunkTicket(waiting.getBlockX() >> 4, waiting.getBlockZ() >> 4, this);
@@ -215,8 +218,8 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             Messages.tell(player, "当前没有可用队伍");
             return true;
         }
-        var component = net.kyori.adventure.text.Component.text("[草台杯] [团队] " + player.getName() + "：" + text,
-                net.kyori.adventure.text.format.NamedTextColor.YELLOW);
+        var component = Messages.line(NamedTextColor.YELLOW, Component.text("[团队] ")
+                .append(playerName(player.getUniqueId())).append(Component.text("：" + text)));
         for (var member : members.values()) {
             var target = match.participant(member.getUniqueId());
             if (team.equals(target.team()) && target.state() != BedWarsMatch.State.REMOVED
@@ -226,7 +229,21 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     }
 
     void announce(String message) {
+        announce(Component.text(message));
+    }
+
+    void announce(Component message) {
         Messages.announce(members.values(), message);
+    }
+
+    Component playerName(UUID id) {
+        var player = Bukkit.getPlayer(id);
+        return Component.text(player == null ? match.playerName(id) : player.getName(),
+                TeamVisibility.color(match.participant(id).team()));
+    }
+
+    Component teamName(String team) {
+        return Component.text(menu.label(team), TeamVisibility.color(team));
     }
 
     @EventHandler public void spawn(AsyncPlayerSpawnLocationEvent event) {
@@ -268,7 +285,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         match.join(id, false);
         match.name(id, player.getName());
         if (returning && match.participant(id).state() == BedWarsMatch.State.ELIMINATED) {
-            announce(player.getName() + " 重连时床已被摧毁，已淘汰");
+            announce(Component.empty().append(playerName(id)).append(Component.text(" 重连时床已被摧毁，已淘汰")));
             events.announceElimination(id);
         }
         if (match.phase() == PLAYING || match.phase() == ENDED) {
@@ -289,7 +306,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             match.disconnect(id);
             if (previous != BedWarsMatch.State.ELIMINATED
                     && match.participant(id).state() == BedWarsMatch.State.ELIMINATED) {
-                announce(player.getName() + " 无床掉线，已淘汰");
+                announce(Component.empty().append(playerName(id)).append(Component.text(" 无床掉线，已淘汰")));
                 events.announceElimination(id);
             }
         }
@@ -385,9 +402,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                     || result.reason() == Reason.FORCED_WIN || result.reason() == Reason.FORCED_DRAW;
             if (normal) {
                 cosmetics.announceResult(result.winningTeam());
-                String outcome = result.winningTeam() == null ? "本局平局" : menu.label(result.winningTeam()) + "获胜";
+                Component outcome = result.winningTeam() == null ? Component.text("本局平局")
+                        : Component.empty().append(teamName(result.winningTeam())).append(Component.text("获胜"));
                 boolean forced = result.reason() == Reason.FORCED_WIN || result.reason() == Reason.FORCED_DRAW;
-                announce((forced ? "指定结果：" : "") + outcome + (result.recordStats() ? "！" : "，本局不计战绩"));
+                announce(Component.text(forced ? "指定结果：" : "").append(outcome)
+                        .append(Component.text(result.recordStats() ? "！" : "，本局不计战绩")));
             }
             celebrationEnd = System.nanoTime() + (normal ? 60_000_000_000L : 0L);
             for (Player player : members.values()) events.watch(player);

@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.bedwars.BedWarsMatch.Hit;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
@@ -7,6 +8,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import net.kyori.adventure.text.Component;
 import org.bukkit.GameMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -39,8 +41,10 @@ final class RoundEvents implements Listener {
     private final UtilityItems utilities;
     private final TeamVisibility visibility;
     private final Erosion erosion;
-    private UUID specialOwner;
+    private record Attack(UUID owner, Hit cause) {}
+    private Attack special;
     private final Set<Block> placed = new HashSet<>();
+    private int lastWarning;
     private final Set<String> removedBeds = new HashSet<>();
     private final Map<UUID, Integer> countdowns = new HashMap<>();
     private final Map<UUID, Integer> compassSlots = new HashMap<>();
@@ -58,6 +62,7 @@ final class RoundEvents implements Listener {
     }
 
     void forget(Player player) {
+        erosion.detach(player);
         visibility.detach(player);
         UUID id = player.getUniqueId();
         utilities.leave(id);
@@ -73,6 +78,7 @@ final class RoundEvents implements Listener {
     }
 
     void stopCombat() {
+        erosion.clear();
         utilities.clear();
         plugin.cosmetics().clear();
         for (var shot : plugin.world().getEntitiesByClass(Projectile.class)) shot.remove();
@@ -81,7 +87,7 @@ final class RoundEvents implements Listener {
     void announceElimination(UUID id) {
         String team = plugin.match().participant(id).team();
         if (team != null && !plugin.match().contending(team)) {
-            plugin.announce(plugin.menu().label(team) + " 已被淘汰");
+            plugin.announce(Component.empty().append(plugin.teamName(team)).append(Component.text(" 已被淘汰")));
         }
     }
 
@@ -100,6 +106,7 @@ final class RoundEvents implements Listener {
     }
 
     void clear() {
+        erosion.clear();
         upgrades.clear();
         supplies.clear();
         plugin.cosmetics().clear();
@@ -208,6 +215,7 @@ final class RoundEvents implements Listener {
     }
 
     void start(Collection<Player> players) throws IOException {
+        lastWarning = -1;
         erosion.reset();
         visibility.start();
         upgrades.start();
@@ -234,10 +242,27 @@ final class RoundEvents implements Listener {
                 default -> null;
             };
             if (text != null) {
-                plugin.announce(text);
+                if (event <= 960) {
+                    var material = event == 240 || event == 720 ? Material.DIAMOND : Material.EMERALD;
+                    plugin.announce(Component.empty().append(Messages.resource(material)).append(Component.text("生成器升至 "))
+                            .append(Messages.level(event <= 480 ? 2 : 3)).append(Component.text(" 级")));
+                } else {
+                    plugin.announce(text);
+                    if (event == 1200) plugin.cosmetics().allBeds(removedBeds);
+                    if (event == 1500) plugin.cosmetics().erosionStarts();
+                }
                 plugin.getLogger().info("[草台杯] 时间线 " + event + " " + text);
             }
         }
+        int now = timeline.seconds();
+        if (now != lastWarning && (timeline.stage() == 4 || timeline.stage() == 5) && timeline.remaining() <= 5) {
+            plugin.cosmetics().warning(timeline.remaining(), timeline.stage() == 4);
+            lastWarning = now;
+        }
+        for (Player player : players) {
+            if (alive(player) && player.getY() < plugin.map().buildMin()) voidDeath(player);
+        }
+        if (plugin.match().phase() != PLAYING) return;
         erosion.tick(timeline.progress());
         supplies.tick();
         upgrades.tick();
@@ -288,16 +313,28 @@ final class RoundEvents implements Listener {
     void removePlaced(Block block) { placed.remove(block); }
 
     boolean canBuild(Block block) {
-        if (block.getWorld() != plugin.world() || !inside(block.getLocation()) || block.getY() < plugin.map().buildMin()
+        if (block.getWorld() != plugin.world() || !erosion.buildable(block.getLocation()) || block.getY() < plugin.map().buildMin()
                 || block.getY() > plugin.map().buildMax()) return false;
+        return !protectedSite(block);
+    }
+
+    private boolean protectedSite(Block block) {
         for (var base : plugin.map().bases()) {
-            if (base.shop().covers(block) || base.upgrade().covers(block) || base.forge().covers(block)) return false;
+            if (base.shop().covers(block) || base.upgrade().covers(block) || base.forge().covers(block)) return true;
             Location spawn = base.spawn(plugin.world());
-            if (block.getX() == spawn.getBlockX() && block.getZ() == spawn.getBlockZ()
-                    && block.getY() >= spawn.getBlockY() && block.getY() <= spawn.getBlockY() + 1) return false;
+            if (Math.abs(block.getX() - spawn.getBlockX()) <= 2 && Math.abs(block.getZ() - spawn.getBlockZ()) <= 2
+                    && block.getY() >= spawn.getBlockY() - 1 && block.getY() <= spawn.getBlockY() + 2) return true;
         }
-        return plugin.map().diamonds().stream().noneMatch(p -> p.covers(block))
-                && plugin.map().emeralds().stream().noneMatch(p -> p.covers(block));
+        return plugin.map().diamonds().stream().anyMatch(p -> p.covers(block))
+                || plugin.map().emeralds().stream().anyMatch(p -> p.covers(block));
+    }
+
+    private boolean escapeRoute(Player player, Block block) {
+        if (plugin.match().timeline().progress() < 1500 || protectedSite(block)
+                || block.getType() == Material.ENDER_CHEST || block.getType() == Material.BEDROCK
+                || block.getState(false) instanceof org.bukkit.block.Container) return false;
+        var base = plugin.map().base(plugin.match().participant(player.getUniqueId()).team());
+        return base.contains(block.getLocation().toCenterLocation());
     }
 
     boolean build(Block block, Material type) {
@@ -311,19 +348,19 @@ final class RoundEvents implements Listener {
         return true;
     }
 
-    void enemyHit(Player victim, UUID owner) {
+    void enemyHit(Player victim, UUID owner, Hit kind) {
         if (victim.getUniqueId().equals(owner)) return;
-        plugin.match().recordHit(victim.getUniqueId(), owner);
+        plugin.match().recordHit(victim.getUniqueId(), owner, kind);
         victim.removePotionEffect(org.bukkit.potion.PotionEffectType.INVISIBILITY);
     }
 
-    void damageFrom(Player target, UUID owner, double damage) {
-        UUID previous = specialOwner;
-        specialOwner = owner;
+    void damageFrom(Player target, UUID owner, Hit cause, double damage) {
+        Attack previous = special;
+        special = new Attack(owner, cause);
         try {
             target.damage(damage);
         } finally {
-            specialOwner = previous;
+            special = previous;
         }
     }
 
@@ -361,12 +398,20 @@ final class RoundEvents implements Listener {
         }
         BedWarsMatch match = plugin.match();
         UUID id = victim.getUniqueId();
-        UUID attackerId = specialOwner;
+        if (event.getCause() == EntityDamageEvent.DamageCause.VOID || victim.getY() < plugin.map().buildMin()) {
+            event.setCancelled(true);
+            voidDeath(victim);
+            return;
+        }
+        UUID attackerId = special == null ? null : special.owner();
+        Hit cause = special == null ? environmental(event.getCause()) : special.cause();
         if (event instanceof EntityDamageByEntityEvent hit) {
             attackerId = utilities.tntOwner(hit.getDamager());
+            if (attackerId != null) cause = Hit.TNT;
             Object source = hit.getDamager() instanceof Projectile shot ? shot.getShooter() : hit.getDamager();
             if (source instanceof Player attacker && attacker != victim) {
                 attackerId = attacker.getUniqueId();
+                cause = weapon(hit, attacker);
                 if ((!alive(attacker) && !(hit.getDamager() instanceof Projectile))
                         || java.util.Objects.equals(match.participant(attackerId).team(), match.participant(id).team())) {
                     event.setCancelled(true);
@@ -386,25 +431,55 @@ final class RoundEvents implements Listener {
         }
         if (event.getFinalDamage() > 0) upgrades.hit(id);
         if (id.equals(attackerId)) attackerId = null;
-        if (attackerId != null && !attackerId.equals(id)) {
-            enemyHit(victim, attackerId);
-        }
-        if (event.getFinalDamage() >= victim.getHealth() || event.getCause() == EntityDamageEvent.DamageCause.VOID) {
+        if (attackerId != null) enemyHit(victim, attackerId, cause);
+        if (event.getFinalDamage() >= victim.getHealth()) {
             event.setCancelled(true);
-            UUID credited = event.getCause() == EntityDamageEvent.DamageCause.VOID ? match.voidAttacker(id)
-                    : attackerId;
-            if (!match.die(id, credited)) return;
-            if (event.getCause() == EntityDamageEvent.DamageCause.VOID) match.add(id, BedWarsMatch.Metric.VOID, 1);
-            retirePlayer(victim);
-            rememberSlots(victim);
-            distribute(victim, credited == null ? null : org.bukkit.Bukkit.getPlayer(credited));
-            if (match.participant(id).state() == ELIMINATED) plugin.resetChat(id);
-            try {
-                plugin.cosmetics().death(victim, credited, event.getCause() == EntityDamageEvent.DamageCause.VOID);
-                watch(victim);
-            } catch (IOException error) {
-                plugin.fail(error);
-            }
+            finishDeath(victim, attackerId, cause, false);
+        }
+    }
+
+    private static Hit weapon(EntityDamageByEntityEvent hit, Player attacker) {
+        if (hit.getDamager() instanceof org.bukkit.entity.Trident) return Hit.TRIDENT;
+        if (hit.getDamager() instanceof org.bukkit.entity.AbstractArrow) return Hit.ARROW;
+        if (hit.getDamager() instanceof Projectile) return Hit.OTHER;
+        Material hand = attacker.getInventory().getItemInMainHand().getType();
+        if (hand == Material.MACE) return Hit.MACE;
+        if (hand == Material.TRIDENT) return Hit.TRIDENT;
+        if (hand.name().endsWith("_SPEAR")) return Hit.SPEAR;
+        return Hit.MELEE;
+    }
+
+    private static Hit environmental(EntityDamageEvent.DamageCause cause) {
+        return switch (cause) {
+            case FALL -> Hit.FALL;
+            case FIRE, FIRE_TICK, LAVA, HOT_FLOOR -> Hit.FIRE;
+            case DROWNING -> Hit.DROWN;
+            case LIGHTNING -> Hit.LIGHTNING;
+            case SUFFOCATION -> Hit.SUFFOCATION;
+            default -> Hit.OTHER;
+        };
+    }
+
+    private void voidDeath(Player victim) {
+        UUID id = victim.getUniqueId();
+        UUID killer = plugin.match().voidAttacker(id);
+        finishDeath(victim, killer, killer == null ? Hit.VOID : plugin.match().lastHit(id), true);
+    }
+
+    private void finishDeath(Player victim, UUID credited, Hit cause, boolean fell) {
+        var match = plugin.match();
+        UUID id = victim.getUniqueId();
+        if (!match.die(id, credited)) return;
+        if (fell) match.add(id, BedWarsMatch.Metric.VOID, 1);
+        retirePlayer(victim);
+        rememberSlots(victim);
+        distribute(victim, credited == null ? null : org.bukkit.Bukkit.getPlayer(credited));
+        if (match.participant(id).state() == ELIMINATED) plugin.resetChat(id);
+        try {
+            plugin.cosmetics().death(victim, credited, cause, fell);
+            watch(victim);
+        } catch (IOException error) {
+            plugin.fail(error);
         }
     }
 
@@ -422,12 +497,21 @@ final class RoundEvents implements Listener {
             return;
         }
         event.setCancelled(true);
-        if (!alive(player) || !(block.getBlockData() instanceof Bed)) return;
+        if (!alive(player)) return;
+        if (!(block.getBlockData() instanceof Bed)) {
+            if (escapeRoute(player, block)) {
+                event.setDropItems(false);
+                event.setExpToDrop(0);
+                block.setType(Material.AIR, false);
+            }
+            return;
+        }
         for (var base : plugin.map().bases()) {
             if (base.owns(block) && plugin.match().breakBed(player.getUniqueId(), base.team())) {
                 syncBeds();
                 plugin.cosmetics().broken(player, base);
-                plugin.announce(player.getName() + " 摧毁了" + plugin.menu().label(base.team()) + "的床");
+                plugin.announce(Component.empty().append(plugin.playerName(player.getUniqueId()))
+                        .append(Component.text(" 摧毁了 ")).append(plugin.teamName(base.team())).append(Component.text(" 的床")));
                 return;
             }
         }

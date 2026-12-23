@@ -80,6 +80,7 @@ final class ArenaWorld {
             throw new IOException("服务端世界路径不符合 26.4.1 约定");
         }
         world.setAutoSave(false);
+        cn.caotaicup.core.CaotaiCupCore.configureMinigame(world);
         map.validate(world);
         for (var base : map.bases()) {
             var spawn = base.spawn(world);

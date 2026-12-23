@@ -62,7 +62,7 @@ final class GameMenu implements Listener {
 
     private static ItemStack icon(Material type, String title) {
         ItemStack item = new ItemStack(type);
-        item.editMeta(meta -> meta.displayName(Component.text(title, NamedTextColor.WHITE)));
+        item.editMeta(meta -> meta.itemName(Component.text(title, NamedTextColor.WHITE)));
         return item;
     }
 

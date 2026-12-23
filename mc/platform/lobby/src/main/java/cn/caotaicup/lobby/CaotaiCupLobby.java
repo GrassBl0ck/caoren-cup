@@ -88,6 +88,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             if (!floor.getType().isSolid() || !floor.getRelative(0, 1, 0).isPassable()
                     || !floor.getRelative(0, 2, 0).isPassable()) throw new IOException("大厅出生点不安全");
             spawn = new Location(world, x + .5, y, z + .5, config.getInt("yaw"), 0);
+            CaotaiCupCore.configureMinigame(world);
             world.setSpawnLocation(spawn);
             core = getPlugin(CaotaiCupCore.class);
             store = getPlugin(CaotaiCupPlayers.class).open("lobby");
@@ -104,7 +105,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
 
     private static ItemStack icon(Material type, String title) {
         ItemStack stack = new ItemStack(type);
-        stack.editMeta(meta -> meta.displayName(Component.text(title, NamedTextColor.AQUA)));
+        stack.editMeta(meta -> meta.itemName(Component.text(title, NamedTextColor.AQUA)));
         return stack;
     }
 
@@ -126,10 +127,10 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             player.getInventory().setItem(0, icon(Material.COMPASS, "选择游戏"));
             player.getInventory().setHeldItemSlot(0);
             player.setFoodLevel(20);
-            player.sendMessage(Component.text("[草台杯] 原版即可游玩。Noxesium 为可选增强，不需要降级安装。", NamedTextColor.GREEN));
+            player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "原版即可游玩。Noxesium 为可选增强，不需要降级安装。"));
         } catch (Exception error) {
             getLogger().log(Level.SEVERE, "[草台杯] 玩家进入大厅失败", error);
-            player.kick(Component.text("[草台杯] 无法安全进入大厅", NamedTextColor.GREEN));
+            player.kick(CaotaiCupCore.notice(NamedTextColor.GREEN, "无法安全进入大厅"));
         }
     }
 
@@ -174,7 +175,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         if (id == null) return;
         var target = Bukkit.getPlayer(id);
         if (target == null || actor == target || !core.role(actor).mayRemove(core.role(target))) {
-            actor.sendMessage(Component.text("[草台杯] 玩家已离线或不再允许此操作", NamedTextColor.GREEN));
+            actor.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "玩家已离线或不再允许此操作"));
             return;
         }
         if (page.confirmation == null) {
@@ -185,11 +186,11 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         } else if (slot == 22) {
             actor.closeInventory();
             if (!menu.connected(target)) {
-                actor.sendMessage(Component.text("[草台杯] 跨服入口尚未就绪，未移出玩家", NamedTextColor.GREEN));
+                actor.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "跨服入口尚未就绪，未移出玩家"));
                 return;
             }
             menu.eject(target);
-            Bukkit.broadcast(Component.text("[草台杯] " + target.getName() + " 已被断开连接", NamedTextColor.RED));
+            Bukkit.broadcast(CaotaiCupCore.notice(NamedTextColor.RED, target.getName() + " 已被断开连接"));
         }
     }
 
@@ -211,7 +212,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         if (!(holder instanceof Games page)) return;
         String legacy = LEGACY.get(slot);
         if (legacy != null) {
-            player.sendMessage(Component.text("[草台杯] " + legacy + "未适配", NamedTextColor.GREEN));
+            player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, legacy + "未适配"));
             return;
         }
         if (slot != 22 && slot != 49 && slot != 53) return;
@@ -222,7 +223,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
                 if (slot == 49) core.settings(player);
                 else if (slot == 53) manage(player);
                 else if (!page.label.equals(menu.currentGame())) {
-                    player.sendMessage(Component.text("[草台杯] 当前玩法已切换，请重新选择", NamedTextColor.GREEN));
+                    player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "当前玩法已切换，请重新选择"));
                     show(player);
                 } else menu.travel(player, false);
             }

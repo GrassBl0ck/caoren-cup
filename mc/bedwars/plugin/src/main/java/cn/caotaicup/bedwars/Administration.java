@@ -51,7 +51,7 @@ final class Administration implements Listener {
 
         void add(int slot, Material type, String label, Consumer<Player> action) {
             var item = new ItemStack(type);
-            item.editMeta(meta -> meta.displayName(Component.text(label, NamedTextColor.YELLOW)));
+            item.editMeta(meta -> meta.itemName(Component.text(label, NamedTextColor.YELLOW)));
             inventory.setItem(slot, item);
             actions.put(slot, action);
         }

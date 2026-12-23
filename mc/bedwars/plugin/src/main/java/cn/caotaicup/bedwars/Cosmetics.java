@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.bedwars.BedWarsMatch.Hit;
 import cn.caotaicup.core.CaotaiCupCore;
 import java.time.Duration;
 import java.util.HashMap;
@@ -79,8 +80,8 @@ final class Cosmetics implements Listener {
             boolean active = selected(player, style);
             var item = new ItemStack(style.icon);
             item.editMeta(meta -> {
-                meta.displayName(Component.text(style.title + " · " + (active ? style.name : "默认"), NamedTextColor.AQUA));
-                meta.lore(List.of(Component.text("左键切换为" + (active ? "默认" : style.name), NamedTextColor.WHITE),
+                meta.itemName(Component.text(style.title + " · " + (active ? style.name : "默认"), NamedTextColor.AQUA));
+                meta.lore(Messages.lore(Component.text("左键切换为" + (active ? "默认" : style.name), NamedTextColor.WHITE),
                         Component.text("右键预览 · " + style.name, NamedTextColor.GRAY)));
             });
             page.inventory.setItem(19 + style.ordinal(), item);
@@ -142,41 +143,131 @@ final class Cosmetics implements Listener {
         if (chime) player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, volume * .65f, 1.5f);
     }
 
+    private void bedBurst(Player viewer, ArenaMap.Base base, boolean petals) {
+        int level = core.visuals(viewer);
+        if (level == 0) return;
+        Location point = base.bed(plugin.world()).getLocation().toCenterLocation();
+        if (viewer.getLocation().distanceSquared(point) > 96 * 96) return;
+        viewer.spawnParticle(Particle.EXPLOSION, point, 1);
+        viewer.spawnParticle(petals ? Particle.CHERRY_LEAVES : Particle.FIREWORK, point,
+                14 * level, .65, .45, .65, .09);
+    }
+
+    private void bedTitle(Player viewer, String title) {
+        viewer.showTitle(Title.title(Component.text(title, NamedTextColor.RED),
+                Component.text("下一次死亡将被淘汰", NamedTextColor.GOLD),
+                Title.Times.times(Duration.ofMillis(150), Duration.ofMillis(2100), Duration.ofMillis(450))));
+    }
+
     void broken(Player player, ArenaMap.Base base) {
-        var loc = base.bed(plugin.world()).getLocation().toCenterLocation();
         boolean petals = selected(player, Style.BED);
         for (var viewer : plugin.world().getPlayers()) {
-            if (base.team().equals(plugin.match().participant(viewer.getUniqueId()).team())) {
-                viewer.showTitle(Title.title(Component.text("床已被摧毁", NamedTextColor.RED),
-                        Component.text("下一次死亡将被淘汰", NamedTextColor.YELLOW)));
-                viewer.playSound(viewer.getLocation(), Sound.ENTITY_WITHER_DEATH, .55f * core.volume(viewer), 1.15f);
-            }
-            if (core.visuals(viewer) > 0) {
-                viewer.spawnParticle(petals ? Particle.CHERRY_LEAVES : Particle.CLOUD, loc,
-                        core.visuals(viewer) * 10, .65, .4, .65, .04);
+            boolean own = base.team().equals(plugin.match().participant(viewer.getUniqueId()).team());
+            if (own) bedTitle(viewer, "你的床已被摧毁");
+            Sound sound = own ? Sound.ENTITY_WITHER_DEATH : Sound.ENTITY_ENDER_DRAGON_GROWL;
+            viewer.playSound(viewer.getLocation(), sound, (own ? .65f : .35f) * core.volume(viewer), 1.2f);
+            bedBurst(viewer, base, petals);
+        }
+    }
+
+    void allBeds(java.util.Set<String> alreadyGone) {
+        for (var viewer : plugin.world().getPlayers()) {
+            bedTitle(viewer, "所有床已被摧毁");
+            viewer.playSound(viewer.getLocation(), Sound.ENTITY_WITHER_DEATH, .65f * core.volume(viewer), 1f);
+            for (var base : plugin.map().bases()) {
+                if (!alreadyGone.contains(base.team())) bedBurst(viewer, base, false);
             }
         }
     }
 
-    void death(Player victim, UUID killerId, boolean fell) {
-        var match = plugin.match();
-        var state = match.participant(victim.getUniqueId());
-        boolean eliminated = state.state() == BedWarsMatch.State.ELIMINATED;
-        Player killer = killerId == null ? null : Bukkit.getPlayer(killerId);
-        String text = victim.getName() + (fell ? " 掉入虚空" : " 阵亡");
-        if (killer != null && killer != victim) {
-            text = selected(killer, Style.MESSAGE) ? killer.getName() + " 送 " + victim.getName() + " 下班了"
-                    : killer.getName() + (fell ? " 将 " : " 击杀了 ") + victim.getName() + (fell ? " 击落虚空" : "");
-            sound(killer, selected(killer, Style.SOUND));
+    void erosionStarts() {
+        for (var viewer : plugin.world().getPlayers()) {
+            viewer.showTitle(Title.title(Component.text("虚空侵蚀", NamedTextColor.LIGHT_PURPLE),
+                    Component.text("边界外禁止搭建 · 地面 5 秒后崩塌", NamedTextColor.GOLD)));
+            viewer.playSound(viewer.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, .5f * core.volume(viewer), .85f);
         }
-        plugin.announce((eliminated ? "终杀 · " : "") + text);
-        if (eliminated) {
-            plugin.events().announceElimination(victim.getUniqueId());
-            for (var viewer : plugin.world().getPlayers()) {
-                if (core.visuals(viewer) > 0) viewer.spawnParticle(selected(killer, Style.FINAL)
-                                ? Particle.END_ROD : Particle.CLOUD, victim.getLocation().add(0, 1, 0),
-                        12 * core.visuals(viewer), .35, .5, .35, .07);
-            }
+    }
+
+    void warning(int seconds, boolean beds) {
+        for (var viewer : plugin.world().getPlayers()) {
+            viewer.showTitle(Title.title(Component.text(seconds, seconds <= 3 ? NamedTextColor.RED : NamedTextColor.GOLD),
+                    Component.text(beds ? "全场毁床" : "虚空侵蚀 · 撤往中岛", NamedTextColor.WHITE),
+                    Title.Times.times(Duration.ZERO, Duration.ofMillis(750), Duration.ofMillis(150))));
+            viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING,
+                    .55f * core.volume(viewer), seconds <= 3 ? 1.6f : 1.1f);
+        }
+    }
+
+    private Component killLine(Component victim, Component killer, Hit cause, boolean fell) {
+        if (fell && killer != null) {
+            String weapon = switch (cause) {
+                case WIND -> "风弹";
+                case EGG -> "搭桥蛋";
+                case FIREBALL -> "火球";
+                case TNT -> "TNT";
+                case MACE -> "重锤";
+                case SPEAR -> "长矛";
+                case ARROW -> "箭";
+                case TRIDENT -> "三叉戟";
+                case GOLEM -> "铁傀儡";
+                case SILVERFISH -> "蠹虫";
+                default -> "";
+            };
+            Component line = Component.empty().append(killer);
+            if (!weapon.isEmpty()) line = line.append(Component.text(" 用 ")).append(Component.text(weapon, NamedTextColor.GOLD));
+            return line.append(Component.text(" 将 ")).append(victim).append(Component.text(" 击落虚空"));
+        }
+        // Let the client localize vanilla death messages, keeping each name in its own team color.
+        if (killer == null) {
+            String key = switch (cause) {
+                case VOID -> "outOfWorld";
+                case FALL -> "fall";
+                case FIRE -> "onFire";
+                case DROWN -> "drown";
+                case LIGHTNING -> "lightningBolt";
+                case SUFFOCATION -> "inWall";
+                case TNT -> "explosion";
+                default -> "generic";
+            };
+            return Component.translatable("death.attack." + key, victim);
+        }
+        if (cause == Hit.GOLEM || cause == Hit.SILVERFISH) {
+            return Component.empty().append(killer).append(Component.text(" 的 "))
+                    .append(Component.text(cause == Hit.GOLEM ? "铁傀儡" : "蠹虫", NamedTextColor.GOLD))
+                    .append(Component.text(" 击败了 ")).append(victim);
+        }
+        String key = switch (cause) {
+            case ARROW -> "arrow";
+            case TRIDENT -> "trident";
+            case MACE -> "mace_smash";
+            case SPEAR -> "spear";
+            case TNT -> "explosion.player";
+            case FIREBALL -> "fireball";
+            default -> "player";
+        };
+        return Component.translatable("death.attack." + key, victim, killer);
+    }
+
+    void death(Player victim, UUID killerId, Hit cause, boolean fell) {
+        UUID id = victim.getUniqueId();
+        boolean eliminated = plugin.match().participant(id).state() == BedWarsMatch.State.ELIMINATED;
+        Player killer = killerId == null ? null : Bukkit.getPlayer(killerId);
+        Component message = killLine(plugin.playerName(id), killerId == null ? null : plugin.playerName(killerId), cause, fell);
+        if (selected(killer, Style.MESSAGE)) message = message.append(Component.text(" · 下班了", NamedTextColor.GOLD));
+        if (eliminated) message = message.append(Component.text("  终杀！", NamedTextColor.AQUA));
+        plugin.announce(message);
+        if (eliminated) plugin.events().announceElimination(id);
+        if (killer != null && killer.getWorld() == plugin.world()) {
+            sound(killer, selected(killer, Style.SOUND));
+            killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .8f * core.volume(killer), 1f);
+        }
+        Location point = victim.getLocation().add(0, 1, 0);
+        for (var viewer : plugin.world().getPlayers()) {
+            int level = core.visuals(viewer);
+            if (level == 0) continue;
+            viewer.spawnParticle(Particle.CRIT, point, level * 14, .36, .52, .36, .3);
+            if (eliminated) viewer.spawnParticle(selected(killer, Style.FINAL) ? Particle.END_ROD : Particle.FIREWORK,
+                    point, level * 12, .35, .5, .35, .07);
         }
     }
 

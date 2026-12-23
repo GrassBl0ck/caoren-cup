@@ -77,8 +77,9 @@ final class HistoryMenu implements Listener, AutoCloseable {
         void icon(int slot, Material material, String title, String... details) {
             var item = new ItemStack(material);
             item.editMeta(meta -> {
-                meta.displayName(Component.text(title, NamedTextColor.AQUA));
-                meta.lore(java.util.Arrays.stream(details).map(s -> Component.text(s, NamedTextColor.GRAY)).toList());
+                meta.itemName(Component.text(title, NamedTextColor.AQUA));
+                meta.lore(Messages.lore(java.util.Arrays.stream(details)
+                        .map(s -> Component.text(s, NamedTextColor.GRAY)).toArray(Component[]::new)));
             });
             inventory.setItem(slot, item);
         }

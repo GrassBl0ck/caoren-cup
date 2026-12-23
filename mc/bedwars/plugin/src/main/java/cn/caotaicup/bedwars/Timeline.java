@@ -21,10 +21,17 @@ final class Timeline {
         delivered = 0;
     }
 
+    static final int GRACE = 5;
+
+    static int boundaryAt(int startRadius, int seconds) {
+        int duration = 270 - GRACE;
+        int elapsed = Math.clamp(seconds - 1500, 0, duration);
+        if (elapsed == duration) return 7;
+        return Math.max(8, startRadius - (int) Math.ceil((startRadius - 7) * elapsed / (double) duration));
+    }
+
     static int radiusAt(int startRadius, int seconds) {
-        int elapsed = Math.clamp(seconds - 1500, 0, 270);
-        if (elapsed == 270) return 7;
-        return Math.max(8, startRadius - (int) Math.ceil((startRadius - 7) * elapsed / 270.0));
+        return boundaryAt(startRadius, seconds - GRACE);
     }
 
     int seconds() {

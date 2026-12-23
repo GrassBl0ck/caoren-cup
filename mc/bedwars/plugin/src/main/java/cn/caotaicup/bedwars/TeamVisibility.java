@@ -27,8 +27,7 @@ import org.bukkit.scoreboard.Team;
 final class TeamVisibility {
     private static final List<EquipmentSlot> ARMOR = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST,
             EquipmentSlot.LEGS, EquipmentSlot.FEET);
-    private static final List<String> EVENTS = List.of("钻石 II", "绿宝石 II", "钻石 III", "绿宝石 III",
-            "全场毁床", "虚空侵蚀", "对局结束");
+    private static final List<String> EVENTS = List.of("全场毁床", "虚空侵蚀", "对局结束");
     private static final class Display {
         final Scoreboard previous;
         final int previousOrder;
@@ -59,9 +58,12 @@ final class TeamVisibility {
         }
 
         void line(int index, String message, NamedTextColor color) {
+            line(index, Component.text(message, color));
+        }
+
+        void line(int index, Component label) {
             var score = sidebar.getScore("bw-line-" + index);
             if (!score.isScoreSet()) score.setScore(15 - index);
-            var label = Component.text(message, color);
             if (!label.equals(score.customName())) score.customName(label);
         }
     }
@@ -152,8 +154,13 @@ final class TeamVisibility {
         var member = match.participant(id);
         int line = 0;
         display.line(line++, plugin.map().id() + " · " + format(seconds), NamedTextColor.WHITE);
-        if (match.phase() == BedWarsMatch.Phase.PLAYING && stage < EVENTS.size()) {
-            display.line(line++, EVENTS.get(stage) + "  " + format(remaining), NamedTextColor.YELLOW);
+        if (match.phase() == BedWarsMatch.Phase.PLAYING && stage < Timeline.ENDS.size()) {
+            Component next = stage < 4
+                    ? Messages.resource(stage % 2 == 0 ? Material.DIAMOND : Material.EMERALD)
+                            .appendSpace().append(Messages.level(stage < 2 ? 2 : 3))
+                    : Component.text(EVENTS.get(stage - 4), NamedTextColor.GOLD);
+            display.line(line++, next.append(Component.text("  " + format(remaining),
+                    remaining <= 10 ? NamedTextColor.RED : NamedTextColor.WHITE)));
         } else display.line(line++, "本局结束", NamedTextColor.GOLD);
         var beds = match.beds();
         for (var base : plugin.map().bases()) {
@@ -172,10 +179,15 @@ final class TeamVisibility {
         var stats = match.combatStats(id);
         display.line(line++, life + " · 拆床 " + match.brokenBeds(id), NamedTextColor.AQUA);
         display.line(line, "击杀 " + stats.kills() + " · 终杀 " + stats.finalKills(), NamedTextColor.WHITE);
-        boolean show = match.phase() == BedWarsMatch.Phase.PLAYING && stage >= 4 && stage < EVENTS.size() && remaining <= 60;
+        boolean eroding = stage == 6 && seconds < 1770;
+        boolean show = match.phase() == BedWarsMatch.Phase.PLAYING && stage >= 4 && stage < Timeline.ENDS.size()
+                && (eroding || remaining <= 60);
         if (show) {
-            display.alert.name(Component.text(EVENTS.get(stage) + " · " + remaining + " 秒"));
-            display.alert.progress(Math.clamp(remaining / 60f, 0f, 1f));
+            int left = eroding ? 1770 - seconds : remaining;
+            String label = eroding ? "虚空侵蚀 · 向中岛撤离" : EVENTS.get(stage - 4);
+            display.alert.name(Component.text(label, NamedTextColor.GOLD)
+                    .append(Component.text(" · " + format(left), left <= 10 ? NamedTextColor.RED : NamedTextColor.WHITE)));
+            display.alert.progress(Math.clamp(left / (eroding ? 270f : 60f), 0f, 1f));
         }
         if (show != display.visible) {
             if (show) viewer.showBossBar(display.alert);
@@ -212,7 +224,11 @@ final class TeamVisibility {
                     if (health.isScoreSet()) health.resetScore();
                 } else {
                     int hp = (int) Math.ceil(target.getHealth() + target.getAbsorptionAmount());
-                    if (!health.isScoreSet() || health.getScore() != hp) health.setScore(hp);
+                    if (!health.isScoreSet() || health.getScore() != hp) {
+                        health.setScore(hp);
+                        health.numberFormat(NumberFormat.styled(hp > 20 ? NamedTextColor.GOLD : hp > 10
+                                ? NamedTextColor.GREEN : hp > 5 ? NamedTextColor.YELLOW : NamedTextColor.RED));
+                    }
                 }
             }
         }

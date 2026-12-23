@@ -52,7 +52,7 @@ final class GameSwitch implements Listener {
 
         void add(int slot, Material material, String label, String value) {
             var icon = new ItemStack(material);
-            icon.editMeta(meta -> meta.displayName(Component.text(label, NamedTextColor.YELLOW)));
+            icon.editMeta(meta -> meta.itemName(Component.text(label, NamedTextColor.YELLOW)));
             inventory.setItem(slot, icon);
             if (value != null) buttons.put(slot, value);
         }
@@ -76,7 +76,7 @@ final class GameSwitch implements Listener {
     }
 
     private static void tell(Player player, String text) {
-        player.sendMessage(Component.text("[草台杯] " + text, NamedTextColor.GREEN));
+        player.sendMessage(CaotaiCupMenu.notice(NamedTextColor.GREEN, text));
     }
 
     void open(Player player) {

@@ -7,7 +7,12 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Difficulty;
+import org.bukkit.GameRules;
+import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -18,6 +23,10 @@ import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class CaotaiCupCore extends JavaPlugin implements Listener {
+    public static Component notice(NamedTextColor channel, String text) {
+        return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
+    }
+
     public enum Role {
         PLAYER, MANAGER, SUPER;
 
@@ -31,6 +40,23 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     private Preferences preferences;
     private static final String CHAT = "caotaicup:chat";
     private java.util.function.BiPredicate<Player, String> teamChat = (player, text) -> false;
+
+    public static void configureMinigame(World world) {
+        world.setDifficulty(Difficulty.NORMAL);
+        world.setGameRule(GameRules.SPAWN_MOBS, false);
+        world.setGameRule(GameRules.SPAWN_PATROLS, false);
+        world.setGameRule(GameRules.SPAWN_PHANTOMS, false);
+        world.setGameRule(GameRules.SPAWN_WANDERING_TRADERS, false);
+        world.setGameRule(GameRules.SPAWN_WARDENS, false);
+        world.setGameRule(GameRules.SPAWNER_BLOCKS_WORK, false);
+        world.setGameRule(GameRules.RAIDS, false);
+        world.setGameRule(GameRules.MOB_GRIEFING, false);
+        world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
+        world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false);
+        world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+        world.setStorm(false);
+        world.setThundering(false);
+    }
 
     @Override public void onEnable() {
         try {
@@ -89,11 +115,10 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
             if (sender.getListeningPluginChannels().contains(CHAT)) {
                 sender.sendPluginMessage(this, CHAT, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } else if (Bukkit.getOnlineMode()) {
-                Bukkit.broadcast(net.kyori.adventure.text.Component.text("[草台杯] [全局] " + sender.getName()
-                        + "：" + text, net.kyori.adventure.text.format.NamedTextColor.RED));
+                Bukkit.broadcast(notice(NamedTextColor.RED, "[全局] " + sender.getName()
+                        + "：" + text));
             } else {
-                sender.sendMessage(net.kyori.adventure.text.Component.text("[草台杯] 全局聊天尚未连接，请重试",
-                        net.kyori.adventure.text.format.NamedTextColor.GREEN));
+                sender.sendMessage(notice(NamedTextColor.GREEN, "全局聊天尚未连接，请重试"));
             }
         });
     }

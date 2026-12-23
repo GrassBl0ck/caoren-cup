@@ -23,7 +23,7 @@ final class PrivateChat implements SimpleCommand {
     }
 
     private static void tell(Player player, String text) {
-        player.sendMessage(Component.text("[草台杯] " + text, NamedTextColor.GREEN));
+        player.sendMessage(CaotaiCupProxy.notice(NamedTextColor.GREEN, text));
     }
 
     @Override public void execute(Invocation invocation) {

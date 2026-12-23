@@ -61,14 +61,6 @@ final class Catalog {
             };
         }
 
-        String unit() {
-            return switch (currency) {
-                case IRON_INGOT -> "铁";
-                case GOLD_INGOT -> "金";
-                case EMERALD -> "绿宝石";
-                default -> throw new IllegalStateException(currency.name());
-            };
-        }
     }
 
     private Catalog() {}
@@ -91,18 +83,18 @@ final class Catalog {
                 melee("铁剑", IRON_SWORD, GOLD_INGOT, 5),
                 melee("钻石剑", DIAMOND_SWORD, EMERALD, 3),
                 melee("下界合金剑", NETHERITE_SWORD, EMERALD, 5),
-                melee("击退 I 棒", STICK, GOLD_INGOT, 5, Enchantment.KNOCKBACK),
+                melee("木棍", STICK, GOLD_INGOT, 5, Enchantment.KNOCKBACK),
                 melee("重锤", MACE, GOLD_INGOT, 12),
-                melee("忠诚 I 三叉戟", TRIDENT, IRON_INGOT, 50, Enchantment.LOYALTY),
+                melee("三叉戟", TRIDENT, IRON_INGOT, 50, Enchantment.LOYALTY),
                 melee("木矛", WOODEN_SPEAR, IRON_INGOT, 25),
                 melee("铜矛", COPPER_SPEAR, IRON_INGOT, 60),
                 ranged("bow", "弓", BOW, GOLD_INGOT, 12),
-                ranged("power", "力量 I 弓", BOW, GOLD_INGOT, 20, Enchantment.POWER),
-                ranged("punch", "力量 I · 冲击 I 弓", BOW, EMERALD, 6, Enchantment.POWER, Enchantment.PUNCH),
+                ranged("power", "弓", BOW, GOLD_INGOT, 20, Enchantment.POWER),
+                ranged("punch", "弓", BOW, EMERALD, 6, Enchantment.POWER, Enchantment.PUNCH),
                 new Offer("arrow", Section.RANGED, "普通箭", new ItemStack(ARROW, 6), GOLD_INGOT, 2),
                 ranged("crossbow", "弩", CROSSBOW, GOLD_INGOT, 10),
-                ranged("quick", "快速装填 II 弩", CROSSBOW, GOLD_INGOT, 18, Enchantment.QUICK_CHARGE),
-                ranged("multi", "多重射击弩", CROSSBOW, EMERALD, 3, Enchantment.MULTISHOT),
+                ranged("quick", "弩", CROSSBOW, GOLD_INGOT, 18, Enchantment.QUICK_CHARGE),
+                ranged("multi", "弩", CROSSBOW, EMERALD, 3, Enchantment.MULTISHOT),
                 new Offer("spectral", Section.RANGED, "光灵箭", new ItemStack(SPECTRAL_ARROW, 4), IRON_INGOT, 10),
                 slowArrows(),
                 utility("金苹果", GOLDEN_APPLE, 1, GOLD_INGOT, 3),
@@ -154,7 +146,10 @@ final class Catalog {
 
     private static Offer utility(String label, Material type, int count, Material payment, int price) {
         ItemStack item = new ItemStack(type, count);
-        item.editMeta(meta -> meta.displayName(net.kyori.adventure.text.Component.text(label)));
+        if (type == EGG || type == SNOWBALL || type == CHEST || type == FIRE_CHARGE
+                || type == IRON_GOLEM_SPAWN_EGG || type == MILK_BUCKET) {
+            item.editMeta(meta -> meta.itemName(net.kyori.adventure.text.Component.text(label)));
+        }
         return new Offer(type.name(), Section.UTILITY, label, item, payment, price);
     }
 

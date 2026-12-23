@@ -159,8 +159,11 @@ public final class MatchTests {
 
     private static void voidCredit() {
         BedWarsMatch match = duel();
-        match.recordHit(A, B);
+        match.recordHit(A, B, BedWarsMatch.Hit.ARROW);
+        match.recordHit(A, B, BedWarsMatch.Hit.WIND);
+        match.recordHit(A, A, BedWarsMatch.Hit.TNT);
         advance(match, 15_000);
+        check(match.lastHit(A) == BedWarsMatch.Hit.WIND, "last enemy weapon survives self hit");
         check(B.equals(match.voidAttacker(A)), "15s inclusive");
         match.die(A, match.voidAttacker(A));
         check(match.voidAttacker(A) == null, "death clears credit");
@@ -338,6 +341,11 @@ public final class MatchTests {
             check(Timeline.radiusAt(radius, 1769) > 7 && Timeline.radiusAt(radius, 1770) == 7
                     && Timeline.radiusAt(radius, 1799) == 7, "last ring only at 29:30");
         }
+        for (int second = 1500; second <= 1765; second++) {
+            check(Timeline.boundaryAt(115, second) == Timeline.radiusAt(115, second + 5),
+                    "five seconds between border and collapse");
+        }
+        check(Timeline.boundaryAt(115, 1765) == 7 && Timeline.radiusAt(115, 1765) > 7, "final grace");
         check(!timeline.setRemaining(301), "cannot extend past stage start");
         timeline.jump(1800);
         game.tick();

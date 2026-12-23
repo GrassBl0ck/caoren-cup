@@ -5,6 +5,7 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.attribute.Attribute;
@@ -64,16 +65,24 @@ final class Summons implements Listener {
         mob.getAttribute(Attribute.MAX_HEALTH).setBaseValue(golem ? 100 : 8);
         mob.setHealth(golem ? 100 : 8);
         mob.getAttribute(Attribute.FOLLOW_RANGE).setBaseValue(golem ? 16 : 12);
-        if (golem) mob.setCustomNameVisible(true);
+        mob.setCustomNameVisible(true);
         var minion = new Minion(mob, player.getUniqueId(), owner.team(), golem);
         active.put(mob.getUniqueId(), minion);
         display(minion);
     }
 
     private void display(Minion minion) {
-        if (minion.mob instanceof IronGolem) {
-            minion.mob.customName(Component.text(minion.durability + "/20 · " + (minion.remaining + 19) / 20 + " 秒"));
-        }
+        boolean golem = minion.mob instanceof IronGolem;
+        int max = golem ? 20 : 8;
+        int hp = golem ? minion.durability : (int) Math.ceil(minion.mob.getHealth());
+        int bars = Math.clamp((hp * 10 + max - 1) / max, 0, 10);
+        int seconds = (minion.remaining + 19) / 20;
+        var color = bars <= 3 ? NamedTextColor.RED : bars <= 6 ? NamedTextColor.YELLOW : NamedTextColor.GREEN;
+        minion.mob.customName(Component.text(golem ? "铁傀儡 " : "蠹虫 ", TeamVisibility.color(minion.team))
+                .append(Component.text("▌".repeat(bars), color))
+                .append(Component.text("▌".repeat(10 - bars), NamedTextColor.DARK_GRAY))
+                .append(Component.text(" " + hp + "/" + max, color))
+                .append(Component.text(" · " + seconds + " 秒", seconds <= 5 ? NamedTextColor.RED : NamedTextColor.GOLD)));
     }
 
     void clear() {
@@ -138,7 +147,9 @@ final class Summons implements Listener {
         if (attacker != null) {
             event.setCancelled(true);
             if (event.getEntity() instanceof Player victim && enemy(attacker, victim)) {
-                events.damageFrom(victim, attacker.owner, attacker.mob instanceof IronGolem ? 6 : 2);
+                boolean golem = attacker.mob instanceof IronGolem;
+                events.damageFrom(victim, attacker.owner, golem ? BedWarsMatch.Hit.GOLEM : BedWarsMatch.Hit.SILVERFISH,
+                        golem ? 6 : 2);
             }
             return;
         }

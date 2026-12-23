@@ -98,7 +98,7 @@ final class ItemShop implements Listener {
 
     private static ItemStack icon(Material material, String name) {
         var stack = new ItemStack(material);
-        stack.editMeta(meta -> meta.displayName(Component.text(name, NamedTextColor.AQUA)));
+        stack.editMeta(meta -> meta.itemName(Component.text(name, NamedTextColor.AQUA)));
         return stack;
     }
 
@@ -141,16 +141,14 @@ final class ItemShop implements Listener {
             var stack = offer.item().clone();
             String action = editing ? "左键选择两格交换 · Shift 左键清除" : "左键购买 · Shift 左键增删快捷";
             int missing = Math.max(0, offer.price() - balance(player, offer.currency()));
-            String price = offer.price() == 0 ? "已满级" : offer.price() + " " + offer.unit();
             boolean upgrade = offer.section() == Section.ARMOR || offer.id().equals("pick") || offer.id().equals("axe");
             String title = (page.selected == i ? "◆ " : "") + (upgrade && offer.price() > 0 ? "下一级 · " : "")
                     + offer.name() + " ×" + stack.getAmount();
             int position = preferred(page, offer);
             stack.editMeta(meta -> {
-                meta.displayName(Component.text(title, NamedTextColor.WHITE));
-                meta.lore(List.of(
-                        Component.text(price + (missing > 0 ? " · 还差 " + missing + " " + offer.unit() : ""),
-                                missing > 0 ? NamedTextColor.RED : NamedTextColor.GREEN),
+                meta.itemName(Component.text(title, NamedTextColor.WHITE));
+                meta.lore(Messages.lore(
+                        Messages.price(offer.currency(), offer.price(), missing),
                         Component.text(offer.detail(), NamedTextColor.AQUA),
                         Component.text(action, NamedTextColor.GRAY),
                         Component.text("右键设置单品位置 · " + (position < 0 ? "自动" : "第 " + (position + 1) + " 格"),
@@ -258,18 +256,21 @@ final class ItemShop implements Listener {
             var offer = page.products.get(id);
             var outcome = supplies.equipment(player).buy(player.getInventory(), supplies.wool(player), offer,
                     preferred(page, offer));
-            if (outcome == Purchase.Outcome.BOUGHT) {
-                supplies.refreshEquipment(player);
-                Messages.purchased(plugin, player);
+            switch (outcome) {
+                case BOUGHT -> {
+                    supplies.refreshEquipment(player);
+                    Messages.purchased(plugin, player);
+                    player.sendActionBar(Messages.line(NamedTextColor.GREEN, Component.text("已购买 ")
+                            .append(Component.text(offer.name() + " ×" + offer.item().getAmount(), NamedTextColor.AQUA))
+                            .append(Component.text(" · ", NamedTextColor.GRAY))
+                            .append(Messages.amount(offer.currency(), offer.price()))));
+                }
+                case FULL -> Messages.rejected(plugin, player, Component.text("背包空间不足"));
+                case POOR -> Messages.rejected(plugin, player, Messages.shortage(offer.currency(),
+                        offer.price() - balance(player, offer.currency())));
+                case MAXED -> Messages.rejected(plugin, player, Component.text("已满级"));
+                case MISSING -> Messages.rejected(plugin, player, Component.text("请先把原工具放回背包"));
             }
-            String feedback = switch (outcome) {
-                case BOUGHT -> "已购买 " + offer.name() + " ×" + offer.item().getAmount();
-                case FULL -> "背包空间不足";
-                case POOR -> "还差 " + (offer.price() - balance(player, offer.currency())) + " " + offer.unit();
-                case MAXED -> "已满级";
-                case MISSING -> "请先把原工具放回背包";
-            };
-            player.sendActionBar(Messages.personal(feedback));
         }
     }
 
