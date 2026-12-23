@@ -210,11 +210,13 @@ final class TeamUpgrades implements Listener {
                     for (Player member : plugin.world().getPlayers()) {
                         if (team.equals(side(member)) && events.alive(member)) applyEquipment(member);
                     }
+                    Messages.purchased(plugin, player);
                     notifyTeam(team, offer.title + "已升至 " + page.state.level(offer) + " 级");
                 } else Messages.tell(player, "钻石不足、已满级或队友已购买");
             } else if (slot >= 28 && slot < 34) {
                 var trap = TeamState.Trap.values()[slot - 28];
                 if (plugin.match().beds().contains(team) && page.state.buy(buyer, trap, quote, pay)) {
+                    Messages.purchased(plugin, player);
                     notifyTeam(team, "已布置" + trap.title);
                 } else Messages.tell(player, "无法购买，请检查床、钻石和空槽");
             } else if (QUEUE.contains(slot) && QUEUE.indexOf(slot) < currentQueue.size()) {

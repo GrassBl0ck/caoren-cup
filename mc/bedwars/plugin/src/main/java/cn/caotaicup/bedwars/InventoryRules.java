@@ -16,6 +16,7 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemConsumeEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.CrossbowMeta;
 
@@ -129,7 +130,21 @@ final class InventoryRules implements Listener {
         boolean storage = top.getHolder() instanceof Chest || top.getType() == InventoryType.ENDER_CHEST;
         if (!events.alive(player) || !personal && !storage || event.getSlotType() == InventoryType.SlotType.ARMOR
                 || event.getSlotType() == InventoryType.SlotType.CRAFTING
-                || event.getSlotType() == InventoryType.SlotType.RESULT || event.getRawSlot() < 0) {
+                || event.getSlotType() == InventoryType.SlotType.RESULT) {
+            event.setCancelled(true);
+            return;
+        }
+        if (event.getRawSlot() == InventoryView.OUTSIDE) {
+            // Let vanilla split the cursor stack and issue PlayerDropItemEvent exactly once.
+            var action = event.getAction();
+            var cursor = event.getCursor();
+            if (action != InventoryAction.DROP_ALL_CURSOR && action != InventoryAction.DROP_ONE_CURSOR
+                    || Loadout.locked(cursor) && cursor.getType() != Material.GOLDEN_SWORD) {
+                event.setCancelled(true);
+            }
+            return;
+        }
+        if (event.getRawSlot() < 0) {
             event.setCancelled(true);
             return;
         }

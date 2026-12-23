@@ -301,9 +301,11 @@ final class RoundEvents implements Listener {
     }
 
     boolean build(Block block, Material type) {
-        if (!block.getType().isAir() || !canBuild(block)
-                || block.getWorld().getNearbyPlayers(block.getLocation().toCenterLocation(), 0.75, 1.4, 0.75)
-                .stream().anyMatch(this::alive)) return false;
+        if (!block.getType().isAir() || !canBuild(block)) return false;
+        var bounds = org.bukkit.util.BoundingBox.of(block);
+        for (var entity : block.getWorld().getNearbyEntities(bounds)) {
+            if (entity instanceof Player player && alive(player) && bounds.overlaps(player.getBoundingBox())) return false;
+        }
         block.setType(type, false);
         placed.add(block);
         return true;
@@ -353,17 +355,18 @@ final class RoundEvents implements Listener {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player victim) || !plugin.active(victim)) return;
-        if (!alive(victim)) {
+        if (!alive(victim) || event.getDamageSource().getDamageType() == org.bukkit.damage.DamageType.ENDER_PEARL) {
             event.setCancelled(true);
             return;
         }
         BedWarsMatch match = plugin.match();
         UUID id = victim.getUniqueId();
-        Player killer = null;
+        UUID attackerId = specialOwner;
         if (event instanceof EntityDamageByEntityEvent hit) {
+            attackerId = utilities.tntOwner(hit.getDamager());
             Object source = hit.getDamager() instanceof Projectile shot ? shot.getShooter() : hit.getDamager();
             if (source instanceof Player attacker && attacker != victim) {
-                UUID attackerId = attacker.getUniqueId();
+                attackerId = attacker.getUniqueId();
                 if ((!alive(attacker) && !(hit.getDamager() instanceof Projectile))
                         || java.util.Objects.equals(match.participant(attackerId).team(), match.participant(id).team())) {
                     event.setCancelled(true);
@@ -375,7 +378,6 @@ final class RoundEvents implements Listener {
                 // Firing cancels protection at launch. A late projectile from the
                 // previous life must not strip the next life's protection.
                 if (!(hit.getDamager() instanceof Projectile)) match.attack(attackerId);
-                killer = attacker;
             }
         }
         if (match.protectedFromDamage(id)) {
@@ -383,7 +385,6 @@ final class RoundEvents implements Listener {
             return;
         }
         if (event.getFinalDamage() > 0) upgrades.hit(id);
-        UUID attackerId = specialOwner != null ? specialOwner : killer == null ? null : killer.getUniqueId();
         if (id.equals(attackerId)) attackerId = null;
         if (attackerId != null && !attackerId.equals(id)) {
             enemyHit(victim, attackerId);

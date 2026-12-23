@@ -152,7 +152,7 @@ final class CompassMenu implements Listener {
                     Messages.tell(player, "追踪需要 2 绿宝石");
                     return;
                 }
-                bought.add(team);
+                if (bought.add(team)) Messages.purchased(plugin, player);
                 following.put(id, team);
                 Messages.tell(player, "正在追踪" + plugin.menu().label(team));
             }

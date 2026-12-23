@@ -40,7 +40,7 @@ final class Catalog {
                 case IRON_GOLEM_SPAWN_EGG -> "耐久 20 · 最长 120 秒 · 用铁修理";
                 case FIRE_CHARGE -> "直线飞行 · 自伤 2 · 对敌 6 · 冷却 0.5 秒";
                 case TNT -> "3 秒引爆 · 自伤最高 6 · 对敌最高 12";
-                case ENDER_PEARL -> "传送至合法落点，死亡后失效";
+                case ENDER_PEARL -> "传送不扣血 · 死亡后失效";
                 case WATER_BUCKET -> "放水后不留空桶，无法制造无限水";
                 case EGG -> "自动搭桥 · 宽 2 格 · 最长 64 格 · 冷却 1 秒";
                 case MILK_BUCKET -> "清空效果，30 秒内免疫负面效果和陷阱";

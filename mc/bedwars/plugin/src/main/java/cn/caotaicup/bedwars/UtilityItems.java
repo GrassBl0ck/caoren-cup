@@ -1,8 +1,10 @@
 package cn.caotaicup.bedwars;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -15,6 +17,7 @@ import org.bukkit.entity.Egg;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Snowball;
+import org.bukkit.entity.Trident;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -37,8 +40,7 @@ import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
 
 final class UtilityItems implements Listener {
-    private record Bridge(Egg egg, Location start, Material wool, int dx, int dz,
-                          java.util.Set<Block> path) {}
+    private record Bridge(Egg egg, Location start, Material wool, int dx, int dz) {}
 
     private final BedWarsPlugin plugin;
     private final RoundEvents events;
@@ -48,6 +50,8 @@ final class UtilityItems implements Listener {
     private final Summons summons;
     private final Map<UUID, Bridge> bridges = new HashMap<>();
     private final Map<UUID, EnderPearl> pearls = new HashMap<>();
+    private final FlightChunks chunks = new FlightChunks();
+    private final Set<Trident> tridents = new HashSet<>();
     private final Map<UUID, Long> healing = new HashMap<>();
 
     UtilityItems(BedWarsPlugin plugin, RoundEvents events, BaseSupplies supplies, TeamUpgrades upgrades) {
@@ -55,9 +59,13 @@ final class UtilityItems implements Listener {
         this.events = events;
         this.supplies = supplies;
         this.upgrades = upgrades;
-        blasts = new Blasts(plugin, events);
+        blasts = new Blasts(plugin, events, chunks);
         summons = new Summons(plugin, events);
         Bukkit.getPluginManager().registerEvents(this, plugin);
+    }
+
+    UUID tntOwner(org.bukkit.entity.Entity source) {
+        return blasts.tntOwner(source);
     }
 
     void leave(UUID id) {
@@ -74,6 +82,8 @@ final class UtilityItems implements Listener {
         summons.clear();
         bridges.clear();
         pearls.clear();
+        tridents.clear();
+        chunks.clear();
         healing.clear();
     }
 
@@ -81,6 +91,8 @@ final class UtilityItems implements Listener {
         blasts.tick();
         summons.tick();
         pearls.values().removeIf(pearl -> !pearl.isValid());
+        tridents.removeIf(this::trackTrident);
+        chunks.releaseUnused();
         for (var bridge : List.copyOf(bridges.values())) follow(bridge);
         long now = System.nanoTime();
         for (var player : plugin.world().getPlayers()) {
@@ -92,6 +104,19 @@ final class UtilityItems implements Listener {
                 if (player.getHealth() < 20) player.setHealth(Math.min(20, player.getHealth() + 1));
             }
         }
+    }
+
+    private boolean trackTrident(Trident trident) {
+        if (!trident.isValid() || !(trident.getShooter() instanceof Player owner) || !events.alive(owner)) return true;
+        Location point = trident.getLocation();
+        if (!trident.hasDealtDamage() && (point.getY() < plugin.map().buildMin() || !events.inside(point))) {
+            // Start vanilla Loyalty on the original entity. Never clone it into a full inventory.
+            trident.setVelocity(new Vector());
+            trident.setHasDealtDamage(true);
+        }
+        if (trident.hasDealtDamage() && trident.getBoundingBox().overlaps(owner.getBoundingBox())) return true;
+        chunks.keepTicking(point.getChunk());
+        return false;
     }
 
     @EventHandler public void natural(EntityRegainHealthEvent event) {
@@ -232,9 +257,10 @@ final class UtilityItems implements Listener {
             return;
         }
         plugin.match().attack(player.getUniqueId());
+        if (entity instanceof Trident trident && trident.getLoyaltyLevel() > 0) tridents.add(trident);
         if (entity instanceof Egg egg) {
             boolean x = Math.abs(egg.getVelocity().getX()) > Math.abs(egg.getVelocity().getZ());
-            bridges.put(id, new Bridge(egg, egg.getLocation(), supplies.wool(player), x ? 0 : 1, x ? 1 : 0, new java.util.HashSet<>()));
+            bridges.put(id, new Bridge(egg, egg.getLocation(), supplies.wool(player), x ? 0 : 1, x ? 1 : 0));
             player.setCooldown(Material.EGG, 20);
         }
     }
@@ -248,33 +274,16 @@ final class UtilityItems implements Listener {
             egg.remove();
             return;
         }
-        // Sample from the previous position towards the egg. Check the entire
-        // two-block strip before building either half, including the side lane.
+        // A blocked lane is a gap in the bridge, not a collision with the egg.
         Vector step = egg.getVelocity().multiply(.5);
         point.subtract(step);
         for (int i = 0; i < 2; i++) {
             Block below = point.getBlock().getRelative(0, -2, 0);
             Block side = below.getRelative(bridge.dx, 0, bridge.dz);
-            if (!routeClear(bridge, below) || !routeClear(bridge, side)) {
-                bridges.remove(egg.getUniqueId());
-                egg.remove();
-                return;
-            }
-            for (Block block : List.of(below, side)) {
-                if (!bridge.path.contains(block) && events.build(block, bridge.wool)) bridge.path.add(block);
-            }
+            events.build(below, bridge.wool);
+            events.build(side, bridge.wool);
             point.add(step);
         }
-    }
-
-    private boolean routeClear(Bridge bridge, Block block) {
-        if (bridge.path.contains(block)) return true;
-        if (!block.getType().isAir()) {
-            // The egg starts over the launch platform.
-            return block.getLocation().toCenterLocation().distanceSquared(bridge.start) < 9;
-        }
-        return events.canBuild(block) && block.getWorld().getNearbyPlayers(block.getLocation().toCenterLocation(),
-                .75, 1.4, .75).stream().noneMatch(events::alive);
     }
 
     @EventHandler public void egg(PlayerEggThrowEvent event) {
@@ -316,7 +325,13 @@ final class UtilityItems implements Listener {
                 && event.getCause() != PlayerTeleportEvent.TeleportCause.CHORUS_FRUIT
                 && event.getCause() != PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
         Location target = event.getTo();
-        if (target == null || target.getWorld() != plugin.world() || !events.canBuild(target.getBlock())
+        if (target == null || target.getWorld() != plugin.world() || !events.inside(target)) {
+            event.setCancelled(true);
+            return;
+        }
+        // Pearl impacts are resolved by the server, not by the block-placement rules.
+        if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL) return;
+        if (!events.canBuild(target.getBlock())
                 || !events.canBuild(target.getBlock().getRelative(0, 1, 0))
                 || !target.getBlock().isPassable() || !target.getBlock().getRelative(0, 1, 0).isPassable()) {
             event.setCancelled(true);

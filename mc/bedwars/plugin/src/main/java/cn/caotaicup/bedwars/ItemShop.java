@@ -258,7 +258,10 @@ final class ItemShop implements Listener {
             var offer = page.products.get(id);
             var outcome = supplies.equipment(player).buy(player.getInventory(), supplies.wool(player), offer,
                     preferred(page, offer));
-            if (outcome == Purchase.Outcome.BOUGHT) supplies.refreshEquipment(player);
+            if (outcome == Purchase.Outcome.BOUGHT) {
+                supplies.refreshEquipment(player);
+                Messages.purchased(plugin, player);
+            }
             String feedback = switch (outcome) {
                 case BOUGHT -> "已购买 " + offer.name() + " ×" + offer.item().getAmount();
                 case FULL -> "背包空间不足";

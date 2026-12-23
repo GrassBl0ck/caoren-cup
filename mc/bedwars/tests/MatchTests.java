@@ -350,6 +350,9 @@ public final class MatchTests {
         check(BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_CONCRETE"), "concrete TNT");
         check(!BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_STAINED_GLASS"), "glass protects");
         check(!BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_BED"), "bed protects");
+        check(BlastRules.tntDamage(true, 40) == 6 && BlastRules.tntDamage(false, 40) == 12, "TNT caps");
+        check(BlastRules.tntDamage(false, 2.5) == 2.5 && BlastRules.tntDamage(true, 0) == 0, "TNT falloff");
+        check(!BlastRules.breaks(BlastRules.Kind.WIND, "RED_WOOL"), "wind preserves blocks");
         check(BlastRules.maceDamage(1.99, false) == 4 && BlastRules.maceDamage(2, false) == 5.6, "mace threshold");
         check(BlastRules.maceDamage(100, true) == 14, "mace upper bound");
         delayedEvents();
