@@ -1,0 +1,7 @@
+{
+  "id": "caotaicup",
+  "name": "CaotaiCupProxy",
+  "version": "2.9.0-dev",
+  "main": "cn.caotaicup.proxy.CaotaiCupProxy",
+  "authors": ["Caotai Cup"]
+}

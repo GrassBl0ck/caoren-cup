@@ -1,0 +1,13 @@
+name: CaotaiCupCore
+version: '2.9.0-dev'
+main: cn.caotaicup.core.CaotaiCupCore
+api-version: '26.4'
+permissions:
+  caotaicup.manage.match:
+    default: false
+  caotaicup.manage.move:
+    default: false
+  caotaicup.manage.kick:
+    default: false
+  caotaicup.super:
+    default: false

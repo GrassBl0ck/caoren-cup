@@ -1,0 +1,5 @@
+name: CaotaiCupPlayers
+version: '2.9.0-dev'
+main: cn.caotaicup.players.CaotaiCupPlayers
+api-version: '26.4'
+description: 草台杯玩家状态隔离和异常恢复

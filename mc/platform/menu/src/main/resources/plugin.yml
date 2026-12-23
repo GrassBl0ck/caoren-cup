@@ -1,0 +1,4 @@
+name: CaotaiCupMenu
+version: '2.9.0-dev'
+main: cn.caotaicup.menu.CaotaiCupMenu
+api-version: '26.4'

@@ -1,0 +1,340 @@
+package cn.caotaicup.bedwars;
+
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static cn.caotaicup.bedwars.BedWarsMatch.Phase.*;
+import static cn.caotaicup.bedwars.BedWarsMatch.Reason.*;
+import static cn.caotaicup.bedwars.BedWarsMatch.State.*;
+
+public final class MatchTests {
+    private static final UUID A = UUID.randomUUID();
+    private static final UUID B = UUID.randomUUID();
+    private static final UUID C = UUID.randomUUID();
+    private static final UUID D = UUID.randomUUID();
+    private static long time;
+    private static int checks;
+
+    private static void check(boolean condition, String description) {
+        if (!condition) throw new AssertionError(description);
+        checks++;
+    }
+
+    private static BedWarsMatch lobby() {
+        BedWarsMatch match = new BedWarsMatch(List.of("red", "blue", "green", "yellow"), () -> time);
+        match.join(A, false);
+        match.join(B, false);
+        match.join(C, true);
+        return match;
+    }
+
+    private static BedWarsMatch duel() {
+        BedWarsMatch match = lobby();
+        match.choose(A, "red");
+        match.choose(B, "blue");
+        if (!match.startNow()) throw new AssertionError("duel");
+        return match;
+    }
+
+    private static void advance(BedWarsMatch match, long millis) {
+        time += millis;
+        match.tick();
+    }
+
+    private static void formats() {
+        BedWarsMatch match = new BedWarsMatch(List.of("red", "blue"), () -> time);
+        match.join(A, false);
+        check(!match.startNow(), "single player rejected");
+        match.choose(A, "blue");
+        for (UUID id : List.of(B, C, D)) {
+            match.join(id, false);
+            match.choose(id, "red");
+        }
+        check(match.startNow() && match.participant(D).team().equals("red"), "1v3 retained");
+        match.breakBed(A, "red");
+        match.disconnect(B);
+        match.join(B, false);
+        check(match.participant(B).state() == ELIMINATED && match.result() == null,
+                "eliminated player watches while team competes");
+        match.withdraw(C, false);
+        match.withdraw(D, false);
+        check(match.result().winningTeam().equals("blue"), "last team after confirmed leaves");
+
+        List<String> colors = List.of("red", "blue", "green", "yellow", "pink", "white", "cyan", "gray");
+        match = new BedWarsMatch(colors, () -> time);
+        for (int i = 0; i < colors.size(); i++) match.join(UUID.randomUUID(), false);
+        check(match.startNow() && match.beds().equals(Set.copyOf(colors)), "eight teams filled");
+    }
+
+    private static void countdown() {
+        BedWarsMatch match = lobby();
+        match.choose(A, "red");
+        match.choose(B, "red");
+        check(!match.startNow(), "admin cannot start one team");
+        match.setReady(A, true);
+        match.setReady(B, true);
+        check(match.phase() != COUNTDOWN, "one team cannot auto start");
+        match.choose(B, "blue");
+        check(!match.participant(B).ready(), "switch clears readiness");
+        match.setReady(B, true);
+        advance(match, 4999);
+        check(match.phase() == COUNTDOWN, "spectators ignored");
+        match.setReady(B, false);
+        advance(match, 1);
+        check(match.phase() != PLAYING, "cancel before start");
+        match.setReady(B, true);
+        match.join(D, false);
+        advance(match, 5000);
+        check(match.phase() != PLAYING, "new player cancels countdown");
+        match.setReady(D, true);
+        advance(match, 5000);
+        check(match.phase() == PLAYING && !match.startNow(), "start once");
+        check(match.participant(D).team().equals("green"), "fill smallest team");
+        check(match.beds().equals(Set.of("red", "blue", "green")), "no empty team beds");
+    }
+
+    private static void lossOfBed() {
+        BedWarsMatch match = duel();
+        match.disconnect(B);
+        check(match.result() == null && !match.participant(B).online(), "offline team still competes");
+        check(!match.breakBed(A, "red") && match.breakBed(A, "blue"), "only enemy bed");
+        match.disconnect(B);
+        check(match.result() == null, "duplicate disconnect does not evaluate a new death");
+        match.join(B, false);
+        check(match.participant(B).state() == ELIMINATED, "rejoin after bed loss eliminates");
+        check(match.deaths(B) == 1, "final death counted once");
+        var result = match.result();
+        check(result.reason() == LAST_TEAM && result.winningTeam().equals("red") && result.recordStats(), "last team wins");
+        match.join(B, false);
+        advance(match, 1_800_000);
+        check(!match.abort(STOP) && match.result() == result, "late events cannot re-settle");
+    }
+
+    private static void reconnect() {
+        BedWarsMatch match = duel();
+        match.disconnect(B);
+        match.join(B, false);
+        check(match.participant(B).state() == RESPAWNING && match.deaths(B) == 1, "reconnect is a death");
+        advance(match, 9999);
+        match.join(B, false);
+        check(match.secondsRemaining(B) == 1 && match.deaths(B) == 1, "duplicate join does not reset timer");
+        advance(match, 1);
+        check(match.participant(B).state() == ALIVE && match.protectedFromDamage(B), "ten second respawn");
+        match.attack(B);
+        check(!match.protectedFromDamage(B), "attack cancels protection");
+        match.die(B);
+        match.disconnect(B);
+        advance(match, 7000);
+        match.join(B, false);
+        check(match.deaths(B) == 2 && match.secondsRemaining(B) == 10, "offline pending death not charged twice");
+        advance(match, 13000);
+        advance(match, 3000);
+        check(!match.protectedFromDamage(B), "protection expired");
+        match.die(B);
+        match.disconnect(B);
+        match.breakBed(A, "blue");
+        match.join(B, false);
+        check(match.participant(B).state() == ELIMINATED && match.deaths(B) == 3, "pending offline loss");
+    }
+
+    private static void respawn() {
+        BedWarsMatch match = duel();
+        check(match.die(B) && !match.die(B), "only one death");
+        check(!match.breakBed(B, "red"), "dead player cannot break a bed");
+        match.breakBed(A, "blue");
+        advance(match, 4999);
+        check(match.participant(B).state() == RESPAWNING, "still waiting");
+        advance(match, 1);
+        check(match.participant(B).state() == ALIVE, "earned respawn survives bed loss");
+        match.die(B);
+        check(match.result().reason() == LAST_TEAM, "final death");
+        match = duel();
+        match.die(B);
+        match.breakBed(A, "blue");
+        match.disconnect(B);
+        advance(match, 5000);
+        check(match.participant(B).state() == ELIMINATED, "no-bed quit cancels pending respawn");
+    }
+
+    private static void voidCredit() {
+        BedWarsMatch match = duel();
+        match.recordHit(A, B);
+        advance(match, 15_000);
+        check(B.equals(match.voidAttacker(A)), "15s inclusive");
+        match.die(A, match.voidAttacker(A));
+        check(match.voidAttacker(A) == null, "death clears credit");
+        check(!match.die(A, B) && match.combatStats(B).kills() == 1, "duplicate lethal event ignored");
+        advance(match, 5000);
+        match.recordHit(A, B);
+        advance(match, 15_001);
+        check(match.voidAttacker(A) == null, "15s + 1ms expired");
+        match.breakBed(B, "red");
+        match.die(A, B);
+        check(match.combatStats(B).finalKills() == 1, "final kill recorded once");
+    }
+
+    private static void timers() {
+        BedWarsMatch match = duel();
+        match.disconnect(A);
+        match.disconnect(B);
+        advance(match, 599999);
+        match.join(D, false);
+        check(match.participant(D).state() == SPECTATOR && match.result() == null, "late spectator");
+        advance(match, 1);
+        check(match.result().reason() == OFFLINE_TIMEOUT && !match.result().recordStats(), "spectator cannot keep match alive");
+
+        match = duel();
+        match.disconnect(A);
+        match.disconnect(B);
+        advance(match, 599999);
+        match.join(A, false);
+        advance(match, 2);
+        check(match.result() == null, "return cancels timeout");
+        match.disconnect(A);
+        advance(match, 1_800_000);
+        check(match.result().reason() == OFFLINE_TIMEOUT, "earlier timeout beats delayed tick");
+
+        match = duel();
+        advance(match, 1_200_000);
+        check(match.beds().isEmpty(), "global bed loss");
+        advance(match, 600_000);
+        check(match.result().reason() == TIME_LIMIT && match.result().recordStats(), "normal draw");
+    }
+
+    private static void management() {
+        BedWarsMatch match = duel();
+        check(match.addSubstitute(C, "red") && !match.addSubstitute(C, "blue"), "substitute once");
+        check(match.changeTeam(C, "blue"), "move active player");
+        match.withdraw(B, true);
+        match.disconnect(B);
+        match.join(B, false);
+        check(match.participant(B).state() == REMOVED, "removed player cannot return as active");
+        match.withdraw(C, false);
+        check(match.participant(C).state() == WITHDRAWN && !match.result().recordStats(), "changed roster not scored");
+        match = duel();
+        check(match.changeTeam(A, "blue") && !match.result().recordStats(), "forced switch unscored");
+        match = duel();
+        check(match.abort(SWITCH) && !match.result().recordStats(), "game switch unscored");
+        match = duel();
+        check(match.forceEliminate(A) && !match.result().recordStats(), "admin elimination unscored");
+        match = duel();
+        match.die(A);
+        check(match.forceRespawn(A) && match.participant(A).state() == ALIVE, "manual revival");
+        match.withdraw(B, false);
+        check(!match.result().recordStats(), "manual revival unscored");
+        match = duel();
+        check(match.forceResult("blue") && !match.result().recordStats() && !match.forceResult(null), "forced result locks");
+        match = lobby();
+        match.waitingSpectator(B, true);
+        check(!match.startNow(), "spectator cannot satisfy minimum");
+        match.waitingSpectator(B, false);
+        check(match.startNow(), "rejoin before start");
+        BedWarsMatch next = lobby();
+        check(!next.id().equals(match.id()) && !next.participant(A).ready()
+                && next.participant(A).team() == null, "next match independent");
+    }
+
+    private static void rotation() {
+        var maps = new MapRotation(List.of(new MapRotation.Entry("a", 2), new MapRotation.Entry("b", 4),
+                new MapRotation.Entry("c", 2), new MapRotation.Entry("d", 2), new MapRotation.Entry("e", 8)));
+        var random = new java.util.Random(9);
+        check(maps.choose("a", 2, random).equals("a"), "fixed map");
+        maps.setMode(MapRotation.Mode.SEQUENCE);
+        check(maps.choose("a", 2, random).equals("c"), "skip incompatible");
+        check(maps.choose("d", 2, random).equals("a"), "wrap sequence");
+        maps.setMode(MapRotation.Mode.VOTE);
+        check(!maps.vote(A, "b", 2), "no vote for incompatible map");
+        maps.vote(A, "d", 2);
+        maps.vote(A, "c", 2);
+        check(maps.count("d") == 0 && maps.choose("a", 2, random).equals("c"), "one vote per player");
+        maps.vote(B, "a", 2);
+        Set<String> winners = new java.util.HashSet<>();
+        for (int n = 0; n < 30; n++) winners.add(maps.choose("a", 2, random));
+        check(winners.equals(Set.of("a", "c")), "only tied leaders");
+        BedWarsMatch selected = duel();
+        var before = selected.id();
+        selected.retarget(List.of("yellow", "blue", "gray", "red"));
+        check(selected.id().equals(before) && selected.participant(A).team().equals("red")
+                && selected.participant(B).team().equals("blue"), "voted map keeps roster");
+        selected.retarget(List.of("green", "blue", "white", "yellow"));
+        String remapped = selected.participant(A).team();
+        check(Set.of("green", "white").contains(remapped) && selected.beds().equals(Set.of(remapped, "blue")),
+                "unavailable color remapped once");
+        maps.remove(A);
+        maps.remove(B);
+        check(maps.choose("e", 8, random).equals("e"), "no votes stays within supported count");
+    }
+
+    private static void sharedPurchases() {
+        var team = new TeamState();
+        var diamonds = new java.util.concurrent.atomic.AtomicInteger(40);
+        java.util.function.IntPredicate pay = cost -> diamonds.addAndGet(-cost) >= 0;
+        check(team.upgrade(TeamState.Upgrade.SHARP, 0, pay), "buy sharp");
+        check(!team.upgrade(TeamState.Upgrade.SHARP, 0, pay) && diamonds.get() == 32, "no double charge");
+        check(team.buy(A, TeamState.Trap.WIND, 1, pay), "first trap");
+        check(!team.buy(B, TeamState.Trap.WIND, 1, pay), "reject stale trap price");
+        check(team.buy(A, TeamState.Trap.WIND, 2, pay), "duplicate trap");
+        check(team.buy(B, TeamState.Trap.ALARM, 4, pay) && team.nextPrice() == 0, "queue full");
+        var ticket = team.queue().get(1);
+        check(!team.remove(B, ticket), "only buyer may remove");
+        check(team.remove(A, ticket) && team.queue().size() == 2 && diamonds.get() == 25, "remove exactly one, no refund");
+        check(team.enter(C, true, true) == null, "milk immunity");
+        check(team.enter(C, true, false).trap() == TeamState.Trap.WIND, "milk expires while inside");
+        check(team.enter(C, true, false) == null, "same entry cannot retrigger");
+        check(team.enter(D, true, false).trap() == TeamState.Trap.ALARM, "second intruder same tick");
+        team.buy(A, TeamState.Trap.RECALL, 1, pay);
+        team.loseBed();
+        check(team.queue().isEmpty(), "bed destroyed clears traps");
+    }
+
+    private static void clockRules() {
+        var game = duel();
+        Timeline timeline = game.timeline();
+        check(timeline.jump(960) && timeline.drain().equals(List.of(240, 480, 720, 960)), "crossed resource events once");
+        check(!timeline.jump(480), "cannot reverse a completed event");
+        check(timeline.setRemaining(60) && timeline.drain().equals(List.of(1140)), "one minute warning");
+        timeline.resetStage();
+        timeline.setRemaining(60);
+        check(timeline.drain().isEmpty(), "no duplicate warnings");
+        timeline.jump(1200);
+        game.tick();
+        check(game.beds().isEmpty(), "admin destroys beds");
+        timeline.jump(1500);
+        advance(game, 150_000);
+        int progress = timeline.progress();
+        timeline.resetStage();
+        check(timeline.progress() == progress, "reset cannot rebuild islands");
+        check(Timeline.radiusAt(100, 1499) == 100 && Timeline.radiusAt(100, 1770) == 7, "safe center");
+        for (int radius : List.of(94, 114, 121)) {
+            check(Timeline.radiusAt(radius, 1769) > 7 && Timeline.radiusAt(radius, 1770) == 7
+                    && Timeline.radiusAt(radius, 1799) == 7, "last ring only at 29:30");
+        }
+        check(!timeline.setRemaining(301), "cannot extend past stage start");
+        timeline.jump(1800);
+        game.tick();
+        check(game.result().reason() == TIME_LIMIT, "force through natural timer");
+    }
+
+    public static void main(String[] args) {
+        check(BlastRules.breaks(BlastRules.Kind.FIREBALL, "BLUE_WOOL"), "wool breaks");
+        check(!BlastRules.breaks(BlastRules.Kind.FIREBALL, "BLUE_CONCRETE"), "concrete fireball");
+        check(BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_CONCRETE"), "concrete TNT");
+        check(!BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_STAINED_GLASS"), "glass protects");
+        check(!BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_BED"), "bed protects");
+        check(BlastRules.maceDamage(1.99, false) == 4 && BlastRules.maceDamage(2, false) == 5.6, "mace threshold");
+        check(BlastRules.maceDamage(100, true) == 14, "mace upper bound");
+        clockRules();
+        sharedPurchases();
+        rotation();
+        formats();
+        countdown();
+        lossOfBed();
+        reconnect();
+        respawn();
+        voidCredit();
+        timers();
+        management();
+        System.out.println("PASS: " + checks + " BedWars checks");
+    }
+}

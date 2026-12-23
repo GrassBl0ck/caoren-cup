@@ -1,0 +1,5 @@
+name: CaotaiCupGamemode_BedWars
+version: '2.9.0-dev'
+main: cn.caotaicup.bedwars.BedWarsPlugin
+api-version: '26.4'
+depend: [CaotaiCupPlayers, CaotaiCupMenu, CaotaiCupCore]

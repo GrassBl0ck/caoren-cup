@@ -1,0 +1,423 @@
+package cn.caotaicup.bedwars;
+
+import cn.caotaicup.players.CaotaiCupPlayers;
+import cn.caotaicup.players.SnapshotStore;
+import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.logging.Level;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import static cn.caotaicup.bedwars.BedWarsMatch.Phase.*;
+import static cn.caotaicup.bedwars.BedWarsMatch.Reason;
+
+/** Dedicated BedWars backend. The default world is the waiting area, never a match template. */
+public final class BedWarsPlugin extends JavaPlugin implements Listener {
+    private final Map<UUID, Player> members = new HashMap<>();
+    private SnapshotStore snapshots;
+    private ArenaMap map;
+    private MapRotation rotation;
+    private final Map<String, ArenaMap> maps = new java.util.LinkedHashMap<>();
+    private final Map<String, Path> folders = new HashMap<>();
+    private Location waiting;
+    private ArenaWorld arena;
+    private BedWarsMatch match;
+    private RoundEvents events;
+    private GameMenu menu;
+    private HistoryMenu history;
+    private Cosmetics cosmetics;
+    private CompassMenu compass;
+    private Administration administration;
+    private final java.util.Set<UUID> teamChat = new java.util.HashSet<>();
+    private boolean playing;
+    private boolean loadingSelection;
+    private boolean failed;
+    private int lastCountdown;
+    private long celebrationEnd;
+    private CompletableFuture<Void> transition;
+
+    @Override public void onEnable() {
+        try {
+            Path file = getDataFolder().toPath().resolve("arena.yml");
+            var config = new YamlConfiguration();
+            config.load(file.toFile());
+            if (!config.getBoolean("enabled")) {
+                getLogger().info("[草台杯] 起床战争未启用");
+                return;
+            }
+            map = ArenaMap.load(config);
+            registerMap(map, getDataFolder().toPath());
+            Path optional = getDataFolder().toPath().resolve("maps");
+            if (java.nio.file.Files.isDirectory(optional)) {
+                try (var entries = java.nio.file.Files.list(optional)) {
+                    for (Path folder : entries.sorted().toList()) {
+                        if (!java.nio.file.Files.isRegularFile(folder.resolve("arena.yml"))) continue;
+                        var extra = new YamlConfiguration();
+                        extra.load(folder.resolve("arena.yml").toFile());
+                        if (extra.getBoolean("enabled")) registerMap(ArenaMap.load(extra), folder);
+                    }
+                }
+            }
+            rotation = new MapRotation(maps.values().stream()
+                    .map(entry -> new MapRotation.Entry(entry.id(), entry.bases().size())).toList());
+            World lobby = Bukkit.getWorlds().getFirst();
+            if (!lobby.getName().equals(config.getString("waiting-world"))) {
+                throw new IOException("等待世界不匹配");
+            }
+            waiting = lobby.getSpawnLocation().toCenterLocation();
+            waiting.setY(lobby.getSpawnLocation().getBlockY());
+            lobby.addPluginChunkTicket(waiting.getBlockX() >> 4, waiting.getBlockZ() >> 4, this);
+            var block = waiting.getBlock();
+            if (!block.getRelative(0, -1, 0).getType().isSolid()
+                    || !block.isPassable() || !block.getRelative(0, 1, 0).isPassable()) {
+                throw new IOException("等待区出生点不安全");
+            }
+            snapshots = getPlugin(CaotaiCupPlayers.class).open("bedwars");
+            history = new HistoryMenu(this);
+            cosmetics = new Cosmetics(this);
+            compass = new CompassMenu(this, config.getBoolean("team-spectators-only"));
+            menu = new GameMenu(this);
+            getPlugin(cn.caotaicup.core.CaotaiCupCore.class).teamChat(this::sendTeam);
+            events = new RoundEvents(this);
+            administration = new Administration(this, events);
+            getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).bind(this, menu::show, menu::leave);
+            Bukkit.getPluginManager().registerEvents(this, this);
+            Bukkit.getPluginManager().registerEvents(menu, this);
+            Bukkit.getPluginManager().registerEvents(events, this);
+            prepare();
+            Bukkit.getScheduler().runTaskTimer(this, this::pulse, 1, 1);
+            for (Player player : Bukkit.getOnlinePlayers()) enter(player);
+        } catch (Exception error) {
+            fail(error);
+        }
+    }
+
+    private void registerMap(ArenaMap candidate, Path folder) throws IOException {
+        if (maps.putIfAbsent(candidate.id(), candidate) != null
+                || !java.nio.file.Files.isDirectory(folder.resolve("template/region"))) {
+            throw new IOException("重复地图或模板缺失：" + candidate.id());
+        }
+        folders.put(candidate.id(), folder);
+    }
+
+    java.util.List<ArenaMap> maps() {
+        return java.util.List.copyOf(maps.values());
+    }
+
+    void select(Player actor, ArenaMap next) {
+        if (!ready() || !actor.hasPermission("caotaicup.manage.match")
+                || (match.phase() != WAITING && match.phase() != COUNTDOWN)) return;
+        if (map == next) {
+            Messages.tell(actor, "已是当前地图");
+            return;
+        }
+        try {
+            getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
+            rotation.setMode(MapRotation.Mode.FIXED);
+            match.abort(Reason.SWITCH);
+            for (Player player : members.values()) waitHere(player);
+            events.clear();
+            transition = arena.retire();
+            arena = null;
+            map = next;
+            lastCountdown = 0;
+            announce("已清空选队和准备，正在切换至 " + map.id() + " · " + map.bases().size() + " 队");
+        } catch (IOException error) {
+            fail(error);
+        }
+    }
+
+    private void prepare() throws IOException {
+        if (!loadingSelection) {
+            match = new BedWarsMatch(map.bases().stream().map(ArenaMap.Base::team).toList(),
+                    () -> System.nanoTime() / 1_000_000);
+        }
+        arena = new ArenaWorld(this, waiting.getWorld(), match.id(), folders.get(map.id()));
+        transition = arena.prepare();
+    }
+
+    boolean ready() { return !failed && transition == null && match != null; }
+    boolean active(Player player) { return members.get(player.getUniqueId()) == player; }
+    World world() { return arena == null ? null : arena.world(); }
+    ArenaMap map() { return map; }
+    MapRotation rotation() { return rotation; }
+    BedWarsMatch match() { return match; }
+    GameMenu menu() { return menu; }
+    HistoryMenu history() { return history; }
+    Cosmetics cosmetics() { return cosmetics; }
+    RoundEvents events() { return events; }
+    CompassMenu compass() { return compass; }
+    Administration administration() { return administration; }
+
+    void standby(Player player, boolean watching) {
+        if (match.waitingSpectator(player.getUniqueId(), watching)) {
+            rotation.remove(player.getUniqueId());
+            teamChat.remove(player.getUniqueId());
+            menu.equip(player);
+            Messages.tell(player, watching ? "已切换为旁观，本局不参与准备" : "已加入等待，请重新选队");
+        }
+    }
+    Location waiting() { return waiting.clone(); }
+
+    boolean teamChannel(Player player) {
+        return teamChat.contains(player.getUniqueId());
+    }
+
+    void resetChat(UUID id) { teamChat.remove(id); }
+
+    void toggleChat(Player player) {
+        UUID id = player.getUniqueId();
+        if (!teamChat.remove(id)) {
+            if (match.participant(id).team() == null) {
+                Messages.tell(player, "选择队伍后才能切换团队聊天");
+                return;
+            }
+            teamChat.add(id);
+        }
+        Messages.tell(player, teamChat.contains(id) ? "已切到团队聊天，! 临时发全局" : "已切到全局聊天");
+    }
+
+    private boolean sendTeam(Player player, String text) {
+        if (!teamChannel(player)) return false;
+        String team = match.participant(player.getUniqueId()).team();
+        if (!ready() || team == null) {
+            Messages.tell(player, "当前没有可用队伍");
+            return true;
+        }
+        var component = net.kyori.adventure.text.Component.text("[草台杯] [团队] " + player.getName() + "：" + text,
+                net.kyori.adventure.text.format.NamedTextColor.YELLOW);
+        for (var member : members.values()) {
+            if (team.equals(match.participant(member.getUniqueId()).team())) member.sendMessage(component);
+        }
+        return true;
+    }
+
+    void announce(String message) {
+        Messages.announce(members.values(), message);
+    }
+
+    @EventHandler public void spawn(AsyncPlayerSpawnLocationEvent event) {
+        event.setSpawnLocation(waiting.clone());
+    }
+
+    @EventHandler public void join(PlayerJoinEvent event) {
+        enter(event.getPlayer());
+    }
+
+    private void enter(Player player) {
+        if (active(player)) return;
+        try {
+            snapshots.restore(player);
+            if (failed) {
+                player.kick(Messages.personal("地图尚未就绪，请稍后再试"));
+                return;
+            }
+            snapshots.capture(player);
+            members.put(player.getUniqueId(), player);
+            waitHere(player);
+            if (ready()) admit(player);
+        } catch (Exception error) {
+            fail(error);
+            player.kick(Messages.personal("状态恢复失败，已保留快照"));
+        }
+    }
+
+    private void waitHere(Player player) throws IOException {
+        teamChat.remove(player.getUniqueId());
+        RoundEvents.reset(player, GameMode.ADVENTURE);
+        if (!player.teleport(waiting)) throw new IOException("无法进入等待区");
+        menu.equip(player);
+    }
+
+    private void admit(Player player) throws IOException {
+        match.join(player.getUniqueId(), false);
+        match.name(player.getUniqueId(), player.getName());
+        if (match.phase() == PLAYING || match.phase() == ENDED) {
+            events.watch(player);
+        } else {
+            menu.equip(player);
+        }
+    }
+
+    @EventHandler public void quit(PlayerQuitEvent event) {
+        Player player = event.getPlayer();
+        UUID id = player.getUniqueId();
+        if (!members.remove(id, player)) return;
+        teamChat.remove(id);
+        rotation.remove(id);
+        if (ready() || loadingSelection) match.disconnect(id);
+        compass.forget(id);
+        events.forget(player);
+        try {
+            snapshots.restore(player);
+        } catch (Exception error) {
+            fail(error);
+        }
+    }
+
+    private void pulse() {
+        if (failed) return;
+        try {
+            if (transition != null) {
+                if (!transition.isDone()) return;
+                transition.join();
+                if (arena == null) {
+                    prepare();
+                    return;
+                }
+                arena.load(map);
+                transition = null;
+                getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(true);
+                if (loadingSelection) {
+                    for (Player player : members.values()) {
+                        match.join(player.getUniqueId(), false);
+                        match.name(player.getUniqueId(), player.getName());
+                    }
+                    match.mapLoaded();
+                } else {
+                    for (Player player : members.values()) admit(player);
+                }
+                getLogger().info("[草台杯] 已就绪 " + map.id() + " " + match.id());
+            }
+            match.tick();
+            if (match.phase() == ENDED) {
+                conclude();
+                return;
+            }
+            if (match.phase() == PLAYING) {
+                if (!playing) {
+                    if (!loadingSelection && loadSelection()) return;
+                    loadingSelection = false;
+                    playing = true;
+                    events.start(members.values());
+                    announce("对局开始！");
+                }
+                events.update(members.values());
+                if (match.phase() == PLAYING) compass.tick(members.values());
+                return;
+            }
+            int seconds = match.phase() == COUNTDOWN ? match.secondsRemaining(null) : 0;
+            if (seconds != lastCountdown) {
+                String status = seconds == 0 ? "倒计时已取消" : seconds + " 秒后开局";
+                for (Player player : members.values()) player.sendActionBar(Messages.personal(status));
+                lastCountdown = seconds;
+            }
+        } catch (Exception error) {
+            fail(error);
+        }
+    }
+
+    // Vote and random mode apply to this match, unlike a manual lobby map change.
+    // Preserve the roster and match identity while replacing only its terrain.
+    private boolean loadSelection() throws IOException {
+        String choice = rotation.choose(map.id(), map.bases().size(), java.util.concurrent.ThreadLocalRandom.current());
+        rotation.clearVotes();
+        if (choice.equals(map.id())) return false;
+        ArenaMap next = maps.get(choice);
+        match.retarget(next.bases().stream().map(ArenaMap.Base::team).toList());
+        getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
+        transition = arena.retire();
+        arena = null;
+        loadingSelection = true;
+        map = next;
+        announce("本局地图：" + choice + "，正在载入");
+        return true;
+    }
+
+    private void conclude() throws IOException {
+        loadingSelection = false;
+        if (celebrationEnd == 0) {
+            var result = match.result();
+            history.settle(match.history(map.id(), System.currentTimeMillis()));
+            getLogger().info("[草台杯] " + result);
+            boolean normal = result.reason() == Reason.LAST_TEAM || result.reason() == Reason.TIME_LIMIT
+                    || result.reason() == Reason.FORCED_WIN || result.reason() == Reason.FORCED_DRAW;
+            if (normal) {
+                cosmetics.announceResult(result.winningTeam());
+                announce(result.winningTeam() == null ? "本局平局" : menu.label(result.winningTeam()) + "获胜！");
+            }
+            celebrationEnd = System.nanoTime() + (normal ? 60_000_000_000L : 0L);
+            for (Player player : members.values()) events.watch(player);
+        }
+        if (System.nanoTime() < celebrationEnd) {
+            cosmetics.celebrate(match.result().winningTeam());
+            return;
+        }
+        if (!history.saved()) return;
+        for (Player player : members.values()) waitHere(player);
+        getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
+        events.clear();
+        compass.clear();
+        transition = arena.retire();
+        arena = null;
+        playing = false;
+        celebrationEnd = 0;
+        lastCountdown = 0;
+    }
+
+    void withdraw(Player player) {
+        if (match.withdraw(player.getUniqueId(), false)) {
+            try {
+                events.watch(player);
+            } catch (IOException error) {
+                fail(error);
+            }
+        }
+    }
+
+    void skipCelebration() {
+        if (celebrationEnd != 0) celebrationEnd = System.nanoTime();
+    }
+
+    void fail(Exception error) {
+        if (failed) return;
+        failed = true;
+        try {
+            getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
+        } catch (IOException signalError) {
+            error.addSuppressed(signalError);
+        }
+        if (match != null) match.abort(Reason.CRASH);
+        getLogger().log(Level.SEVERE, "[草台杯] 起床战争已停止接收玩家，保留现场", error);
+        for (Player player : java.util.List.copyOf(members.values())) {
+            player.kick(Messages.personal("恢复异常，本局已停止"));
+        }
+    }
+
+    @Override public void onDisable() {
+        if (menu != null) getPlugin(cn.caotaicup.core.CaotaiCupCore.class).teamChat((p, text) -> false);
+        if (match != null) match.abort(Reason.STOP);
+        if (events != null) events.clear();
+        if (history != null) history.close();
+        for (Player player : members.values()) {
+            try {
+                snapshots.restore(player);
+            } catch (Exception error) {
+                getLogger().log(Level.SEVERE, "[草台杯] 停服恢复失败，保留快照", error);
+            }
+        }
+        members.clear();
+        if (waiting != null) waiting.getWorld().removePluginChunkTickets(this);
+        if (failed) return;
+        try {
+            if (transition != null) transition.join();
+            if (world() != null) arena.retire().join();
+        } catch (Exception error) {
+            getLogger().log(Level.WARNING, "[草台杯] 清理未完成，保留临时世界", error);
+        }
+    }
+}

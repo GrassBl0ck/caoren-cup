@@ -1,0 +1,53 @@
+"""Small original bitmap glyph and a sound alias; no game assets are redistributed."""
+from pathlib import Path
+import json
+import struct
+import sys
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+import zlib
+
+
+def badge():
+    rows = (
+        ".....GG.....",
+        "..GG.GG.GG..",
+        "...GGGGGG...",
+        ".WWWWWWWWWW.",
+        ".WYYYYYYYYW.",
+        ".WWYYYYYYWW.",
+        "..WWYYYYWW..",
+        "....WYYW....",
+        ".....YY.....",
+        "....WYYW....",
+        "...WYYYYW...",
+        "..WWWWWWWW..",
+    )
+    palette = {".": bytes(4), "G": bytes.fromhex("63dd90ff"),
+               "W": bytes.fromhex("fff7d8ff"), "Y": bytes.fromhex("ffb234ff")}
+
+    def chunk(key, data):
+        return struct.pack(">I", len(data)) + key + data + struct.pack(">I", zlib.crc32(key + data))
+
+    pixels = b"".join(b"\0" + b"".join(palette[ch] for ch in row) for row in rows)
+    header = struct.pack(">2I5B", 12, 12, 8, 6, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+
+
+def generate(path):
+    entries = {
+        "pack.mcmeta": {"pack": {"min_format": [104, 0], "max_format": [104, 0], "description": "草台杯 · 公共图标与提示音"}},
+        "assets/caotaicup/textures/font/cup.png": badge(),
+        "assets/caotaicup/font/cup.json": {"providers": [
+            {"type": "bitmap", "file": "caotaicup:font/cup.png", "height": 10, "ascent": 8, "chars": ["\ue001"]}]},
+        "assets/caotaicup/sounds.json": {"confirm": {"sounds": [
+            {"name": "minecraft:ui.button.click", "type": "event", "volume": 0.65, "pitch": 1.25}]}},
+    }
+    with ZipFile(path, "x") as archive:
+        for name, data in entries.items():
+            if not isinstance(data, bytes):
+                data = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode()
+            archive.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED)
+
+
+if __name__ == "__main__":
+    generate(Path(sys.argv[1]))

@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:multi_action",
+  "title": "草台杯",
+  "external_title": "草台杯",
+  "columns": 1,
+  "can_close_with_escape": true,
+  "pause": false,
+  "after_action": "close",
+  "actions": [
+    {
+      "label": "打开游戏菜单",
+      "action": { "type": "minecraft:custom", "id": "caotaicup:open" }
+    },
+    {
+      "label": "返回大厅",
+      "action": { "type": "minecraft:custom", "id": "caotaicup:lobby" }
+    }
+  ]
+}
