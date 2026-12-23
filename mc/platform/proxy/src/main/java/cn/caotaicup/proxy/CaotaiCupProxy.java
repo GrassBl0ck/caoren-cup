@@ -118,7 +118,7 @@ public final class CaotaiCupProxy {
             if (data.length == 0 || data.length > 2048 || backend.getServer() != lobby && backend.getServer() != game) return;
             String text = new String(data, java.nio.charset.StandardCharsets.UTF_8).strip();
             if (text.isBlank() || text.codePoints().anyMatch(Character::isISOControl)) return;
-            Component broadcast = notice(NamedTextColor.RED, "[全局] " + player.getUsername() + " » " + text);
+            Component broadcast = notice(NamedTextColor.RED, player.getUsername() + " » " + text);
             proxy.getAllPlayers().forEach(recipient -> recipient.sendMessage(broadcast));
             return;
         }

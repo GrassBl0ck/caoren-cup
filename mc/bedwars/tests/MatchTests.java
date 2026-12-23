@@ -158,13 +158,11 @@ public final class MatchTests {
     }
 
     private static void finishingBlows() {
-        check(BedWarsMatch.Hit.MELEE.meleeImpact(false), "direct melee impact");
-        check(BedWarsMatch.Hit.MACE.meleeImpact(false), "mace impact");
         for (var cause : BedWarsMatch.Hit.values()) {
-            check(!cause.meleeImpact(true), "no melee impact after void fall: " + cause);
-            if (cause != BedWarsMatch.Hit.MELEE && cause != BedWarsMatch.Hit.MACE) {
-                check(!cause.meleeImpact(false), "no melee impact: " + cause);
-            }
+            check(!cause.meleeImpact(BedWarsMatch.Finish.NORMAL), "noncritical finish: " + cause);
+            check(!cause.meleeImpact(BedWarsMatch.Finish.VOID), "void finish: " + cause);
+            boolean eligible = cause == BedWarsMatch.Hit.MELEE || cause == BedWarsMatch.Hit.MACE;
+            check(cause.meleeImpact(BedWarsMatch.Finish.CRITICAL) == eligible, "critical finish: " + cause);
         }
     }
 

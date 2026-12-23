@@ -258,7 +258,8 @@ final class Cosmetics implements Listener {
         return Component.translatable("death.attack." + key, victim, killer);
     }
 
-    void death(Player victim, UUID killerId, Hit cause, boolean fell) {
+    void death(Player victim, UUID killerId, Hit cause, BedWarsMatch.Finish finish) {
+        boolean fell = finish == BedWarsMatch.Finish.VOID;
         UUID id = victim.getUniqueId();
         boolean eliminated = plugin.match().participant(id).state() == BedWarsMatch.State.ELIMINATED;
         Player killer = killerId == null ? null : Bukkit.getPlayer(killerId);
@@ -272,7 +273,7 @@ final class Cosmetics implements Listener {
         var chinese = killLine(target, source, cause, fell, true).append(suffix);
         plugin.announce(standard, chinese);
         if (eliminated) plugin.events().announceElimination(id);
-        boolean impact = killerId != null && cause.meleeImpact(fell);
+        boolean impact = killerId != null && cause.meleeImpact(finish);
         if (killer != null && killer.getWorld() == plugin.world()) {
             sound(killer, selected(killer, Style.SOUND));
             if (impact) {

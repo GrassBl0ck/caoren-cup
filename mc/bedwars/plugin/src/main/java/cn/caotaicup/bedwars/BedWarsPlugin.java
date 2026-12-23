@@ -318,6 +318,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                 events.announceElimination(id);
             }
         }
+        menu.forget(id);
         compass.forget(id);
         events.forget(player);
         try {

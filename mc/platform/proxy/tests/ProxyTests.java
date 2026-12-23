@@ -291,6 +291,9 @@ public final class ProxyTests {
         assert !invalid.getResult().isAllowed() && b.messages.isEmpty();
         plugin.route(new PluginMessageEvent(a.backend, a.player, channel, text));
         assert a.messages.size() == 1 && b.messages.size() == 1 && c.messages.size() == 1;
+        String global = b.messages.getFirst();
+        assert global.contains("[草台杯]") && global.contains("全局内容") && !global.contains("[全局]");
+        assert global.contains(a.player.getUsername() + " » ");
         a.send("msg", "Bob", "hello");
         b.send("r", "world");
         assert a.messages.size() == 3 && b.messages.size() == 3 && c.messages.size() == 1;

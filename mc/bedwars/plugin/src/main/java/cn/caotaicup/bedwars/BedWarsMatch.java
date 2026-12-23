@@ -172,12 +172,14 @@ public final class BedWarsMatch {
         return new MatchHistory.Game(id, map, timestamp, scores);
     }
 
+    enum Finish { NORMAL, CRITICAL, VOID }
+
     enum Hit {
         MELEE, ARROW, TRIDENT, SPEAR, MACE, FIREBALL, TNT, WIND, EGG, GOLEM, SILVERFISH,
         FALL, VOID, FIRE, DROWN, LIGHTNING, SUFFOCATION, OTHER;
 
-        boolean meleeImpact(boolean fell) {
-            return !fell && (this == MELEE || this == MACE);
+        boolean meleeImpact(Finish finish) {
+            return finish == Finish.CRITICAL && (this == MELEE || this == MACE);
         }
     }
 

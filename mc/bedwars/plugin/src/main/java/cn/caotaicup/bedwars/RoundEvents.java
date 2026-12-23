@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.bedwars.BedWarsMatch.Finish;
 import cn.caotaicup.bedwars.BedWarsMatch.Hit;
 import java.io.IOException;
 import java.util.Collection;
@@ -438,7 +439,9 @@ final class RoundEvents implements Listener {
         if (attackerId != null) enemyHit(victim, attackerId, cause);
         if (event.getFinalDamage() >= victim.getHealth()) {
             event.setCancelled(true);
-            finishDeath(victim, attackerId, cause, false);
+            boolean critical = event instanceof EntityDamageByEntityEvent hit
+                    && hit.getDamager() instanceof Player && hit.isCritical();
+            finishDeath(victim, attackerId, cause, critical ? Finish.CRITICAL : Finish.NORMAL);
         }
     }
 
@@ -470,20 +473,20 @@ final class RoundEvents implements Listener {
     private void voidDeath(Player victim) {
         UUID id = victim.getUniqueId();
         UUID killer = plugin.match().voidAttacker(id);
-        finishDeath(victim, killer, killer == null ? Hit.VOID : plugin.match().lastHit(id), true);
+        finishDeath(victim, killer, killer == null ? Hit.VOID : plugin.match().lastHit(id), Finish.VOID);
     }
 
-    private void finishDeath(Player victim, UUID credited, Hit cause, boolean fell) {
+    private void finishDeath(Player victim, UUID credited, Hit cause, Finish finish) {
         var match = plugin.match();
         UUID id = victim.getUniqueId();
         if (!match.die(id, credited)) return;
-        if (fell) match.add(id, BedWarsMatch.Metric.VOID, 1);
+        if (finish == Finish.VOID) match.add(id, BedWarsMatch.Metric.VOID, 1);
         retirePlayer(victim);
         rememberSlots(victim);
         distribute(victim, credited == null ? null : org.bukkit.Bukkit.getPlayer(credited));
         if (match.participant(id).state() == ELIMINATED) plugin.resetChat(id);
         try {
-            plugin.cosmetics().death(victim, credited, cause, fell);
+            plugin.cosmetics().death(victim, credited, cause, finish);
             watch(victim);
         } catch (IOException error) {
             plugin.fail(error);

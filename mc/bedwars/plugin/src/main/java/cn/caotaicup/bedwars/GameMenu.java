@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -26,6 +27,10 @@ final class GameMenu implements Listener {
     private static final List<Integer> TEAM_SLOTS = List.of(10, 12, 14, 16, 19, 21, 23, 25);
     private static final Map<Integer, Integer> PRESETS = Map.of(1, 2, 4, 4, 7, 8);
     private static final int READY = 31;
+    // One right click can arrive as block use followed by air use after
+    // the held dye has changed. This is input time, independent of /tick.
+    private static final long DYE_REPEAT_NANOS = 300_000_000L;
+    private final Map<UUID, Long> lastDyeUse = new HashMap<>();
     private static final int START = 46;
     private static final int STOP = 52;
     private static final int CONFIRM = 49;
@@ -85,7 +90,12 @@ final class GameMenu implements Listener {
         return ready ? icon(Material.LIME_DYE, "取消准备") : icon(Material.RED_DYE, "准备");
     }
 
+    void forget(UUID id) {
+        lastDyeUse.remove(id);
+    }
+
     void equip(Player player) {
+        forget(player.getUniqueId());
         player.getInventory().setItem(8, icon(Material.COMPASS, "起床战争"));
         if (player.getGameMode() == org.bukkit.GameMode.ADVENTURE) {
             boolean spectator = plugin.ready() && plugin.match().participant(player.getUniqueId()).state() == BedWarsMatch.State.SPECTATOR;
@@ -200,17 +210,18 @@ final class GameMenu implements Listener {
         player.openInventory(page.inventory);
     }
 
-    private void toggle(Player player) {
+    private void applyReady(Player player, Material button) {
         if (!plugin.ready()) {
             Messages.tell(player, "地图准备中");
             return;
         }
         var game = plugin.match();
         UUID id = player.getUniqueId();
-        if (game.setReady(id, !game.participant(id).ready())) {
-            player.getInventory().setItem(0, dye(player));
-            Messages.tell(player, game.participant(id).ready() ? "已准备" : "已取消准备");
-        }
+        if (button != Material.RED_DYE && button != Material.LIME_DYE) return;
+        boolean wanted = button == Material.RED_DYE;
+        if (game.participant(id).ready() == wanted || !game.setReady(id, wanted)) return;
+        player.getInventory().setItem(0, dye(player));
+        Messages.tell(player, wanted ? "已准备" : "已取消准备");
     }
 
     @EventHandler public void interact(PlayerInteractEvent event) {
@@ -221,7 +232,11 @@ final class GameMenu implements Listener {
             show(player);
         } else if (event.getMaterial() == Material.RED_DYE || event.getMaterial() == Material.LIME_DYE) {
             event.setCancelled(true);
-            toggle(player);
+            long now = System.nanoTime();
+            Long previous = lastDyeUse.put(player.getUniqueId(), now);
+            if (previous == null || now - previous >= DYE_REPEAT_NANOS) {
+                applyReady(player, event.getMaterial());
+            }
         }
     }
 
@@ -330,8 +345,9 @@ final class GameMenu implements Listener {
             if (!org.bukkit.plugin.java.JavaPlugin.getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).canTravel(player)) return;
             plugin.withdraw(player, false);
             travel(player);
-        } else if (slot == READY) {
-            toggle(player);
+        } else if (slot == READY && page.view == View.GAME) {
+            var button = page.inventory.getItem(READY);
+            if (button != null) applyReady(player, button.getType());
         } else if (player.hasPermission(ADMIN)) {
             if (slot == 48 && game.phase() == PLAYING) {
                 open(player, View.TIME);

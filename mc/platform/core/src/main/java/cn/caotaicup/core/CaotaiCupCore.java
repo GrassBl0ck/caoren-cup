@@ -115,7 +115,7 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
             if (sender.getListeningPluginChannels().contains(CHAT)) {
                 sender.sendPluginMessage(this, CHAT, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } else if (Bukkit.getOnlineMode()) {
-                Bukkit.broadcast(notice(NamedTextColor.RED, "[全局] " + sender.getName()
+                Bukkit.broadcast(notice(NamedTextColor.RED, sender.getName()
                         + " » " + text));
             } else {
                 sender.sendMessage(notice(NamedTextColor.GREEN, "全局聊天尚未连接，请重试"));

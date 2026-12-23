@@ -9,6 +9,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.Sound;
+import org.bukkit.SoundCategory;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -184,7 +186,7 @@ final class BaseSupplies implements Listener {
         int rejected = excess.values().stream().mapToInt(ItemStack::getAmount).sum();
         int received = before - rejected;
         if (received <= 0) return;
-        plugin.match().add(collector.getUniqueId(), BedWarsMatch.Metric.LOOT, received);
+        collected(collector, received);
         int remaining = event.getRemaining() + rejected;
         if (remaining == 0) {
             resources.remove(item.getUniqueId());
@@ -205,8 +207,20 @@ final class BaseSupplies implements Listener {
                 // Only the amount accepted by this recipient counts. Never drop an extra copy.
                 var leftover = player.getInventory().addItem(new ItemStack(offered.getType(), received));
                 int missed = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
-                match.add(player.getUniqueId(), BedWarsMatch.Metric.LOOT, received - missed);
+                collected(player, received - missed);
             }
+        }
+    }
+
+    private void collected(Player player, int count) {
+        if (count <= 0) return;
+        plugin.match().add(player.getUniqueId(), BedWarsMatch.Metric.LOOT, count);
+        // Generator pickups are cancelled for splitting, so there is no vanilla
+        // pickup cue. Normal dropped items still use the client sound.
+        float volume = plugin.core().volume(player);
+        if (volume > 0) {
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP,
+                    SoundCategory.PLAYERS, volume * .14f, 1.8f);
         }
     }
 
