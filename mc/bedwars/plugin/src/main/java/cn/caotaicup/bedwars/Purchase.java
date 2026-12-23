@@ -15,6 +15,16 @@ final class Purchase {
         ItemStack product = offer.item();
         ItemStack[] items = debit(inventory, offer.currency(), offer.price());
         if (items == null) return Outcome.POOR;
+        // Only the free sword is replaceable. Use the transaction's storage
+        // snapshot, never armour or offhand slots, even with a preferred slot.
+        if (product.getType().name().endsWith("_SWORD")) {
+            for (int i = 0; i < items.length; i++) {
+                if (items[i] != null && items[i].getType() == Material.GOLDEN_SWORD) {
+                    replace = i;
+                    break;
+                }
+            }
+        }
         return deliver(inventory, offer, replace, preferred, product, items);
     }
 

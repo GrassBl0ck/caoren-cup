@@ -26,7 +26,9 @@ final class GameMenu implements Listener {
     private static final String ADMIN = "caotaicup.manage.match";
     private static final List<Integer> TEAM_SLOTS = List.of(10, 12, 14, 16, 19, 21, 23, 25);
     private static final Map<Integer, Integer> PRESETS = Map.of(1, 2, 4, 4, 7, 8);
-    private static final int READY = 31;
+    private static final int TEAMS_SLOT = 0;
+    private static final int READY_SLOT = 7;
+    private static final int COMPASS_SLOT = 8;
     // One right click can arrive as block use followed by air use after
     // the held dye has changed. This is input time, independent of /tick.
     private static final long DYE_REPEAT_NANOS = 300_000_000L;
@@ -36,7 +38,7 @@ final class GameMenu implements Listener {
     private static final int CONFIRM = 49;
     private static final int LEAVE = 45;
     private static final int CONFIRM_LEAVE = 50;
-    private enum View { GAME, STOP_MATCH, LEAVE_MATCH, MAPS, VOTE, TIME }
+    private enum View { GAME, TEAMS, STOP_MATCH, LEAVE_MATCH, MAPS, VOTE, TIME }
     private final BedWarsPlugin plugin;
 
     private static final class Page implements InventoryHolder {
@@ -51,6 +53,7 @@ final class GameMenu implements Listener {
             this.view = view;
             String title = switch (view) {
                 case GAME -> "起床战争";
+                case TEAMS -> "选择队伍";
                 case MAPS -> "选择地图与队数";
                 case VOTE -> "地图投票 · 可改票";
                 case TIME -> "阶段时间与跳转";
@@ -66,8 +69,12 @@ final class GameMenu implements Listener {
     GameMenu(BedWarsPlugin plugin) { this.plugin = plugin; }
 
     private static ItemStack icon(Material type, String title) {
+        return icon(type, title, NamedTextColor.WHITE);
+    }
+
+    private static ItemStack icon(Material type, String title, NamedTextColor color) {
         ItemStack item = new ItemStack(type);
-        item.editMeta(meta -> meta.itemName(Component.text(title, NamedTextColor.WHITE)));
+        item.editMeta(meta -> meta.itemName(Component.text(title, color)));
         return item;
     }
 
@@ -85,9 +92,15 @@ final class GameMenu implements Listener {
         };
     }
 
-    private ItemStack dye(Player player) {
-        boolean ready = plugin.ready() && plugin.match().participant(player.getUniqueId()).ready();
-        return ready ? icon(Material.LIME_DYE, "取消准备") : icon(Material.RED_DYE, "准备");
+    private ItemStack dye(boolean ready) {
+        Material type = ready ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE;
+        return icon(type, ready ? "已准备" : "未准备", ready ? NamedTextColor.GREEN : NamedTextColor.GRAY);
+    }
+
+    private ItemStack teamSelector(String team) {
+        if (team == null) return icon(Material.WHITE_WOOL, "选择队伍");
+        Material wool = plugin.map().base(team).wool(plugin.world());
+        return icon(wool, "选队 · " + label(team), TeamVisibility.color(team));
     }
 
     void forget(UUID id) {
@@ -96,11 +109,16 @@ final class GameMenu implements Listener {
 
     void equip(Player player) {
         forget(player.getUniqueId());
-        player.getInventory().setItem(8, icon(Material.COMPASS, "起床战争"));
-        if (player.getGameMode() == org.bukkit.GameMode.ADVENTURE) {
-            boolean spectator = plugin.ready() && plugin.match().participant(player.getUniqueId()).state() == BedWarsMatch.State.SPECTATOR;
-            player.getInventory().setItem(0, spectator ? null : dye(player));
-        }
+        var inventory = player.getInventory();
+        inventory.setItem(COMPASS_SLOT, icon(Material.COMPASS, "起床战争"));
+        if (player.getGameMode() != org.bukkit.GameMode.ADVENTURE || !plugin.ready()) return;
+        var game = plugin.match();
+        if (game.phase() != BedWarsMatch.Phase.WAITING && game.phase() != COUNTDOWN) return;
+        var member = game.participant(player.getUniqueId());
+        boolean choosing = member.state() == WAITING;
+        inventory.setItem(TEAMS_SLOT, choosing ? teamSelector(member.team()) : null);
+        inventory.setItem(READY_SLOT, choosing ? dye(member.ready()) : null);
+        plugin.events().waiting(player);
     }
 
     void show(Player player) {
@@ -172,16 +190,17 @@ final class GameMenu implements Listener {
             page.inventory.setItem(CONFIRM_LEAVE, icon(Material.OAK_DOOR, "确认退出并返回大厅"));
         } else if (view == View.STOP_MATCH) {
             page.inventory.setItem(CONFIRM, icon(Material.BARRIER, "确认中止 · 不计战绩"));
-        } else if (game.phase() == BedWarsMatch.Phase.WAITING || game.phase() == COUNTDOWN) {
-            page.inventory.setItem(38, icon(Material.ENDER_EYE, member.state() == WAITING ? "旁观" : "加入本局"));
+        } else if (view == View.TEAMS) {
+            if (member.state() != WAITING) return;
             var bases = plugin.map().bases();
             for (int i = 0; i < bases.size(); i++) {
                 var base = bases.get(i);
-                Material bed = base.bed(plugin.world()).getType();
                 String text = label(base.team()) + (base.team().equals(member.team()) ? " · 已选择" : "");
-                page.inventory.setItem(TEAM_SLOTS.get(i), icon(bed, text));
+                page.inventory.setItem(TEAM_SLOTS.get(i), icon(base.bed(plugin.world()).getType(),
+                        text, TeamVisibility.color(base.team())));
             }
-            if (member.state() == WAITING) page.inventory.setItem(READY, dye(player));
+        } else if (game.phase() == BedWarsMatch.Phase.WAITING || game.phase() == COUNTDOWN) {
+            page.inventory.setItem(38, icon(Material.ENDER_EYE, member.state() == WAITING ? "旁观" : "加入本局"));
             if (plugin.rotation().mode() == MapRotation.Mode.VOTE) {
                 page.inventory.setItem(40, icon(Material.PAPER, "地图投票"));
             }
@@ -217,20 +236,29 @@ final class GameMenu implements Listener {
         }
         var game = plugin.match();
         UUID id = player.getUniqueId();
-        if (button != Material.RED_DYE && button != Material.LIME_DYE) return;
-        boolean wanted = button == Material.RED_DYE;
+        boolean wanted = button == Material.LIGHT_GRAY_DYE;
         if (game.participant(id).ready() == wanted || !game.setReady(id, wanted)) return;
-        player.getInventory().setItem(0, dye(player));
+        player.getInventory().setItem(READY_SLOT, dye(wanted));
+        plugin.events().waiting(player);
         Messages.tell(player, wanted ? "已准备" : "已取消准备");
     }
 
     @EventHandler public void interact(PlayerInteractEvent event) {
         Player player = event.getPlayer();
         if (!plugin.active(player) || event.getHand() != EquipmentSlot.HAND || !event.getAction().isRightClick()) return;
+        if (ShopWindow.isOpen(player)) return;
         if (event.getMaterial() == Material.COMPASS) {
             event.setCancelled(true);
             show(player);
-        } else if (event.getMaterial() == Material.RED_DYE || event.getMaterial() == Material.LIME_DYE) {
+            return;
+        }
+        if (!plugin.ready() || plugin.match().participant(player.getUniqueId()).state() != WAITING) return;
+        int slot = player.getInventory().getHeldItemSlot();
+        if (slot == TEAMS_SLOT && event.getMaterial().name().endsWith("_WOOL")) {
+            event.setCancelled(true);
+            open(player, View.TEAMS);
+        } else if (slot == READY_SLOT && (event.getMaterial() == Material.LIGHT_GRAY_DYE
+                || event.getMaterial() == Material.LIME_DYE)) {
             event.setCancelled(true);
             long now = System.nanoTime();
             Long previous = lastDyeUse.put(player.getUniqueId(), now);
@@ -324,8 +352,9 @@ final class GameMenu implements Listener {
             open(player, View.VOTE);
             return;
         }
-        int teamIndex = TEAM_SLOTS.indexOf(slot);
-        if (teamIndex >= 0 && teamIndex < plugin.map().bases().size()) {
+        if (page.view == View.TEAMS) {
+            int teamIndex = TEAM_SLOTS.indexOf(slot);
+            if (teamIndex < 0 || teamIndex >= plugin.map().bases().size()) return;
             var team = plugin.map().bases().get(teamIndex).team();
             if (game.choose(player.getUniqueId(), team)) {
                 equip(player);
@@ -345,9 +374,6 @@ final class GameMenu implements Listener {
             if (!org.bukkit.plugin.java.JavaPlugin.getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).canTravel(player)) return;
             plugin.withdraw(player, false);
             travel(player);
-        } else if (slot == READY && page.view == View.GAME) {
-            var button = page.inventory.getItem(READY);
-            if (button != null) applyReady(player, button.getType());
         } else if (player.hasPermission(ADMIN)) {
             if (slot == 48 && game.phase() == PLAYING) {
                 open(player, View.TIME);

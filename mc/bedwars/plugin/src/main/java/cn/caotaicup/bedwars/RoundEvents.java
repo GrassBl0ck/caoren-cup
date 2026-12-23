@@ -219,6 +219,10 @@ final class RoundEvents implements Listener {
         if (member.state() == ELIMINATED) plugin.compass().update(player);
     }
 
+    void waiting(Player player) {
+        visibility.waiting(player);
+    }
+
     void start(Collection<Player> players) throws IOException {
         lastWarning = -1;
         erosion.reset();

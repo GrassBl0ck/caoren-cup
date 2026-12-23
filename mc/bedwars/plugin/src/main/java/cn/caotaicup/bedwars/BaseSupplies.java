@@ -20,7 +20,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.ItemMergeEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
@@ -69,8 +68,7 @@ final class BaseSupplies implements Listener {
         seconds = 0;
         nextSecond = plugin.gameMillis() + 1_000;
         for (var base : plugin.map().bases()) {
-            String bed = base.bed(plugin.world()).getType().name();
-            wool.put(base.team(), Material.valueOf(bed.replace("_BED", "_WOOL")));
+            wool.put(base.team(), base.wool(plugin.world()));
             var shop = plugin.world().spawn(base.shop().at(plugin.world()), Mannequin.class, npc -> {
                 npc.setImmovable(true);
                 npc.setInvulnerable(true);
@@ -238,8 +236,6 @@ final class BaseSupplies implements Listener {
 
     @EventHandler public void open(PlayerInteractEntityEvent event) {
         if (!merchants.contains(event.getRightClicked().getUniqueId())) return;
-        event.setCancelled(true);
-        Player player = event.getPlayer();
-        if (event.getHand() == EquipmentSlot.HAND && events.alive(player)) shopMenu.open(player);
+        if (ShopWindow.begin(event, events, plugin)) shopMenu.open(event.getPlayer());
     }
 }

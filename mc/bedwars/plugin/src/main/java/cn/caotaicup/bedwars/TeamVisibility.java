@@ -9,7 +9,10 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -28,6 +31,16 @@ final class TeamVisibility {
     private static final List<EquipmentSlot> ARMOR = List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST,
             EquipmentSlot.LEGS, EquipmentSlot.FEET);
     private static final List<String> EVENTS = List.of("全场毁床", "虚空侵蚀", "对局结束");
+    private static final Component FOOTER = Component.text("草台杯", NamedTextColor.YELLOW);
+    private static final Component KILLS = statIcon("iron_sword", "击杀");
+    private static final Component FINALS = statIcon("diamond_sword", "最终击杀");
+    private static final Component BEDS = statIcon("iron_pickaxe", "拆床");
+
+    private static Component statIcon(String item, String label) {
+        var sprite = ObjectContents.sprite(Key.key("minecraft:items"), Key.key("minecraft:item/" + item));
+        return Component.object(sprite).append(Component.text(" " + label + "  ", NamedTextColor.WHITE));
+    }
+
     private static final class Display {
         final Scoreboard previous;
         final int previousOrder;
@@ -38,7 +51,7 @@ final class TeamVisibility {
         final BossBar alert = BossBar.bossBar(Component.empty(), 1, BossBar.Color.RED, BossBar.Overlay.PROGRESS);
         boolean visible;
 
-        Display(Player viewer, ArenaMap map) {
+        Display(Player viewer, ArenaMap map, boolean playing) {
             previous = viewer.getScoreboard();
             previousOrder = viewer.getPlayerListOrder();
             for (var base : map.bases()) {
@@ -49,11 +62,11 @@ final class TeamVisibility {
                 teams.put(base.team(), team);
             }
             sidebar = board.registerNewObjective("bw", Criteria.DUMMY,
-                    Component.text("经典起床战争", NamedTextColor.GOLD));
+                    Component.text("起床战争", NamedTextColor.YELLOW, TextDecoration.BOLD));
             sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
             sidebar.numberFormat(NumberFormat.blank());
             health = board.registerNewObjective("health", Criteria.DUMMY, Component.text("♥", NamedTextColor.RED));
-            health.setDisplaySlot(DisplaySlot.BELOW_NAME);
+            if (playing) health.setDisplaySlot(DisplaySlot.BELOW_NAME);
             viewer.setScoreboard(board);
         }
 
@@ -90,11 +103,46 @@ final class TeamVisibility {
         };
     }
 
-    void start() { running = true; }
+    private String mapLabel() {
+        String name = plugin.map().id();
+        return name.equals("court") ? "四合院" : name;
+    }
+
+    void waiting(Player viewer) {
+        if (running) return;
+        var match = plugin.match();
+        var member = match.participant(viewer.getUniqueId());
+        var display = displays.computeIfAbsent(viewer.getUniqueId(), id -> new Display(viewer, plugin.map(), false));
+        Component team = member.team() == null ? Component.text("自动分队", NamedTextColor.GRAY)
+                : plugin.teamName(member.team());
+        boolean watching = member.state() == BedWarsMatch.State.SPECTATOR;
+        Component state = watching ? Component.text("旁观", NamedTextColor.AQUA)
+                : member.ready() ? Component.text("已准备", NamedTextColor.GREEN)
+                : Component.text("未准备", NamedTextColor.GRAY);
+        display.line(0, Component.empty());
+        display.line(1, Component.text("地图  ", NamedTextColor.WHITE)
+                .append(Component.text(mapLabel(), NamedTextColor.GREEN)));
+        display.line(2, Component.text("模式  ", NamedTextColor.WHITE)
+                .append(Component.text("经典 · " + plugin.map().bases().size() + " 队", NamedTextColor.AQUA)));
+        display.line(3, Component.empty());
+        display.line(4, watching ? state : Component.text("队伍  ", NamedTextColor.WHITE).append(team));
+        display.line(5, watching ? Component.empty() : Component.text("状态  ", NamedTextColor.WHITE).append(state));
+        display.line(6, Component.empty());
+        display.line(7, match.phase() == BedWarsMatch.Phase.COUNTDOWN
+                ? Component.text(match.secondsRemaining(null) + " 秒后开局", NamedTextColor.GOLD)
+                : Component.text("等待开局…", NamedTextColor.WHITE));
+        display.line(8, Component.empty());
+        display.line(9, FOOTER);
+    }
+
+    void start() {
+        clear(); // The vote may have selected a map with different team colours.
+        running = true;
+    }
 
     void attach(Player player) {
         if (!running) return;
-        displays.computeIfAbsent(player.getUniqueId(), id -> new Display(player, plugin.map()));
+        displays.computeIfAbsent(player.getUniqueId(), id -> new Display(player, plugin.map(), true));
         syncPlayers();
         render(player);
     }
@@ -153,7 +201,8 @@ final class TeamVisibility {
         int remaining = match.timeline().remaining();
         var member = match.participant(id);
         int line = 0;
-        display.line(line++, plugin.map().id() + " · " + format(seconds), NamedTextColor.WHITE);
+        display.line(line++, Component.text(mapLabel(), NamedTextColor.AQUA)
+                .append(Component.text("  " + format(seconds), NamedTextColor.GRAY)));
         if (match.phase() == BedWarsMatch.Phase.PLAYING && stage < Timeline.ENDS.size()) {
             Component next = stage < 4
                     ? Messages.resource(stage % 2 == 0 ? Material.DIAMOND : Material.EMERALD)
@@ -162,23 +211,36 @@ final class TeamVisibility {
             display.line(line++, next.append(Component.text("  " + format(remaining),
                     remaining <= 10 ? NamedTextColor.RED : NamedTextColor.WHITE)));
         } else display.line(line++, "本局结束", NamedTextColor.GOLD);
+        // Eight teams use all 15 visible lines. Leave extra space on smaller maps.
+        boolean compact = plugin.map().bases().size() == 8;
+        if (!compact) display.line(line++, Component.empty());
         var beds = match.beds();
         for (var base : plugin.map().bases()) {
             String team = base.team();
             int count = match.remaining(team);
-            String state = count == 0 ? "淘汰" : (beds.contains(team) ? "有床 " : "无床 ") + count;
-            String marker = team.equals(member.team()) ? " ◀" : "";
-            display.line(line++, plugin.menu().label(team) + "  " + state + marker, color(team));
+            Component state;
+            if (count == 0) state = Component.text("✘", NamedTextColor.RED);
+            else if (beds.contains(team)) state = Component.text("✔ " + count, NamedTextColor.GREEN);
+            else state = Component.text(count + " 人", NamedTextColor.GOLD);
+            Component row = Component.text("■ ", color(team))
+                    .append(Component.text(plugin.menu().label(team) + "  ", NamedTextColor.WHITE))
+                    .append(state);
+            if (team.equals(member.team())) row = row.append(Component.text(" ◀ 我", NamedTextColor.GRAY));
+            display.line(line++, row);
         }
-        String life = switch (member.state()) {
-            case ALIVE -> "生存";
-            case RESPAWNING -> "复活中";
-            case ELIMINATED -> "已淘汰";
-            default -> "旁观";
+        Component life = switch (member.state()) {
+            case ALIVE -> Component.empty();
+            case RESPAWNING -> Component.text("复活中", NamedTextColor.GOLD);
+            case ELIMINATED -> Component.text("已淘汰", NamedTextColor.RED);
+            default -> Component.text("旁观", NamedTextColor.AQUA);
         };
+        display.line(line++, life);
         var stats = match.combatStats(id);
-        display.line(line++, life + " · 拆床 " + match.brokenBeds(id), NamedTextColor.AQUA);
-        display.line(line, "击杀 " + stats.kills() + " · 最终击杀 " + stats.finalKills(), NamedTextColor.WHITE);
+        display.line(line++, KILLS.append(Component.text(stats.kills(), NamedTextColor.GREEN)));
+        display.line(line++, FINALS.append(Component.text(stats.finalKills(), NamedTextColor.GREEN)));
+        display.line(line++, BEDS.append(Component.text(match.brokenBeds(id), NamedTextColor.GREEN)));
+        if (!compact) display.line(line++, Component.empty());
+        display.line(line, FOOTER);
         boolean eroding = stage == 6 && seconds < 1770;
         boolean show = match.phase() == BedWarsMatch.Phase.PLAYING && stage >= 4 && stage < Timeline.ENDS.size()
                 && (eroding || remaining <= 60);

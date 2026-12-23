@@ -17,9 +17,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -48,7 +46,7 @@ final class TeamUpgrades implements Listener {
         Recall(long now) { deadline = now + 8_000; }
     }
 
-    private static final class Page implements InventoryHolder {
+    private static final class Page implements ShopWindow {
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("团队强化与陷阱"));
         private final TeamState state;
         private final UUID owner;
@@ -182,9 +180,8 @@ final class TeamUpgrades implements Listener {
 
     @EventHandler public void open(PlayerInteractEntityEvent event) {
         if (!vendors.contains(event.getRightClicked().getUniqueId())) return;
-        event.setCancelled(true);
+        if (!ShopWindow.begin(event, events, plugin)) return;
         Player player = event.getPlayer();
-        if (!events.alive(player) || event.getHand() != EquipmentSlot.HAND) return;
         var team = side(player);
         var page = new Page(teams.get(team), player.getUniqueId());
         render(page, team);

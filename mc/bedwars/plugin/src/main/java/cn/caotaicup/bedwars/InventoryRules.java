@@ -5,6 +5,7 @@ import org.bukkit.Material;
 import org.bukkit.block.Chest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.inventory.ClickType;
@@ -73,6 +74,19 @@ final class InventoryRules implements Listener {
         }
     }
 
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void shopUse(PlayerInteractEvent event) {
+        Player player = event.getPlayer();
+        if (!event.getAction().isRightClick() || !plugin.active(player) || !ShopWindow.isOpen(player)) return;
+        event.setCancelled(true);
+        player.clearActiveItem();
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void shopConsume(PlayerItemConsumeEvent event) {
+        if (ShopWindow.isOpen(event.getPlayer())) event.setCancelled(true);
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void drink(PlayerItemConsumeEvent event) {
         if (events.alive(event.getPlayer()) && event.getItem().getType() == Material.POTION) {
@@ -81,7 +95,7 @@ final class InventoryRules implements Listener {
     }
 
     @EventHandler public void chest(PlayerInteractEvent event) {
-        if (!events.alive(event.getPlayer()) || event.getClickedBlock() == null) return;
+        if (!events.alive(event.getPlayer()) || event.getClickedBlock() == null || ShopWindow.isOpen(event.getPlayer())) return;
         var block = event.getClickedBlock();
         if (block.getType() != Material.CHEST && block.getType() != Material.ENDER_CHEST) return;
         event.setCancelled(true);

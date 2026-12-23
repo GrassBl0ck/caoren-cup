@@ -383,7 +383,10 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             int seconds = match.phase() == COUNTDOWN ? match.secondsRemaining(null) : 0;
             if (seconds != lastCountdown) {
                 String status = seconds == 0 ? "倒计时已取消" : seconds + " 秒后开局";
-                for (Player player : members.values()) player.sendActionBar(Messages.personal(status));
+                for (Player player : members.values()) {
+                    events.waiting(player);
+                    player.sendActionBar(Messages.personal(status));
+                }
                 lastCountdown = seconds;
             }
         } catch (Exception error) {

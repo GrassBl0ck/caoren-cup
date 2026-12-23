@@ -22,7 +22,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 import static cn.caotaicup.bedwars.Catalog.Section;
@@ -44,7 +43,7 @@ final class ItemShop implements Listener {
         this.supplies = supplies;
     }
 
-    private static final class Page implements InventoryHolder {
+    private static final class Page implements ShopWindow {
         private final UUID match;
         private final String team;
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("物品商店"));

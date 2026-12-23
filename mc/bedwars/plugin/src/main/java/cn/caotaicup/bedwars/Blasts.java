@@ -234,7 +234,7 @@ final class Blasts implements Listener {
             if (distance >= radius || screened(center, player.getLocation().add(0, 0.8, 0))) continue;
             boolean self = player.getUniqueId().equals(shot.owner);
             Vector velocity = player.getVelocity().add(impulse(offset, 1 - distance / radius,
-                    self ? 1.43 : 1.30, self ? 1.075 : 0.86));
+                    self ? 1.144 : 1.30, self ? 1.29 : 0.86));
             events.damageFrom(player, shot.owner, BedWarsMatch.Hit.FIREBALL, self ? 2 : 6);
             if (events.alive(player)) player.setVelocity(velocity);
         }

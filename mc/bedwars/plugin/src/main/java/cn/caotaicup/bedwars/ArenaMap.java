@@ -49,6 +49,10 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
             return world.getBlockAt(bedX, bedY, bedZ);
         }
 
+        Material wool(World world) {
+            return Material.valueOf(bed(world).getType().name().replace("_BED", "_WOOL"));
+        }
+
         public boolean owns(Block block) {
             if (!(block.getBlockData() instanceof Bed data)) return false;
             Block other = otherHalf(block, data);

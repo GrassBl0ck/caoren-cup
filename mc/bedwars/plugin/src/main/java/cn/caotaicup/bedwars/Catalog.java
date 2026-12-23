@@ -47,7 +47,7 @@ final class Catalog {
                 case GOLDEN_APPLE -> "生命恢复 II · 10 秒";
                 case SNOWBALL -> "存活 15 秒";
                 case IRON_GOLEM_SPAWN_EGG -> "存活 120 秒 · 可用铁修理";
-                case FIRE_CHARGE -> "冷却 0.5 秒";
+                case MAGMA_CREAM -> "冷却 0.5 秒";
                 case TNT -> "放下 3 秒后引爆";
                 case ENDER_PEARL -> "传送不扣血";
                 case WATER_BUCKET -> "不能造无限水";
@@ -99,7 +99,7 @@ final class Catalog {
                 utility("金苹果", GOLDEN_APPLE, 1, GOLD_INGOT, 3),
                 utility("蠹虫雪球", SNOWBALL, 1, IRON_INGOT, 24),
                 utility("铁傀儡", IRON_GOLEM_SPAWN_EGG, 1, IRON_INGOT, 120),
-                utility("火球", FIRE_CHARGE, 1, IRON_INGOT, 40),
+                fireball(),
                 utility("TNT", TNT, 1, GOLD_INGOT, 8),
                 utility("末影珍珠", ENDER_PEARL, 1, EMERALD, 4),
                 utility("水桶", WATER_BUCKET, 1, GOLD_INGOT, 3),
@@ -143,9 +143,24 @@ final class Catalog {
         return new Offer(id, Section.RANGED, name, item, currency, price);
     }
 
+    private static Offer fireball() {
+        // A real fire charge predicts ignition client-side before Bukkit can cancel it.
+        var item = new ItemStack(MAGMA_CREAM);
+        item.editMeta(meta -> {
+            meta.setItemModel(FIRE_CHARGE.getKey());
+            meta.itemName(net.kyori.adventure.text.Component.text("火球"));
+        });
+        return new Offer(FIRE_CHARGE.name(), Section.UTILITY, "火球", item, IRON_INGOT, 40);
+    }
+
+    static boolean isFireball(ItemStack item) {
+        return item != null && (item.getType() == FIRE_CHARGE || item.getType() == MAGMA_CREAM
+                && FIRE_CHARGE.getKey().equals(item.getItemMeta().getItemModel()));
+    }
+
     private static Offer utility(String label, Material type, int count, Material payment, int price) {
         ItemStack item = new ItemStack(type, count);
-        if (type == EGG || type == SNOWBALL || type == CHEST || type == FIRE_CHARGE
+        if (type == EGG || type == SNOWBALL || type == CHEST
                 || type == IRON_GOLEM_SPAWN_EGG || type == MILK_BUCKET) {
             item.editMeta(meta -> meta.itemName(net.kyori.adventure.text.Component.text(label)));
         }

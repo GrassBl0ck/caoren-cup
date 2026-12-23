@@ -170,18 +170,19 @@ final class UtilityItems implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void use(PlayerInteractEvent event) {
         Player player = event.getPlayer();
-        if (!events.alive(player) || !event.getAction().isRightClick() || event.getHand() == null) return;
+        if (!events.alive(player) || !event.getAction().isRightClick() || event.getHand() == null
+                || ShopWindow.isOpen(player)) return;
         Material type = event.getMaterial();
         if (event.getClickedBlock() != null && (event.getClickedBlock().getType() == Material.CHEST
                 || event.getClickedBlock().getType() == Material.ENDER_CHEST)) return;
-        if (type != Material.FIRE_CHARGE && type != Material.TNT && type != Material.WIND_CHARGE
+        boolean fire = Catalog.isFireball(event.getItem());
+        if (!fire && type != Material.TNT && type != Material.WIND_CHARGE
                 && type != Material.CHEST && type != Material.IRON_GOLEM_SPAWN_EGG && type != Material.SPONGE) return;
         event.setCancelled(true);
         if (player.hasCooldown(type)) return;
         Block clicked = event.getClickedBlock();
         Block target = clicked == null ? null : clicked.getRelative(event.getBlockFace());
-        if (type == Material.FIRE_CHARGE || type == Material.WIND_CHARGE) {
-            boolean fire = type == Material.FIRE_CHARGE;
+        if (fire || type == Material.WIND_CHARGE) {
             blasts.launch(player, fire ? BlastRules.Kind.FIREBALL : BlastRules.Kind.WIND, null);
             if (fire) player.setCooldown(type, 10);
         } else {
