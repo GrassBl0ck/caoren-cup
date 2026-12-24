@@ -47,6 +47,6 @@
 
 - 文件：`annotations-26.1.0.jar`
 - SHA-256：`ebc7aec252ed0c7d2d04c039d7f00e69f7b86b1f493c741d67b3ef31b986b054`
-- 来源：`D:/OpenSourcework/04-artifacts/cross-era-pvp-stage03-20261030/.cache/gradle/caches/modules-2/files-2.1/org.jetbrains/annotations/26.1.0/c1e9226d7ca6661020c58c94397da0cc3673d5e4/annotations-26.1.0.jar`
+- 来源：Maven Central，`org.jetbrains:annotations:26.1.0`。
 
 总编译依赖现为22个JAR，原21个固定版本不变。

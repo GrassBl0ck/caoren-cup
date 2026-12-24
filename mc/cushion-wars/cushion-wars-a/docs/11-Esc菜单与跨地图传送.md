@@ -117,7 +117,7 @@ Minecraft 的数据包是**服务端级**的（只从当前 `level-name` 世界�
 
 | # | 事项 | 结论 / 说明 |
 |---|---|---|
-| 1 | 谁能切换地图 | **已定：只给 OP，不开放给普通玩家**（用户 2026-10-27 20:17 确认）。`/maps goto` 校验 `cushionwars.admin`（`default: op`）。当前 OP 名单只有 `GrassBl0ck_`（level 4）。<br>注意 `maps` 命令**没有**在 plugin.yml 里写 `permission:`，所以普通玩家点按钮不会被 Bukkit 静默拦截，而是收到一句明确提示「切换地图需要管理员权限」——这是有意的。 |
+| 1 | 谁能切换地图 | **已定：只给 OP，不开放给普通玩家**（用户 2026-10-27 20:17 确认）。`/maps goto` 校验 `cushionwars.admin`（`default: op`）。当时仅有一名 4 级 OP。<br>注意 `maps` 命令**没有**在 plugin.yml 里写 `permission:`，所以普通玩家点按钮不会被 Bukkit 静默拦截，而是收到一句明确提示「切换地图需要管理员权限」——这是有意的。 |
 | 2 | 菜单的范围 | **已定：只做「小游戏合集 ↔ 坐垫战争」两张地图的切换**（用户 2026-10-27 20:17 确认）。不做小游戏合集内部 6 个维度的二级子菜单。 |
 | 3 | 切换会全员掉线 | 这是「一图一世界」架构的必然结果，约 20—40 秒。如果要做无感传送，必须改成「一个世界 + 多维度」，代价是所有数据包共存。**未变更。** |
 | 4 | 以后新增地图时菜单要改 | 需要在两处 dialog JSON 各加一个按钮（`/maps goto <新id>`）：`src/round-a/data/cushionwars_a/dialog/menu.json` 和 `deploy/server/cw-maps-menu/data/cw_menu/dialog/menu.json`。模板见本文件 §6。 |

@@ -59,16 +59,16 @@
       "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
     },
     "cushion-wars-a/docs/12-拉人测试流程.md": {
-      "sha256": "05783b0065d44dc67d3b30aaddee6d678c92b3af66cdb9ebce9d61bd2b12f4fa",
-      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
+      "sha256": "396efed94b20d2116814a1620dabc7ecc44665bf7ad53aa64ae13bb3a843f898",
+      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. v2.9.0 public docs: omit local build paths and personal account details."
     },
     "cushion-wars-a/docs/15-Linux隔离验收方案.md": {
       "sha256": "6bf795d69ae55e34063c5428f7535e06370bda621cac9c745165b7aa86d3f232",
       "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
     },
     "cushion-wars-a/docs/16-第二轮试玩修订与上线方案.md": {
-      "sha256": "db68242d4458581be495beb908a9325099766808d00825efd3d4689b7c1d0e6b",
-      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
+      "sha256": "dcb2653a771a5269f51e3e68aa8b719b77d629397442b1b2f2ce829969c56e4c",
+      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. v2.9.0 public docs: omit local build paths and personal account details."
     },
     "cushion-wars-a/docs/17-第二轮高原上线记录.md": {
       "sha256": "ee38ba326bb7fb3d833659d7e26849c3b8e2c070dc867f0bd38b2f42fe6bde40",
@@ -97,6 +97,18 @@
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameListener.java": {
       "sha256": "b7b872f4874d792132ca0fe18ba9db61a83622a2bdc8e131bfd6a327fc381e0c",
       "reason": "26.4.1: recognize the network compass as a lobby item, not a team selection or a personal item."
+    },
+    "cushion-wars-a/docs/05-已知限制与阻塞.md": {
+      "sha256": "1e8f478496dcdc6bbdf3c8071df70d16b8db5e27a1321b753eddebddc849b410",
+      "reason": "v2.9.0 public docs: omit local build paths and personal account details."
+    },
+    "cushion-wars-a/docs/10-多地图切换方案.md": {
+      "sha256": "a1a849f51077efe340ea0ce228dcadbfa1c760a4cbf60381918420d97db33c17",
+      "reason": "v2.9.0 public docs: omit local build paths and personal account details."
+    },
+    "cushion-wars-a/docs/11-Esc菜单与跨地图传送.md": {
+      "sha256": "6dab51dc0d6b021b1f1a6b0671737aa4b6730c844483ae1a7d100f7c635b2291",
+      "reason": "v2.9.0 public docs: omit local build paths and personal account details."
     }
   },
   "excludedPrefixes": {
