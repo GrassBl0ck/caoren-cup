@@ -3,6 +3,8 @@ import subprocess
 from pathlib import Path
 import importlib.util,json,tempfile,unittest,zipfile
 import hashlib
+from unittest.mock import patch
+import package_mc_network as network
 from package_mc_network import legacy_plugins, validate_proxy
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -118,6 +120,46 @@ class McPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'v2.7.2'):
             legacy_plugins(bundle, [], ROOT / 'mc', self.root)
         self.assertFalse(list(self.root.glob('*.jar')))
+
+    def test_rebuilding_standalone_does_not_allow_stale_cross_era(self):
+        bundle = self.root / 'legacy.zip'
+        source = self.root / 'cross-era-pvp/Example.java'
+        source.parent.mkdir()
+        source.write_bytes(b'changed')
+        with zipfile.ZipFile(bundle, 'w') as archive:
+            archive.writestr('source/cross-era-pvp/Example.java', b'previous')
+        with patch.object(network, 'LEGACY_HASH', network.file_hash(bundle)):
+            with self.assertRaisesRegex(ValueError, 'Legacy input changed'):
+                legacy_plugins(bundle, [source], self.root, self.root, self.root / 'paper')
+
+    def test_optional_games_are_separate_and_need_explicit_registration(self):
+        built = self.root / 'plugins'
+        built.mkdir()
+        for plugin in network.COMMON:
+            (built / (plugin + '.jar')).write_bytes(plugin.encode())
+        menu = self.root / 'caotaicup-menu.zip'
+        menu.write_bytes(b'menu')
+        output = self.root / 'optional-build'
+        output.mkdir()
+        games = ['[games]']
+        for mode, (name, entry) in network.OPTIONAL_GAMES.items():
+            games.append(f'{mode} = "{name}"')
+            with zipfile.ZipFile(output / f'CaotaiCupGamemode_{mode}.jar', 'w') as jar:
+                jar.writestr('plugin.yml', f"name: {name}\nversion: 0.1.0\nmain: demo.{entry}\napi-version: '26.4.1'\n")
+                jar.writestr(f'demo/{entry}.class', b'fixture')
+        (output / 'modes.toml').write_text('\n'.join(games), encoding='utf8')
+        stage = self.root / 'stage'
+        with patch.object(network.subprocess, 'run'):
+            games = network.stage_optional(ROOT / 'mc', self.root, stage, self.root, built, menu,
+                                           package.validate_plugin, package.copy)
+        self.assertEqual(set(games), {'spiritsky', 'cushion_a', 'cushion_b'})
+        self.assertFalse(list(stage.rglob('modes.toml')))
+        self.assertTrue((stage / 'optional/modes.example.toml').exists())
+        for mode in games:
+            folder = stage / 'optional/modes' / mode
+            self.assertEqual({p.name for p in (folder / 'plugins').glob('*.jar')},
+                             {f'CaotaiCupGamemode_{mode}.jar', *(n + '.jar' for n in network.COMMON)})
+            self.assertEqual((folder / 'world/datapacks' / menu.name).read_bytes(), menu.read_bytes())
 
     def test_menu_pack_has_pause_dialog_and_no_world(self):
         target = self.root / 'menu.zip'

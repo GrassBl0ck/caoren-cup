@@ -59,6 +59,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
     }
 
     private static final class Games implements InventoryHolder {
+        private final java.util.Map<Integer, String> modes = new java.util.HashMap<>();
         private final String label;
         Games(String label) { this.label = label; }
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("\ue001").font(net.kyori.adventure.key.Key.key("caotaicup:cup")).append(
@@ -146,18 +147,39 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         var games = new Games(menu.currentGame());
         boolean ready = java.nio.file.Files.isRegularFile(java.nio.file.Path.of(
                 System.getProperty("caotaicup.control", getDataFolder().getPath()), "game.ready"));
-        Material icon = switch (games.label) {
-            case "灵空战锋" -> Material.ELYTRA;
-            case "坐垫战争 回合制" -> Material.RED_CARPET;
-            case "坐垫战争 即时制" -> Material.BLUE_CARPET;
-            default -> Material.RED_BED;
-        };
-        games.inventory.setItem(22, icon(icon, games.label + (ready ? "" : " · 启动并进入")));
+        var modes = menu.games();
+        int count = modes.size();
+        int index = 0;
+        boolean manager = player.hasPermission("caotaicup.manage.match");
+        for (var entry : modes.entrySet()) {
+            int slot = count <= 5 ? 22 - (count - 1) + 2 * index : 9 + index;
+            index++;
+            String id = entry.getKey();
+            boolean active = games.label.equals(entry.getValue());
+            Material material = switch (id) {
+                case "bedwars" -> Material.RED_BED;
+                case "spiritsky" -> Material.ELYTRA;
+                case "cushion_a" -> Material.RED_CUSHION;
+                case "cushion_b" -> Material.BLUE_CUSHION;
+                default -> Material.ENDER_PEARL;
+            };
+            var item = icon(material, entry.getValue() + (active ? " · 当前" : ""));
+            String hint = active ? (ready ? "点击进入" : "点击启动并进入")
+                    : manager ? "点击切换玩法，确认后生效" : "请管理员切换到此玩法";
+            item.editMeta(meta -> {
+                meta.lore(java.util.List.of(Component.text(hint, active ? NamedTextColor.GREEN : NamedTextColor.GRAY)));
+                if (active) meta.setEnchantmentGlintOverride(true);
+            });
+            games.modes.put(slot, id);
+            games.inventory.setItem(slot, item);
+        }
         if (player.hasPermission("caotaicup.manage.kick")) {
             games.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "大厅管理"));
         }
         LEGACY.forEach((slot, name) -> {
-            if (!adapted(slot)) games.inventory.setItem(slot, icon(Material.GRAY_DYE, name + " · 未适配"));
+            if (!games.modes.containsKey(slot) && !adapted(slot)) {
+                games.inventory.setItem(slot, icon(Material.GRAY_DYE, name + " · 未适配"));
+            }
         });
         var settings = icon(Material.COMPARATOR, "个人设置");
         settings.editMeta(meta -> meta.lore(java.util.List.of(Component.text("可选增强： Noxesium", NamedTextColor.GRAY))));
@@ -227,12 +249,13 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             return;
         }
         if (!(holder instanceof Games page)) return;
-        String legacy = LEGACY.get(slot);
+        String target = page.modes.get(slot);
+        String legacy = target == null ? LEGACY.get(slot) : null;
         if (legacy != null && !adapted(slot)) {
             player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, legacy + "未适配"));
             return;
         }
-        if (slot != 22 && slot != 49 && slot != 53) return;
+        if (target == null && slot != 49 && slot != 53) return;
         Bukkit.getScheduler().runTask(this, () -> {
             if (player.isOnline() && members.contains(player.getUniqueId())
                     && player.getOpenInventory().getTopInventory() == page.inventory) {
@@ -242,7 +265,14 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
                 else if (!page.label.equals(menu.currentGame())) {
                     player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "当前玩法已切换，请重新选择"));
                     show(player);
-                } else menu.travel(player, false);
+                } else if (page.label.equals(menu.games().get(target))) {
+                    menu.travel(player, false);
+                } else if (player.hasPermission("caotaicup.manage.match")) {
+                    menu.confirmSwitch(player, target);
+                } else {
+                    player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN,
+                            "请管理员切换到" + menu.games().get(target)));
+                }
             }
         });
     }

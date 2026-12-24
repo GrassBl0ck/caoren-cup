@@ -47,6 +47,10 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
 
     public boolean hasAlternatives() { return switches.enabled(); }
 
+    public java.util.Map<String, String> games() { return switches.games(); }
+
+    public void confirmSwitch(Player player, String target) { switches.confirm(player, target); }
+
     public String currentGame() { return switches.label(); }
 
     public void switchMenu(Player player) { switches.open(player); }

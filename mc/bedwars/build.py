@@ -3,17 +3,28 @@ from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+import json
 import os
 import subprocess
+from tempfile import TemporaryDirectory
 
 MC = Path(__file__).resolve().parent.parent
 API_HASH = "ac624fc49051be2e55edb618a00915c610f147e67580641ad86a7d37725ea740"
 
 
+def run_java(tool, arguments):
+    # Full Purpur classpaths plus game sources can exceed Windows' command limit.
+    with TemporaryDirectory(prefix="mc-java-") as folder:
+        argfile = Path(folder) / "args.txt"
+        argfile.write_text("\n".join(json.dumps(str(arg), ensure_ascii=False) for arg in arguments),
+                           encoding="utf8")
+        subprocess.run([tool, "@" + str(argfile)], check=True)
+
+
 def compile_sources(files, target, dependencies):
     target.mkdir(parents=True)
-    subprocess.run(["javac", "-proc:none", "-encoding", "UTF-8", "--release", "25",
-                    "-cp", os.pathsep.join(map(str, dependencies)), "-d", target, *files], check=True)
+    run_java("javac", ["-proc:none", "-encoding", "UTF-8", "--release", "25",
+                       "-cp", os.pathsep.join(map(str, dependencies)), "-d", target, *files])
 
 
 def build(name, directory, dest, libraries, descriptor="plugin.yml"):
@@ -64,8 +75,8 @@ def main():
     compile_sources(sorted((MC / "bedwars/tests").glob("*.java")), tests, [game])
     subprocess.run(["java", "-cp", os.pathsep.join(map(str, [game, tests])),
                     "cn.caotaicup.bedwars.MatchTests"], check=True)
-    subprocess.run(["java", "-ea", "-cp", os.pathsep.join(map(str, [game, tests, *libraries])),
-                    "cn.caotaicup.bedwars.HistoryTests"], check=True)
+    run_java("java", ["-ea", "-cp", os.pathsep.join(map(str, [game, tests, *libraries])),
+                      "cn.caotaicup.bedwars.HistoryTests"])
 
 
 if __name__ == "__main__":

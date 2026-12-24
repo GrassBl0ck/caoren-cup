@@ -1,6 +1,6 @@
-# 起床战争 · 2.9 开发版
+# 经典起床战争 · 2.9
 
-这是独立游戏后端，等待区用该实例的主世界。只在专用实例启用，不与旧起床插件、其他玩法或真实存档共用。目前支持选队、准备、资源生成和铁金分矿、基础商店、装备升级、破床、复活、重连、结算和连续换局。实用道具、团队强化、陷阱、阶段时间轴、虚空侵蚀、装扮及本地战绩已接入开发版。真人手感、实际客户端显示和正式安装尚待验收。大厅及代理见 [公共入口](../platform/README.md)。
+这是独立游戏后端，等待区用该实例的主世界。只在专用实例启用，不与旧起床插件、其他玩法或真实存档共用。目前支持选队、准备、资源生成和铁金分矿、基础商店、装备升级、破床、复活、重连、结算和连续换局。实用道具、团队强化、陷阱、阶段时间轴、虚空侵蚀、装扮及本地战绩已接入。请在实际环境验证客户端显示、多人手感和地图退路。大厅及代理见 [公共入口](../platform/README.md)。
 
 ## 构建
 
@@ -52,10 +52,11 @@ emeralds:
 
 ## 外部地图
 
-固定输入的转换工具只写全新目录，需 Python 3.11+ 与 PyYAML（本机验证 6.0.5）。首次安装选精灵战争或风车山谷之一，加 `--primary`，输出到尚不存在的 `game/plugins/CaotaiCupGamemode_BedWars`。这会设置 `waiting-world: world`。四合院不是开服依赖。发行包内将下列命令的 `mc/` 换为 `source/`。追加地图时不加此参数，先在临时目录验证，再装入插件目录下的 `maps/<文件夹名>/`。每个子目录含 arena.yml 和 template/region。管理员在等待区点「地图与队数预设」，首行只列已安装的两队、四队、八队预设。切换到其他队数立即载入按钮标出的第一张兼容地图，清空选队和准备，不改物价或阶段时间；同队数换图请直接选下方地图。
+固定输入的转换工具只写全新目录，需 Python 3.11+ 与 PyYAML（本机验证 6.0.5）。使用转换工具首次安装时，选精灵战争或风车山谷之一，加 `--primary`，输出到尚不存在的 `game/plugins/CaotaiCupGamemode_BedWars`。这会设置 `waiting-world: world`。四合院不是开服依赖。发行包内将下列命令的 `mc/` 换为 `source/`。追加地图时不加此参数，先在临时目录验证，再装入插件目录下的 `maps/<文件夹名>/`。每个子目录含 arena.yml 和 template/region。管理员在等待区点「地图与队数预设」，首行只列已安装的两队、四队、八队预设。切换到其他队数立即载入按钮标出的第一张兼容地图，清空选队和准备，不改物价或阶段时间；同队数换图请直接选下方地图。
 
 - [Elves War](https://www.curseforge.com/minecraft/worlds/bedwars-map-elves-war-4v4-8v8/files/2527267)：_ForgeUser13686646，CC BY-NC 3.0，只取该版本原 ZIP。两侧床移除，仅对角红蓝两队。命令：`python -B mc/bedwars/tools/prepare_map.py elves <原始ZIP> <新目录>`。
 - [风车山谷](https://github.com/a0571145/a05777MC/blob/535a18c91e4e6336f367690e61cfee056d3c02fd/maps/SOURCES.md)：a0571145，AGPL-3.0-only。获取此提交的原始目录，保留 LICENSE、config/bedwars/arenas/windmill_vale.toml 和 maps/arenas/windmill_vale/region。命令：`python -B mc/bedwars/tools/prepare_map.py windmill <原始仓库目录> <新目录>`。不编译上游服务器。
+- 独立六图扩展：双城对峙、冰川裂谷（两队），琥珀堡垒、水城钟楼（四队），翠竹亭台、珊瑚环礁（八队）。随附可安装点位和模板，不需要再转换。任选其一作为主图时，在主图配置顶层写入 `waiting-world: world`，不重复登记。地图和适配材料保留 AGPL-3.0-only，详见扩展内许可与接入说明。
 - 四合院仅本机私用。测试地图、私人配置和背包快照不随源码分发。
 
 ## 对局操作

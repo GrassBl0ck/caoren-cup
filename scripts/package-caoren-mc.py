@@ -153,9 +153,12 @@ def main():
     parser.add_argument('--purpur-libraries', type=Path, help='Purpur 26.4.1 build 2668 libraries')
     parser.add_argument('--velocity', type=Path, help='Velocity 4.4.1 build 1 JAR')
     parser.add_argument('--checker-qual', type=Path, help='Checker Qual for proxy event tests')
-    parser.add_argument('--legacy-bundle', type=Path, help='Verified v2.7.2 MC ZIP instead of local 26.3 builds')
+    parser.add_argument('--legacy-bundle', type=Path, help='Pinned v2.7.2 MC ZIP for unchanged legacy binaries')
+    parser.add_argument('--paper-libraries', type=Path, help='Rebuild standalone games with Paper 26.3 libraries')
     parser.add_argument('--output-root', type=Path, default=ROOT)
     args=parser.parse_args()
+    if args.paper_libraries and not args.legacy_bundle:
+        parser.error("--paper-libraries requires --legacy-bundle for the two cross-era binaries")
     if not re.fullmatch(r'v\d+\.\d+\.\d+',args.version): raise ValueError('Use a concrete vX.Y.Z release version')
     network = tuple(map(int, args.version[1:].split('.'))) >= (2, 9, 0)
     if network and (not args.purpur_libraries or not args.velocity):
@@ -173,7 +176,8 @@ def main():
     work.mkdir(parents=True)
     selected = source_files(MC)
     if args.legacy_bundle:
-        cushion, realtime, combat, spirit, probe = legacy_plugins(args.legacy_bundle, selected, MC, work)
+        cushion, realtime, combat, spirit, probe = legacy_plugins(
+            args.legacy_bundle, selected, MC, work, args.paper_libraries)
     else:
         cushion = MC / "cushion-wars/cushion-wars-a/dist/CushionWarsProbe-0.1.0.jar"
         realtime = MC / "cushion-wars/cushion-wars-b/dist/CushionWarsRealtime-0.1.0.jar"
@@ -222,6 +226,9 @@ def main():
     provenance['legacy'] = {"paperApi": "26.3"}
     if args.legacy_bundle:
         provenance['legacy'].update(release="v2.7.2", sha256=LEGACY_HASH)
+        if args.paper_libraries:
+            provenance['legacy'].update(reused=["CrossEraCombat", "CrossEraProbe"],
+                                        rebuilt=["CushionWarsProbe", "CushionWarsRealtime", "CaorenSpiritSky"])
     else:
         provenance['legacy']['source'] = 'local builds'
     if network:

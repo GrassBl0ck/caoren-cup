@@ -34,6 +34,8 @@ final class GameSwitch implements Listener {
 
     static boolean owns(InventoryHolder holder) { return holder instanceof Page; }
 
+    Map<String, String> games() { return board.modes(); }
+
     boolean supports(String id) { return board.modes().containsKey(id); }
 
     boolean holding() { return holding; }
@@ -100,6 +102,29 @@ final class GameSwitch implements Listener {
         }
     }
 
+    void confirm(Player player, String target) {
+        if (!player.hasPermission(PERMISSION) || !supports(target)) return;
+        try {
+            var source = board.current();
+            if (target.equals(source.mode())) {
+                tell(player, "当前玩法已切换，请重新选择");
+                return;
+            }
+            confirm(player, source, board.checkpoint(source), target);
+        } catch (IOException error) {
+            tell(player, "游戏服正在准备或结算，请稍后重试");
+        }
+    }
+
+    private void confirm(Player player, Switchboard.Slot source, String state, String target) {
+        var confirm = new Page(source, state, true);
+        confirm.add(13, Material.PAPER, "仅游戏服玩家跟随 · 大厅玩家切换后手动加入", null);
+        confirm.add(22, Material.REDSTONE_BLOCK,
+                "确认切换至" + board.modes().get(target) + " · 进行中切换将中止且不计战绩", target);
+        confirm.add(26, Material.BARRIER, "取消", "");
+        player.openInventory(confirm.inventory);
+    }
+
     @EventHandler public void drag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof Page) event.setCancelled(true);
     }
@@ -128,12 +153,7 @@ final class GameSwitch implements Listener {
                 return;
             }
             if (!page.confirm) {
-                var confirm = new Page(page.source, page.state, true);
-                confirm.add(13, Material.PAPER, "仅游戏服玩家跟随", null);
-                confirm.add(22, Material.REDSTONE_BLOCK,
-                        "确认切换至" + board.modes().get(target) + " · 进行中切换将中止且不计战绩", target);
-                confirm.add(26, Material.BARRIER, "取消", "");
-                player.openInventory(confirm.inventory);
+                confirm(player, page.source, page.state, target);
             } else if (menu.canTravel(player)) {
                 player.sendPluginMessage(menu, CaotaiCupMenu.CHANNEL, Switchboard.request(page.source, page.state, target));
             }
