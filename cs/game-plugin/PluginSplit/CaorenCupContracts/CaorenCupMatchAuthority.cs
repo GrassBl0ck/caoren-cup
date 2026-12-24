@@ -5,13 +5,7 @@ public static class CaorenCupMatchAuthority
     private sealed record Ownership(object Owner, bool IsCore);
 
     private static Ownership? _ownership;
-    private static bool _bridgeCommands;
-    public static bool BridgeCompatibilityCommandsEnabled
-    {
-        get => _bridgeCommands && !AppDomain.CurrentDomain.GetAssemblies().Any(a =>
-            a.GetName().Name is string name && (name.Equals("MatchZy",StringComparison.OrdinalIgnoreCase) || name.StartsWith("MatchZy.",StringComparison.OrdinalIgnoreCase)));
-        set => _bridgeCommands=value;
-    }
+    public static bool BridgeCompatibilityCommandsEnabled { get; set; }
 
     public static bool IsOwned => Volatile.Read(ref _ownership) is not null;
     public static bool IsOwnedOutsideCore => Volatile.Read(ref _ownership) is { IsCore: false };

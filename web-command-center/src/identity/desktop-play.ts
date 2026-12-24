@@ -163,7 +163,7 @@ export function canConfirmSeat(room: GameSession, seat: Player, identity?: Ident
 export function recordArrivals(store: IdentityStore, room: GameSession, hostMatchId: unknown,
     result: Record<string, boolean> | undefined, fresh: boolean) {
     arrivals.delete(room);
-    if (!result || !room.desktopFormalRoom || !room.matchId || room.formalServer?.matchId !== room.matchId ||
+    if (!result || !room.matchId || room.formalServer?.matchId !== room.matchId ||
         hostMatchId !== room.matchId) return result;
     const match = room.matchId;
     const players = new Map<string, string>();

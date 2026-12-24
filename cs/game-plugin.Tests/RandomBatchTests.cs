@@ -94,7 +94,7 @@ public sealed class RandomBatchTests
         Assert.Equal((4, 1), RandomGrenadeCapacity.Get("weapon_smokegrenade", 0, 0));
         Assert.Equal((4, 3), RandomGrenadeCapacity.Get("weapon_hegrenade", 0, 2));
         Assert.Equal((8, 4), RandomGrenadeCapacity.Get("weapon_flashbang", 1, 0));
-        Assert.Equal((20, 5), RandomGrenadeCapacity.Get("weapon_smokegrenade", 4, 2));
+        Assert.Equal((14, 5), RandomGrenadeCapacity.Get("weapon_smokegrenade", 2, 2));
         Assert.Equal((20, 10), RandomGrenadeCapacity.Get("weapon_smokegrenade", 9, 0));
         Assert.Equal((20, 10), RandomGrenadeCapacity.Get("weapon_hegrenade", 99, 2));
     }
@@ -180,9 +180,9 @@ public sealed class RandomBatchTests
     {
         Assert.Equal(total, 1 + RandomReferenceRules.ForkCount(level));
         var copy = RandomCatalog.Find(ReferenceBuffs.GrenadeSplit)!.View(level).DetailedDescription;
-        Assert.Contains("高爆手雷", copy);
-        Assert.Contains($"共{total}颗", copy);
-        Assert.Contains("每回合共5次", copy);
+        Assert.Contains("高爆不减伤", copy);
+        Assert.Contains($"共 {total} 颗", copy);
+        Assert.Contains("每回合合计 5 次", copy);
     }
 
     [Fact]
@@ -201,9 +201,9 @@ public sealed class RandomBatchTests
     {
         var reserve = Catalog(RandomCatalog.GrenadeReserve);
         var match = Match([reserve]);
-        Assert.True(match.DebugChange(new("give", "p", reserve.Key, 8)).Success);
+        Assert.True(match.DebugChange(new("give", "p", reserve.Key, 2)).Success);
         var opened = match.View("p", true)!;
-        Assert.Equal(9, Assert.Single(opened.Offers).Level);
+        Assert.Equal(3, Assert.Single(opened.Offers).Level);
         Assert.True(match.Purchase("p", reserve.Key, opened.Revision, true).Success);
         Assert.True(match.EndRound(1));
         Assert.True(match.BeginRound(2, ["p"]));
@@ -211,24 +211,21 @@ public sealed class RandomBatchTests
     }
 
     [Theory]
-    [InlineData(2, -0.50f)]
-    [InlineData(3, 0.75f)]
-    public void Wager_is_for_the_whole_next_round_and_is_removed_at_its_end(int winner, float multiplier)
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Bounty_expires_this_round_and_can_be_drawn_after_switching_sides(int winner)
     {
         var wager = Catalog(RandomCatalog.Wager);
         var match = Match([wager], firstRound: 12);
         Assert.True(match.DebugChange(new("give", "p", wager.Key, 1)).Success);
-        Assert.Equal(0, match.WagerDamageAdjustment("p"));
         Assert.True(match.EndRound(12, winner));
         match.ObservePlayer(new("p", "持卡者", 3));
         Assert.True(match.BeginRound(13, ["p"]));
-        Assert.Equal(multiplier, match.WagerDamageAdjustment("p"));
-        Assert.Equal(multiplier, match.WagerDamageAdjustment("p"));
-        Assert.True(match.EndRound(13, 3));
-        Assert.True(match.BeginRound(14, ["p"]));
         Assert.Equal(0, match.Level("p", wager.Key));
-        Assert.Equal(0, match.WagerDamageAdjustment("p"));
         Assert.Contains(match.View("p", true)!.Offers, card => card.Key == wager.Key);
+        Assert.True(match.DebugChange(new("give", "p", wager.Key, 1)).Success);
+        match.ExpireWager("p");
+        Assert.Equal(0, match.Level("p", wager.Key));
     }
 
     [Fact]
@@ -236,7 +233,7 @@ public sealed class RandomBatchTests
     {
         Assert.Equal(190, RandomAttributes.MaxHealth(100, false, 0, hardyLevel: 6));
         Assert.Equal(52, RandomAttributes.MaxHealth(100, false, 0, hardyLevel: 2, ant: true));
-        Assert.Equal(290, RandomAttributes.MaxHealth(100, true, 5, hardyLevel: 6));
+        Assert.Equal(340, RandomAttributes.MaxHealth(100, true, 5, hardyLevel: 6));
         Assert.Equal(.25f, RandomAttributes.BodyScale(1, -.2f, ant: true), 3);
         Assert.Equal(350, RandomAttributes.Speed(200, false, false, 0, 0, false, 0, false, false, false, ant: true, sniper: true), 3);
         Assert.Equal(380, RandomAttributes.GunDamage(100, 0, false, 0, 3f - .2f), 3);

@@ -3,6 +3,7 @@ using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
 using System.Numerics;
 using System.Diagnostics;
+using CaorenCup.Contracts;
 
 namespace CaorenCup.Gamemodes.Chaos;
 
@@ -55,7 +56,6 @@ public sealed partial class ChaosPlugin
         removeGroup("inferno");
     }
 
-    private CarnivalDeck _deck = new();
     private Festival? _festival;
     private IceSpawns.MapData _mapData = IceSpawns.MapData.Empty;
     private int _mapGeneration;
@@ -133,13 +133,54 @@ public sealed partial class ChaosPlugin
                 info.Damage = 0;
                 return HookResult.Handled;
             }
-            if (_festival is not { Id: 7 } ice || entity.DesignerName != "player") return HookResult.Continue;
-            ice.Damage(entity.As<CCSPlayerPawn>(), info);
-            return info.Damage <= 0 ? HookResult.Handled : HookResult.Continue;
+            if (!_live || entity.DesignerName != "player") return HookResult.Continue;
+            if (_festival is { Id: 7 } ice)
+            {
+                ice.Damage(entity.As<CCSPlayerPawn>(), info);
+                if (info.Damage <= 0) return HookResult.Handled;
+            }
+            if (_context is { Playing: true } && !Settled)
+            {
+                foreach (var module in _modules)
+                {
+                    module.Damage(entity.As<CCSPlayerPawn>(), info);
+                    if (info.Damage <= 0) return HookResult.Handled;
+                }
+            }
+            if (CanCredit && info.Damage > 0)
+                _hits[(entity.EntityHandle.Raw, info.Handle)] = new(_journal.Current, RoundEventKind.Damage, ++_eventSequence);
+            return HookResult.Continue;
         });
         RegisterListener<Listeners.OnEntityTakeDamagePost>((entity, info, result) =>
         {
-            if (_festival is { Id: 7 } ice && entity.DesignerName == "player")
+            if (_context is { Playing: true } && !Settled && entity.IsValid && entity.DesignerName == "player")
+                foreach (var module in _modules) module.Damaged(entity.As<CCSPlayerPawn>(), info, result);
+            if (_context is { Playing: true } active && !Settled && _festival?.Recalling != true &&
+                entity.IsValid && entity.DesignerName == "player" &&
+                result is { Handle: not 0, WasDamageSuppressed: false, HealthLost: > 0, HealthBefore: > 0 } &&
+                entity.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() is { IsValid: true } hurt)
+                active.Evidence.Environment(hurt, Math.Min(result.HealthBefore, result.HealthLost),
+                    info.BitsDamageType, info.Inflictor.Value?.DesignerName, active.Origin);
+            if (_hits.Count > 0 && entity.IsValid &&
+                _hits.Remove((entity.EntityHandle.Raw, info.Handle), out var hit) && CanCredit &&
+                result is { Handle: not 0, WasDamageSuppressed: false, HealthLost: > 0, HealthBefore: > 0 } &&
+                info.Attacker.Value is { IsValid: true, DesignerName: "player" } source &&
+                source.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() is { IsValid: true } attacker &&
+                entity.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() is { IsValid: true } victim &&
+                attacker.TeamNum is 2 or 3 && victim.TeamNum is 2 or 3 && attacker.TeamNum != victim.TeamNum)
+            {
+                int lost = Math.Min(result.HealthBefore, result.HealthLost);
+                if (_journal.TryRecord(hit, new(ParticipantId(attacker), lost, ParticipantId(victim))))
+                {
+                    _context?.Honor.Hit(attacker, entity.EntityHandle.Raw, lost);
+                    if (RoundHonor.Eligible(victim) && _context?.Evidence.Row(attacker) is { } dealer)
+                    {
+                        dealer.Damage += lost;
+                        if (Game == 18 && (int)info.HitGroupId is 6 or 7) dealer.Add("legHits");
+                    }
+                }
+            }
+            if (_festival is { Id: 7 } ice && entity.IsValid && entity.DesignerName == "player")
                 ice.FinishIceHit(entity.As<CCSPlayerPawn>(), info, result);
         });
         RegisterEventHandler<EventGrenadeThrown>((e, _) =>
@@ -154,7 +195,29 @@ public sealed partial class ChaosPlugin
         });
         RegisterEventHandler<EventPlayerDeath>((e, _) =>
         {
-            if (e.Userid is { } p) _festival?.Death(p, e.Attacker);
+            if (e.Userid is not { IsValid: true } p) return HookResult.Continue;
+            if (!_live || !_dead.Add(p.EntityHandle.Raw)) return HookResult.Continue;
+            _battleHud.Inspect(p, false);
+            bool score = CanCredit;
+            Relay(e);
+            if (_context is { Playing: true } running && _festival?.Recalling != true && (score || running.Carnival))
+                running.Evidence.Kill(p, e, running.Scripted || _festival?.SpecialHit == true, _festival?.Dark == true);
+            if (score && _context is { } round)
+            {
+                round.Honor.Death(p, e.Attacker, e.Assister);
+                if (e.Attacker is { IsValid: true, TeamNum: 2 or 3 } killer &&
+                    p.TeamNum is 2 or 3 && killer.TeamNum != p.TeamNum)
+                {
+                    _journal.TryRecord(new(_journal.Current, RoundEventKind.Kill, ++_eventSequence),
+                        new(ParticipantId(killer), 1, ParticipantId(p)));
+                    round.Evidence.OriginKill(killer, p, round.Origin);
+                    if (Game == 32 && round.Rebound(p.PlayerPawn.Raw))
+                        round.Bonus(killer, 20, "反弹剑气击杀");
+                }
+                round.Honor.ObserveClutch(Utilities.GetPlayers().Where(other =>
+                    other.IsValid && other.Slot != p.Slot && other.TeamNum is 2 or 3).ToArray());
+            }
+            _festival?.Death(p, e.Attacker);
             return HookResult.Continue;
         }, HookMode.Pre);
         RegisterEventHandler<EventPlayerBlind>((e, _) =>
@@ -167,7 +230,6 @@ public sealed partial class ChaosPlugin
             return HookResult.Continue;
         }, HookMode.Pre);
     }
-    private IReadOnlyList<ChaosRule>? _retained;
     private void EndFestival()
     {
         var old = _festival;
@@ -216,62 +278,31 @@ public sealed partial class ChaosPlugin
             random, tags, countRange: remaining, ensureDisjointNext: id == 5 && !swapping);
     }
 
-    private IReadOnlyList<ChaosRule>? DrawFestival(int round, int scheduled = 0)
+    private void StartFestival(int id, bool swap, bool repeated, IReadOnlySet<string> modifiers, ChaosContext context)
     {
-        RefreshTags();
-        if (_pool == null || (!_exclusive && _budget < 6)) return null;
-        var players = Utilities.GetPlayers().Where(p => p.IsValid && p.TeamNum is 2 or 3).ToArray();
-        bool swap = _swapNext && _held == 0;
-        if (_held == 0) _swapNext = false;
-        int id = swap ? 5 : _held != 0 ? _held : scheduled;
-        var resetLife = LifeService();
-        IReadOnlyList<ChaosRule>? extras = [];
-        bool TryPlan(int candidate)
+        if (id == 5 && !repeated)
+            Assign(Utilities.GetPlayers().Where(p => p.IsValid && !p.IsHLTV && p.TeamNum is 2 or 3).ToArray(), swap);
+        _festival = new Festival(id, _roles, _inventory, LifeService(), _mapData)
         {
-            extras = PlanExtras(_pool, candidate, _exclusive, _budget, _countRange,
-                _previous, _tags, resetLife != null, IsAvailable, Random.Shared, swap);
-            return extras != null;
-        }
-        bool HasMapData(int candidate) => candidate switch
-        {
-            7 => _mapData.Spawns.Length > 0,
-            14 => _mapData.Navigation.Length > 0,
-            _ => true
+            ShotKit = modifiers.Contains("E05") || modifiers.Contains("E07"),
+            Credits = context
         };
-        if (!HasMapData(id)) return null;
-        if (id == 0)
-        {
-            var eligible = Enumerable.Range(1, 16).Where(i =>
-                HasMapData(i) && (Festival.Timed(i) || _tags.Contains("bomb")) && (i != 5 || CanSwap(round, players)));
-            id = _deck.Pick(eligible, Random.Shared, _exclusive ? null : TryPlan);
-        }
-        else if (_held == 0 && !TryPlan(id)) return null;
-        if (id == 5 && _held == 0)
-        {
-            if (!swap && (players.Count(p => p.TeamNum == 2) < 2 || players.Count(p => p.TeamNum == 3) < 2)) return null;
-            Assign(players, swap);
-            _swapNext = !swap;
-        }
-        if (id == 0) return null;
-        var description = id == 7 ? "120 秒，冻结敌人、命中队友解救" : Festival.Timed(id) ? $"{Seconds[id]} 秒团队击杀" : $"狂欢 {Seconds[id]} 秒，归位后爆破";
-        description += "。" + Guides[id];
-        var card = new ChaosRule { Id = $"F{id:00}", Family = "完整玩法", Name = Names[id], Impact = 6, Enabled = true, Summary = Guides[id], Description = description };
-        _festival = new Festival(id, _roles, _inventory, resetLife, _mapData);
         if (id is 1 or 5 or 12)
             _inventory.FestivalBan = (p, def) => _festival is { } f && (id != 5 || f.Tiny(p)) &&
                 (def is >= 43 and <= 48 || RoundInventory.IsFirearm(def) && !(id == 1 && def == 40));
-        try { _festival.Prepare(); }
-        catch { EndFestival(); throw; }
-        if (scheduled != 0) _deck.Reserve(id);
-        if (_held != 0 && _retained != null) return _retained;
-        return [card, .. extras!];
+        _festival.Prepare();
     }
 
     private sealed partial class Festival(int id, Dictionary<ulong, bool> roles, RoundInventory inventory, Action<CCSPlayerController?>? resetLife, IceSpawns.MapData mapData) : IDisposable
     {
+        public required ChaosContext Credits { get; init; }
         public int Id => id;
         public bool Settled => finished;
+        public bool SpecialHit => scripted;
+        public bool Dark => id == 6 && black;
+        public bool Recalling => recall;
         public bool ShotKit;
+        public bool Scoring => timer.IsRunning && !finished && !recall && (Timed(id) || live);
         private bool buying;
         private int revealTick = -1;
         public void Revealed() => revealTick = Server.TickCount;
@@ -311,7 +342,6 @@ public sealed partial class ChaosPlugin
             }
             Buy();
         }
-        public Action? AfterRecall;
         public static bool Timed(int i) => i is 1 or 7 or 9 or 10 or 12;
         private readonly PhaseClock clock = new(Seconds[id]);
         private readonly Stopwatch timer = new();
@@ -510,6 +540,7 @@ public sealed partial class ChaosPlugin
                 motion.Remove(p.EntityHandle.Raw);
                 return;
             }
+            if (state.Waiting) return;
             if (attacker?.TeamNum is 2 or 3 && attacker.TeamNum != p.TeamNum) kills[attacker.TeamNum]++;
             if (id == 16) Reveal(p, State(p));
             state.Origin = Position(p);
@@ -575,6 +606,7 @@ public sealed partial class ChaosPlugin
             finished = true;
             if (id == 7 && roster.MaxBy(p => State(p).Rescues) is { } best && State(best).Rescues > 0)
                 ChaosChat.Global($"救援最多：{best.PlayerName}，共 {State(best).Rescues} 次。");
+            Credits.Evidence.Objective = $"T {kills[2]} : {kills[3]} CT" + (id == 7 ? " · 未冻结人数" : " · 击杀");
             winningSide = CarnivalRules.Winner(kills[2], kills[3]);
             if (winningSide == 0)
             {
@@ -644,6 +676,7 @@ public sealed partial class ChaosPlugin
             if (!Timed(id) && !live && !recall && clock.At(now) != Stage.Carnival)
             {
                 recall = true;
+                Credits.Projectiles.Clear();
                 resetLife?.Invoke(null);
                 if (id == 16) foreach (var p in players) Reveal(p, State(p));
                 ReleaseRedLocks();
@@ -750,7 +783,6 @@ public sealed partial class ChaosPlugin
             ChaosChat.Global($"爆破开始 · 不再复活。{carrier?.PlayerName} 携带 C4，T 安包，CT 阻止或拆包。");
             nextClock = 0;
             RestoreDrops();
-            AfterRecall?.Invoke();
             Set("mp_ignore_round_win_conditions", 0);
             live = true;
             recall = false;

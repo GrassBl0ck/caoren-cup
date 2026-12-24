@@ -50,6 +50,7 @@ const connect = (session: ReturnType<typeof createInitialSession>, playerId: str
     const socket = new FakeSocket(`${playerId}-socket`);
     io.connect(socket);
     socket.data.playerId = playerId;
+    socket.data.desktopHost = session.players[playerId].role === 'Admin';
     return socket;
 };
 

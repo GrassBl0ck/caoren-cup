@@ -20,29 +20,32 @@ public sealed class RandomThirdTests
     [Fact]
     public void Optional_card_weights_do_not_depend_on_retired_cards()
     {
-        var plain = Card(RandomCatalog.Reload);
+        var plain = Card(RandomCatalog.Nuke);
         var heavier = plain with { Key = "weighted-future", DrawWeight = 2 };
         Assert.Equal(plain, RandomThirdRules.WeightedCard([plain, heavier], .30));
         Assert.Equal(heavier, RandomThirdRules.WeightedCard([plain, heavier], .35));
     }
 
     [Fact]
-    public void Duel_seals_effective_levels_without_removing_cards_and_two_domains_cancel()
+    public void Duel_does_not_seal_either_side_or_retrigger_after_a_revive()
     {
-        var domain = Card(RandomCatalog.DuelDomain);
-        var life = Card(RandomCatalog.Hardy);
-        var match = Match(domain, life);
-        Assert.True(match.DebugChange(new("give", "t", domain.Key)).Success);
-        Assert.True(match.DebugChange(new("give", "ct", life.Key)).Success);
-        Assert.Equal("ct", match.SetDuelDomain("t", "ct"));
-        Assert.Null(match.SetDuelDomain("t", "ct"));
-        Assert.Equal(0, match.Level("ct", life.Key));
-        Assert.Contains(match.Owned("ct"), card => card.Key == life.Key);
-        Assert.True(match.DebugChange(new("give", "ct", domain.Key)).Success);
-        Assert.Null(match.SetDuelDomain("t", "ct"));
-        Assert.False(match.IsSealed("ct"));
-        Assert.Equal(1, match.Level("ct", life.Key));
-        Assert.Equal(1, match.Level("t", domain.Key));
+        var duel = new DuelWindow();
+        Assert.True(duel.Enter("t", "ct", true, true, 10));
+        Assert.True(duel.Boosted("t", 10));
+        Assert.True(duel.Boosted("ct", 10));
+        Assert.True(duel.Scan(10));
+        Assert.False(duel.Scan(12.999f));
+        Assert.True(duel.Scan(13));
+        Assert.True(duel.Scan(16));
+        Assert.False(duel.Boosted("ct", 18));
+        duel.Reset();
+        Assert.True(duel.Enter("t", "ct", true, false, 20));
+        Assert.False(duel.Boosted("ct", 20));
+        Assert.True(duel.Scan(20));
+        duel.Leave();
+        Assert.False(duel.Scan(23));
+        Assert.False(duel.Boosted("t", 23));
+        Assert.False(duel.Enter("t", "ct", true, false, 24));
     }
 
     [Fact]
@@ -70,7 +73,7 @@ public sealed class RandomThirdTests
     [Fact]
     public void Ordinary_health_caps_at_500_and_temporary_card_math_stays_exact()
     {
-        Assert.Equal(290, RandomAttributes.MaxHealth(100, true, 5, 6));
+        Assert.Equal(340, RandomAttributes.MaxHealth(100, true, 5, 6));
         Assert.Equal(500, RandomAttributes.MaxHealth(450, true, 5, 6));
         Assert.Equal(80, RandomAttributes.MaxHealth(200, false, 0, ant: true));
         Assert.Equal(16384, RandomThirdRules.HalveUp(32768));
@@ -78,7 +81,9 @@ public sealed class RandomThirdTests
         Assert.Equal(1, RandomThirdRules.HalveUp(1));
         Assert.Equal(25f, RandomThirdRules.OldEraDamage(100, false));
         Assert.Equal(200f, RandomThirdRules.OldEraDamage(500, true));
-        Assert.Equal(0.25f, RandomThirdRules.ArmyReduction(8));
+        Assert.Equal(0.75f, RandomThirdRules.ArmyReduction(8));
+        Assert.Equal(0.30f, RandomThirdRules.ArmyReduction(2, 2));
+        Assert.Equal(0.75f, RandomThirdRules.ArmyReduction(4, 3));
         Assert.Equal(76, RandomThirdRules.PearlHealth(101));
         Assert.Equal(1, RandomThirdRules.PearlHealth(1));
     }

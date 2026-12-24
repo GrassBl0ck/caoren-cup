@@ -7,12 +7,11 @@ import { configuredSecret } from '../game-constants';
 import { createInitialSession } from '../session-manager';
 import { GamePhase } from '../types';
 import { registerGameModeRoutes } from './game-mode-routes';
-import { registerMatchOptionsRoutes } from './match-options-routes';
 import { registerMatchAdminSessions } from './match-admin-session';
 
 function fixture() {
     const room = createInitialSession();
-    room.players.host = { playerId: 'host', role: 'Admin', name: 'Host', isReady: true };
+    room.players.host = { playerId: 'host', identityId: 'host-account', role: 'Admin', name: 'Host', isReady: true };
     room.players.member = { playerId: 'member', role: 'Player', name: 'Player', isReady: true };
     const connections = new Map<string, EventEmitter>();
     const io = Object.assign(new EventEmitter(), { sockets: { sockets: connections } });
@@ -20,7 +19,7 @@ function fixture() {
         (identity, session) => identity === 'host-account' && session === 'current-session');
     function connect(id: string, playerId: string) {
         const socket = Object.assign(new EventEmitter(), {
-            id, data: { playerId, identityId: '', playerCenterSessionId: '' },
+            id, data: { playerId, desktopHost: true, identityId: 'host-account', playerCenterSessionId: 'current-session' },
         });
         connections.set(id, socket);
         io.emit('connection', socket);
@@ -60,7 +59,6 @@ test('match changes use the live admin connection and reject unauthenticated or 
         notify: () => { effects++; }, broadcastState: () => { effects++; },
     };
     registerGameModeRoutes(app as unknown as Express, { ...deps, waitForModeCommand: () => ({ success: true, message: '' }) });
-    registerMatchOptionsRoutes(app as unknown as Express, deps);
     const initial = structuredClone(f.room.matchOptions);
     let status = 200;
     let result: any;
@@ -119,10 +117,10 @@ test('match changes use the live admin connection and reject unauthenticated or 
     f.room.matchOptions.matchMode = 'duel';
     for (const handle of handlers.values()) {
         status = 200;
-        handle(request(f.proof(host), { gameModeId: 'competitive' }), res);
+        handle(request(f.proof(host), { gameModeId: 'rush' }), res);
         assert.equal(status, 200);
     }
-    assert.deepEqual(commands, ['GAME_MODE_SELECT', 'GAME_MODE_START', 'GAME_MODE_STOP']);
+    assert.deepEqual(commands, ['GAME_MODE_SELECT', 'GAME_MODE_SELECT', 'GAME_MODE_START', 'GAME_MODE_STOP']);
     assert.ok(effects > 0);
 });
 
@@ -137,7 +135,10 @@ test('match authorization follows room, role, host account session and connectio
     f.room.sessionId = 'next-room';
     assert.equal(f.authorize(initial), false);
 
-    f.room.desktopFormalRoom = true;
+    socket.data.desktopHost = false;
+    assert.equal(f.proof(socket), null);
+    socket.data.desktopHost = true;
+    delete f.room.players.host.identityId;
     assert.equal(f.proof(socket), null);
     f.room.players.host.identityId = 'host-account';
     socket.data.identityId = 'host-account';

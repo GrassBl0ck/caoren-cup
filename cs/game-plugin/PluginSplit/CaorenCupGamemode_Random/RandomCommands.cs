@@ -12,9 +12,7 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!Participant(player)) return;
         TrackIdentity(player!);
-        var award = _match.AwardPerformance(Id(player!), kind, eventId);
-        if (award.Awarded == 0 || player!.IsBot) return;
-        CaorenCupChat.PrintToChat(player, $"本次获得{award.Awarded}张强化券，本回合表现奖励剩余{4 - award.RoundPerformanceTotal}张。");
+        _match.AwardPerformance(Id(player!), kind, eventId);
     }
 
     public GameModeResult SetLock(CCSPlayerController player, string key, long revision) => PlayerAction(player,
@@ -29,22 +27,87 @@ public sealed partial class CaorenCupRandomPlugin
 
     private GameModeResult ApplyDebug(RandomDebugRequest request)
     {
+        if (!IsRunning || !_match.RoundOpen) return GameModeResult.Fail("请在随机乱斗回合中操作。");
+        request = request with { Operation = request.Operation.ToLowerInvariant() };
+        if (request.TargetKey == "@all")
+        {
+            if (request.ExpectedRevision != _match.Round) return GameModeResult.Fail("回合已更新，请重新选择。");
+            if (request.Operation == "disable")
+            {
+                var ban = _match.ScheduleCardBan(request.BuffKey);
+                if (ban.Success) AnnounceIntervention(ban.Message);
+                return ban;
+            }
+            var recipients = Utilities.GetPlayers().Where(p => Participant(p) &&
+                p.Connected == PlayerConnectedState.Connected).OrderBy(p => p.IsBot).ThenBy(p => p.Slot).ToArray();
+            foreach (var p in recipients) TrackIdentity(p);
+            var distribution = _match.Distribute(request, recipients.Select(Id).ToArray(), out var changed);
+            if (!distribution.Success) return distribution;
+            AnnounceIntervention(distribution.Message);
+            if (request.Operation == "give")
+                RefreshDebugTargets(request, recipients.Where(p => changed.Contains(Id(p))));
+            return distribution;
+        }
+
         var target = Utilities.GetPlayers().FirstOrDefault(player => Participant(player) && Id(player) == request.TargetKey &&
             player.Connected == PlayerConnectedState.Connected);
         if (target is null) return GameModeResult.Fail("目标已离线或离开参赛队伍，请重新选择。");
         TrackIdentity(target);
-        if (string.Equals(request.Operation, "trigger", StringComparison.OrdinalIgnoreCase))
-            return RunManualTest(target, request);
-        var result = _match.DebugChange(request);
+        if (request.Operation == "trigger") return RunManualTest(target, request);
+        var result = _match.DebugChange(request, request.Operation == "reset" && !request.TeamScope &&
+            HasEngineUsage(target, request.BuffKey));
         if (!result.Success) return result;
-        SyncVisualReservations();
-        if (request.Operation == "reset" && !request.TeamScope) ResetPassiveUsage(target, request.BuffKey);
-        ApplyPawnAttributes(target);
-        if (request.Operation is "give" or "set") GiveRoundSupplies(target, request.BuffKey);
-        var card = RandomCatalog.Find(request.BuffKey);
-        var scope = request.TeamScope || card?.Scope == "团队" ? $"{target.Team}全队" : target.PlayerName;
-        CaorenCupChat.PrintToChatAll($"\x02随机乱斗测试已应用于 {scope}。{result.Message}\x01");
+        bool team = request.TeamScope || RandomCatalog.Find(request.BuffKey)?.Scope == "团队";
+        var scope = team ? (target.TeamNum == 2 ? "T 全队" : "CT 全队") : target.PlayerName;
+        AnnounceIntervention($"{scope}：{result.Message}立即生效。");
+        if (request.Operation != "coupons")
+            RefreshDebugTargets(request, team
+                ? Utilities.GetPlayers().Where(p => Participant(p) && p.TeamNum == target.TeamNum)
+                : [target]);
         return result;
+    }
+
+    private void AnnounceIntervention(string text)
+    {
+        _book.MarkIntervention();
+        EntertainmentNotice.Global(text);
+    }
+
+    private bool HasEngineUsage(CCSPlayerController player, string key)
+    {
+        string id = Id(player);
+        var raw = player.PlayerPawn.Raw;
+        float now = Server.CurrentTime;
+        bool Matches(string card) => (key.Length == 0 || key == card) && _match.Level(id, card) > 0;
+        return Matches(ReferenceBuffs.Respawn) && _referenceRespawnCooldown.GetValueOrDefault(id) > now ||
+            Matches(ReferenceBuffs.Rocket) && _rocketFuel.GetValueOrDefault(id) is { Remaining: < 1.5f } ||
+            Matches(ReferenceBuffs.StableArmor) && _shields.TryGetValue(id, out var entry) &&
+                entry.Shield.Remaining < RandomReferenceRules.ShieldCapacity(entry.Level) ||
+            Matches(RandomCatalog.PistolMaster) && _pistolReady.GetValueOrDefault(id) > now ||
+            Matches(RandomCatalog.KnifeAccel) && _knifeBoost.TryGetValue(raw, out var knife) && knife.Until > now ||
+            Matches(ReferenceBuffs.TimedGrenade) && _referenceGrenadeDue.ContainsKey(raw) ||
+            Matches("smoke_regen") && _passives.TryGetValue(id, out var state) && state.NextSmokeHeal > now ||
+            Matches("time_resist") && _combatSeconds.GetValueOrDefault(id) > 0;
+    }
+
+    private void RefreshDebugTargets(RandomDebugRequest request, IEnumerable<CCSPlayerController> affected)
+    {
+        if (request.BuffKey == RandomCatalog.BlindMonk || request.Operation == "clear") RefreshListeners();
+        SyncVisualReservations();
+        var card = RandomCatalog.Find(request.BuffKey);
+        foreach (var target in affected)
+        {
+            if (!request.TeamScope && card?.Scope != "团队")
+            {
+                if (request.Operation == "reset") ResetPassiveUsage(target, request.BuffKey);
+                if (request.Operation == "remove" && request.BuffKey != ReferenceBuffs.Respawn)
+                    ResetReferenceUsage(target, request.BuffKey);
+                if (request.Operation == "clear") ClearReferenceLife(target, newLife: false);
+            }
+            ApplyPawnAttributes(target);
+            if (request.Operation is "give" or "set") GiveRoundSupplies(target, request.BuffKey);
+            if (card?.Active == true || request.Operation == "clear") AnnounceSkillBindings(target);
+        }
     }
 
     private void DebugCommand(CCSPlayerController? administrator, CommandInfo command)
@@ -54,6 +117,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (command.ArgCount < 2 || command.GetArg(1) == "help")
         {
             CaorenCupChat.Reply(administrator, "/rbdebug list | give/set <玩家> <卡牌> [等级] | remove/reset <玩家> [卡牌] | clear <玩家> [team]");
+            CaorenCupChat.Reply(administrator, "/rbdebug coupons <玩家> <增减券数>；全员发放和紧急禁牌请用 /ca。");
             CaorenCupChat.Reply(administrator, "/rbdebug trigger <玩家> <卡牌>：试放主动技能、执行被动效果或准备实测。");
             CaorenCupChat.Reply(administrator, "玩家可用@me（自己）、完整名字、SteamID、bot会话标识或#用户编号，卡牌可用编号、名称或内部键。team明确影响全队。");
             return;
@@ -78,6 +142,16 @@ public sealed partial class CaorenCupRandomPlugin
             var pawn = target.PlayerPawn.Value;
             CaorenCupChat.Reply(administrator, $"{target.PlayerName} · 强化券{view?.Coupons ?? 0} · 生命{pawn?.Health}/{pawn?.MaxHealth} · 护甲{pawn?.ArmorValue}");
             CaorenCupChat.Reply(administrator, string.Join("、", view?.Owned.Select(card => $"{card.Name}{card.Level}级") ?? []));
+            return;
+        }
+        if (command.GetArg(1).Equals("coupons", StringComparison.OrdinalIgnoreCase))
+        {
+            if (command.ArgCount != 4 || !int.TryParse(command.GetArg(3), out var delta))
+            {
+                CaorenCupChat.Reply(administrator, "/rbdebug coupons <玩家> <增减券数>");
+                return;
+            }
+            CaorenCupChat.Reply(administrator, ApplyDebug(new("coupons", Id(targets[0]), "", delta)).Message);
             return;
         }
         var argument = command.ArgCount > 3 ? command.GetArg(3) : "";

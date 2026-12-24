@@ -35,9 +35,7 @@ public sealed partial class CaorenCupPlugin
     private bool _practiceGodEnabled;
     private bool _practiceImpactsEnabled = true;
     private bool _practiceTrajectoryEnabled = true;
-    private string? _lastAbilityRuntimeStartKey;
-    private string _currentMatchController = "matchzy";
-    private string? _currentWebPhase;
+    private string _currentMatchController = string.Empty;
     private bool _webMatchRuntimeEnabled;
     private readonly object _practiceAuthorityOwner = new();
     private ICaorenCupGameModeRuntime? _practiceModes;
@@ -53,6 +51,7 @@ public sealed partial class CaorenCupPlugin
     private void ReleasePracticeAuthorityIfIdle()
     {
         if (_practiceRuntime?.RequiresAuthority == true || !CaorenCupMatchAuthority.IsOwnedBy(_practiceAuthorityOwner)) return;
+        CaorenCupPracticeState.EnterSleep();
         CaorenCupMatchAuthority.Release(_practiceAuthorityOwner);
         _practiceModes?.ResumeWaitingAfterHostedMatch(_previousWaitingMode);
         _practiceModes = null;
@@ -83,8 +82,7 @@ public sealed partial class CaorenCupPlugin
         var text = (command.GetArg(1) ?? string.Empty).Trim();
         if (!text.StartsWith('.')
             || CoreConfig.PublicChatTrigger.Contains(".") || CoreConfig.SilentChatTrigger.Contains(".")
-            || MatchCommandParser.Parse(text).Command is not { Kind: MatchCommandKind.Ready or MatchCommandKind.Unready } parsed
-            || MatchRuntimeOwnership.IsMatchZyLoaded)
+            || MatchCommandParser.Parse(text).Command is not { Kind: MatchCommandKind.Ready or MatchCommandKind.Unready } parsed)
             return HookResult.Continue;
 
         HandleMatchCommand(player, parsed);
@@ -122,7 +120,11 @@ public sealed partial class CaorenCupPlugin
         CommandInfo command,
         ParsedPracticeCommand parsed)
     {
-        if (parsed.Kind != PracticeCommandKind.Stop && (!_config.CaorenMatchRuntimeEnabled || MatchRuntimeOwnership.IsMatchZyLoaded)) { ReplyToPlayer(player,"[草人杯] 自有练习模式未启用，或 MatchZy 仍加载；请先在独立实例停用 MatchZy 并完整重启。");return; }
+        if (parsed.Kind != PracticeCommandKind.Stop && !_config.CaorenMatchRuntimeEnabled)
+        {
+            ReplyToPlayer(player, "[草台杯] 练习模式未启用。");
+            return;
+        }
         if (_practiceRuntime is null)
         {
             ReplyToPlayer(player, "[草人杯] 练习运行时尚未初始化。");
@@ -203,6 +205,7 @@ public sealed partial class CaorenCupPlugin
                 result = new(false, "UNKNOWN_PRACTICE_COMMAND");
                 break;
         }
+        if (_practiceRuntime.RequiresAuthority) CaorenCupPracticeState.EnterPractice();
         ReleasePracticeAuthorityIfIdle();
         if (result.Ok && isAdmin && parsed.Kind is not (PracticeCommandKind.Last or PracticeCommandKind.SaveLineup or PracticeCommandKind.LoadLineup or PracticeCommandKind.DeleteLineup))
             PrintToAllPlayers($"[草人杯] 练习设置已生效：{parsed.Kind}（{result.Code}）。");
@@ -295,12 +298,6 @@ public sealed partial class CaorenCupPlugin
 
     private void HandleMatchCommand(CCSPlayerController? player, ParsedMatchCommand parsed)
     {
-        // Core intercepts its own live matches before this callback. Leave MatchZy's pause commands
-        // to MatchZy even if the local bridge compatibility switch was enabled.
-        if (parsed.Kind is MatchCommandKind.Pause or MatchCommandKind.TechnicalPause or MatchCommandKind.TacticalPause
-                or MatchCommandKind.Unpause or MatchCommandKind.ForcePause or MatchCommandKind.ForceUnpause
-            && MatchRuntimeOwnership.IsMatchZyLoaded)
-            return;
         if (_matchRuntimeBridge is null)
         {
             ReplyToPlayer(player, "[草人杯] 比赛运行时尚未初始化。");
@@ -452,8 +449,7 @@ public sealed partial class CaorenCupPlugin
     {
         if (!RuntimeOwnsMatch || _matchRuntimeBridge is null) return new(false, "FEATURE_DISABLED", "当前未启用草人杯自有比赛运行时，该命令不能控制当前比赛。");
         if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,
-            CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive,
-            ManagedCvarScope.ReadCurrentValue("matchzy_autostart_mode"),MatchRuntimeOwnership.IsMatchZyLoaded))
+            CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive))
             return new(false,"CONTROLLER_CONFLICT");
         if (!_matchRuntimeBridge.RequiresAuthority)
             return new(false, "CONTROLLER_CONFLICT", "当前没有由正式比赛控制器管理的比赛。");
@@ -532,8 +528,6 @@ public sealed partial class CaorenCupPlugin
                 : CsTeam.Terrorist;
         }
         _teamLockEnabled = _teamAssignments.Count > 0;
-        _teamAssignmentsValidFromRound = 0;
-        _teamAssignmentsValidUntilRound = 0;
         Server.NextFrame(() =>
         {
             if (!_isUnloading) EnforceTeamAssignments();
@@ -836,7 +830,6 @@ public sealed partial class CaorenCupPlugin
                     ack.ContentDigest,
                     Math.Max(1, _matchRuntimeBridge?.Snapshot.RuntimeEpoch ?? 1),
                     $"round-{Math.Max(1, _currentRound)}");
-                TryStartConfirmedAbilityRuntime();
             }
             _ = PostAbilitySyncFinalAckAsync(ack);
         }
@@ -849,37 +842,18 @@ public sealed partial class CaorenCupPlugin
     private void OnAbilityRuntimeReadyCommand(CCSPlayerController? player, CommandInfo info)
     {
         if (player is not null) return;
-        if (player is not null) return;
         if (AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(
                 _confirmedAbilityRuntimeIdentity,
                 _matchRuntimeBridge?.Snapshot,
                 _currentMatchController))
         {
             DispatchCaorenAbilityRoundStart(firstRound: true);
-            return;
         }
-        TryStartConfirmedAbilityRuntime(force: true);
-    }
-
-    private void TryStartConfirmedAbilityRuntime(bool force = false)
-    {
-        var identity = _confirmedAbilityRuntimeIdentity;
-        if (identity is null
-            || string.Equals(_currentMatchController, "caoren", StringComparison.OrdinalIgnoreCase)
-            || !string.Equals(_currentWebPhase, "LiveGame", StringComparison.Ordinal)
-            || !string.Equals(identity.MatchId, _currentMatchId, StringComparison.Ordinal)
-            || IsServerWarmup()) return;
-        var current = identity with { RoundKey = $"round-{Math.Max(1, _currentRound)}" };
-        var key = $"{current.MatchId}|{current.Revision}|{current.ContentDigest}|{current.RoundKey}";
-        if (!force && string.Equals(key, _lastAbilityRuntimeStartKey, StringComparison.Ordinal)) return;
-        Server.ExecuteCommand($"{AbilityRuntimeProtocol.StartCommandName} {AbilitySyncProtocol.Encode(current)}");
-        _lastAbilityRuntimeStartKey = key;
     }
 
     private void ResetEntertainmentAbilitySyncState(string? matchId)
     {
         _confirmedAbilityRuntimeIdentity = null;
-        _lastAbilityRuntimeStartKey = null;
         try
         {
             if (string.IsNullOrWhiteSpace(matchId))
@@ -976,8 +950,7 @@ public sealed partial class CaorenCupPlugin
             return;
         }
         if (!RuntimeOwnsMatch || _matchRuntimeBridge is null || command.Payload.ValueKind != JsonValueKind.Object) return;
-        var matchZyAutoStart=ManagedCvarScope.ReadCurrentValue("matchzy_autostart_mode");
-        if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive,matchZyAutoStart,MatchRuntimeOwnership.IsMatchZyLoaded)) {
+        if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive)) {
             Logger.LogWarning("Rejecting formal match command due to a match controller conflict.");
             return;
         }
@@ -1044,7 +1017,6 @@ public sealed partial class CaorenCupPlugin
     {
         if (_matchRuntimeBridge?.RequiresAuthority != true) return false;
         if (!RuntimeOwnsMatch || _matchRuntimeBridge.PendingCleanup) return true;
-        if (MatchRuntimeOwnership.IsMatchZyLoaded) return true;
         var first=_matchRuntimeBridge.Snapshot.Stage==MatchStage.GoingLive;
         var warmup = IsServerWarmup();
         if (first && !warmup) ResetLiveMatchStats(0);
@@ -1070,7 +1042,7 @@ public sealed partial class CaorenCupPlugin
     {
         if (_matchRuntimeBridge?.RequiresAuthority != true) return false;
         if (!RuntimeOwnsMatch || _matchRuntimeBridge.PendingCleanup) return true;
-        if (MatchRuntimeOwnership.IsMatchZyLoaded || winner is not ("CT" or "T")) return true;
+        if (winner is not ("CT" or "T")) return true;
         var result=_matchRuntimeBridge.OnNativeRoundEnd(winner=="CT"?EngineSide.CounterTerrorist:EngineSide.Terrorist,
             JsonSerializer.SerializeToElement(BuildLivePlayers(), _jsonOptions));
         if (!result.Ok) return true;
@@ -1086,7 +1058,7 @@ public sealed partial class CaorenCupPlugin
             || state?.MatchRuntime is not { Stage: not MatchStage.Disabled and not MatchStage.Completed and not MatchStage.Aborted } snapshot
             || state.MatchRuntimeDefinition.ValueKind != JsonValueKind.Object) return;
         if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,
-            CaorenCupPracticeState.IsPracticeActive,ManagedCvarScope.ReadCurrentValue("matchzy_autostart_mode"),MatchRuntimeOwnership.IsMatchZyLoaded)) return;
+            CaorenCupPracticeState.IsPracticeActive)) return;
         if (_practiceRuntime?.RequiresAuthority == true) return;
         var result = _matchRuntimeBridge.RecoverFromWeb(state.MatchRuntimeDefinition, snapshot, state.MatchRestorePoints);
         if (!result.Ok) return;

@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(0 25)">
+<g transform="scale(1.48 1.48)">
+<path fill="#edeee8" d="M-81 65L-66 23L-21 4L21 4L66 23L81 65Z"/>
+<g transform="translate(0 -29)">
+<g transform="scale(1.32 1.32)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#152027" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+<path fill="#152027" d="M-48 21L-29 65L-14 65L-29 16Z"/>
+<path fill="#152027" d="M48 21L29 65L14 65L29 16Z"/>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M0 -64L25 -101L63 -101"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M57.644 -100L71.383 -100"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M51.267 -93.32L57.52 -85.479"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M43.336 -88.59L40.278 -75.195"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M38.242 -96.293L29.206 -91.941"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M35.395 -105.078L23.017 -111.039"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M44.039 -108.329L41.807 -118.108"/>
+<path fill="none" stroke="#edeee8" stroke-width="2.417" stroke-linecap="butt" stroke-linejoin="miter" d="M53.237 -109.15L61.803 -119.892"/>
+<g transform="translate(-17 52.21)">
+<g transform="scale(5.3 5.3)">
+<path fill="none" stroke="#152027" stroke-width="1.6" d="M0 0H5V4H0V9H5"/>
+<g transform="translate(7.4 0)">
+</g>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-119.276 -32.725L-101.992 -26.533"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-128.241 -28.141L-121.481 -16.568"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-136.638 -22.584L-139.734 -4.487"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-142.709 -30.617L-152.932 -21.95"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-149.64 -37.921L-168 -37.828"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-142.783 -45.294L-153.094 -53.857"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-136.794 -53.388L-140.074 -71.453"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-128.342 -47.916L-121.699 -59.557"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M-119.33 -43.424L-102.11 -49.79"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M148.724 -32.725L166.008 -26.533"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M139.759 -28.141L146.519 -16.568"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M131.362 -22.584L128.266 -4.487"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M125.291 -30.617L115.068 -21.95"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M118.36 -37.921L100 -37.828"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M125.217 -45.294L114.906 -53.857"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M131.206 -53.388L127.926 -71.453"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M139.658 -47.916L146.301 -59.557"/>
+<path fill="none" stroke="#edeee8" stroke-width="3.23" stroke-linecap="butt" stroke-linejoin="miter" d="M148.67 -43.424L165.89 -49.79"/>
+</g>
+</g>
+</svg>

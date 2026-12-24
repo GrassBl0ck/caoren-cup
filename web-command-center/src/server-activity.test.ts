@@ -47,9 +47,7 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     const folder = await mkdtemp(path.join(tmpdir(), 'quick-play-'));
     t.after(() => rm(folder, { recursive: true, force: true }));
     const quickPlay = new QuickPlayAccess(path.join(folder, 'quick-play.json'));
-    registerGameCodeLogin(app, { on: noChange } as unknown as Parameters<typeof registerGameCodeLogin>[1], {
-        broadcastState: noChange, quickPlay,
-    });
+    registerGameCodeLogin(app, { quickPlay });
     const http = createServer(app).listen(0, '127.0.0.1');
     await once(http, 'listening');
     t.after(() => new Promise<void>(resolve => {

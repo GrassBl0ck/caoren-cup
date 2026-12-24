@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { validPool, poolNotice } from './entertainment-options';
 import {
   GAME_MODE_MANIFESTS,
   normalizeGameModeId,
@@ -112,4 +114,22 @@ test('infection is advertised only by a loaded provider and has no web-scored ma
   const rules = getGameModeRoundRules('infection', { gameModeCvarOverrides });
   assert.equal(rules.halftimeEnabled, false);
   assert.deepEqual(getRoundOutcome(rules, 60, 0, 60), { finished: false, winner: null });
+});
+
+test('all field guide entries are accepted by the matching server pool', () => {
+  const js = readFileSync('public/js/entertainment-catalog.js', 'utf8');
+  const catalog: {
+    cards: Array<{ key: string; quality: string }>;
+    games: Array<{ id: string }>;
+    modifiers: Array<{ id: string }>;
+  } = JSON.parse(js.slice(js.indexOf('{'), js.lastIndexOf('}') + 1));
+  const { cards, games, modifiers } = catalog;
+  assert.deepEqual([cards.length, games.length, modifiers.length], [71, 42, 56]);
+  const keys = cards.map(card => card.key).join('.');
+  assert.ok(validPool('css_random_cards', keys));
+  assert.equal(poolNotice(keys), undefined);
+  const noBlue = cards.filter(card => card.quality !== 'B').map(card => card.key).join('.');
+  assert.match(poolNotice(noBlue) ?? '', /取消首蓝保底/);
+  assert.ok(validPool('css_chaos_games', games.map(game => game.id).join('.')));
+  assert.ok(validPool('css_chaos_mods', modifiers.map(mod => mod.id).join('.')));
 });

@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L-113 -67L-29 -125Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-10 -4L-113 -67"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L-29 -125L73 -96Z"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L73 -96L124 -13Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-10 -4L73 -96"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L124 -13L84 95Z"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L84 95L-33 127Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-10 -4L84 95"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L-33 127L-125 55Z"/>
+</g>
+</g>
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M0 0L-125 55L-113 -67Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-10 -4L-125 55"/>
+</g>
+</g>
+<g transform="translate(0 17)">
+<g transform="scale(0.96 0.96)">
+<g transform="translate(3 -64)">
+<g transform="rotate(3.438)">
+<g transform="scale(0.7 0.7)">
+<path fill="#152027" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#edeee8" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+</g>
+<path fill="#152027" d="M-15 -48L11 -45L18 -22L8 13L-33 6L-34 -24Z"/>
+<path fill="#152027" d="M-29 -43L-39 -43L-50 -10L-38 -3Z"/>
+<path fill="#152027" d="M-19 3L22 23L14 54L33 63L29 73L-3 66L0 34L-27 22Z"/>
+<path fill="#152027" d="M-13 9L-29 34L-65 54L-71 67L-83 67L-80 37L-46 16L-34 2Z"/>
+<path fill="none" stroke="#152027" stroke-width="15" stroke-linecap="butt" stroke-linejoin="miter" d="M-7 -40L10 -11L39 -29"/>
+<path fill="none" stroke="#152027" stroke-width="12" stroke-linecap="butt" stroke-linejoin="miter" d="M10 -36L24 -16L49 -36"/>
+<path fill="#152027" d="M12 -42L59 -42L62 -38L91 -38L91 -32L57 -31L53 -28L45 -28L52 -14L40 -12L34 -28L14 -30Z"/>
+<path fill="none" stroke="#edeee8" stroke-width="4" stroke-linecap="butt" stroke-linejoin="miter" d="M-31 -5L-5 -1"/>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M-183.95 -12L-133.96 -12"/>
+</g>
+</g>
+</svg>

@@ -171,7 +171,7 @@ public sealed class AbilityRuntimeBridgeProtocolTests
             8, 7, 15, 0, 0, EngineSide.Terrorist, false, "match-1:7:round-16", 20);
 
         Assert.True(AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(confirmed, snapshot, "caoren"));
-        Assert.False(AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(confirmed, snapshot, "matchzy"));
+        Assert.False(AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(confirmed, snapshot, "unknown"));
         Assert.False(AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(
             confirmed,
             snapshot with { CurrentRoundKey = null },

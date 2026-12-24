@@ -12,7 +12,7 @@ public sealed partial class CaorenCupRandomPlugin
     private const string ReferenceWallModel = "models/props/de_dust/hr_dust/dust_crates/dust_crate_style_01_32x32x64.vmdl";
     private sealed record ReferenceConstruct(CHandle<CDynamicProp> Handle, uint Owner, float Until);
     private sealed record ChargeChicken(CHandle<CChicken> Handle, CHandle<CCSPlayerController> Source,
-        uint OwnerPawn, byte Side, float Until);
+        byte Side, float Until);
     private readonly Dictionary<uint, float> _referenceWallPrepared = [];
     private readonly List<ReferenceConstruct> _referenceWalls = [];
     private readonly List<ChargeChicken> _referenceCharges = [];
@@ -107,7 +107,8 @@ public sealed partial class CaorenCupRandomPlugin
                 keys.SetInt("solid", 6);
                 prop.DispatchSpawn(keys);
                 prop.Teleport(point, new QAngle(0, degrees, 0), null);
-                prop.TakesDamage = false;
+                prop.MaxHealth = prop.Health = RandomReferenceRules.Tier(level, 100, 150, 200);
+                prop.TakesDamage = true;
                 if (prop.Collision.SolidType == SolidType_t.SOLID_NONE) return false;
                 var from = new Vector(point.X - 28 * facingX, point.Y - 28 * facingY, point.Z + 32);
                 var to = new Vector(point.X + 28 * facingX, point.Y + 28 * facingY, point.Z + 32);
@@ -134,6 +135,31 @@ public sealed partial class CaorenCupRandomPlugin
         }
     }
 
+    private bool DamageWall(uint raw, float damage)
+    {
+        if (_referenceWalls.Count == 0 || !float.IsFinite(damage) || damage <= 0) return false;
+        foreach (var part in _referenceWalls)
+        {
+            if (part.Handle.Raw != raw || part.Handle.Value is not { IsValid: true } prop) continue;
+            var loss = Math.Max(1, (int)MathF.Ceiling(Math.Min(prop.MaxHealth, damage)));
+            prop.Health = Math.Max(0, prop.Health - loss);
+            Utilities.SetStateChanged(prop, "CBaseEntity", "m_iHealth");
+            if (prop.Health == 0)
+            {
+                prop.TakesDamage = false;
+                prop.AddEntityIOEvent("Kill", delay: 0);
+            }
+            else
+            {
+                var shade = 95 + 160 * prop.Health / prop.MaxHealth;
+                prop.Render = System.Drawing.Color.FromArgb(255, shade, shade, shade);
+                Utilities.SetStateChanged(prop, "CBaseModelEntity", "m_clrRender");
+            }
+            return true;
+        }
+        return false;
+    }
+
     private void TrackReferenceChicken(CEntityInstance entity)
     {
         if (entity.DesignerName == "chicken") _referenceChickenIndices[(int)entity.Index] = entity.EntityHandle.Raw;
@@ -151,7 +177,10 @@ public sealed partial class CaorenCupRandomPlugin
         if (!_referenceCountedChickens.Add(raw)) return HookResult.Continue;
         var attacker = Utilities.GetPlayerFromUserid(e.Attacker);
         if (Participant(attacker) && attacker!.PawnIsAlive && _match.AddGrowth(Id(attacker), ReferenceBuffs.ChickenGrowth))
+        {
             ApplyPawnAttributes(attacker);
+            if (Capturing && PlayingHuman(attacker)) _match.RecordChickenLayer(Id(attacker));
+        }
         return HookResult.Continue;
     }
 
@@ -175,6 +204,11 @@ public sealed partial class CaorenCupRandomPlugin
         try
         {
             chicken.DispatchSpawn();
+            if (summoned)
+            {
+                chicken.Render = System.Drawing.Color.OrangeRed;
+                Utilities.SetStateChanged(chicken, "CBaseModelEntity", "m_clrRender");
+            }
             chicken.Teleport(at, null, new Vector(0, 0, 0));
             return chicken;
         }
@@ -198,8 +232,9 @@ public sealed partial class CaorenCupRandomPlugin
             var at = new Vector(origin.X + 36 * MathF.Cos(angle), origin.Y + 36 * MathF.Sin(angle), origin.Z);
             if (ReferenceChickenLanding(at, pawn) is not { } ground ||
                 CreateReferenceChicken(ground, summoned: true) is not { } chicken) continue;
+            if (Capturing) _match.Combat(Id(owner), "summons", card: ReferenceBuffs.ChickenCharge);
             _referenceCharges.Add(new(new(chicken.EntityHandle.Raw), new(owner.EntityHandle.Raw),
-                pawn.EntityHandle.Raw, owner.TeamNum, Server.CurrentTime + 16));
+                owner.TeamNum, Server.CurrentTime + 16));
             result = true;
         }
         return result;
@@ -222,20 +257,22 @@ public sealed partial class CaorenCupRandomPlugin
         for (var i = _referenceWalls.Count - 1; i >= 0; i--)
         {
             var construct = _referenceWalls[i];
-            if (now < construct.Until && players.Any(owner => owner.PawnIsAlive && owner.PlayerPawn.Raw == construct.Owner &&
-                _match.Level(Id(owner), ReferenceBuffs.EarthWall) > 0))
+            if (now < construct.Until && construct.Handle.Value is { IsValid: true, Health: > 0 } &&
+                players.Any(owner => owner.PawnIsAlive && owner.PlayerPawn.Raw == construct.Owner &&
+                    _match.Level(Id(owner), ReferenceBuffs.EarthWall) > 0))
                 continue;
-            _visuals.End(construct.Owner, ReferenceBuffs.EarthWall);
             if (construct.Handle.Value is { IsValid: true } prop) prop.Remove();
             _referenceWalls.RemoveAt(i);
+            if (!_referenceWalls.Any(part => part.Owner == construct.Owner))
+                _visuals.End(construct.Owner, ReferenceBuffs.EarthWall);
         }
 
         for (var i = _referenceCharges.Count - 1; i >= 0; i--)
         {
             var charge = _referenceCharges[i];
             if (charge.Handle.Value is not { IsValid: true, Health: > 0, AbsOrigin: { } at } chicken ||
-                charge.Source.Value is not { IsValid: true, PawnIsAlive: true } owner || now >= charge.Until ||
-                owner.TeamNum != charge.Side || owner.PlayerPawn.Raw != charge.OwnerPawn ||
+                charge.Source.Value is not { IsValid: true } owner || now >= charge.Until ||
+                owner.TeamNum != charge.Side ||
                 _match.Level(Id(owner), ReferenceBuffs.ChickenCharge) == 0)
             {
                 if (charge.Handle.Value is { IsValid: true } invalid) invalid.Remove();
@@ -270,6 +307,7 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void ExplodeReferenceChicken(CCSPlayerController owner, Vector at, CCSPlayerController[] players)
     {
+        if (Capturing) _match.Combat(Id(owner), "blasts", card: ReferenceBuffs.ChickenCharge);
         ShowReferenceBlast(at);
         foreach (var target in players)
         {
@@ -278,7 +316,7 @@ public sealed partial class CaorenCupRandomPlugin
             var trace = Trace.TraceEndShape(new(at.X, at.Y, at.Z + 12), new(feet.X, feet.Y, feet.Z + 24),
                 owner.PlayerPawn.Value);
             if (!trace.IsAllSolid && (trace.Fraction >= .98f || trace.HitEntity()?.EntityHandle.Raw == pawn.EntityHandle.Raw))
-                DealBuffDamage(owner, pawn, 18);
+                DealBuffDamage(owner, pawn, 18, card: ReferenceBuffs.ChickenCharge);
         }
     }
 
@@ -337,11 +375,11 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!IsRunning || !_match.RoundOpen || ReferenceSplitWeapon(entity.DesignerName) is not { } weapon) return;
         var handle = new CHandle<CBaseCSGrenadeProjectile>(entity.EntityHandle.Raw);
-        var round = _match.Round;
+        var round = _match.RoundId;
         var tick = Server.TickCount;
         Server.NextWorldUpdate(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || _generatedProjectiles.ContainsKey(handle.Raw) ||
+            if (!IsRunning || !_match.RoundOpen || _match.RoundId != round || _generatedProjectiles.ContainsKey(handle.Raw) ||
                 handle.Value is not { IsValid: true } original || Controller(original.Thrower.Value) is not { PawnIsAlive: true } owner)
                 return;
             if (weapon == "weapon_molotov" && original.ItemIndex == 48) weapon = "weapon_incgrenade";
@@ -383,7 +421,7 @@ public sealed partial class CaorenCupRandomPlugin
     }
 
     private bool CreateReferenceFork(CCSPlayerController owner, CCSPlayerPawn pawn, Vector position, Vector velocity,
-        string weapon, float detonation)
+        string weapon, float detonation, string card = ReferenceBuffs.GrenadeSplit)
     {
         CBaseCSGrenadeProjectile? copy = null;
         var angle = new QAngle(0, 0, 0);
@@ -400,14 +438,14 @@ public sealed partial class CaorenCupRandomPlugin
                 copy = weapon == "weapon_flashbang" ? Utilities.CreateEntityByName<CFlashbangProjectile>("flashbang_projectile")
                     : Utilities.CreateEntityByName<CDecoyProjectile>("decoy_projectile");
                 if (copy is null) return false;
-                MarkProjectile(copy, owner, ReferenceBuffs.GrenadeSplit);
+                MarkProjectile(copy, owner, card);
                 copy.ItemIndex = weapon == "weapon_flashbang" ? (ushort)43 : (ushort)47;
                 copy.DispatchSpawn();
                 copy.Teleport(position, angle, velocity);
                 if (detonation > Server.CurrentTime) copy.DetonateTime = detonation;
             }
             if (copy is not { IsValid: true }) return false;
-            MarkProjectile(copy, owner, ReferenceBuffs.GrenadeSplit);
+            MarkProjectile(copy, owner, card);
             return true;
         }
         catch (Exception error)

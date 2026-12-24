@@ -12,7 +12,7 @@ const baseSession = (overrides: Partial<GameSession> = {}): GameSession => ({
   matchId: 'test-match',
   matchOptions: {
     matchMode: 'competitive',
-    matchController: 'matchzy',
+    matchController: 'caoren',
     undercoverModeEnabled: true,
     caorenModifiersEnabled: false,
   },
@@ -76,17 +76,17 @@ for (const command of retiredCommands) {
   assert.equal(classifyServerCommand(command), 'unknown', command);
   assertRejected(modifiersEnabled, command);
 }
-const legacyMatchzyCompetitive = baseSession();
-assertAllowed(legacyMatchzyCompetitive, 'mp_restartgame 1');
-assertAllowed(legacyMatchzyCompetitive, 'mp_warmup_end');
-assertAllowed(legacyMatchzyCompetitive, 'mp_pause_match');
-assertAllowed(legacyMatchzyCompetitive, 'mp_unpause_match');
+const regularCompetitive = baseSession();
+assertAllowed(regularCompetitive, 'mp_restartgame 1');
+assertAllowed(regularCompetitive, 'mp_warmup_end');
+assertAllowed(regularCompetitive, 'mp_pause_match');
+assertAllowed(regularCompetitive, 'mp_unpause_match');
 
 assertAllowed(
   baseSession({
     matchOptions: {
       matchMode: 'competitive',
-      matchController: 'matchzy',
+      matchController: 'caoren',
       undercoverModeEnabled: true,
       caorenModifiersEnabled: true,
     },
@@ -128,12 +128,12 @@ assertAllowed(
   'mp_restartgame 1'
 );
 
-assertRejected(legacyMatchzyCompetitive, 'sv_cheats 1');
-assertAllowed(legacyMatchzyCompetitive, 'wp_refresh 76561198000000001 safe');
-assertAllowed(legacyMatchzyCompetitive, 'wp_refresh 76561198000000001');
-assertRejected(legacyMatchzyCompetitive, 'wp_refresh all');
-assertRejected(legacyMatchzyCompetitive, 'wp_refresh 76561198000000001 unsafe');
-assertRejected(legacyMatchzyCompetitive, 'wp_refresh 76561198000000001 safe; sv_cheats 1');
-assertRejected(legacyMatchzyCompetitive, "wp_refresh 76561198000000001 safe\nsv_cheats 1");
+assertRejected(regularCompetitive, 'sv_cheats 1');
+assertAllowed(regularCompetitive, 'wp_refresh 76561198000000001 safe');
+assertAllowed(regularCompetitive, 'wp_refresh 76561198000000001');
+assertRejected(regularCompetitive, 'wp_refresh all');
+assertRejected(regularCompetitive, 'wp_refresh 76561198000000001 unsafe');
+assertRejected(regularCompetitive, 'wp_refresh 76561198000000001 safe; sv_cheats 1');
+assertRejected(regularCompetitive, "wp_refresh 76561198000000001 safe\nsv_cheats 1");
 
 console.log('match-command-policy tests passed');

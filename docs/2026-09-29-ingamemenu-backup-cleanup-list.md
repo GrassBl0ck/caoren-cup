@@ -57,7 +57,6 @@ D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg
 | `backup_before_menu_hover_fix_20260928` | 39 | 0.51 | 悬浮提示和按钮尺寸修复；发布稳定并确认后候选清理 |
 | `backup_before_menu_stage_close_20260929-153056` | 10 | 0.04 | 菜单阶段收尾与自动分发验收记录快照；发布稳定并确认后候选清理 |
 | `backup_before_overnight_audio_rollback_20260928` | 6 | 0.06 | 原生点击声音回退前代码快照；发布稳定并确认后候选清理 |
-| `backup_before_player_matchzy_menu_20260928` | 14 | 0.22 | 玩家正常对局指令清单调整；发布稳定并确认后候选清理 |
 | `backup_before_tester_missing_drive_20260928-234625` | 8 | 35.74 | 一键脚本问题调查前备份；用户取消修复，代码未继续改动；发布稳定并确认后候选清理 |
 | `backup_before_vote_result_spacing_20260929-001922` | 8 | 0.05 | 投票结果文字／票数间距补丁；发布稳定并确认后候选清理 |
 | `backup_before_workshop_addoninfo_20260929-125240` | 6 | 0.02 | 工坊 addoninfo 补齐前快照；发布稳定并确认后候选清理 |
@@ -121,8 +120,6 @@ D:\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\overrides\ca
 | `caoren-menu-html-validation-fix-20260927` | 14 | 0.58 | 统一发布稳定、相关回滚不再需要后候选清理 |
 | `caoren-metamod1472-20260929` | 937 | 3.48 | **先保留为当前回滚组合，另有可用归档后再确认** |
 | `caoren-overnight-rollback-20260928` | 7 | 25.83 | 统一发布稳定、相关回滚不再需要后候选清理 |
-| `caoren-player-matchzy-menu-20260928` | 14 | 0.31 | 统一发布稳定、相关回滚不再需要后候选清理 |
-| `caoren-player-matchzy-menu-retry-20260928` | 15 | 0.31 | 统一发布稳定、相关回滚不再需要后候选清理 |
 | `caoren-probe-capture-fix-20260928-150233` | 3 | 0.04 | 统一发布稳定、相关回滚不再需要后候选清理 |
 | `caoren-probe-fresh-guid-20260928-161454` | 3 | 0.05 | 统一发布稳定、相关回滚不再需要后候选清理 |
 | `caoren-probe-menu-volume-20260928-190535` | 3 | 0.05 | 统一发布稳定、相关回滚不再需要后候选清理 |
@@ -170,7 +167,7 @@ D:\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\overrides\ca
 - `backup_before_weaponpaints_qol_rush_build_20260925-150000`
 
 这些属于对局聊天、Steam 登录、单挑、换肤／RUSH或文档 QA，不由菜单收尾任务清理。
-服务器的 CS2 更新、基础安装、数据库、Prac／bot、MatchZy 睡眠配置、聊天等备份未纳入；不要删除整个 `/var/backups`。
+服务器的 CS2 更新、基础安装、数据库、Prac／bot、聊天等备份未纳入；不要删除整个 `/var/backups`。
 
 ### 构建／实验产物另行处理
 

@@ -18,11 +18,11 @@ public sealed class MatchBridgeIntegrationTests
         var payload = LoadPayload();
 
         var disabled = adapter.ApplyWebCommand(payload, featureEnabled: false, matchController: "caoren");
-        var matchzy = adapter.ApplyWebCommand(payload, featureEnabled: true, matchController: "matchzy");
+        var unknownController = adapter.ApplyWebCommand(payload, featureEnabled: true, matchController: "unknown");
         var caoren = adapter.ApplyWebCommand(payload, featureEnabled: true, matchController: "caoren");
 
         Assert.Equal("FEATURE_DISABLED", disabled.Code);
-        Assert.Equal("CONTROLLER_CONFLICT", matchzy.Code);
+        Assert.Equal("CONTROLLER_CONFLICT", unknownController.Code);
         Assert.True(caoren.Ok);
         Assert.Equal(MatchStage.Staging, adapter.Snapshot.Stage);
     }
@@ -465,6 +465,7 @@ public sealed class MatchBridgeIntegrationTests
         };
 
         Assert.False(WebCommandGameThreadDispatcher.IsBlockedByCaorenRuntime(runtime, runtimeActive: true));
+        Assert.True(WebCommandGameThreadDispatcher.IsRetiredCommand(assignments));
         Assert.True(WebCommandGameThreadDispatcher.IsBlockedByCaorenRuntime(assignments, runtimeActive: true));
         Assert.True(WebCommandGameThreadDispatcher.IsBlockedByCaorenRuntime(restart, runtimeActive: true));
         Assert.False(WebCommandGameThreadDispatcher.IsBlockedByCaorenRuntime(restart, runtimeActive: false));
@@ -564,7 +565,7 @@ public sealed class MatchBridgeIntegrationTests
 
     [Theory]
     [InlineData(false, "caoren", MatchStage.FirstHalf, false)]
-    [InlineData(true, "matchzy", MatchStage.FirstHalf, false)]
+    [InlineData(true, "unknown", MatchStage.FirstHalf, false)]
     [InlineData(true, "caoren", MatchStage.Disabled, false)]
     [InlineData(true, "caoren", MatchStage.Completed, false)]
     [InlineData(true, "caoren", MatchStage.FirstHalf, true)]

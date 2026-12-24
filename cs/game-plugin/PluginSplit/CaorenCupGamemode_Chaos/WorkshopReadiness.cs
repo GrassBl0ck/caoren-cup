@@ -29,7 +29,7 @@ public sealed partial class ChaosPlugin
 
     private void CheckHud(CCSPlayerController p)
     {
-        if (_festival == null || !_resourceNotices.Add(p.EntityHandle.Raw)) return;
+        if (_context == null || !_resourceNotices.Add(p.EntityHandle.Raw)) return;
         ChaosChat.Reply(p, "开打后应看到顶部阶段和倒计时。看不到请发 /chaoshud 开启原生提示；退出 CS2 后等 Steam 更新完再进服。");
     }
 }

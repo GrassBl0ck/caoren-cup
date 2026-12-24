@@ -53,12 +53,12 @@ public sealed class FirstRoundGuideClockTests
     }
 
     [Theory]
-    [InlineData(40f, 60f)]
-    [InlineData(112f, 132f)]
-    public void All_online_participants_set_twenty_seconds_once(float acknowledgedAt, float expectedDeadline)
+    [InlineData(4f, 29f)]
+    [InlineData(29f, 54f)]
+    public void Random_returns_the_full_draft_window_after_confirmation(float acknowledgedAt, float expectedDeadline)
     {
         var clock = new FirstRoundGuideClock();
-        Assert.Equal(120f, clock.Begin(new("match", "random"), 0));
+        Assert.Equal(55f, clock.Begin(new("match", "random"), 0));
         Assert.True(clock.HoldsRoundPresentation("random"));
         Assert.False(clock.HoldsRoundPresentation("chaos"));
         var sequence = clock.ViewFor(11)!.Sequence;
@@ -101,10 +101,10 @@ public sealed class FirstRoundGuideClockTests
     }
 
     [Fact]
-    public void Arrivals_before_completion_count_but_cannot_restart_the_twenty_seconds_afterwards()
+    public void Legacy_mode_arrivals_do_not_restart_the_ready_window()
     {
         var clock = new FirstRoundGuideClock();
-        clock.Begin(new("match", "random"), 0);
+        clock.Begin(new("match", "ability"), 0);
         var sequence = clock.ViewFor(11)!.Sequence;
         Assert.True(clock.Acknowledge(11, sequence, 15));
         Assert.Null(clock.Update(15, [11, 22]));
@@ -128,7 +128,7 @@ public sealed class FirstRoundGuideClockTests
         Assert.False(clock.IsOpen);
         Assert.False(clock.Acknowledge(11, oldSequence, 120));
         Assert.Null(clock.Begin(new("first", "unbalanced"), 121));
-        Assert.Equal(241f, clock.Begin(new("next", "chaos"), 121));
+        Assert.Equal(166f, clock.Begin(new("next", "chaos"), 121));
         Assert.False(clock.Acknowledge(11, oldSequence, 122));
         Assert.Equal("chaos", clock.ViewFor(11)!.ModeId);
     }

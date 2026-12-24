@@ -66,6 +66,7 @@ public sealed partial class RandomMatch
             reservation = default;
             if (!Running || !RoundOpen || Round < 1 || amount <= 0 || Level(id, key) == 0) return false;
             var card = Card(key);
+            if (card.Active && card.Scope == "团队" && !CanCast(Get(id), card)) return false;
             var owner = UsageOwner(id, card);
             var state = Use(owner, CounterKey(key, channel));
             if (state.Used + state.Pending + amount > limit || now < state.NextAllowed || cooldown > 0 && state.Pending > 0) return false;

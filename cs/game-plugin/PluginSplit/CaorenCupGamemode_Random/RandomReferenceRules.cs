@@ -30,7 +30,7 @@ internal static class ReferenceBuffs
     internal const string ChickenGrowth = "chicken_growth";
     internal const string Respawn = "death_return";
     internal const string FlashImmune = "flash_immunity";
-    internal const string FireImmune = "incendiary_immunity";
+    internal const string Rocket = "incendiary_immunity";
     internal const string Bleed = "gun_bleed";
     internal const string LegHit = "leg_hit";
     internal const string Scavenge = "weapon_scavenge";
@@ -52,18 +52,18 @@ internal static class RandomReferenceRules
     internal static int LogicalWeaponTeam(int side, int round) => round <= 12 ? side : 5 - side;
 
     internal static int Salary(int level) => Tier(level, 1500, 2000, 3000);
-    internal static int KillHealAmount(int level) => Tier(level, 30, 50, 70);
-    internal static float StableReduction(int level) => Tier(level, 15, 25, 40) / 100f;
-    internal const int BleedTicks = 10;
-    internal const double SwapCooldownSeconds = 1;
+    internal static int KillHealAmount(int level) => Tier(level, 50, 100, 150);
+    internal static int ShieldCapacity(int level) => Tier(level, 50, 100, 150);
+    internal const int BleedTicks = 6;
+    internal const double SwapCooldownSeconds = 3;
 
     internal static (int Damage, int Carry) BleedPulse(int level, int maxHealth, int carry)
     {
-        var hundredths = (long)Math.Max(0, maxHealth) * Tier(level, 1, 1, 2) + carry;
+        var hundredths = (long)Math.Max(0, maxHealth) * Tier(level, 3, 5, 8) + carry;
         return ((int)(hundredths / 100), (int)(hundredths % 100));
     }
-    internal static int LegDamage(int level, int hitGroup) =>
-        hitGroup is 6 or 7 ? Tier(level, 20, 50, 50) : 0;
+    internal static float LegMultiplier(int level, int hitGroup) =>
+        hitGroup is 6 or 7 ? Tier(level, 150, 250, 400) / 100f : hitGroup == 1 && level > 0 ? -0.9f : 0;
 
     internal static bool BlocksNonHead(int level, RandomDamageSourceKind source, bool originalGun, int hitGroup) =>
         level > 0 && source == RandomDamageSourceKind.Enemy && originalGun && hitGroup != 1;
@@ -73,9 +73,9 @@ internal static class RandomReferenceRules
 
     internal static (int Limit, double Cooldown) ActiveUse(string key, int level) => key switch
     {
-        RandomCatalog.QuickDash => (int.MaxValue, 3),
-        ReferenceBuffs.EarthWall => (int.MaxValue, Tier(level, 60, 30, 20)),
-        ReferenceBuffs.Insight => (level >= 3 ? 2 : 1, 0),
+        RandomCatalog.QuickDash => (int.MaxValue, 0.25),
+        ReferenceBuffs.EarthWall => (int.MaxValue, Tier(level, 35, 25, 20)),
+        ReferenceBuffs.Insight => (1, 0),
         _ => (1, 0)
     };
 

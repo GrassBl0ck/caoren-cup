@@ -20,6 +20,39 @@ public sealed partial class CaorenCupInGameMenuPlugin
         return paint;
     }
 
+    private static bool IsCombatPinned(CCSPlayerController player, string key) =>
+        SavedLayout(player).Pins().Contains(key, StringComparer.Ordinal);
+
+    private void ToggleCombatPin(CCSPlayerController player, string key)
+    {
+        var sid = player.SteamID.ToString();
+        if (CaorenCupRandomAccess.TryGet()?.GetView(player) is not { } current ||
+            !current.Owned.Any(card => card.Key == key && !card.Active))
+        {
+            Chat(sid, "只能固定当前拥有的被动强化。");
+            return;
+        }
+        if (CaorenCupPreferencesAccess.TryGet() is not ICombatHudPreferences prefs)
+        {
+            Chat(sid, "HUD 设置尚未就绪。");
+            return;
+        }
+        var layout = SavedLayout(player);
+        var changed = layout.TogglePin(key);
+        if (changed == layout)
+        {
+            Chat(sid, "最多固定 6 张被动强化，请先取消一张。");
+            return;
+        }
+        try { prefs.SetHudLayout(sid, changed); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            Chat(sid, "固定设置保存失败，原设置已保留。");
+            return;
+        }
+        Chat(sid, changed.Pins().Contains(key) ? "已固定到战斗 HUD。" : "已取消固定。");
+    }
+
     private void OpenHudEditor(CCSPlayerController player)
     {
         _editorStates[player.SteamID.ToString()] = new(SavedLayout(player));
@@ -50,7 +83,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 Chat(sid, "位置保存服务尚未就绪，当前布局草稿已保留。");
                 return;
             }
-            try { prefs.SetHudLayout(sid, editor.Draft); }
+            try { prefs.SetHudLayout(sid, editor.Draft with { PinnedBuffs = SavedLayout(player).PinnedBuffs }); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
             {
                 Chat(sid, "HUD 位置保存失败，当前草稿已保留。");

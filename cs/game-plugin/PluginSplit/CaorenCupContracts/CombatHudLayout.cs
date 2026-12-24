@@ -9,7 +9,27 @@ public enum CombatHudBar { Buffs, Skills, Intel }
 
 public sealed record CombatHudLayout(HudPoint Buffs, HudPoint Skills, HudPoint Intel)
 {
-    public static CombatHudLayout Default { get; } = new(new(3, 68), new(50, 87), new(97, 50));
+    // Comma-separated stable catalog keys; no legacy names, player IDs or live slot indexes.
+    public string PinnedBuffs { get; init; } = "";
+    public const int PinLimit = 6;
+
+    public string[] Pins() => (PinnedBuffs ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries)
+        .Where(key => key.Length <= 64 && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
+        .Distinct(StringComparer.Ordinal).Take(PinLimit).ToArray();
+
+    public CombatHudLayout TogglePin(string key)
+    {
+        var pins = Pins().ToList();
+        if (!pins.Remove(key))
+        {
+            if (pins.Count >= PinLimit || string.IsNullOrEmpty(key) || key.Length > 64 ||
+                key.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '_')) return this;
+            pins.Add(key);
+        }
+        return this with { PinnedBuffs = string.Join(',', pins) };
+    }
+
+    public static CombatHudLayout Default { get; } = new(new(3, 91), new(50, 100), new(97, 50));
     // The stored point is a fraction of the bar's travel, while clicks are screen coordinates.
     public static HudPoint FromCell(CombatHudBar bar, int column, int row)
     {
@@ -29,7 +49,10 @@ public sealed record CombatHudLayout(HudPoint Buffs, HudPoint Skills, HudPoint I
         CombatHudBar.Skills => this with { Skills = point.Clamp() },
         _ => this with { Intel = point.Clamp() }
     };
-    public CombatHudLayout Clamp() => new(Buffs.Clamp(), Skills.Clamp(), Intel.Clamp());
+    public CombatHudLayout Clamp() => this with
+    {
+        Buffs = Buffs.Clamp(), Skills = Skills.Clamp(), Intel = Intel.Clamp()
+    };
 }
 
 // Optional extension: older providers continue serving ordinary menu preferences.

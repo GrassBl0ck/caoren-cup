@@ -85,8 +85,20 @@ public sealed partial class CaorenCupCorePlugin
         }
         if (rules.MatchWaitingForResume || rules.CTTimeOutActive || rules.TerroristTimeOutActive || rules.TechnicalTimeOut) return;
 
-        var begin = _firstRoundGuide.Begin(match, now);
-        var deadline = begin ?? _firstRoundGuide.Update(now, OnlineParticipants(), match.ParticipantRoster);
+        var online = OnlineParticipants();
+        float? deadline;
+        if (FirstRoundGuideClock.Personal(match.ModeId) && !_firstRoundGuide.HasOpened(match.MatchId))
+        {
+            var readers = online.Where(steam => (match.ParticipantRoster == null || match.ParticipantRoster.Contains(steam))
+                && !_preferences.Seen(steam, match.ModeId));
+            deadline = _firstRoundGuide.Begin(match, now, readers,
+                FirstRoundGuideClock.Freeze(match.ModeId, GameModes.State.CvarOverrides));
+        }
+        else
+        {
+            var begin = _firstRoundGuide.Begin(match, now);
+            deadline = begin ?? _firstRoundGuide.Update(now, online, match.ParticipantRoster);
+        }
         if (deadline is not { } value) return;
         // This changes the current freeze only; the mode's configured freeze time stays in force for later rounds.
         rules.RoundStartTime = value;

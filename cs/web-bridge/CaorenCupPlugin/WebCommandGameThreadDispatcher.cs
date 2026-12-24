@@ -46,16 +46,18 @@ internal static class WebCommandGameThreadDispatcher
     private static readonly HashSet<string> BlockedStateMutationTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "RESET_LIVE_MATCH_STATS",
-        "APPLY_TEAM_ASSIGNMENTS",
-        "CLEAR_TEAM_ASSIGNMENTS",
         "MATCH_RUNTIME_COMMAND",
-        RetiredDuelCommandType,
     };
 
-    private const string RetiredDuelCommandType = "CONFIGURE_DUEL_MODE";
+    private static readonly HashSet<string> RetiredCommands = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CONFIGURE_DUEL_MODE",
+        "APPLY_TEAM_ASSIGNMENTS",
+        "CLEAR_TEAM_ASSIGNMENTS",
+    };
 
     public static bool IsRetiredCommand(PluginCommand command) =>
-        string.Equals(command.Type, RetiredDuelCommandType, StringComparison.OrdinalIgnoreCase);
+        RetiredCommands.Contains(command.Type ?? string.Empty);
 
     public static Task<PluginCommandTransactionDisposition> ScheduleTransactionAsync(
         Action<Action> schedule,
@@ -145,7 +147,7 @@ internal static class WebCommandGameThreadDispatcher
 
     public static bool IsMatchControlPluginCommand(PluginCommand command)
     {
-        if (BlockedStateMutationTypes.Contains(command.Type ?? string.Empty)) return true;
+        if (IsRetiredCommand(command) || BlockedStateMutationTypes.Contains(command.Type ?? string.Empty)) return true;
         if (!string.Equals(command.Type, "EXECUTE_SERVER_COMMAND", StringComparison.OrdinalIgnoreCase) ||
             command.Payload.ValueKind != System.Text.Json.JsonValueKind.Object ||
             !command.Payload.TryGetProperty("command", out var serverCommandElement) ||

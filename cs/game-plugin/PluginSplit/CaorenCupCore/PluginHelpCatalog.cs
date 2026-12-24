@@ -83,12 +83,9 @@ internal static class PluginHelpCatalog
         switch (mode.Id)
         {
             case "chaos":
-                yield return "/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>";
-                yield return "影响力总点数：每组修改的总影响力，必须为正整数。";
-                yield return "最低BUFF数-最高BUFF数：每组选取数量，例如 2-5；可填 auto。";
-                yield return "示例：/chaos 7 2-5；选择轮盘后、热身开始前设置。";
-                yield return "/chaos interval <回合数>：每隔多少个正式回合换组（1–30）。";
-                yield return "/chaos exclusive <1/0>：默认 1，完整玩法独占、不限点数和张数；0 按 6 点、1 张搭配。";
+                yield return "/chaos interval <1–5>：每组持续的回合数。注意脚底固定两回合交换身份。";
+                yield return "/chaosnext F32 H01 H05：开赛后指定下一组完整玩法和 0～3 条小修改。";
+                yield return "/chaosnext repeat 或 cancel：重复当前组或取消待执行的指定组。";
                 yield return "/chaosinfo：查看当前生效的规则轮盘效果。";
                 yield break;
             case "random":

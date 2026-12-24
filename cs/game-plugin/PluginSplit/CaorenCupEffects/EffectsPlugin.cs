@@ -8,7 +8,7 @@ namespace CaorenCup.Effects;
 public sealed class CaorenCupEffectsPlugin : BasePlugin
 {
     public override string ModuleName => "CaorenCup Effects";
-    public override string ModuleVersion => "2.8.5";
+    public override string ModuleVersion => "2.9.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     private readonly ParticleWorld _world = new();
@@ -146,7 +146,7 @@ internal sealed class ParticleWorld : IEffectsWorld
                 anchor.EntityHandle.Raw != effect.Entity ||
                 effect.PublicWorld && anchor.DesignerName is "player" or "cs_player_controller") return false;
             var z = position.Z;
-            if (effect.State == "shield" && effect.Player?.Pawn == effect.Entity &&
+            if (effect.State is "shield" or "surge" or "drain" && effect.Player?.Pawn == effect.Entity &&
                 anchor.DesignerName == "player")
                 z += TorsoHeight(anchor.Collision?.Maxs.Z ?? 0f);
             point = new VisualPoint(position.X, position.Y, z);

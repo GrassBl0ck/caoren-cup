@@ -6,7 +6,7 @@ using CaorenCup.Contracts;
 namespace CaorenCup.Core;
 
 /// <summary>损坏或不可读的文件只读保护；内存变更可生效，禁止用默认值覆盖原文件。</summary>
-public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPreferences, IRandomDescriptionPreferences
+public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPreferences, IRandomDescriptionPreferences, IGuidePreferences
 {
     private sealed record LegacyImportMarker(string Fingerprint, int Records);
     private readonly string _path;
@@ -35,6 +35,37 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
         _values[steamId] = (old with { Transparency = transparency ?? old.Transparency, Volume = volume ?? old.Volume }).Clamp();
         Save(_values);
     }
+    public bool Seen(ulong steam, string mode, string feature = "start") =>
+        Get(steam.ToString()).Seen290.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Contains(mode + ":" + feature, StringComparer.Ordinal);
+
+    public bool Remember(ulong steam, string mode, string feature = "start")
+    {
+        if (steam == 0 || mode is not ("random" or "chaos") || Seen(steam, mode, feature)) return false;
+        string id = steam.ToString();
+        var current = Get(id);
+        SaveGuide(id, current with { Seen290 = current.Seen290.Length == 0
+            ? mode + ":" + feature : current.Seen290 + "," + mode + ":" + feature });
+        return true;
+    }
+
+    public void ResetGuide(ulong steam, string mode)
+    {
+        if (steam == 0 || mode is not ("random" or "chaos")) return;
+        string id = steam.ToString();
+        var current = Get(id);
+        var keep = string.Join(',', current.Seen290.Split(',', StringSplitOptions.RemoveEmptyEntries)
+            .Where(key => !key.StartsWith(mode + ":", StringComparison.Ordinal)));
+        if (keep.Length != current.Seen290.Length) SaveGuide(id, current with { Seen290 = keep });
+    }
+
+    private void SaveGuide(string id, CaorenCupPreference updated)
+    {
+        var next = new Dictionary<string, CaorenCupPreference>(_values) { [id] = updated };
+        Save(next);
+        _values[id] = updated;
+    }
+
     public void SetHudLayout(string steamId, CombatHudLayout layout)
     {
         var updated = Get(steamId) with { HudLayout = layout.Clamp() };

@@ -13,10 +13,9 @@ export function registerMatchAdminSessions(
 
     function adminSeat(socket: Socket, room: GameSession) {
         const seat = room.players[socket.data.playerId];
-        if (socket.data.playerOnly || seat?.role !== 'Admin') return;
-        if (room.desktopFormalRoom || seat.identityId) {
-            if (!seat.identityId || socket.data.identityId !== seat.identityId || !canHost(seat.identityId, socket.data.playerCenterSessionId)) return;
-        }
+        if (socket.data.playerOnly || !socket.data.desktopHost || seat?.role !== 'Admin' ||
+            !seat.identityId || socket.data.identityId !== seat.identityId ||
+            !canHost(seat.identityId, socket.data.playerCenterSessionId)) return;
         return seat;
     }
 

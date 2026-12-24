@@ -5,6 +5,20 @@ namespace CaorenCup.Features.InGameMenu;
 /// <summary>纯展示逻辑；不在菜单里计算价格、可用性或变更玩家BUFF。</summary>
 public static class RandomMenuPresentation
 {
+    public static int Group(RandomBuffView card) => card.Scope == "团队" ? 3 : card.Active ? 1 : 2;
+
+    public static RandomBuffView[] Collection(RandomPlayerView view, int group)
+    {
+        return view.Owned.Where(c => group == 0 || Group(c) == group)
+            .OrderBy(Group).ThenByDescending(c => view.DirectedOffers.Any(o => o.Key == c.Key)).ToArray();
+    }
+
+    public static string BasePreview(RandomBaseChange change)
+    {
+        string unit = change.Stat == RandomBaseStat.Damage ? "%" : "";
+        return $"+{change.Before:0.##}{unit} → +{change.After:0.##}{unit}";
+    }
+
     public static readonly string[] QualityCodes = ["D", "C", "B", "A", "S"];
     public static IReadOnlyList<string> Categories => RandomBuffCategories.All;
 
@@ -23,6 +37,10 @@ public static class RandomMenuPresentation
             }.Where(text => text is not null)),
             _ => ""
         };
+        if (mode != RandomDescriptionMode.Simple && card.Level > 1 &&
+            owned.FirstOrDefault(item => item.Key == card.Key) is { } current &&
+            RandomDescriptionRendering.Comparison(current, card) is { Length: > 0 } changes)
+            return changes;
         var description = card.Description(mode);
         if (card.Level > 1 && mode != RandomDescriptionMode.Complete) return description;
         return hint.Length == 0 ? description : $"{description}\n\n搭配提示：{hint.TrimEnd('。')}。";

@@ -1,6 +1,5 @@
 (function () {
   'use strict';
-  if (document.body.dataset.page === 'admin') return;
   function byId(id) { return document.getElementById(id); }
   function socket() { return window.__caorenCupLobbySocket || window.__caorenCupSocket || window.socket; }
   var current = {}, profile = {}, refreshing = false, ticketInFlight = false, operationInFlight = false;

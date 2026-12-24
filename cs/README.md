@@ -13,17 +13,21 @@
 | `web-bridge/CaorenCupPlugin/`、对应 `.Tests/` | CS2 与网站的可信桥接、游戏身份码、比赛状态 |
 | `weaponpaints-plugin/` | 保留的既有文件；当前换肤实现仍在 `game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/` |
 
-2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。规则轮盘的抽取、预算与自定义词条见[Chaos 配置说明](game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
+2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
 
-2.7.2 调整了随机乱斗的回合经济、强化券交易和基础属性升级。玩法与操作见[随机乱斗说明](../docs/random-brawl/README.md)，工坊资源与服务端兼容要求见[发行说明](../docs/releases/v2.7.2.md)。
+2.9 随机乱斗标准局打满 24 回合，冻结期购买和升级强化。71 张卡分蓝、紫、金三档；管理员可改经济预设、冻结时间与启用池。定向升级、锁牌、退牌与主动槽操作见[随机乱斗说明](../docs/random-brawl/README.md)。
 
 2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理入口为 `/ca`，玩家 `/cm` 默认打开「本局与常用」。独立开发中的异能新版本不在本轮范围内，2.7 已有的异能模式继续提供。
 
 v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaorenCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
 
-2.8.5 的随机乱斗与规则轮盘共用 `CaorenCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
+随机乱斗与规则轮盘共用 `CaorenCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
 
-2.8.7 新增 16 套完整玩法，默认独占回合。11 套先狂欢、再归位爆破，4 套限时团队击杀，冰封标本单独判胜。规则轮盘在冻结期按双轨分批揭晓，来不及播完的批次在开打后用小窗继续。管理员可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 设每组条数范围，`auto` 恢复按预算自由抽取；互斥、候选限制和影响力预算仍生效。
+2.9 规则轮盘每组从 42 套完整玩法中抽一套，按五档概率搭配 0～3 条小修改。默认每回合换组，「注意脚底」连续两回合交换身份。可选预设、分别编辑玩法池与 56 条小修改池；局内调整从下一组生效。见[抽取与管理说明](game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)。
+
+两模式各自记住玩家的阅读状态。首次指引最多 30 秒，之后保留正常冻结时间。用 `/cchelp` 重看、`/cchelp reset` 重置当前模式、`/atlas` 查图鉴、`/results` 看本场结算。管理员成功修改比赛时，全服红字说明实际改变和生效时机。
+
+两模式须配套更新 Core、Contracts、玩法插件、娱乐效果模块、InGameMenu 与工坊资源；客户端房间设置经游戏桥接传给服务端。多人实机表现仍待验收。
 
 自由死斗不等待热身、不计时。双方共用全图重生点，人少时适当集中，人多时分散。优先避开其他玩家的视线和自己上次的落点；找不到合适位置时保留游戏原生落点。
 

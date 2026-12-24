@@ -92,3 +92,5 @@
 .BurstRight { horizontal-align: right; margin-right: 15px; animation-duration: 2.9s; }
 @keyframes 'Float' { 0% { transform: translateY(830px); opacity: 0; } 20% { opacity: 0.8; } 85% { opacity: 0.65; } 100% { transform: translateY(20px); opacity: 0; } }
 @keyframes 'Spark' { 0% { transform: translateY(-55px); opacity: 0; } 18% { opacity: 0.9; } 70% { transform: translateY(-380px); opacity: 0; } 100% { opacity: 0; } }
+
+.SplitHud .Stack { visibility: collapse; }

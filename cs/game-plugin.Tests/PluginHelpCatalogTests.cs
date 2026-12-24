@@ -70,23 +70,22 @@ public sealed class PluginHelpCatalogTests
     {
         var mode = new GameModeDescriptor("chaos", "规则轮盘", "chaos", [], null, 20, []);
         var lines = PluginHelpCatalog.RenderModeCommands(mode).ToArray();
-        Assert.Contains("/chaos <影响力总点数> <最低BUFF数>-<最高BUFF数>", lines);
-        Assert.Contains(lines, line => line.StartsWith("影响力总点数：", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("最低BUFF数-最高BUFF数：", StringComparison.Ordinal));
-        Assert.Contains(lines, line => line.StartsWith("/chaos exclusive ", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("/chaos interval", StringComparison.Ordinal));
+        Assert.Contains(lines, line => line.StartsWith("/chaosnext", StringComparison.Ordinal));
+        Assert.DoesNotContain(lines, line => line.Contains("exclusive") || line.Contains("总点数"));
         Assert.Contains(lines, line => line.Contains("/gm start"));
         Assert.Contains(lines, line => line.Contains("/chaos start"));
         Assert.Contains("if (args[0].Equals(\"start\", StringComparison.OrdinalIgnoreCase))", ReadCoreCommands());
     }
 
     [Fact]
-    public void Chaos_options_parse_two_settings_and_reject_invalid_ranges()
+    public void Chaos_only_accepts_the_supported_rotation_interval()
     {
-        Assert.True(ChaosPlugin.ParseOptions(["7", "2-5"], out var options).Success);
-        Assert.Equal("7", options["css_chaos_budget"]);
-        Assert.Equal("2-5", options["css_chaos_count"]);
-        Assert.False(ChaosPlugin.ParseOptions(["7", "5-2"], out _).Success);
-        Assert.False(ChaosPlugin.ParseOptions(["0", "2-5"], out _).Success);
+        Assert.True(ChaosPlugin.ParseOptions(["interval", "5"], out var options).Success);
+        Assert.Equal("5", options["css_chaos_interval"]);
+        Assert.False(ChaosPlugin.ParseOptions(["7", "2-5"], out _).Success);
+        Assert.False(ChaosPlugin.ParseOptions(["interval", "6"], out _).Success);
+        Assert.False(ChaosPlugin.ParseOptions(["interval", "0"], out _).Success);
     }
 
     [Fact]

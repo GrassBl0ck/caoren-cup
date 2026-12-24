@@ -1,0 +1,106 @@
+<root>
+  <styles>
+    <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_buff_icons.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_roulette_icons.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_chaos_reveal.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_results.vcss_c"/>
+  </styles>
+  <Panel class="ResultRoot" hittest="false">
+    <Panel id="dialog" class="ResultRoot" hittest="false">
+      <Panel id="wallet" class="Wallet" hittest="false">
+        <Panel class="BalanceLine" hittest="false">
+          <Image class="TicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false"/>
+          <Label class="Balance" text="{s:balance}" hittest="false"/>
+          <Label class="Gain" text="{s:delta}" hittest="false"/>
+        </Panel>
+        <Panel id="meter" class="Meter" hittest="false">
+          <Panel class="Pip P1" hittest="false"/><Panel class="Pip P2" hittest="false"/>
+          <Panel class="Pip P3" hittest="false"/><Panel class="Pip P4" hittest="false"/>
+        </Panel>
+      </Panel>
+      <Panel id="report" class="ResultRoot" hittest="false">
+        <Panel class="RoundBlock" hittest="false">
+          <Label text="{s:objective}" class="Objective" hittest="false"/>
+          <Label text="{s:income}" class="Income" hittest="false"/>
+          <Label text="{s:reminder}" class="Next" hittest="false"/>
+          <Label id="roundStats" class="Stats" text="{s:stats}" hittest="false"/>
+        </Panel>
+        <Label class="Moment" text="{s:moment}" hittest="false"/>
+        <Panel id="board" class="Board" hittest="false">
+          <Panel class="Mast" hittest="false">
+            <Label class="HeadingText" text="{s:heading}" hittest="false"/>
+            <Label class="ScoreText" text="{s:scores}" hittest="false"/>
+            <Button id="dismiss" class="Close"><Label text="关闭" hittest="false"/></Button>
+          </Panel>
+          <Label class="SummaryText" text="{s:summaryText}" hittest="false"/>
+          <Panel class="Tabs" hittest="false">
+            <Button id="summary" class="ResultTab"><Label text="总览" hittest="false"/></Button>
+            <Button id="build" class="ResultTab"><Label text="最终构筑" hittest="false"/></Button>
+            <Button id="recap" class="ResultTab"><Label text="回合回顾" hittest="false"/></Button>
+            <Button id="honors" class="ResultTab"><Label text="本场荣誉" hittest="false"/></Button>
+            <Button id="personal" class="ResultTab"><Label text="我的荣誉" hittest="false"/></Button>
+            <Button id="previousPlayer" class="ResultTab"><Label text="上一位" hittest="false"/></Button>
+            <Button id="nextPlayer" class="ResultTab"><Label text="下一位" hittest="false"/></Button>
+          </Panel>
+          <Panel class="Rows" hittest="false">
+            <Button id="row0" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph0" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion0" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name0}" hittest="false"/>
+              <Label class="Value" text="{s:value0}" hittest="false"/>
+            </Button>
+            <Button id="row1" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph1" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion1" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name1}" hittest="false"/>
+              <Label class="Value" text="{s:value1}" hittest="false"/>
+            </Button>
+            <Button id="row2" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph2" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion2" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name2}" hittest="false"/>
+              <Label class="Value" text="{s:value2}" hittest="false"/>
+            </Button>
+            <Button id="row3" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph3" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion3" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name3}" hittest="false"/>
+              <Label class="Value" text="{s:value3}" hittest="false"/>
+            </Button>
+            <Button id="row4" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph4" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion4" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name4}" hittest="false"/>
+              <Label class="Value" text="{s:value4}" hittest="false"/>
+            </Button>
+            <Button id="row5" class="ResultRow">
+              <Panel class="Art" hittest="false">
+                <Panel id="glyph5" class="RuleIcon ArtIcon" hittest="false"/>
+                <Panel id="motion5" class="Motion" hittest="false"/>
+              </Panel>
+              <Label class="Subject" text="{s:name5}" hittest="false"/>
+              <Label class="Value" text="{s:value5}" hittest="false"/>
+            </Button>
+          </Panel>
+          <Panel class="Foot" hittest="false">
+            <Label class="DetailCopy" text="{s:extra}" hittest="false"/>
+            <Button id="prev" class="Turn"><Label text="上一页" hittest="false"/></Button>
+            <Label class="Pages" text="{s:page}" hittest="false"/>
+            <Button id="next" class="Turn"><Label text="下一页" hittest="false"/></Button>
+          </Panel>
+        </Panel>
+      </Panel>
+    </Panel>
+  </Panel>
+</root>

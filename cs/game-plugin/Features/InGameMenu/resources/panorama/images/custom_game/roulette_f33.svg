@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(7.038 -70)">
+<g transform="rotate(5.73)">
+<g transform="scale(0.83 0.83)">
+<g transform="scale(-1 1)">
+<defs><clipPath id="clip1"><path d="M-137 -66h274v134h-274Z"/></clipPath></defs>
+<g clip-path="url(#clip1)">
+<g transform="translate(-268 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-116 -8L-43 -22H35V-15H73V-6H120V8H38L49 38H24L9 10H-11L-21 35H-40L-32 8L-116 21Z"/>
+<path fill="#edeee8" d="M-16 -34h16v19h-16Z"/>
+<path fill="#edeee8" d="M-39 -40h66v12h-66Z"/>
+</g>
+</g>
+<g transform="translate(0 -12)">
+<g transform="scale(0.96 0.96)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-71 -38H80V-4H38L27 18H-9L-26 58H-70L-52 0H-71Z M-4 -4L-8 8H21L28 -4Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-55 -32L-60 -13"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-45 -32L-50 -13"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-35 -32L-40 -13"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(-149 0)">
+<g transform="scale(1 1)">
+<g transform="translate(0 0)">
+<g transform="rotate(-90)">
+<g transform="scale(0.8 0.8)">
+<path fill="#edeee8" d="M-57 -10h70v20h-70Z"/>
+<path fill="#edeee8" d="M8 -32L56 0L8 32Z"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(-7 70)">
+<g transform="rotate(-5.73)">
+<g transform="scale(0.83 0.83)">
+<g transform="scale(1 1)">
+<defs><clipPath id="clip2"><path d="M-137 -66h274v134h-274Z"/></clipPath></defs>
+<g clip-path="url(#clip2)">
+<g transform="translate(0 0)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-116 -8L-43 -22H35V-15H73V-6H120V8H38L49 38H24L9 10H-11L-21 35H-40L-32 8L-116 21Z"/>
+<path fill="#edeee8" d="M-16 -34h16v19h-16Z"/>
+<path fill="#edeee8" d="M-39 -40h66v12h-66Z"/>
+</g>
+</g>
+<g transform="translate(268 -12)">
+<g transform="scale(0.96 0.96)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-71 -38H80V-4H38L27 18H-9L-26 58H-70L-52 0H-71Z M-4 -4L-8 8H21L28 -4Z"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-55 -32L-60 -13"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-45 -32L-50 -13"/>
+<path fill="none" stroke="#152027" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M-35 -32L-40 -13"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(149 0)">
+<g transform="scale(1 1)">
+<g transform="translate(0 0)">
+<g transform="rotate(90)">
+<g transform="scale(0.8 0.8)">
+<path fill="#edeee8" d="M-57 -10h70v20h-70Z"/>
+<path fill="#edeee8" d="M8 -32L56 0L8 32Z"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

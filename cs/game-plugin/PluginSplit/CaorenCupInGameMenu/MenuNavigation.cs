@@ -71,6 +71,14 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 break;
             case AdminVoteView.Random:
                 var state = RandomAdminState(sid);
+                if (state.Chaos is { } chaos)
+                {
+                    trail = chaos.Page == ChaosAdminPage.Home ? [root, "规则轮盘"]
+                        : chaos.Game == null ? [root, "规则轮盘", chaos.Heading]
+                        : [root, "规则轮盘", "指定玩法", chaos.Heading];
+                    tab = "admin_random_open";
+                    break;
+                }
                 var pages = new List<string> { root, "随机乱斗" };
                 if (state.Page != RandomAdminPage.Players) pages.Add("玩家强化");
                 if (state.Page is RandomAdminPage.Actions or RandomAdminPage.Detail or RandomAdminPage.Levels) pages.Add("卡牌操作");
@@ -107,7 +115,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RenderAdminModeAvailability(CCSPlayerController player)
     {
         _surface.SetClass(player, "admin_ability_open", "Hidden", !AbilityMenuAvailable);
-        _surface.SetClass(player, "admin_random_open", "Hidden", !RandomMenuAvailable);
+        bool chaos = ChaosAdminAvailable;
+        _surface.SetVariable(player, "admin_entertainment_label", chaos ? "规则轮盘" : "随机乱斗");
+        _surface.SetClass(player, "admin_random_open", "Hidden", !chaos && !RandomMenuAvailable);
     }
 
     private bool HandleAdminTrailClick(CCSPlayerController player, string button)
@@ -151,7 +161,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private static string[] RandomTrail(RandomMenuState state)
     {
         static string Name(RandomMenuPage page) => page switch
-        { RandomMenuPage.Owned => "已拥有", RandomMenuPage.Overview => "概览", _ => "强化三选一" };
+        { RandomMenuPage.Owned => "我的构筑", RandomMenuPage.Overview => "概览", _ => "强化三选一" };
         return state.Page == RandomMenuPage.Detail ? ["随机乱斗", Name(state.DetailFrom), "卡牌详情"] : ["随机乱斗", Name(state.Page)];
     }
 

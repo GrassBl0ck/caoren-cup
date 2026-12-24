@@ -360,6 +360,9 @@
                     <Panel id="skill_0_icon" class="BuffGlyph" hittest="false"/>
                     <Label class="SlotLabel" text="{s:skill_0_label}" hittest="false"/>
                 </Panel>
+                <Panel class="Meter" hittest="false"><Panel id="skill_0_fill" class="MeterFill" hittest="false"/></Panel>
+                <Label class="SkillSeconds" text="{s:skill_0_clock}" hittest="false"/>
+                <Label class="SkillFeedback" text="{s:skill_0_feedback}" hittest="false"/>
                 <Label class="HoverDescription RbCombatDescriptionFallback" text="{s:skill_0_hint}" hittest="false" />
                 <Panel class="HoverDescription RbHudTip" hittest="false">
                     <Label class="RbHudTipTitle" text="{s:rb_tip_skill_0_title}" hittest="false" />
@@ -412,6 +415,9 @@
                     <Panel id="skill_1_icon" class="BuffGlyph" hittest="false"/>
                     <Label class="SlotLabel" text="{s:skill_1_label}" hittest="false"/>
                 </Panel>
+                <Panel class="Meter" hittest="false"><Panel id="skill_1_fill" class="MeterFill" hittest="false"/></Panel>
+                <Label class="SkillSeconds" text="{s:skill_1_clock}" hittest="false"/>
+                <Label class="SkillFeedback" text="{s:skill_1_feedback}" hittest="false"/>
                 <Label class="HoverDescription RbCombatDescriptionFallback" text="{s:skill_1_hint}" hittest="false" />
                 <Panel class="HoverDescription RbHudTip" hittest="false">
                     <Label class="RbHudTipTitle" text="{s:rb_tip_skill_1_title}" hittest="false" />
@@ -464,6 +470,9 @@
                     <Panel id="skill_2_icon" class="BuffGlyph" hittest="false"/>
                     <Label class="SlotLabel" text="{s:skill_2_label}" hittest="false"/>
                 </Panel>
+                <Panel class="Meter" hittest="false"><Panel id="skill_2_fill" class="MeterFill" hittest="false"/></Panel>
+                <Label class="SkillSeconds" text="{s:skill_2_clock}" hittest="false"/>
+                <Label class="SkillFeedback" text="{s:skill_2_feedback}" hittest="false"/>
                 <Label class="HoverDescription RbCombatDescriptionFallback" text="{s:skill_2_hint}" hittest="false" />
                 <Panel class="HoverDescription RbHudTip" hittest="false">
                     <Label class="RbHudTipTitle" text="{s:rb_tip_skill_2_title}" hittest="false" />
@@ -522,7 +531,9 @@
             </Button>
         </Panel>
         <Panel id="collection" class="HudPart InspectWindow" hittest="true">
-            <Panel class="WindowHead"><Label text="已拥有的被动 BUFF"/><Button id="hud_less"><Label text="收起"/></Button></Panel>
+            <Panel class="WindowHead"><Label text="我的构筑"/><Button id="hud_less"><Label text="收起"/></Button></Panel>
+            <Label class="HudStats" text="{s:summary_stats}" hittest="false"/>
+            <Label class="HudSummary" text="{s:summary_skills}" hittest="false"/>
             <Panel class="CollectionGrid" hittest="false">
             <Button id="all_0" class="HudPart HudSlot CollectionItem">
                 <Panel class="SlotLine" hittest="false">

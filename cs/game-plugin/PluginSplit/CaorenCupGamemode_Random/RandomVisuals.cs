@@ -65,8 +65,7 @@ public sealed partial class CaorenCupRandomPlugin
         var who = VisualPlayer.From(player);
         var raw = who.Pawn;
         const float ongoing = float.MaxValue; // No countdown: condition ends the effect.
-        Status(who, RandomCatalog.DuelDomain, id == _currentSealed ? "sealed" : "active",
-            _currentSealed == null ? 0 : ongoing, critical: true);
+        Status(who, RandomCatalog.DuelDomain, "active", DuelBoosted(id, now) ? _western.End : 0);
         if (_roundHealth.TryGetValue(id, out var health) && health.Key == RandomCatalog.HalfLife &&
             _match.Level(id, RandomCatalog.HalfLife) > 0 && _match.Level(id, RandomCatalog.OldEra) == 0)
             Status(who, RandomCatalog.HalfLife, "halve", health.Next);
@@ -77,6 +76,9 @@ public sealed partial class CaorenCupRandomPlugin
                 _match.Level(id, RandomCatalog.FirstStrike));
         else _visuals.End(raw, RandomCatalog.FirstStrike);
 
+        Status(who, RandomCatalog.Wager, "exposed", _wagers.Open(id, now) ? _wagers.Expires : 0, critical: true);
+        var warning = _scans.FirstOrDefault(scan => scan.Team != player.TeamNum && scan.Next > now && scan.Next - now <= 1);
+        Status(who, ReferenceBuffs.Insight, "scan", warning?.Next ?? 0, critical: true);
         var phase = ReferenceOverdrivePhase(player);
         if (phase != 0)
         {
@@ -96,6 +98,14 @@ public sealed partial class CaorenCupRandomPlugin
         var ready = passive.ForwardSince > 0 && RandomVisualRules.RamReady(now, passive.ForwardSince,
             _match.Usage(id, "battering_ram"));
         Status(who, "battering_ram", "ready", ready ? ongoing : 0);
+        var effect = RandomVisualRules.Primary(
+            ReferenceCloaked(player) || _blackHoles.ContainsKey(raw) || passive.Insurance.Blocks(_match.Round, now) ||
+                ReviveProtected(player) || phase < 0 || _wagers.Open(id, now),
+            _shields.TryGetValue(id, out var barrier) && barrier.Shield.FlashUntil > now,
+            ready, _rocketFuel.TryGetValue(id, out var fuel) && fuel.Thrusting, phase > 0,
+            _drain.TryGetValue(id, out var drain) && drain.Pawn == raw && drain.Until > now);
+        if (effect.Length == 0) _visuals.End(raw, "primary", VisualChannel.World);
+        else _visuals.Track(raw, "primary", effect, ongoing, who, VisualChannel.World);
     }
 
     private void BreakCloak(CCSPlayerController player)
@@ -155,20 +165,11 @@ public sealed partial class CaorenCupRandomPlugin
     private void SyncBleed(uint raw)
     {
         if (_visuals.Round == 0) return;
-        // Different sources keep their own damage ticks. Only the longest remaining window is shown.
-        var until = 0f;
-        Bleeding? latest = null;
-        foreach (var (pair, status) in _referenceBleeding)
-        {
-            if (pair.Victim != raw) continue;
-            var end = RandomVisualRules.BleedUntil(status.Next, status.Ticks);
-            if (end <= until) continue;
-            latest = status;
-            until = end;
-        }
-        if (latest?.Victim.Value is { IsValid: true, Health: > 0 } pawn &&
+        if (_referenceBleeding.TryGetValue(raw, out var bleed) &&
+            bleed.Victim.Value is { IsValid: true, Health: > 0 } pawn &&
             Controller(pawn) is { PawnIsAlive: true } player && player.PlayerPawn.Raw == raw)
-            Status(VisualPlayer.From(player), ReferenceBuffs.Bleed, "bleed", until, latest.Level);
+            Status(VisualPlayer.From(player), ReferenceBuffs.Bleed, "bleed",
+                RandomVisualRules.BleedUntil(bleed.Next, bleed.Ticks), bleed.Level);
         else _visuals.End(raw, ReferenceBuffs.Bleed);
     }
 

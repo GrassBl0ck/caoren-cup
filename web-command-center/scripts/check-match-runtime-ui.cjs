@@ -9,10 +9,11 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const server = fs.readFileSync(path.join(root, 'src', 'server.ts'), 'utf8');
 const scoring = fs.readFileSync(path.join(root, 'src', 'scoring.ts'), 'utf8');
 
-assert.match(index, /id="match-runtime-controller"/);
+assert.doesNotMatch(index, /match-runtime-controller|比赛管理方式/);
 assert.match(index, /id="match-option-team-a-name"/);
 assert.match(index, /id="match-option-team-b-name"/);
-assert.match(index, /草台杯比赛运行时/);
+assert.doesNotMatch(index, /match-option-runtime-enabled|formal-match-option|启用正式比赛流程/);
+assert.doesNotMatch(lobby, /match-option-runtime-enabled/);
 assert.match(lobby, /function renderCaorenMatchRuntimePanel\(/);
 assert.match(lobby, /MATCH_RUNTIME_PREPARE/);
 assert.match(lobby, /MATCH_RUNTIME_READY_CHECK/);
@@ -23,7 +24,6 @@ assert.match(lobby, /MATCH_RUNTIME_SUBSTITUTE/);
 assert.match(lobby, /MATCH_RUNTIME_RESTORE/);
 assert.match(lobby, /MATCH_RUNTIME_ABORT/);
 assert.match(lobby, /ws\.on\('MATCH_RUNTIME_CONFIRMATION'/);
-assert.match(lobby, /isCompetitiveMatchzyState\(state\)/);
 assert.match(lobby, /matchController === 'caoren'/);
 assert.equal(typeof packageJson.scripts['test:match-runtime'], 'string');
 assert.match(packageJson.scripts.check, /test:match-runtime/);

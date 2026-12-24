@@ -8,11 +8,10 @@ public static class MatchRuntimeOwnership
         CaorenCupMatchAuthority.Release(owner);
         return true;
     }
-    public static bool IsMatchZyLoaded => CaorenCupPracticeState.IsLegacyMatchZyLoaded;
     public static bool IsRequested(bool localEnabled,bool webEnabled,string? mode,string? controller) =>
         localEnabled && webEnabled && mode is "competitive" or "ability"
         && string.Equals(controller,"caoren",StringComparison.OrdinalIgnoreCase);
-    public static bool CanClaim(bool requested,GameModeLifecycleState? coreState,bool practiceActive,string? matchZyAutostart,bool matchZyLoaded = false) =>
-        requested && !matchZyLoaded && coreState is not null && coreState is not (GameModeLifecycleState.Live or GameModeLifecycleState.Warmup)
-        && !practiceActive && (matchZyAutostart is null or "0");
+    public static bool CanClaim(bool requested, GameModeLifecycleState? coreState, bool practiceActive) =>
+        requested && !practiceActive && coreState is not null
+        && coreState is not (GameModeLifecycleState.Live or GameModeLifecycleState.Warmup);
 }

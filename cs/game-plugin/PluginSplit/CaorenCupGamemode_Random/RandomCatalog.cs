@@ -3,6 +3,24 @@ using CaorenCup.Contracts;
 
 namespace CaorenCup.Gamemodes.Random;
 
+internal sealed record RandomEconomySettings(
+    int RoundCoupons, int PurchaseLimit, int ExchangeLimit, int ExchangeMoneyStep, int FreeRerolls,
+    int PerformanceCap, int KillCoupons, int OtherPerformanceCoupons, int GoldAfterMisses, bool FirstRoundBlue,
+    int DirectedInterval, int FreezeSeconds, int DirectedExtraSeconds,
+    Dictionary<string, int> NaturalUpgrade, Dictionary<string, int> DirectedUpgrade, TierWeights[] Weights)
+{
+    internal int FreezeDuration(int round) => FreezeSeconds + (IsDirected(round) ? DirectedExtraSeconds : 0);
+    internal bool IsDirected(int round) => DirectedInterval > 0 && round > 0 && round % DirectedInterval == 0;
+}
+
+internal sealed record TierWeights(int Through, int B, int A, int S)
+{
+    public IReadOnlyDictionary<string, int> Rates { get; } = new Dictionary<string, int>
+    {
+        ["B"] = B, ["A"] = A, ["S"] = S
+    }.AsReadOnly();
+}
+
 public static class RandomCatalog
 {
     public const string Reload = "reload_aftercare";
@@ -36,6 +54,7 @@ public static class RandomCatalog
     public const string HalfLife = "half_life";
     public const string Tiga = "tiga";
     public const string EnderPearl = "ender_pearl";
+    internal static RandomEconomySettings Economy { get; private set; } = null!;
     public static IReadOnlyList<BuffDefinition> Cards { get; } = Load();
 
     public static BuffDefinition? Find(string input) => Cards.FirstOrDefault(card =>
@@ -47,6 +66,11 @@ public static class RandomCatalog
         using var stream = typeof(RandomCatalog).Assembly.GetManifestResourceStream("CaorenCup.Random.Catalog")
             ?? throw new InvalidOperationException("随机乱斗卡牌目录缺失。");
         using var document = JsonDocument.Parse(stream);
+        Economy = document.RootElement.GetProperty("economy").Deserialize<RandomEconomySettings>(JsonSerializerOptions.Web)
+            ?? throw new InvalidDataException("缺少随机乱斗经济设置。");
+        if (Economy.Weights.Length == 0 || Economy.Weights[^1].Through != 24 ||
+            Economy.Weights.Any(row => row.Rates.Values.Sum() != 100 || row.Rates.Values.Any(x => x < 0)))
+            throw new InvalidDataException("抽取概率无效。");
         var cards = new List<BuffDefinition>();
         foreach (var item in document.RootElement.GetProperty("cards").EnumerateArray())
         {

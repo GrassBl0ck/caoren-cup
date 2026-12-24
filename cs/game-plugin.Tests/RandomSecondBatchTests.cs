@@ -47,20 +47,11 @@ public sealed class RandomSecondBatchTests
         }
     }
 
-    [Theory]
-    [InlineData(1, 5)]
-    [InlineData(2, 8)]
-    [InlineData(3, 13)]
-    public void BlindMaskCoversExactLevelShareAndChanges(int level, int tiles)
+    [Fact]
+    public void Hearing_mask_covers_seven_fixed_tiles_around_the_crosshair()
     {
-        var random = new System.Random(82);
-        var layouts = Enumerable.Range(0, 20).Select(_ => RandomSecondBatchRules.BlindMask(level, random)).ToArray();
-        Assert.All(layouts, mask =>
-        {
-            Assert.Equal(tiles, BitOperations.PopCount(mask));
-            Assert.InRange(mask, 1u, (1u << 20) - 1);
-        });
-        Assert.True(layouts.Distinct().Count() > 1);
+        Assert.Equal(7, BitOperations.PopCount(RandomSecondBatchRules.HearingMask));
+        Assert.InRange(RandomSecondBatchRules.HearingMask, 1u, (1u << 20) - 1);
     }
 
     [Theory]

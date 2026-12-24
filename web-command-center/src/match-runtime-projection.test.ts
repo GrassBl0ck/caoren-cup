@@ -6,7 +6,6 @@ import {
     applyMatchRuntimeHeartbeat,
     applyMatchRuntimeEvent,
     applyMatchRuntimeSnapshot,
-    shouldTreatRoundStartAsLegacyMatchzy,
 } from './match-runtime-projection';
 import type { MatchRuntimeEvent, MatchRuntimeSnapshot } from './match-runtime-types';
 import { buildSessionSnapshotPayload, deserializeSessionSnapshot } from './session-persistence';
@@ -139,7 +138,7 @@ test('new restore epoch resets event sequence only after its snapshot is accepte
     assert.equal(current.matchRuntimeLastEventSequence, 1);
 });
 
-test('snapshot v3 preserves caoren runtime while v2 migrates to matchzy', () => {
+test('snapshot v3 preserves caoren runtime while v2 discards stale runtime state', () => {
     const current = session();
     applyMatchRuntimeSnapshot(current, snapshot());
     current.matchRestorePoints = [{ roundNumber: 1, valveBackupFile: 'round1.txt' }];
@@ -157,7 +156,7 @@ test('snapshot v3 preserves caoren runtime while v2 migrates to matchzy', () => 
     assert.equal(restoredV2?.matchRestorePoints, undefined);
 });
 
-test('heartbeat applies snapshot then ordered events and legacy promotion is controller-specific', () => {
+test('heartbeat applies snapshot then ordered events', () => {
     const current = session();
 
     const result = applyMatchRuntimeHeartbeat(current, { matchRuntimeEnabled: true,
@@ -171,9 +170,6 @@ test('heartbeat applies snapshot then ordered events and legacy promotion is con
     assert.equal(current.phase, GamePhase.LiveGame);
     assert.equal(current.matchRuntimeLastEventSequence, 2);
     assert.deepEqual(current.liveGameData?.demoSegments, ['first.dem', 'second.dem']);
-    assert.equal(shouldTreatRoundStartAsLegacyMatchzy(current, 'round_start'), false);
-    current.matchOptions.matchController = 'matchzy';
-    assert.equal(shouldTreatRoundStartAsLegacyMatchzy(current, 'round_start'), true);
 });
 
 test('malformed heartbeat event entries are ignored without throwing', () => {

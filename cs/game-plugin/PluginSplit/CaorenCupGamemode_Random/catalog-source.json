@@ -1,918 +1,817 @@
 {
-  "schema": 2,
-  "internalVersion": "2.2",
-  "releaseVersion": "2.8.9",
-  "masterVersion": "v033",
-  "masterSha256": "cfa20eaed8e010c361291aee47ed6f07630a31fbdc10934fa6554077150cf4b4",
+  "schema": 3,
+  "internalVersion": "2.9",
+  "releaseVersion": "2.9.0",
+  "masterVersion": "v035",
   "enabled": [
     {
-      "displayId": "D-1",
-      "key": "reload_aftercare",
-      "quality": "D",
+      "key": "extra_jump",
+      "displayId": "B-10",
+      "name": "登云梯",
+      "quality": "B",
+      "category": "机动",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 0,
-      "category": "防御"
-    },
-    {
-      "displayId": "D-2",
-      "key": "pocket_medkit",
-      "quality": "D",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 0,
-      "category": "防御"
-    },
-    {
-      "displayId": "D-3",
-      "key": "ghost_delivery",
-      "quality": "D",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 0,
-      "category": "控场"
-    },
-    {
-      "displayId": "C-1",
-      "key": "grenade_refund",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 2,
-      "category": "资源"
-    },
-    {
-      "displayId": "C-2",
-      "key": "knife_sprint",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 1,
-      "category": "机动"
-    },
-    {
-      "displayId": "C-3",
-      "key": "armor_buddy",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 2,
-      "category": "防御"
-    },
-    {
-      "displayId": "C-4",
-      "key": "flash_to_he",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 1,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-1",
-      "key": "smoke_supply",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
       "cost": 3,
-      "category": "资源"
+      "active": false
     },
     {
-      "displayId": "B-2",
-      "key": "legacy_double",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 3,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-3",
-      "key": "last_chance",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 5,
-      "category": "防御",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "B-4",
-      "key": "flash_retaliation",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 3,
-      "category": "控场"
-    },
-    {
-      "displayId": "B-5",
-      "key": "smoke_haste",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 3,
-      "category": "机动"
-    },
-    {
-      "displayId": "B-6",
-      "key": "magazine_repeat",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 5,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-7",
-      "key": "kill_he",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 4,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-8",
-      "key": "field_repair",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 5,
-      "category": "防御"
-    },
-    {
-      "displayId": "B-9",
-      "key": "death_bombs",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 5,
-      "category": "控场"
-    },
-    {
-      "displayId": "A-1",
-      "key": "kill_reload",
+      "key": "quick_dash",
+      "displayId": "B-21",
+      "name": "快速突进",
       "quality": "A",
+      "category": "机动",
       "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "资源"
+      "maxLevel": 3,
+      "cost": 5,
+      "active": true
     },
     {
-      "displayId": "A-2",
-      "key": "tank_engine",
-      "quality": "A",
+      "key": "battering_ram",
+      "displayId": "A-6",
+      "name": "人肉攻城锤",
+      "quality": "S",
+      "category": "近战",
       "scope": "个人",
       "maxLevel": 1,
       "cost": 8,
-      "category": "防御",
-      "secondaryCategory": "远攻"
-    },
-    {
-      "displayId": "A-3",
-      "key": "light_engine",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "机动",
-      "secondaryCategory": "近战"
-    },
-    {
-      "displayId": "A-4",
-      "key": "arsenal",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "资源"
-    },
-    {
-      "displayId": "A-5",
-      "key": "bounce_missile",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "远攻"
-    },
-    {
-      "displayId": "A-6",
-      "key": "battering_ram",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "近战",
+      "active": false,
       "secondaryCategory": "控场"
     },
     {
-      "displayId": "A-7",
-      "key": "flash_partner",
+      "key": "light_engine",
+      "displayId": "A-3",
+      "name": "缩小引擎",
       "quality": "A",
+      "category": "机动",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 7,
-      "category": "控场"
+      "cost": 5,
+      "active": false,
+      "secondaryCategory": "近战"
     },
     {
-      "displayId": "A-8",
-      "key": "team_rescue",
+      "key": "ender_pearl",
+      "displayId": "S-15",
+      "name": "末影珍珠",
+      "quality": "S",
+      "category": "魔法",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "机动"
+    },
+    {
+      "key": "hit_swap",
+      "displayId": "S-21",
+      "name": "错座",
+      "quality": "S",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "机动"
+    },
+    {
+      "key": "shadow_cloak",
+      "displayId": "A-21",
+      "name": "藏影",
       "quality": "A",
+      "category": "机动",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": true,
+      "secondaryCategory": "魔法"
+    },
+    {
+      "key": "earth_wall",
+      "displayId": "A-22",
+      "name": "临时掩体",
+      "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": true,
+      "secondaryCategory": "控场"
+    },
+    {
+      "key": "grenade_split",
+      "displayId": "A-25",
+      "name": "散花投法",
+      "quality": "S",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "资源"
+    },
+    {
+      "key": "bounce_missile",
+      "displayId": "A-5",
+      "name": "反弹导弹",
+      "quality": "A",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "cluster_he",
+      "displayId": "S-2",
+      "name": "集束余震",
+      "quality": "A",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "fire_feast",
+      "displayId": "S-9",
+      "name": "火焰盛宴",
+      "quality": "S",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "控场"
+    },
+    {
+      "key": "root_bomb",
+      "displayId": "A-13",
+      "name": "定身炸弹",
+      "quality": "B",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "nuke",
+      "displayId": "B-18",
+      "name": "核弹",
+      "quality": "B",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 3,
+      "active": false,
+      "secondaryCategory": "资源"
+    },
+    {
+      "key": "grenade_reserve",
+      "displayId": "B-17",
+      "name": "充盈投掷物",
+      "quality": "B",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "flash_to_he",
+      "displayId": "C-4",
+      "name": "闪光换雷",
+      "quality": "B",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "blood_he",
+      "displayId": "C-10",
+      "name": "萃血手雷",
+      "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "smoke_train",
+      "displayId": "A-9",
+      "name": "烟雾列车",
+      "quality": "B",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": true
+    },
+    {
+      "key": "smoke_haste",
+      "displayId": "B-5",
+      "name": "烟中急行",
+      "quality": "B",
+      "category": "机动",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "toxic_smoke",
+      "displayId": "A-24",
+      "name": "雾里开方",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false,
+      "secondaryCategory": "防御"
+    },
+    {
+      "key": "repulsor",
+      "displayId": "A-10",
+      "name": "包点拆迁队",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": true
+    },
+    {
+      "key": "attractor",
+      "displayId": "A-11",
+      "name": "你过来啊",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": true
+    },
+    {
+      "key": "black_hole",
+      "displayId": "S-13",
+      "name": "末日黑洞",
+      "quality": "S",
+      "category": "魔法",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": true,
+      "secondaryCategory": "控场"
+    },
+    {
+      "key": "quick_scrape",
+      "displayId": "B-20",
+      "name": "快速刮痧",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "friendly_medic",
+      "displayId": "B-24",
+      "name": "救护射击",
+      "quality": "B",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 3,
+      "active": false,
+      "secondaryCategory": "远攻"
+    },
+    {
+      "key": "tank_engine",
+      "displayId": "A-2",
+      "name": "坦克引擎",
+      "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false,
+      "secondaryCategory": "远攻"
+    },
+    {
+      "key": "ant",
+      "displayId": "S-10",
+      "name": "蚂蚁",
+      "quality": "S",
+      "category": "机动",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false
+    },
+    {
+      "key": "pistol_master",
+      "displayId": "A-17",
+      "name": "手枪仙人",
+      "quality": "A",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false,
+      "secondaryCategory": "防御"
+    },
+    {
+      "key": "old_era",
+      "displayId": "S-14",
+      "name": "大人，时代变回去了",
+      "quality": "S",
+      "category": "近战",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "防御"
+    },
+    {
+      "key": "half_life",
+      "displayId": "A-19",
+      "name": "日取其半，万世不竭",
+      "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "chicken_growth",
+      "displayId": "B-28",
+      "name": "散养加餐",
+      "quality": "B",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false,
+      "secondaryCategory": "资源"
+    },
+    {
+      "key": "chicken_charge",
+      "displayId": "S-16",
+      "name": "鸡群出击",
+      "quality": "S",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": true,
+      "secondaryCategory": "魔法"
+    },
+    {
+      "key": "extra_trajectories",
+      "displayId": "S-19",
+      "name": "错位火线",
+      "quality": "A",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "magazine_repeat",
+      "displayId": "B-6",
+      "name": "枪械复读机",
+      "quality": "B",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "mobile_accuracy",
+      "displayId": "B-14",
+      "name": "跑打专员",
+      "quality": "B",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "last_chance",
+      "displayId": "B-3",
+      "name": "差点就死了",
+      "quality": "B",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false,
+      "secondaryCategory": "控场"
+    },
+    {
+      "key": "death_bombs",
+      "displayId": "B-9",
+      "name": "谢幕冲击",
+      "quality": "B",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "death_insurance",
+      "displayId": "S-1",
+      "name": "人形保险箱",
+      "quality": "S",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "资源"
+    },
+    {
+      "key": "damage_rewind",
+      "displayId": "S-18",
+      "name": "旧秒归位",
+      "quality": "S",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "机动"
+    },
+    {
+      "key": "death_return",
+      "displayId": "S-23",
+      "name": "再站一回",
+      "quality": "S",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "魔法"
+    },
+    {
+      "key": "flash_chain",
+      "displayId": "S-3",
+      "name": "闪光接力",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "blind_monk",
+      "displayId": "S-12",
+      "name": "听声辨位",
+      "quality": "A",
+      "category": "魔法",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "duel_domain",
+      "displayId": "A-18",
+      "name": "西部对决",
+      "quality": "S",
+      "category": "魔法",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "控场"
+    },
+    {
+      "key": "combat_overdrive",
+      "displayId": "S-17",
+      "name": "搏命超载",
+      "quality": "S",
+      "category": "机动",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 8,
+      "active": true,
+      "secondaryCategory": "远攻"
+    },
+    {
+      "key": "kinetic_hit",
+      "displayId": "A-12",
+      "name": "隔山打牛",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "fast_trigger",
+      "displayId": "B-15",
+      "name": "扳机加速",
+      "quality": "B",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 2,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "grenade_refund",
+      "displayId": "C-1",
+      "name": "手雷有找",
+      "quality": "B",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "smoke_supply",
+      "displayId": "B-1",
+      "name": "烟雾永动机",
+      "quality": "B",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "kill_he",
+      "displayId": "B-7",
+      "name": "尸体炸弹",
+      "quality": "A",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "arsenal",
+      "displayId": "A-4",
+      "name": "移动军火库",
+      "quality": "S",
+      "category": "资源",
+      "scope": "团队",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": true
+    },
+    {
+      "key": "ammo_coupon",
+      "displayId": "C-6",
+      "name": "弹药优惠券",
+      "quality": "A",
+      "category": "资源",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "field_repair",
+      "displayId": "B-8",
+      "name": "猎命回春",
+      "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "team_rescue",
+      "displayId": "A-8",
+      "name": "继承遗志",
+      "quality": "S",
+      "category": "防御",
       "scope": "团队",
       "maxLevel": 2,
       "cost": 8,
-      "category": "防御",
+      "active": false,
       "secondaryCategory": "资源"
     },
     {
-      "displayId": "A-9",
-      "key": "smoke_train",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "控场"
-    },
-    {
-      "displayId": "A-10",
-      "key": "repulsor",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "控场"
-    },
-    {
-      "displayId": "A-11",
-      "key": "attractor",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "控场"
-    },
-    {
-      "displayId": "S-1",
-      "key": "death_insurance",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "防御",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "S-2",
-      "key": "cluster_he",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 9,
-      "category": "远攻"
-    },
-    {
-      "displayId": "S-3",
-      "key": "flash_chain",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 9,
-      "category": "控场"
-    },
-    {
-      "displayId": "S-4",
       "key": "lifesteal",
+      "displayId": "S-4",
+      "name": "嗜血时刻",
       "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "防御"
-    },
-    {
-      "displayId": "S-5",
-      "key": "he_supply",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 9,
-      "category": "资源"
-    },
-    {
-      "displayId": "S-6",
-      "key": "comeback",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
       "category": "防御",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "C-5",
-      "key": "diagonal_speed",
-      "quality": "C",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 2,
-      "category": "机动"
+      "cost": 8,
+      "active": true
     },
     {
-      "displayId": "B-10",
-      "key": "extra_jump",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 4,
-      "category": "机动"
-    },
-    {
-      "displayId": "C-6",
-      "key": "ammo_coupon",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 1,
-      "category": "资源"
-    },
-    {
-      "displayId": "C-7",
-      "key": "fast_switch",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 1,
-      "category": "远攻"
-    },
-    {
-      "displayId": "C-9",
       "key": "soft_landing",
-      "quality": "C",
+      "displayId": "C-9",
+      "name": "高空坠物",
+      "quality": "A",
+      "category": "防御",
       "scope": "个人",
-      "maxLevel": 2,
-      "cost": 1,
-      "category": "防御"
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
     },
     {
-      "displayId": "B-11",
-      "key": "fire_resist",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 4,
-      "category": "防御"
-    },
-    {
-      "displayId": "B-12",
       "key": "smoke_regen",
+      "displayId": "B-12",
+      "name": "烟中休整",
       "quality": "B",
+      "category": "防御",
       "scope": "个人",
-      "maxLevel": 2,
-      "cost": 4,
-      "category": "防御"
+      "maxLevel": 3,
+      "cost": 3,
+      "active": false
     },
     {
-      "displayId": "B-13",
-      "key": "recoil_control",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 4,
-      "category": "远攻"
-    },
-    {
-      "displayId": "B-14",
-      "key": "mobile_accuracy",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 4,
-      "category": "远攻"
-    },
-    {
-      "displayId": "B-15",
-      "key": "fast_trigger",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 5,
-      "category": "远攻"
-    },
-    {
-      "displayId": "B-16",
       "key": "time_resist",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 3,
-      "category": "防御"
-    },
-    {
-      "displayId": "A-12",
-      "key": "kinetic_hit",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "控场"
-    },
-    {
-      "displayId": "B-17",
-      "key": "grenade_reserve",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 9,
-      "cost": 4,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-18",
-      "key": "nuke",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 5,
-      "category": "远攻",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "B-19",
-      "key": "hardy_frame",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 9,
-      "cost": 4,
-      "category": "防御"
-    },
-    {
-      "displayId": "A-13",
-      "key": "root_bomb",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "控场"
-    },
-    {
-      "displayId": "A-14",
-      "key": "fire_potion",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "防御"
-    },
-    {
-      "displayId": "A-15",
-      "key": "sniper_specialist",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 8,
-      "category": "远攻",
-      "secondaryCategory": "机动"
-    },
-    {
-      "displayId": "S-7",
-      "key": "wager",
+      "displayId": "B-16",
+      "name": "时间之王",
       "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 9,
-      "category": "远攻",
-      "secondaryCategory": "近战"
-    },
-    {
-      "displayId": "S-9",
-      "key": "fire_feast",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "远攻",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "S-10",
-      "key": "ant",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 9,
-      "category": "机动"
-    },
-    {
-      "displayId": "C-10",
-      "key": "blood_he",
-      "quality": "C",
+      "category": "防御",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 2,
-      "category": "防御"
-    },
-    {
-      "displayId": "D-4",
-      "key": "knife_accel",
-      "quality": "D",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 0,
-      "category": "机动"
-    },
-    {
-      "displayId": "B-20",
-      "key": "quick_scrape",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 5,
-      "category": "控场"
-    },
-    {
-      "displayId": "S-11",
-      "key": "global_insight",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "魔法"
-    },
-    {
-      "displayId": "S-12",
-      "key": "blind_monk",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 9,
-      "category": "魔法"
-    },
-    {
-      "displayId": "A-16",
-      "key": "first_strike",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 7,
-      "category": "远攻",
-      "secondaryCategory": "近战"
-    },
-    {
-      "displayId": "A-17",
-      "key": "pistol_master",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
       "cost": 8,
-      "category": "资源",
-      "secondaryCategory": "防御"
+      "active": false
     },
     {
-      "displayId": "B-21",
-      "key": "quick_dash",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 5,
-      "category": "机动"
-    },
-    {
-      "displayId": "S-13",
-      "key": "black_hole",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "魔法",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "A-18",
-      "key": "duel_domain",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 8,
-      "category": "魔法",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "B-22",
       "key": "army_together",
-      "quality": "B",
+      "displayId": "B-22",
+      "name": "百团大战",
+      "quality": "A",
+      "category": "防御",
       "scope": "个人",
-      "maxLevel": 1,
-      "cost": 4,
-      "category": "防御"
-    },
-    {
-      "displayId": "B-23",
-      "key": "best_partners",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
+      "maxLevel": 3,
       "cost": 5,
-      "category": "防御",
-      "secondaryCategory": "机动"
+      "active": false
     },
     {
-      "displayId": "S-14",
-      "key": "old_era",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "近战",
-      "secondaryCategory": "防御"
-    },
-    {
-      "displayId": "A-19",
-      "key": "half_life",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 8,
-      "category": "防御"
-    },
-    {
-      "displayId": "A-20",
-      "key": "tiga",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "控场",
-      "secondaryCategory": "魔法"
-    },
-    {
-      "displayId": "S-15",
-      "key": "ender_pearl",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "魔法",
-      "secondaryCategory": "机动"
-    },
-    {
-      "displayId": "A-21",
-      "key": "shadow_cloak",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "机动",
-      "secondaryCategory": "魔法"
-    },
-    {
-      "displayId": "A-22",
-      "key": "earth_wall",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "防御",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "C-11",
-      "key": "silent_steps",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 2,
-      "category": "机动"
-    },
-    {
-      "displayId": "S-16",
-      "key": "chicken_charge",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 9,
-      "category": "控场",
-      "secondaryCategory": "魔法"
-    },
-    {
-      "displayId": "A-23",
-      "key": "combat_insight",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "控场",
-      "secondaryCategory": "远攻"
-    },
-    {
-      "displayId": "S-17",
-      "key": "combat_overdrive",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 9,
-      "category": "机动",
-      "secondaryCategory": "远攻"
-    },
-    {
-      "displayId": "A-24",
-      "key": "toxic_smoke",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "控场",
-      "secondaryCategory": "防御"
-    },
-    {
-      "displayId": "S-18",
-      "key": "damage_rewind",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 9,
-      "category": "防御",
-      "secondaryCategory": "机动"
-    },
-    {
-      "displayId": "B-24",
-      "key": "friendly_medic",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 4,
-      "category": "防御",
-      "secondaryCategory": "远攻"
-    },
-    {
-      "displayId": "B-25",
-      "key": "timed_grenade",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 4,
-      "category": "资源",
-      "secondaryCategory": "远攻"
-    },
-    {
-      "displayId": "A-25",
-      "key": "grenade_split",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 7,
-      "category": "控场",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "S-19",
-      "key": "extra_trajectories",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 2,
-      "cost": 10,
-      "category": "远攻"
-    },
-    {
-      "displayId": "A-26",
       "key": "stable_armor",
+      "displayId": "A-26",
+      "name": "充能护盾",
       "quality": "A",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "incendiary_immunity",
+      "displayId": "A-29",
+      "name": "火箭靴",
+      "quality": "B",
+      "category": "防御",
+      "scope": "个人",
+      "maxLevel": 1,
+      "cost": 3,
+      "active": false
+    },
+    {
+      "key": "ghost_delivery",
+      "displayId": "D-3",
+      "name": "死亡遗产大礼包",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "flash_retaliation",
+      "displayId": "B-4",
+      "name": "原路退回",
+      "quality": "A",
+      "category": "控场",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "diagonal_speed",
+      "displayId": "C-5",
+      "name": "象走田",
+      "quality": "S",
+      "category": "机动",
       "scope": "个人",
       "maxLevel": 3,
       "cost": 8,
-      "category": "防御"
+      "active": false
     },
     {
-      "displayId": "B-26",
-      "key": "round_salary",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 3,
-      "category": "资源"
-    },
-    {
-      "displayId": "B-27",
-      "key": "active_cooldown",
-      "quality": "B",
+      "key": "recoil_control",
+      "displayId": "B-13",
+      "name": "稳枪手",
+      "quality": "A",
+      "category": "远攻",
       "scope": "个人",
       "maxLevel": 3,
       "cost": 5,
-      "category": "资源",
-      "secondaryCategory": "魔法"
+      "active": false
     },
     {
-      "displayId": "A-27",
-      "key": "death_heal",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 6,
-      "category": "防御"
-    },
-    {
-      "displayId": "S-21",
-      "key": "hit_swap",
+      "key": "sniper_specialist",
+      "displayId": "A-15",
+      "name": "跳狙之神",
       "quality": "S",
+      "category": "远攻",
       "scope": "个人",
       "maxLevel": 3,
-      "cost": 9,
-      "category": "控场",
+      "cost": 8,
+      "active": false,
       "secondaryCategory": "机动"
     },
     {
-      "displayId": "S-22",
-      "key": "head_only",
+      "key": "wager",
+      "displayId": "S-7",
+      "name": "公开悬赏",
       "quality": "S",
+      "category": "远攻",
       "scope": "个人",
       "maxLevel": 1,
-      "cost": 10,
-      "category": "防御"
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "近战"
     },
     {
-      "displayId": "B-28",
-      "key": "chicken_growth",
-      "quality": "B",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 4,
-      "category": "防御",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "S-23",
-      "key": "death_return",
-      "quality": "S",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 10,
-      "category": "防御",
-      "secondaryCategory": "魔法"
-    },
-    {
-      "displayId": "A-28",
-      "key": "flash_immunity",
+      "key": "knife_accel",
+      "displayId": "D-4",
+      "name": "持刀加速",
       "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "防御",
-      "secondaryCategory": "控场"
-    },
-    {
-      "displayId": "A-29",
-      "key": "incendiary_immunity",
-      "quality": "A",
-      "scope": "个人",
-      "maxLevel": 1,
-      "cost": 6,
-      "category": "防御"
-    },
-    {
-      "displayId": "B-29",
-      "key": "gun_bleed",
-      "quality": "B",
+      "category": "机动",
       "scope": "个人",
       "maxLevel": 3,
       "cost": 5,
-      "category": "远攻"
+      "active": false
     },
     {
-      "displayId": "C-12",
-      "key": "leg_hit",
-      "quality": "C",
+      "key": "best_partners",
+      "displayId": "B-23",
+      "name": "最好的搭档",
+      "quality": "S",
+      "category": "防御",
       "scope": "个人",
-      "maxLevel": 2,
-      "cost": 2,
-      "category": "远攻"
+      "maxLevel": 1,
+      "cost": 8,
+      "active": false,
+      "secondaryCategory": "机动"
     },
     {
-      "displayId": "B-30",
-      "key": "weapon_scavenge",
-      "quality": "B",
-      "scope": "个人",
+      "key": "combat_insight",
+      "displayId": "A-23",
+      "name": "全队雷达扫描",
+      "quality": "S",
+      "category": "控场",
+      "scope": "团队",
       "maxLevel": 3,
-      "cost": 4,
-      "category": "远攻",
-      "secondaryCategory": "资源"
-    },
-    {
-      "displayId": "C-13",
-      "key": "purchase_reserve",
-      "quality": "C",
-      "scope": "个人",
-      "maxLevel": 3,
-      "cost": 2,
-      "category": "资源",
+      "cost": 8,
+      "active": true,
       "secondaryCategory": "远攻"
     },
     {
-      "displayId": "A-30",
-      "key": "supply_coupons",
+      "key": "gun_bleed",
+      "displayId": "B-29",
+      "name": "大出血",
       "quality": "A",
+      "category": "远攻",
       "scope": "个人",
-      "maxLevel": 1,
-      "cost": -7,
-      "category": "资源"
+      "maxLevel": 3,
+      "cost": 5,
+      "active": false
+    },
+    {
+      "key": "leg_hit",
+      "displayId": "C-12",
+      "name": "低位命中",
+      "quality": "S",
+      "category": "远攻",
+      "scope": "个人",
+      "maxLevel": 3,
+      "cost": 8,
+      "active": false
     }
   ],
   "economy": {
@@ -930,13 +829,412 @@
       "speed": 5,
       "health": 12,
       "damageMultiplier": 1.03
-    }
+    },
+    "purchaseLimit": 2,
+    "exchangeLimit": 3,
+    "freeRerolls": 1,
+    "lockLimit": 1,
+    "directedInterval": 4,
+    "freezeSeconds": 25,
+    "directedExtraSeconds": 10,
+    "price": {
+      "B": 3,
+      "A": 5,
+      "S": 8
+    },
+    "naturalUpgrade": {
+      "B": 2,
+      "A": 3,
+      "S": 5
+    },
+    "directedUpgrade": {
+      "B": 3,
+      "A": 5,
+      "S": 8
+    },
+    "firstRoundBlue": true,
+    "goldAfterMisses": 4,
+    "weights": [
+      {
+        "through": 8,
+        "B": 65,
+        "A": 30,
+        "S": 5
+      },
+      {
+        "through": 16,
+        "B": 45,
+        "A": 40,
+        "S": 15
+      },
+      {
+        "through": 24,
+        "B": 30,
+        "A": 45,
+        "S": 25
+      }
+    ],
+    "tradeWindow": "freeze",
+    "undoAfterRefresh": "keepRefreshedPage"
   },
   "limits": {
     "health": 500,
-    "speedPercent": 150,
+    "speed": 750,
     "damageReductionPercent": 75,
-    "fireRatePercent": 125
+    "fireRatePercent": 150
   },
-  "validationStatus": "2.8.9 v033：投掷物与散养加餐规则、三档文案已同步，实机状态按验收记录。"
+  "validationStatus": "第二阶段：本地商店与战斗规则已接入，实机待验",
+  "retired": [
+    {
+      "displayId": "D-1",
+      "key": "reload_aftercare"
+    },
+    {
+      "displayId": "D-2",
+      "key": "pocket_medkit"
+    },
+    {
+      "displayId": "C-2",
+      "key": "knife_sprint"
+    },
+    {
+      "displayId": "C-3",
+      "key": "armor_buddy"
+    },
+    {
+      "displayId": "B-2",
+      "key": "legacy_double"
+    },
+    {
+      "displayId": "A-1",
+      "key": "kill_reload"
+    },
+    {
+      "displayId": "A-7",
+      "key": "flash_partner"
+    },
+    {
+      "displayId": "S-5",
+      "key": "he_supply"
+    },
+    {
+      "displayId": "S-6",
+      "key": "comeback"
+    },
+    {
+      "displayId": "C-7",
+      "key": "fast_switch"
+    },
+    {
+      "displayId": "B-11",
+      "key": "fire_resist"
+    },
+    {
+      "displayId": "B-19",
+      "key": "hardy_frame"
+    },
+    {
+      "displayId": "A-14",
+      "key": "fire_potion"
+    },
+    {
+      "displayId": "S-11",
+      "key": "global_insight"
+    },
+    {
+      "displayId": "A-16",
+      "key": "first_strike"
+    },
+    {
+      "displayId": "A-20",
+      "key": "tiga"
+    },
+    {
+      "displayId": "C-11",
+      "key": "silent_steps"
+    },
+    {
+      "displayId": "B-25",
+      "key": "timed_grenade"
+    },
+    {
+      "displayId": "B-26",
+      "key": "round_salary"
+    },
+    {
+      "displayId": "B-27",
+      "key": "active_cooldown"
+    },
+    {
+      "displayId": "A-27",
+      "key": "death_heal"
+    },
+    {
+      "displayId": "S-22",
+      "key": "head_only"
+    },
+    {
+      "displayId": "A-28",
+      "key": "flash_immunity"
+    },
+    {
+      "displayId": "B-30",
+      "key": "weapon_scavenge"
+    },
+    {
+      "displayId": "C-13",
+      "key": "purchase_reserve"
+    },
+    {
+      "displayId": "A-30",
+      "key": "supply_coupons"
+    }
+  ],
+  "relations": [
+    {
+      "cards": [
+        "A-29",
+        "B-10",
+        "C-9",
+        "B-21"
+      ],
+      "rule": "跳跃键新按下才扣额外跳，按住只推进。突进保留垂直速度，重落地由高空坠物结算。"
+    },
+    {
+      "cards": [
+        "A-29",
+        "A-21",
+        "S-17",
+        "S-4",
+        "S-7"
+      ],
+      "rule": "隐身隐藏喷焰、红光和脉冲；悬赏距离严格超过 1200 或超载虚弱期优先暴露。"
+    },
+    {
+      "cards": [
+        "A-25",
+        "B-18",
+        "S-2",
+        "C-10",
+        "A-13",
+        "A-5"
+      ],
+      "rule": "原弹和分裂共用萃血代价、门槛和上限；满级最多五颗完整高爆、三颗余震。仅原弹触发余震，子雷不能再联动。定身按单颗计算。"
+    },
+    {
+      "cards": [
+        "A-25",
+        "S-15",
+        "S-9",
+        "A-24",
+        "C-4",
+        "B-1",
+        "C-1",
+        "S-3"
+      ],
+      "rule": "只认亲手投出的原弹，分裂、自动补发与连锁产物不能再次触发。手动投出补给物是新事件。"
+    },
+    {
+      "cards": [
+        "B-7",
+        "B-18",
+        "A-25",
+        "D-3",
+        "B-9"
+      ],
+      "rule": "尸体炸弹可享核弹；死亡特效可并发，衍生伤害不触发新的死亡连锁。"
+    },
+    {
+      "cards": [
+        "S-1",
+        "S-18",
+        "B-3"
+      ],
+      "rule": "致命伤先保险箱，非致命先回溯再判应急回血；同击不重复。"
+    },
+    {
+      "cards": [
+        "S-23",
+        "A-8",
+        "B-23",
+        "A-18"
+      ],
+      "rule": "复活不恢复已用额度及护盾，不重复遗志，保留搭档增益；离开单挑终止西部对决扫描、加速。"
+    },
+    {
+      "cards": [
+        "A-26",
+        "B-22",
+        "B-16",
+        "S-4"
+      ],
+      "rule": "先减伤再扣护盾，溢出才扣生命。护盾不算吸血。"
+    },
+    {
+      "cards": [
+        "S-19",
+        "B-29",
+        "S-4"
+      ],
+      "rule": "附加弹道不重复触发直接枪伤收益。大出血只取最强一份。"
+    },
+    {
+      "cards": [
+        "A-19",
+        "B-8",
+        "B-3",
+        "S-7"
+      ],
+      "rule": "回血正常生效，每五秒把当时生命和上限各自向上取整折半。"
+    },
+    {
+      "cards": [
+        "S-14",
+        "A-19",
+        "S-17"
+      ],
+      "rule": "时代优先于日取其半，特殊血量下保留超载的发动限制。"
+    },
+    {
+      "cards": [
+        "S-13",
+        "B-21",
+        "A-29",
+        "S-15",
+        "S-21",
+        "A-12",
+        "A-11",
+        "A-10"
+      ],
+      "rule": "发动者不能主动位移，允许敌方强移，中心跟随。"
+    },
+    {
+      "cards": [
+        "A-3",
+        "S-10",
+        "A-2"
+      ],
+      "rule": "引擎分开计层，普通加血先算，体型下限 25%。"
+    },
+    {
+      "cards": [
+        "A-15",
+        "C-12",
+        "B-14"
+      ],
+      "rule": "头伤修饰加算，合计原始头伤的 310%；移动散布取更高减免。"
+    },
+    {
+      "cards": [
+        "A-9",
+        "B-5",
+        "B-12",
+        "A-24",
+        "B-3"
+      ],
+      "rule": "烟雾列车和应急烟可用于休整，列车可加速，不产生毒烟。"
+    },
+    {
+      "cards": [
+        "C-6",
+        "B-6"
+      ],
+      "rule": "先判返弹，返还最后一发时不算打空。"
+    },
+    {
+      "cards": [
+        "S-16",
+        "B-28"
+      ],
+      "rule": "召唤鸡不计中立鸡。主人阵亡后继续至原期限。"
+    },
+    {
+      "cards": [
+        "A-23",
+        "A-4"
+      ],
+      "rule": "两项各自共享队内额度。仅雷达允许空槽存活队友接管，军火库仅购买者部署。"
+    },
+    {
+      "cards": [
+        "S-3",
+        "B-4",
+        "C-4"
+      ],
+      "rule": "反击和接力不再触发闪光联动。"
+    },
+    {
+      "cards": [
+        "B-23",
+        "B-8",
+        "S-4",
+        "B-24"
+      ],
+      "rule": "仅分享实际治疗的一半，不能递归。"
+    }
+  ],
+  "presets": [
+    {
+      "name": "标准乱斗",
+      "roundCoupons": 4,
+      "performanceCap": 4,
+      "purchaseLimit": 2,
+      "freeRerolls": 1,
+      "exchangeLimit": 3,
+      "directedInterval": 4
+    },
+    {
+      "name": "富豪乱斗",
+      "roundCoupons": 8,
+      "performanceCap": 4,
+      "purchaseLimit": 3,
+      "freeRerolls": 2,
+      "exchangeLimit": 5,
+      "directedInterval": 2
+    },
+    {
+      "name": "穷鬼乱斗",
+      "roundCoupons": 3,
+      "performanceCap": 2,
+      "purchaseLimit": 2,
+      "freeRerolls": 1,
+      "exchangeLimit": 1,
+      "directedInterval": 6
+    }
+  ],
+  "custom": {
+    "roundCoupons": [
+      1,
+      20
+    ],
+    "performanceCap": [
+      0,
+      10
+    ],
+    "purchaseLimit": [
+      1,
+      5
+    ],
+    "freeRerolls": [
+      0,
+      5
+    ],
+    "exchangeLimit": [
+      0,
+      10
+    ],
+    "directedInterval": [
+      0,
+      12
+    ],
+    "freezeSeconds": [
+      15,
+      60
+    ],
+    "directedExtraSeconds": [
+      0,
+      30
+    ]
+  },
+  "masterSha256": "2b945d011201a317880e55f064eca9933744767f45a53448650ac8d264ccdb17"
 }

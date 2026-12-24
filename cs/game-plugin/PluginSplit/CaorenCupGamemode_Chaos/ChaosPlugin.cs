@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.Logging;
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
@@ -11,23 +10,21 @@ namespace CaorenCup.Gamemodes.Chaos;
 public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider
 {
     public override string ModuleName => "CaorenCup 规则轮盘";
-    public override string ModuleVersion => "2.8.7";
-    public readonly FakeConVar<int> Interval = new("css_chaos_interval","轮盘每组持续的正式回合数",1);
-    public readonly FakeConVar<int> Budget = new("css_chaos_budget","每组影响力预算",7);
-    public readonly FakeConVar<bool> Exclusive = new("css_chaos_exclusive", "完整玩法独占回合", true);
-    public readonly FakeConVar<string> CountRange = new("css_chaos_count", "每组修改数量：最少-最多，或 auto", ChaosCountRange.Automatic);
+    public override string ModuleVersion => "2.9.0";
     public GameModeDescriptor Descriptor => Mode;
     private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
-        new("css_chaos_interval",GameModeCvarType.Integer,"1","1","30"),
-        new("css_chaos_budget",GameModeCvarType.Integer,"7","1"),
-        new("css_chaos_exclusive", GameModeCvarType.Boolean, "1"),
-        new("css_chaos_count", GameModeCvarType.Text, ChaosCountRange.Automatic, WebEditable: false) ], ConfigFileName: "default_chaos.cfg");
+        new("css_chaos_interval", GameModeCvarType.Integer, "1", "1", "5"),
+        new("css_chaos_weights", GameModeCvarType.Text, "15.25.35.20.5"),
+        new("css_chaos_recent", GameModeCvarType.Boolean, "1"),
+        new("css_chaos_games", GameModeCvarType.Text, "all"),
+        new("css_chaos_mods", GameModeCvarType.Text, "all")
+    ], ConfigFileName: "default_chaos.cfg");
     private readonly RoundInventory _inventory = new();
     private int? _announceAfterTick;
     private readonly ChaosRevealHud _hud = new();
     private readonly ChaosReveal _reveal;
-    private bool _newGroup;
+    private bool _newGroup, _swapReveal;
     private ChaosVisualRound? _visuals;
     public ChaosPlugin()
     {
@@ -37,28 +34,37 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     private ChaosPool? _pool;
     private OpeningRound[] _opening = [];
     private readonly List<Action> _showcaseUndo = [];
+    private readonly RoundJournal _journal = new();
+    private readonly Dictionary<(uint Pawn, nint Info), RoundEventId> _hits = [];
+    private readonly HashSet<uint> _dead = [];
+    private long _eventSequence;
+    private bool CanCredit => _live && _clockRunning && _context is { Playing: true } && !Settled && (_festival?.Scoring ?? true);
+    private static string ParticipantId(CCSPlayerController player) =>
+        player.IsBot ? $"bot:{player.EntityHandle.Raw}" : player.SteamID.ToString();
+
+    private void ClearCombatEvents()
+    {
+        _hits.Clear();
+        _dead.Clear();
+    }
+
     private bool _live;
     private bool _warmingUp;
-    private int _interval=1, _budget=7;
-    private bool _exclusive = true;
-    private ChaosCountRange? _countRange;
+    private int _interval = 1;
     private readonly ChaosRotation _rotation=new();
     private readonly CompletedRounds _rounds=new();
     private readonly List<Action> _undo=[];
-    private readonly HashSet<string> _previous=[];
     private IReadOnlyList<ChaosRule> _active=[];
     private string _notice="";
     private bool _announced;
     private bool _clockRunning;
-    private readonly List<StageClock> _cycles=[];
     private readonly HashSet<string> _manual = [];
-
     private void ManualEffect(string kind)
     {
-        if (_live && _active.Count != 0) _manual.Add(kind);
+        if (!_live || _active.Count == 0) return;
+        _manual.Add(kind);
+        _book.MarkIntervention();
     }
-    private HashSet<string> _tags=[];
-    private string _map="";
 
     public override void Load(bool hotReload)
     {
@@ -67,23 +73,43 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             if (e.Userid is { IsValid: true } leaving)
             {
                 _briefed.Remove(leaving.EntityHandle.Raw);
+                _battleHud.Forget(leaving);
                 _nativeHud.Remove(leaving.EntityHandle.Raw);
                 _resourceNotices.Remove(leaving.EntityHandle.Raw);
                 _festival?.Leave(leaving, _retired);
+                _context?.Honor.Leave(leaving.SteamID.ToString(), leaving.PlayerPawn.Raw);
+                if (_context?.Evidence.Row(leaving) is { } row)
+                {
+                    row.JoinedAtStart = false;
+                    row.Alive = false;
+                }
+                _usedJumps.Remove(leaving.PlayerPawn.Raw);
+                foreach (var module in _modules) module.Leave(leaving);
             }
             if (_warmingUp || _live)
                 Logger.LogInformation("Chaos disconnect: phase={Phase}, round={Round}, reason={Reason}",
                     _warmingUp ? "warmup" : "live", _rotation.LastRound, e.Reason);
             return HookResult.Continue;
         });
-        RegisterEventHandler<EventPlayerSpawn>((e, _) => { _visuals?.Spawn(e.Userid); return HookResult.Continue; });
+        RegisterEventHandler<EventPlayerSpawn>((e, _) =>
+        {
+            if (e.Userid is { IsValid: true } player)
+            {
+                _dead.Remove(player.EntityHandle.Raw);
+                _usedJumps.Remove(player.PlayerPawn.Raw);
+            }
+            Relay(e);
+            _visuals?.Spawn(e.Userid);
+            return HookResult.Continue;
+        });
         _inventory.Init(this);
         RegisterShop();
         RegisterCarnival();
-        if (hotReload) PrepareMap();
+        RegisterModules();
+        PrepareMap();
         CaorenCupGameModeRegistry.Register(this);
         RegisterEventHandler<EventRoundPrestart>((_,_) => { BeginRound(); return HookResult.Continue; },HookMode.Pre);
-        RegisterEventHandler<EventRoundStart>((_, _) =>
+        RegisterEventHandler<EventRoundStart>((ev, _) =>
         {
             using var frame = new FrameSample("spawn");
             BeginRound();
@@ -101,6 +127,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
                 _inventory.Loans.Flush();
                 BeginShop();
                 _inventory.FreezeOrSpawn();
+                Relay(ev);
                 try { _festival?.OpenBuy(!_newGroup); }
                 catch (Exception error) { AbortGroup(error); }
                 _announceAfterTick = Server.TickCount + 1;
@@ -111,7 +138,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         {
             using var frame = new FrameSample("unfreeze");
             if (_announceAfterTick.HasValue) Announce(freezeEnded: true);
-            if (_festival is { Id: 7 or 2 or 14 } && _reveal.Waiting)
+            if (_reveal.Waiting)
                 _reveal.FinishWithoutHud();
             _reveal.EndFreeze();
             if (_shopping)
@@ -119,13 +146,12 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
                 _inPlay = true;
                 _shop.Open(Server.CurrentTime);
                 if (_festival != null && !_shop.Disabled)
-                    _festival.PurchaseEnds = Server.CurrentTime + RoundShop.PlayBuySeconds;
+                    _festival.PurchaseEnds = AllRoundShop ? float.MaxValue : Server.CurrentTime + RoundShop.PlayBuySeconds;
                 GateShop(_shop.Disabled);
             }
             _clockRunning = _live;
-            try { _festival?.Start(); }
+            try { _festival?.Start(); StartModules(); }
             catch (Exception ex) { AbortGroup(ex); }
-            foreach (var clock in _cycles) clock.Start();
             return HookResult.Continue;
         });
         RegisterEventHandler<EventRoundEnd>((e,_) => {
@@ -136,8 +162,12 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             if (_live)
             {
                 _inventory.Loans.BeginSettlement();
-                bool finished=_festival?.Settled==true;
-                EndFestival();
+                bool finished = Settled;
+                if (CompletedRounds.Counts(e.Winner, e.Reason, finished)) FinishModules(e.Winner);
+                try { CloseModules(); EndFestival(); }
+                catch (Exception error) { AbortGroup(error); }
+                ClearCombatEvents();
+                _journal.End();
                 _rotation.RoundEnded();
                 if (CompletedRounds.Counts(e.Winner,e.Reason,finished)) _rounds.Scored();
             }
@@ -151,9 +181,8 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             if (_announceAfterTick is { } tick && Server.TickCount >= tick) Announce();
             if (_live) _reveal.Tick(Server.CurrentTime);
             ShopTick();
-            TickCycles();
             if (Server.TickCount%2==0) Retire(false);
-            try { _festival?.Tick(); _festival?.Display(Decoration, _nativeHud); }
+            try { _festival?.Tick(); TickModules(); _festival?.Display(Decoration, _nativeHud, _battleHud.Visible); }
             catch(Exception ex) { EndFestival(); AbortGroup(ex); }
         });
         RegisterEventHandler<EventCsWinPanelMatch>((_, _) =>
@@ -179,39 +208,48 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         options = values;
-        if (args.Count != 2) return GameModeResult.Fail("参数格式错误，请用 /chaos 查看用法。");
-        if (args[0].Equals("interval", StringComparison.OrdinalIgnoreCase))
-            values["css_chaos_interval"] = args[1];
-        else if (args[0].Equals("exclusive", StringComparison.OrdinalIgnoreCase))
-            values["css_chaos_exclusive"] = args[1].ToLowerInvariant();
-        else
+        if (args.Count != 2) return GameModeResult.Fail("用法：/chaos interval <1–5> 或 /chaos preset <预设名>。");
+        var option = args[0].ToLowerInvariant();
+        if (option == "preset" && ChaosRules.Current.Presets.TryGetValue(args[1], out var weights))
+            values["css_chaos_weights"] = string.Join(".", weights);
+        else if (option is "interval" or "weights" or "recent" or "games" or "mods")
+            values["css_chaos_" + option] = args[1];
+        else return GameModeResult.Fail("可设置 interval、preset、weights、recent、games、mods。");
+        try
         {
-            if (!ChaosCountRange.TryParse(args[1], out _))
-                return GameModeResult.Fail("BUFF 数写作 最低-最高（例如 2-5），或填 auto。");
-            values["css_chaos_budget"] = args[0];
-            values["css_chaos_count"] = args[1].ToLowerInvariant();
+            ChaosOptions.Parse(new(), values);
+            return GameModeCvarValidator.Validate(Mode, values, webSource: false);
         }
-        return GameModeCvarValidator.Validate(Mode, values, webSource: false);
+        catch (InvalidDataException error) { return GameModeResult.Fail(error.Message); }
     }
 
     public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
     {
         using var frame = new FrameSample("validate");
-        try {
-            var pool = ReadCatalog();
-            _map=request.MapName ?? Server.MapName;
-            _budget=Requested("css_chaos_budget",Budget.Value); _interval=Requested("css_chaos_interval",1);
-            _exclusive = request.Overrides.TryGetValue("css_chaos_exclusive", out var exclusive)
-                ? exclusive is "1" or "true" : Exclusive.Value;
-            int Requested(string key,int fallback) => request.Overrides.TryGetValue(key,out var value)
-                ? int.Parse(value,CultureInfo.InvariantCulture) : fallback;
-            if (_budget < 1 || _interval is <1 or >30) return GameModeResult.Fail("预算须为正整数，周期须在 1–30 回合内。");
-            var countText = request.Overrides.GetValueOrDefault("css_chaos_count", ChaosCountRange.Automatic);
-            if (!ChaosCountRange.TryParse(countText, out _countRange))
-                return GameModeResult.Fail("修改数量须写作 最少-最多（例如 2-5），或设为 auto 按预算抽取。");
-            _pool=pool;
-            return GameModeResult.Ok("轮盘池和参数已载入。");
-        } catch(Exception e) { return GameModeResult.Fail($"规则轮盘无法启动：{e.Message}"); }
+        try
+        {
+            var options = ChaosOptions.Parse(ChaosSettings.Read(ModuleDirectory), request.Overrides);
+            _interval = options.Interval;
+            _settings = options.Settings;
+            var existing = ChaosRules.Current.SupportedEffects(ReadCatalog());
+            var enabled = existing.Rules.Where(r => r.Enabled).Select(r => r.Id).ToHashSet();
+            var requested = _settings.Modifiers ?? ChaosRules.Current.Modifiers.Select(m => m.Id).ToArray();
+            _settings = _settings with { Modifiers = requested.Where(enabled.Contains).ToArray() };
+            _draft = new(_settings, Random.Shared);
+            _pool = new ChaosPool
+            {
+                Schema = 1, MapTags = existing.MapTags,
+                Rules = [.. ChaosRules.Current.Games.Where(g => _draft.Allowed(g.Id)).Select(Card),
+                    .. ChaosRules.Current.Modifiers.Where(m => _draft.Allowed(m.Id)).Select(Card)]
+            };
+            if (!CaorenCupNativeEngine.Available && OperatingSystem.IsLinux())
+            {
+                try { CaorenCupNativeEngine.Initialize(Path.Combine(ModuleDirectory, "..", "CaorenCupGamemode_Random")); }
+                catch (Exception error) { Logger.LogWarning(error, "轮盘原生接口不可用，将排除依赖项。"); }
+            }
+            return GameModeResult.Ok("轮盘规则已加载。");
+        }
+        catch (Exception error) { return GameModeResult.Fail($"规则轮盘无法启动：{error.Message}"); }
     }
 
     public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
@@ -225,10 +263,9 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     public GameModeResult VerifyWarmup(GameModeRuntimeContext context)
     {
         using var frame = new FrameSample("verify");
-        if (Draw([], requireFollowingGroup: true) is not null)
-            return GameModeResult.Ok("轮盘池和依赖检查通过。");
-        var count = _countRange is { } range ? $"{range.Minimum}-{range.Maximum}" : "auto";
-        return GameModeResult.Fail($"当前地图和能力无法组成两组不重复的轮盘修改（总影响力 {_budget}，数量 {count}）。");
+        return _draft != null && _draft.CanStart(Conditions(1))
+            ? GameModeResult.Ok("轮盘池与当前地图可用。")
+            : GameModeResult.Fail("当前地图、人数和已加载的组件无法运行启用池中的完整玩法。");
     }
 
     public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
@@ -237,18 +274,18 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         try
         {
             var players = Utilities.GetPlayers().Where(p => p.IsValid && !p.IsHLTV).ToArray();
+            _draft = new(_settings, Random.Shared);
             _opening = OpeningRound.Take(ModuleDirectory, _pool!,
-                players.Count(p => p.TeamNum == 2) >= 2 && players.Count(p => p.TeamNum == 3) >= 2);
+                players.Count(p => p.TeamNum == 2) >= 2 && players.Count(p => p.TeamNum == 3) >= 2,
+                (item, round, showcase) => ResolveOpening(item, Conditions(round, showcase)) != null);
         }
         catch (InvalidOperationException ex) { return GameModeResult.Fail(ex.Message); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
-            Logger.LogError(error, "无法读取轮盘开局安排，使用正常抽签");
-            _opening = [];
+            return GameModeResult.Fail("开局安排未消费：" + error.Message);
         }
         if (_opening.Length == OpeningRound.ShowcaseRounds)
         {
-            _exclusive = true;
             _interval = 1;
             _showcaseUndo.Add(NumericCvar.Set("mp_match_can_clinch", 0));
             _showcaseUndo.Add(NumericCvar.Set("mp_winlimit", 0));
@@ -258,11 +295,20 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         }
         _showcaseUndo.Add(NumericCvar.Set("mp_buytime", RoundShop.PlayBuySeconds));
         _warmingUp = false;
+        _journal.Start(CaorenCupCoreAccess.TryGet()?.GameModes.State.MatchId);
+        _awards = new();
+        _book.Start("chaos");
         _live=true;
+        var options = new ChaosOptions(_settings, _interval);
+        if (options.Custom || _opening.Length > 0)
+        {
+            _book.MarkCustom();
+            EntertainmentNotice.Global($"本场规则轮盘使用自定义设置：{options.Summary()}。");
+        }
         if (_opening.Length == OpeningRound.ShowcaseRounds)
-            ChaosChat.Global("全体验场：16 套玩法，共 17 回合。注意脚底连打两回合，交换大小。");
+            EntertainmentNotice.Global("全体验场：16 套玩法，共 17 回合。注意脚底连打两回合，交换大小。");
         else if (_opening.Length > 0)
-            ChaosChat.Global($"本场前 {_opening.Length} 个正式回合按指定顺序进行，此后恢复随机抽签。");
+            EntertainmentNotice.Global($"本场前 {_opening.Length} 个正式回合按指定顺序进行，此后恢复随机抽签。");
         Logger.LogInformation("Chaos live started");
         context.ExecuteServerCommand("mp_warmup_end");
         return GameModeResult.Ok("规则轮盘正式开始。");
@@ -273,61 +319,20 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         return GameModeResult.Ok("本模式的修改已撤销。");
     }
 
-    private void RefreshTags()
+    private ChaosSelection? ResolveOpening(OpeningRound opening, DrawConditions env)
     {
-        _tags=_pool!.MapTags.GetValueOrDefault(_map,[]).ToHashSet(StringComparer.Ordinal);
-        if(Utilities.FindAllEntitiesByDesignerName<CBaseEntity>("func_buyzone").Any() &&
-           NumericCvar.Read("mp_buytime")>0) {
-            _tags.Add("shop");
-            if(NumericCvar.Read("mp_free_armor")==0) _tags.Add("buyArmor");
-            if(NumericCvar.Read("mp_buy_allow_grenades")>0) _tags.UnionWith(["grenades","smoke","he","fire"]);
-            if(NumericCvar.Read("mp_weapons_allow_zeus")!=0) _tags.Add("taser");
-        }
-        if(NumericCvar.Read("mp_friendlyfire")>0) _tags.Add("friendlyDamage");
-        if(Utilities.GetPlayers().Count(p=>p.IsValid && p.TeamNum==2)>=2 || Utilities.GetPlayers().Count(p=>p.IsValid && p.TeamNum==3)>=2) _tags.Add("revivePossible");
-        if (Utilities.FindAllEntitiesByDesignerName<CBombTarget>("func_bomb_target").Any()) _tags.Add("bomb");
+        if (_draft == null) return null;
+        if (opening.Festival > 0) return _draft.Exact($"F{opening.Festival:00}", opening.Rules, env);
+        // Old short openings contained only modifiers. Add one compatible full game.
+        return ChaosRules.Current.Games.Where(g => g.Rounds == 1).Select(g => _draft.Exact(g.Id, opening.Rules, env)).FirstOrDefault(s => s != null);
     }
-    private IReadOnlyList<ChaosRule>? Draw(HashSet<string> previous, bool requireFollowingGroup=false,
-        string[]? scheduled=null, HashSet<string>? excluded=null)
-    {
-        if (_pool==null) return null;
-        RefreshTags();
-        var potential=_tags.Concat(_pool.Rules.Where(r=>r.Enabled).SelectMany(r=>r.Supplies)).ToHashSet();
-        var valid=_pool.Rules.Where(r=>r.Enabled && excluded?.Contains(r.Id) != true && r.Requires.All(potential.Contains) && IsAvailable(r)).Select(r=>r.Id).ToHashSet();
-        return _pool.Draw(_budget, previous, r => valid.Contains(r.Id), Random.Shared, _tags,
-            requireFollowingGroup, _countRange, preferred: scheduled);
-    }
-    private bool IsAvailable(ChaosRule rule)
-    {
-        try
-        {
-            return rule.Id != "E04" &&
-                (rule.Cycle.Length > 0 || rule.Effects.Any(e => e.Kind != "cvar" ||
-                    e.Values.Any(kv => NumericCvar.Read(kv.Key) != kv.Value))) &&
-                rule.Effects.Concat(rule.Cycle.SelectMany(s => s.Effects.Concat(s.OnElapsed))).All(e => Available(rule.Id, e));
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "轮盘跳过不可用词条 {Rule}", rule.Id);
-            return false;
-        }
-    }
+
     private static Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>? FeatureService()
     {
         var owner=CaorenCupModuleRegistry.Snapshot().FirstOrDefault(m=>m.Key=="DoubleJumpFeature")?.Owner as IServiceProvider;
         return owner?.GetService(typeof(Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>))
             as Func<string,IReadOnlyDictionary<string,decimal>,bool,Action?>;
     }
-    private bool Available(string ruleId, ChaosEffect effect)
-    {
-        if (effect.Kind is "plant" or "firearea")
-            return EnvironmentCvars(effect).All(pair => NumericCvar.Available(pair.Key, pair.Value));
-        if (_inventory.Handles(effect.Kind)) return _inventory.Available(effect.Kind);
-        if (effect.Kind == "cvar")
-            return effect.Values.All(pair => NumericCvar.Available(pair.Key, pair.Value));
-        return FeatureService()?.Invoke(effect.ServiceKey(ruleId), effect.Values, true) != null;
-    }
-
     private void BeginRound()
     {
         using var frame = new FrameSample("round");
@@ -342,175 +347,49 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
             // round. Let the final bomb round still close the one-off showcase.
             _showcaseUndo.Add(NumericCvar.Set("mp_maxrounds", rules.TotalRoundsPlayed + 1));
         }
-        bool repeated=round==_rotation.LastRound;
-        var opening = round <= _opening.Length ? _opening[round - 1] : null;
-        if (!repeated && _opening.Length > 0 && round <= _opening.Length + 1) _rotation.Reset();
-        if (!repeated && !_swapNext && _active.FirstOrDefault() is { Family: "完整玩法" } last &&
-            (_exclusive || last.Id == "F05")) _rotation.Reset();
-        if (!_rotation.NewRound(round,_interval,out bool replace)) return;
-        EndVisuals();
-        _reveal.FinishWithoutHud();
-        _newGroup = false;
+        bool repeated = round == _rotation.LastRound && _draft?.Current != null;
+        if (!_rotation.NewRound(round, _interval, out _)) return;
+        _adminRevision++;
+        ClearCombatEvents();
+        _journal.Begin(round);
         _inventory.NewRound();
-        _announced=false;
-        _clockRunning=false;
-        _held=0;
-        if (!replace && _active.FirstOrDefault()?.Family=="完整玩法" && (repeated || _active[0].Id!="F05"))
-            _held=int.Parse(_active[0].Id.AsSpan(1));
-        _retained=_held!=0?_active:null;
-        if (!replace && _held==0 && !_swapNext && _active.FirstOrDefault()?.Id!="F05") {
-            try {
-                foreach(var clock in _cycles) clock.Reset();
-                _visuals = ChaosVisualRound.Begin(_active, revealed: true);
-            }
-            catch(Exception ex){ AbortGroup(ex); }
-            return;
-        }
-        var priorDeck=_deck.Copy();
-        bool priorSwap=_swapNext;
-        try {
-            ClearGroup();
-            var chosen = opening switch
-            {
-                { Festival: > 0 } => DrawFestival(round, opening.Festival) ?? Draw(_previous),
-                { } => Draw(_previous, scheduled: opening.Rules),
-                null => DrawFestival(round) ?? Draw(_previous)
-            };
-            if (chosen != null) chosen = ApplyGroup(chosen);
-            if (chosen==null) { _previous.Clear(); _notice=$"无法抽出符合 {_budget} 点影响力及数量设置的修改，本周期使用基础规则。"; return; }
-            if (opening is { Festival: 0 } && !opening.Rules.SequenceEqual(chosen.Select(r => r.Id)))
-                Logger.LogInformation("轮盘指定组已补抽：{Planned} → {Actual}",
-                    string.Join(",", opening.Rules), string.Join(",", chosen.Select(r => r.Id)));
-            _newGroup = true;
-            _active=chosen; _previous.Clear(); _previous.UnionWith(chosen.Select(x=>x.Id));
-            _visuals = ChaosVisualRound.Begin(_active, revealed: false);
-            var rounds = opening != null ? 1 : chosen[0].Id == "F05" ? 2 : _interval;
-            _notice = _exclusive && _festival != null
-                ? $"完整玩法独占{(chosen[0].Id == "F05" ? "两回合" : "本回合")}：{chosen[0].Name}"
-                : $"本组持续 {rounds} 回合，影响力 {chosen.Sum(r=>r.Impact)}/{_budget}，共 {chosen.Count} 项："+string.Join(" ＋ ",chosen.Select(x=>x.Name));
-        } catch(Exception e) {
-            _deck=priorDeck;
-            _swapNext=priorSwap;
-            _notice=$"本组未生效：{e.Message}";
-            try { ClearGroup(); _previous.Clear(); }
-            catch (Exception cleanup) { _live=false; _notice+="；撤销未完成，已暂停轮换："+cleanup.Message; }
-            Console.Error.WriteLine("[草台杯] "+_notice);
-        }
-    }
-    private IReadOnlyList<ChaosRule>? ApplyGroup(IReadOnlyList<ChaosRule> selected)
-    {
-        // Capability probes and actual binding can disagree. Roll back the
-        // partial group before redrawing; never publish a half-applied result.
-        var rejected = new HashSet<string>();
-        while (true)
+        _announced = false;
+        _nextModuleHud = 0;
+        try
         {
-            ChaosRule? failed = null;
-            foreach (var rule in selected)
-            {
-                try { ApplyCard(rule); }
-                catch (Exception error) when (_festival == null)
-                {
-                    Logger.LogWarning(error, "轮盘词条 {Rule} 未能应用，重新补抽。", rule.Id);
-                    failed = rule;
-                    break;
-                }
-            }
-            if (failed == null) return selected;
             ClearGroup();
-            if (!rejected.Add(failed.Id)) return null;
-            var keep = selected.Where(r => !rejected.Contains(r.Id)).Select(r => r.Id).ToArray();
-            var replacement = Draw(_previous, scheduled: keep, excluded: rejected);
-            if (replacement == null) return null;
-            selected = replacement;
+            var draft = _draft ?? throw new InvalidOperationException("未初始化轮盘。");
+            var env = Conditions(round);
+            _beforeGroup = env;
+            var opening = round <= _opening.Length ? _opening[round - 1] : null;
+            bool swap = !repeated && draft.SwapNext;
+            var selected = repeated ? draft.Current :
+                swap ? draft.Current : opening != null ? ResolveOpening(opening, env) : draft.Next(env);
+            if (selected == null && draft.Pending != null && opening == null)
+            {
+                draft.Cancel();
+                selected = draft.Next(env);
+                EntertainmentNotice.Global(selected == null ? "指定组因条件变化失效，当前无可用玩法。"
+                    : ReferenceEquals(selected, draft.Current) ? "指定组因条件变化失效，本回合继续当前组。"
+                    : "指定组因条件变化失效，本回合已重新抽取。");
+            }
+            if (selected == null) throw new InvalidOperationException("当前条件下没有合法的完整玩法。");
+            _swapReveal = swap;
+            _newGroup = !ReferenceEquals(selected, draft.Current) || swap;
+            if (_newGroup) _manual.Clear();
+            Install(selected, swap, repeated);
+            if (!repeated) draft.Commit(selected, opening == null ? _interval : 1, env);
+            int span = selected.Number == 5 ? 2 : opening != null ? 1 : _interval;
+            _notice = $"{selected.Label} · {selected.Total} 分 · " +
+                (swap ? "第二回合交换身份" : $"本组 {span} 回合") + "：" + string.Join(" ＋ ", _active.Select(x => x.Name));
         }
+        catch (Exception error) { AbortGroup(error); }
     }
 
-    private void ApplyCard(ChaosRule rule)
-    {
-        if (_festival != null && rule.Id == "H07")
-            _festival.AfterRecall = () => ApplyEffects(rule.Id, rule.Effects, _undo);
-        else ApplyEffects(rule.Id, rule.Effects, _undo);
-        if (_festival != null && rule.Effects.Any(e => e.Kind == "shot")) _festival.ShotKit = true;
-        if (rule.Cycle.Length == 0) return;
-        var clock = new StageClock(this, rule);
-        _cycles.Add(clock);
-        _undo.Add(clock.Release);
-        clock.Reset();
-    }
-
-    private static Dictionary<string,decimal> EnvironmentCvars(ChaosEffect e) => e.Kind=="plant" ?
-        new(){["mp_plant_c4_anywhere"]=1,["mp_c4timer"]=e.Values["fuse"]} :
-        new(){["inferno_max_range"]=NumericCvar.Read("inferno_max_range")*e.Values["range"],
-              ["inferno_max_range_ct"]=NumericCvar.Read("inferno_max_range_ct")*e.Values["range"],
-              ["inferno_damage"]=NumericCvar.Read("inferno_damage")*e.Values["damage"]};
-    private void ApplyEffects(string ruleId, IEnumerable<ChaosEffect> effects, List<Action> undo)
-    {
-        foreach (var effect in effects) {
-            if (_manual.Contains(effect.Kind)) continue;
-            if(_inventory.Handles(effect.Kind)) undo.Add(_inventory.Apply(effect.Kind,(int)effect.Values["value"]));
-            else if(effect.Kind is "cvar" or "plant" or "firearea") {
-                var entries=effect.Kind=="cvar"?effect.Values:EnvironmentCvars(effect);
-                foreach(var pair in entries) undo.Add(NumericCvar.Set(pair.Key,pair.Value));
-            } else {
-                var action=FeatureService()?.Invoke(effect.ServiceKey(ruleId), effect.Values, false)
-                    ?? throw new InvalidOperationException("能力未就绪："+effect.Kind);
-                undo.Add(action);
-            }
-        }
-    }
-    private sealed class StageClock(ChaosPlugin host,ChaosRule rule)
-    {
-        private readonly List<Action> undo=[];
-        private int stage;
-        private float next;
-        private bool overridden;
-        private bool ChangedByAdmin() => rule.Cycle.Any(phase =>
-            phase.Effects.Concat(phase.OnElapsed).Any(effect => host._manual.Contains(effect.Kind))) ||
-            rule.Cycle[stage].Effects.Any(effect => effect.Kind == "cvar" &&
-                effect.Values.Any(entry => NumericCvar.Read(entry.Key) != entry.Value));
-        public void Reset()
-        {
-            if (overridden || (undo.Count > 0 && ChangedByAdmin())) { overridden = true; return; }
-            Release();
-            stage = 0;
-            host.ApplyEffects(rule.Id, rule.Cycle[0].Effects, undo);
-        }
-        public void Start()
-        {
-            if (overridden) return;
-            next=Server.CurrentTime+rule.Cycle[stage].Seconds;
-            host._visuals?.Stage(rule, stage, next);
-        }
-        private bool warned;
-        public void Tick() {
-            if (overridden) return;
-            if (Server.CurrentTime >= next - 1 && ChangedByAdmin())
-            {
-                overridden = true;
-                Release();
-                return;
-            }
-            if(Server.CurrentTime<next) {
-                if(!warned && Server.CurrentTime>=next-1) {
-                    warned=true; ChaosChat.Global(rule.Name+"：1 秒后"+ChaosVisualRound.Warning(rule, stage));
-                }
-                return;
-            }
-            host.ApplyEffects(rule.Id, rule.Cycle[stage].OnElapsed, undo);
-            Release(); stage=(stage+1)%rule.Cycle.Length; host.ApplyEffects(rule.Id, rule.Cycle[stage].Effects, undo);
-            ChaosChat.Global(rule.Name+"："+rule.Cycle[stage].Label); Start();
-        }
-        public void Release() { warned=false; UndoAll(undo); }
-    }
     private void AbortGroup(Exception ex) {
         _clockRunning=false; _notice="本组已停用："+ex.Message;
         try { ClearGroup(); } catch(Exception clean) { _live=false; _notice+="；撤销失败："+clean.Message; }
         ChaosChat.Global(_notice);
-    }
-    private void TickCycles()
-    {
-        if(!_clockRunning || !_live || _cycles.Count==0) return;
-        try { foreach(var clock in _cycles) clock.Tick(); } catch(Exception ex){ AbortGroup(ex); }
     }
     private void Announce(bool freezeEnded = false)
     {
@@ -531,7 +410,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         var freeze = !freezeEnded && rules is { FreezePeriod: true }
             ? Math.Max(0f, rules.RoundStartTime - now)
             : 0f;
-        _reveal.Start(_active, _pool.Rules, now, freeze, Random.Shared);
+        _reveal.Start(_active, _pool.Rules, now, freeze, Random.Shared, _swapReveal);
     }
     private void AnnounceDetails(IReadOnlyList<ChaosRule> group)
     {
@@ -542,6 +421,29 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         ChaosChat.Global("规则轮盘｜"+_notice);
         _visuals?.Reveal();
         foreach (var r in group) ChaosChat.Global(r.Name+"："+r.Description);
+        if (!_inPlay && _draft?.Current is { } current)
+        {
+            foreach (var player in Utilities.GetPlayers().Where(p => p.IsValid && !p.IsBot && p.TeamNum is 2 or 3))
+            {
+                if (!GuideTips.Remember(player, "chaos", current.Game.Id)) continue;
+                string goal = current.Game.Win switch
+                {
+                    "points" => "限时团队积分", "kills" => "限时团队击杀",
+                    "freeze" => "全冻即败，到时比未冻结人数", _ => "T 安包，CT 阻止或拆包"
+                };
+                var keys = RandomSkillKeyDirectory.Read(player.SteamID);
+                string action = current.Number switch
+                {
+                    14 => $"投出诱饵弹，生效后按 {keys.Label(1)} 传送。",
+                    15 => $"{keys.Label(1)} 预览或放置，{keys.Label(2)} 切换，{keys.Label(3)} 取消。",
+                    29 => $"{keys.Label(1)}、{keys.Label(2)}、{keys.Label(3)} 作答，不答不罚。",
+                    40 => "按住检视暂停扫描。",
+                    27 => "跳跃悬停，蹲下俯冲。",
+                    _ => current.Game.Hint
+                };
+                ChaosChat.Reply(player, $"{current.Game.Name} · {goal}。{action}");
+            }
+        }
     }
     internal static void UndoAll(List<Action> undo)
     {
@@ -560,11 +462,14 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
 
     private void ClearGroup()
     {
-        EndFestival();
-        EndVisuals();
+        try { CloseModules(); }
+        finally
+        {
+            try { EndFestival(); }
+            finally { EndVisuals(); }
+        }
         _reveal.Cancel();
-        UndoAll(_undo);
-        _active=[]; _cycles.Clear(); _manual.Clear(); _clockRunning=false;
+        _active=[]; _clockRunning=false;
     }
     private void StopEffects()
     {
@@ -575,12 +480,19 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         _warmingUp = false;
         _announceAfterTick = null;
         _newGroup=false;
-        _roles.Clear(); _retained=null; _swapNext=false; _held=0;
+        _roles.Clear();
+        _manual.Clear();
         _opening = [];
-        EndFestival(); UndoAll(_showcaseUndo); Retire(true); _deck = new();
-        _live=false; _inventory.EndRound(); ClearGroup(); _inventory.Loans.Flush(); _rotation.Reset(); _rounds.Reset(); _previous.Clear(); _notice=""; _announced=false;
+        _draft?.Reset();
+        ClearGroup(); UndoAll(_showcaseUndo); Retire(true);
+        ClearCombatEvents();
+        _journal.Stop();
+        _book.Stop();
+        _live=false; _inventory.EndRound(); _inventory.Loans.Flush(); _rotation.Reset(); _rounds.Reset(); _notice=""; _announced=false;
     }
-    private void Info(CCSPlayerController? p,CommandInfo info)
+    private void Info(CCSPlayerController? p,CommandInfo info) => ShowCurrent(p);
+
+    private void ShowCurrent(CCSPlayerController? p)
     {
         if (_live && (_reveal.Waiting || (_newGroup && !_announced))) { ChaosChat.Reply(p,"规则轮盘正在揭晓，停定后将公布详细词条。"); return; }
         ChaosChat.Reply(p,_live?$"规则轮盘第 {_rotation.LastRound} 回合｜"+_notice:"规则轮盘未在进行。");

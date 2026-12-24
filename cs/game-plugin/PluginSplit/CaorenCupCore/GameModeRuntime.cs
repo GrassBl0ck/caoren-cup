@@ -35,6 +35,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     internal Func<ChaosWarmupBaseline?> LoadChaosBaseline { get; set; } = ChaosWarmupBaseline.Load;
     internal ModeCvarLayers Layers { get; }
     internal Action<Action> AfterHostedMatch { get; init; } = action => action();
+    internal Action<string>? AnnounceSettings { get; init; }
     internal Action<Action>? AfterNativePreset { get; init; }
     internal Action<string> LogWarmup { get; set; } = _ => { };
     internal Func<string, string?>? ReadWarmupCvar { get; init; }
@@ -182,7 +183,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         if (string.IsNullOrWhiteSpace(normalized))
             return GameModeResult.Fail("模式 ID 不能为空。");
         if (CaorenCupPracticeState.IsPracticeActive)
-            return GameModeResult.Fail("当前处于 MatchZy Practice，请先使用 /sleep 退出练习模式。");
+            return GameModeResult.Fail("请先使用 /exitprac 退出练习模式。");
         if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("Warmup 或正式比赛开始后不能切换模式。");
 
@@ -245,6 +246,13 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             _activeProvider.Descriptor, options, webSource);
         if (!validation.Success) return validation;
 
+        if (_activeProvider is IEntertainmentOptions settings)
+        {
+            var combined = new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, value) in options) combined[name] = value;
+            var checkedSettings = settings.ValidateOverrides(combined);
+            if (!checkedSettings.Success) return checkedSettings;
+        }
         foreach (var (name, value) in options) _overrides[name] = value;
         if (warmupSeconds is null && options.TryGetValue("mp_warmuptime", out var duration)
             && int.TryParse(duration, out var seconds)) warmupSeconds = seconds;
@@ -257,12 +265,15 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             Revision = _state.Revision + 1
         };
         var changes = options.Where(item => !item.Key.Equals("mp_warmuptime", StringComparison.OrdinalIgnoreCase))
-            .Select(option => $"{option.Key} = {option.Value}").ToList();
+            .Select(option => EntertainmentNotice.Setting(option.Key, option.Value)).ToList();
         if (warmupSeconds.HasValue) changes.Add($"热身 {warmupSeconds} 秒");
         if (changes.Count == 0) return GameModeResult.Ok("已保留本次参数。");
         var values = string.Join("、", changes);
         var message = $"模式 {_activeProvider.Descriptor.DisplayName} 参数 {values}，将在模式启动时应用。";
-        _notify(message);
+        if (_activeProvider is IEntertainmentOptions && AnnounceSettings != null)
+            AnnounceSettings(message);
+        else
+            _notify(message);
         return GameModeResult.Ok(message);
     }
 
@@ -273,7 +284,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         if (_activeProvider is null)
             return GameModeResult.Fail("请先选择模式。");
         if (CaorenCupPracticeState.IsPracticeActive)
-            return GameModeResult.Fail("当前处于 MatchZy Practice，请先使用 /sleep 退出练习模式。");
+            return GameModeResult.Fail("请先使用 /exitprac 退出练习模式。");
         if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("当前已有模式正在运行。");
 
@@ -464,6 +475,8 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
             _warmupSettings.Clear();
             foreach (var definition in provider.Descriptor.Cvars)
             {
+                // Plugin-only settings travel in GameModeStartRequest, never through the command queue.
+                if (definition.Name.StartsWith("css_", StringComparison.OrdinalIgnoreCase)) continue;
                 var value = _overrides.TryGetValue(definition.Name, out var overrideValue)
                     ? overrideValue
                     : Layers.DefaultFor(definition);
@@ -558,7 +571,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
     {
         var selected = _activeProvider?.Descriptor.DisplayName;
         if (CaorenCupPracticeState.IsPracticeActive)
-            return "当前模式：练习（MatchZy） | 状态：运行中";
+            return "当前模式：练习 | 状态：运行中";
         if (RunningWaitingMode is { } waiting)
         {
             return selected is null

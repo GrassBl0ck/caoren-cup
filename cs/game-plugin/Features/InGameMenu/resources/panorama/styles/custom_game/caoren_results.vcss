@@ -1,0 +1,123 @@
+.ResultRoot { width: 100%; height: 100%; }
+.ResultRoot Label { font-size: 20px; color: #e8edec; }
+.Wallet, .RoundBlock, .Stats, .Moment, .Board, .ResultRow { visibility: collapse; }
+.Wallet.On, .Round .RoundBlock, .Round .Stats.On, .Round .Moment, .Final .Board, .ResultRow.On { visibility: visible; }
+
+/* Combat and intermission are click-through. */
+.Wallet { x: 2.8%; y: 69%; flow-children: down; }
+.BalanceLine, .Meter { flow-children: right; }
+.BalanceLine { height: 54px; }
+.TicketIcon { width: 25px; height: 25px; vertical-align: bottom; margin-bottom: 4px; }
+.Wallet Label, .RoundBlock Label, .Round .Moment { font-weight: bold; text-shadow: 0px 2px 4px 3 #080f18; }
+.BalanceLine .Balance { vertical-align: bottom; margin-left: 9px; color: #ffcf7c; font-size: 27px; }
+.Gain { opacity: 0; }
+.BalanceLine .Gain { color: #97ffbe; margin-left: 10px; vertical-align: bottom; }
+.GainA .Gain, .GainB .Gain { animation-duration: 0.6s; animation-iteration-count: 1; }
+.GainA .Gain { animation-name: GainOne; }
+.GainB .Gain { animation-name: GainTwo; }
+.GainA .Balance, .GainB .Balance { animation-name: Earned; animation-duration: 0.28s; animation-iteration-count: 1; }
+@keyframes 'Earned' {
+    0% { transform: scale3d(1.22,1.22,1); }
+    100% { transform: scale3d(1,1,1); }
+}
+@keyframes 'GainOne' {
+    0% { opacity: 1; transform: translateY(0px); }
+    60% { opacity: 1; transform: translateY(-13px); }
+    100% { opacity: 0; transform: translateY(-24px); }
+}
+@keyframes 'GainTwo' {
+    0% { opacity: 1; transform: translateY(0px); }
+    60% { opacity: 1; transform: translateY(-13px); }
+    100% { opacity: 0; transform: translateY(-24px); }
+}
+.Meter { margin-top: 2px; }
+.Pip { width: 14px; height: 4px; margin-right: 3px; background-color: #27323ced; }
+.Lit1 .P1, .Lit2 .P1, .Lit2 .P2, .Lit3 .P1, .Lit3 .P2, .Lit3 .P3 { background-color: #ffcf7c; }
+.Lit4 .Pip { background-color: #d59947ce; }
+.RoundBlock { width: 76%; y: 36%; horizontal-align: center; flow-children: down; }
+.RoundBlock Label, .Round .Moment { horizontal-align: center; text-align: center; white-space: normal; }
+.RoundBlock .Objective { color: #ffd290; font-size: 27px; padding-bottom: 6px; border-bottom: 1px solid #fef5d868; }
+.RoundBlock .Income { color: #9affbf; font-size: 23px; margin-top: 8px; }
+.RoundBlock .Next { margin-top: 6px; }
+.RoundBlock .Stats { color: #bfe7ff; margin-top: 12px; }
+.Round .Moment { y: 67%; width: 77%; font-size: 25px; color: #fff2ce; }
+.Round .RoundBlock, .Round .Moment { animation-name: Appear; animation-duration: 0.22s; animation-iteration-count: 1; }
+@keyframes 'Appear' {
+    0% { opacity: 0; transform: translateY(6px); }
+    100% { opacity: 1; transform: translateY(0px); }
+}
+
+/* The board has its own input lease only while explicitly inspecting. */
+.Board {
+    width: 1110px; horizontal-align: center; vertical-align: center; flow-children: down;
+    padding: 25px 35px; background-color: #101b23f7; border-top: 3px solid #f1c782;
+}
+.Mast, .Tabs, .Foot, .ResultRow { flow-children: right; width: 100%; }
+.Mast { height: 52px; }
+.HeadingText, .ScoreText, .ResultRow Label, .Foot Label, .Board Button Label { vertical-align: center; }
+.Board .HeadingText { font-weight: bold; font-size: 32px; width: fill-parent-flow(1); }
+.Board .ScoreText { font-size: 26px; color: #ffdb99; margin-right: 24px; }
+.SummaryText { width: 100%; height: 62px; padding-top: 7px; white-space: normal; }
+.Board Button { background-color: #22313a; vertical-align: center; }
+.Board Button:hover { background-color: #354c59; }
+.Board .Close, .Board .Turn { width: 96px; height: 40px; }
+.ResultTab { width: 126px; height: 43px; margin-right: 9px; }
+.ResultTab Label, .Close Label, .Turn Label, .Pages { horizontal-align: center; text-align: center; }
+.TabOverview #summary, .TabBuild #build, .TabRounds #recap, .TabHonors #honors, .TabPersonal #personal {
+    background-color: #334955; border-bottom: 3px solid #ffce7c;
+}
+.Chaos #build, #previousPlayer, #nextPlayer { visibility: collapse; }
+.TabBuild #previousPlayer, .TabBuild #nextPlayer { visibility: visible; }
+.Rows { flow-children: down; width: 100%; height: 438px; margin-top: 16px; }
+.Board .ResultRow { height: 69px; margin-bottom: 4px; background-color: #182832; border-left: 3px solid #70838e; }
+.Board .ResultRow.Selected { background-color: #304754; }
+.Board .Won, .Board .SideA { border-left: 3px solid #74debf; }
+.Board .Lost, .Board .SideB { border-left: 3px solid #ed996a; }
+.Board .Rare { border-left: 3px solid #ffda82; }
+.Board .Rare .Subject { color: #ffda82; }
+.Board .Subject { width: 280px; margin-left: 14px; font-weight: bold; white-space: normal; }
+.Board .Value { width: fill-parent-flow(1); padding-right: 12px; white-space: normal; font-size: 18px; }
+.Art { visibility: collapse; width: 90px; height: 56px; overflow: clip clip; vertical-align: center; margin-left: 10px; }
+.TabBuild .Art, .Chaos.TabRounds .Art { visibility: visible; }
+.ArtIcon { width: 90px; height: 56px; horizontal-align: center; }
+.TabBuild .ArtIcon { width: 52px; height: 52px; }
+.Art .Motion { visibility: collapse; transform-origin: 0% 0%; }
+.Chaos.TabRounds .ResultRow:hover .ArtIcon { visibility: collapse; }
+.Chaos.TabRounds .ResultRow:hover .Motion { visibility: visible; width: 360px; height: 225px; animation-name: MiniReel; animation-duration: 2.32s; animation-iteration-count: 1; animation-fill-mode: forwards; animation-timing-function: linear; }
+@keyframes 'MiniReel' {
+    0.00% { transform: translateX(0px) translateY(0px); }
+    6.24% { transform: translateX(0px) translateY(0px); }
+    6.25% { transform: translateX(-90px) translateY(0px); }
+    12.49% { transform: translateX(-90px) translateY(0px); }
+    12.50% { transform: translateX(-180px) translateY(0px); }
+    18.74% { transform: translateX(-180px) translateY(0px); }
+    18.75% { transform: translateX(-270px) translateY(0px); }
+    24.99% { transform: translateX(-270px) translateY(0px); }
+    25.00% { transform: translateX(0px) translateY(-56.25px); }
+    31.24% { transform: translateX(0px) translateY(-56.25px); }
+    31.25% { transform: translateX(-90px) translateY(-56.25px); }
+    37.49% { transform: translateX(-90px) translateY(-56.25px); }
+    37.50% { transform: translateX(-180px) translateY(-56.25px); }
+    43.74% { transform: translateX(-180px) translateY(-56.25px); }
+    43.75% { transform: translateX(-270px) translateY(-56.25px); }
+    49.99% { transform: translateX(-270px) translateY(-56.25px); }
+    50.00% { transform: translateX(0px) translateY(-112.5px); }
+    56.24% { transform: translateX(0px) translateY(-112.5px); }
+    56.25% { transform: translateX(-90px) translateY(-112.5px); }
+    62.49% { transform: translateX(-90px) translateY(-112.5px); }
+    62.50% { transform: translateX(-180px) translateY(-112.5px); }
+    68.74% { transform: translateX(-180px) translateY(-112.5px); }
+    68.75% { transform: translateX(-270px) translateY(-112.5px); }
+    74.99% { transform: translateX(-270px) translateY(-112.5px); }
+    75.00% { transform: translateX(0px) translateY(-168.75px); }
+    81.24% { transform: translateX(0px) translateY(-168.75px); }
+    81.25% { transform: translateX(-90px) translateY(-168.75px); }
+    87.49% { transform: translateX(-90px) translateY(-168.75px); }
+    87.50% { transform: translateX(-180px) translateY(-168.75px); }
+    93.74% { transform: translateX(-180px) translateY(-168.75px); }
+    93.75% { transform: translateX(-270px) translateY(-168.75px); }
+    100.00% { transform: translateX(-270px) translateY(-168.75px); }
+}
+.Foot { border-top: 1px solid #70838e55; padding-top: 12px; }
+.Foot .DetailCopy { width: fill-parent-flow(1); height: 110px; margin-right: 18px; font-size: 18px; white-space: normal; overflow: squish scroll; }
+.Foot .Pages { width: 88px; color: #f2d69c; }

@@ -19,7 +19,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     private const float ChatRelayTimeoutSeconds = 60f;
 
     public override string ModuleName => "CaorenCup In Game Menu";
-    public override string ModuleVersion => "2.5.2";
+    public override string ModuleVersion => "2.9.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     private IMenuHudSurface _surface = null!;
@@ -60,6 +60,8 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         new AdminMenuCatalog(this, _navigator).RegisterBroadcastPage();
         RegisterHeldMatchMenu();
         RegisterCombatHud();
+        RegisterResults();
+        RegisterAtlas();
         RegisterFirstRoundGuideMenu();
         RegisterMenuWarmup();
         CaorenCupAdminToolMenuAccess.Publish(this);
@@ -127,6 +129,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     private void OpenMenu(CCSPlayerController player)
     {
         if (FirstRoundGuideOwnsInput(player)) return;
+        CloseAtlas(player);
         ForgetCombat(player);
         ClosePersonalMenu(player);
         CloseVotePage(player);
@@ -154,7 +157,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     {
         if (!player.IsValid) return;
         if (HandleFirstGuideClick(player, layout, buttonId) || FirstRoundGuideOwnsInput(player)) return;
-        if (HandleCombatClick(player, layout, buttonId)) return;
+        if (ClickAtlas(player, layout, buttonId) || ResultClick(player, layout, buttonId) || HandleCombatClick(player, layout, buttonId)) return;
         if (HandleHeldMatchClick(player, layout, buttonId)) return;
         if (CustomHudMenuSurface.IsBusinessButton(buttonId) &&
             ((_personalSurface.IsOurLayout(layout) && _personalViews.ContainsKey(player.SteamID.ToString()))
@@ -243,6 +246,9 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     private void CloseAllMenus(VoteEndReason reason = VoteEndReason.MapChanged)
     {
         ClearFirstGuides();
+        ResetResults(true);
+        _atlases.Clear();
+        _atlas.RemoveEntity();
         ClearCombatHud();
         ResetVoting(reason);
         CloseAllHeldMatchMenus();
@@ -262,11 +268,14 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         if (steamId.Length == 0) return HookResult.Continue;
         if (player is { IsValid: true })
         {
+            if (_resultViews.Remove(player.EntityHandle.Raw, out var result)) HideResults(player, result);
+            CloseAtlas(player);
             DisconnectHudEffects(player);
             ForgetCombat(player);
         }
         if (ulong.TryParse(steamId, out var departed))
         {
+            if (_atlases.Remove(departed) && _atlases.Count == 0) _atlas.RemoveEntity();
             _combatViews.Remove(departed);
             CloseFirstGuide(departed, player);
         }

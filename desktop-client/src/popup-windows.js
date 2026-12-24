@@ -53,7 +53,7 @@ function createPopupManager(origin, userAgentToken) {
   function returnsToRoom(target) {
     if (target.origin !== origin) return false;
     const page = pageName(target);
-    if (page === '/mc' || page === '/admin') return true;
+    if (page === '/mc') return true;
     if (page === '/') return !target.search;
     if (page !== '/cs') return false;
     return !['skins', 'updates'].includes(target.searchParams.get('desktopView')) &&

@@ -19,6 +19,11 @@ public sealed partial class ChaosPlugin
         "Wet_Sand", "Plastic_milkCrate", "Plastic_autoCover", "MetalRailing", "WetConcrete", "WetMud"
     ];
 
+    private static readonly HashSet<uint> LandingSounds = StepSurfaces
+        .SelectMany(surface => new[] { $"Land_{surface}.StepLeft", $"Land_{surface}.StepRight" })
+        .Concat(["Base.Land", "Land.Thud", "Gear.JumpLand.CT", "Gear.JumpLand.T"])
+        .Select(SoundEventHash).ToHashSet();
+
     private static readonly HashSet<uint> MovementSounds = StepSurfaces
         .SelectMany(surface => new[] { "CT_", "T_", "Land_" }.SelectMany(prefix =>
             new[] { "StepLeft", "StepRight" }.Select(step => $"{prefix}{surface}.{step}")))
@@ -56,8 +61,9 @@ public sealed partial class ChaosPlugin
 
     private HookResult FilterCloakSound(UserMessage message)
     {
-        if (_festival is not { Id: 16 } cloak ||
-            !MovementSounds.Contains(message.ReadUInt("soundevent_hash"))) return HookResult.Continue;
+        if (_festival?.Id != 16 && _modules.Length == 0) return HookResult.Continue;
+        uint hash = message.ReadUInt("soundevent_hash");
+        if (!MovementSounds.Contains(hash)) return HookResult.Continue;
         int index = message.ReadInt("source_entity_index");
         if (index <= 0 || Utilities.GetEntityFromIndex<CBaseEntity>(index) is not { IsValid: true } source)
             return HookResult.Continue;
@@ -67,6 +73,9 @@ public sealed partial class ChaosPlugin
             "cs_player_controller" => source.As<CCSPlayerController>(),
             _ => null
         };
-        return p is { IsValid: true } && cloak.MuteMovement(p) ? HookResult.Handled : HookResult.Continue;
+        if (p is not { IsValid: true }) return HookResult.Continue;
+        if (_festival is { Id: 16 } cloak && cloak.MuteMovement(p)) return HookResult.Handled;
+        return _modules.Any(m => m.MuteMovement(p, LandingSounds.Contains(hash)))
+            ? HookResult.Handled : HookResult.Continue;
     }
 }

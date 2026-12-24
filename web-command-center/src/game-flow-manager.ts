@@ -1,3 +1,4 @@
+import { supportsFormalMatchMode } from './match-runtime-types';
 import { canStartDesktopRoom } from './desktop-formal-room';
 import { isBridgeMatchRuntimeEnabled } from './match-runtime-orchestrator';
 // game-flow-manager.ts
@@ -56,7 +57,7 @@ import {
     resolveDuelMapConfig,
 } from './duel-config';
 import { normalizeUnbalancedRosterOptions, validateUnbalancedRoster, validateUnbalancedRosterForTeamLock } from './unbalanced-roster';
-import { GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
+import { GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesAbilityFlow, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
 import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
@@ -1177,7 +1178,8 @@ const advancePhase = (
     let nextTo = resolveNextPhaseByMatchOptions(from, to);
     const session = getSession();
     if (session.phase !== from) return false;
-    if (from === GamePhase.Lobby && session.desktopFormalRoom && !canStartDesktopRoom(session)) return false;
+    if (from === GamePhase.Lobby && !isDuelMode() &&
+        (!supportsFormalMatchMode(session.matchOptions.gameModeId) || !canStartDesktopRoom(session))) return false;
     if (from === GamePhase.Lobby && isDuelMode()) nextTo = GamePhase.PreGameSetup;
     const checkpoint = recordUndo &&
         REVERSIBLE_PREGAME_PHASES.includes(from) &&
@@ -1227,6 +1229,13 @@ const advancePhase = (
         return false;
     }
     if (!canTransition(from, nextTo)) return false;
+
+    // A default lobby can start without a prior mode edit.
+    const options = session.matchOptions;
+    if (from === GamePhase.Lobby && !isDuelMode() && !options.matchRuntimeEnabled &&
+        supportsFormalMatchMode(options.gameModeId)) {
+        applyMatchOptions({ ...options, matchRuntimeEnabled: true });
+    }
 
     if (from === GamePhase.Roll) {
         if (session.rollValues.A === null) session.rollValues.A = Math.floor(Math.random() * 100) + 1;
@@ -1640,7 +1649,6 @@ const applyMatchOptions = (rawOptions: unknown) => {
     const previousMatchController = session.matchOptions?.matchController;
     const previousMatchRuntimeEnabled = session.matchOptions?.matchRuntimeEnabled === true;
     const requestedMatchMode = (rawOptions as any)?.matchMode === 'duel' ? 'duel' : 'competitive';
-    const requestedMatchController = raw.matchController === 'matchzy' ? 'matchzy' : raw.matchController === 'caoren' ? 'caoren' : session.matchOptions.matchController || 'caoren';
     const normalizeTeamName = (value: unknown, fallback: string): string => {
         const normalized = String(value || '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 32);
         return normalized || fallback;
@@ -1656,10 +1664,10 @@ const applyMatchOptions = (rawOptions: unknown) => {
         gameModeWarmupSeconds: Math.max(1, Math.min(300, Math.floor(Number(raw.gameModeWarmupSeconds || manifest.defaultWarmupSeconds)))),
         gameModeCvarOverrides: normalizeGameModeOverrides(gameModeId, raw.gameModeCvarOverrides),
         matchMode: raw.matchMode === 'duel' ? 'duel' : 'competitive',
-        matchController: requestedMatchMode === 'duel' || gameModeId === 'infection' ? 'caoren' : requestedMatchController,
-        matchRuntimeEnabled: raw.matchRuntimeEnabled === true && requestedMatchController === 'caoren' && ['competitive','ability'].includes(gameModeId) && requestedMatchMode !== 'duel',
+        matchController: 'caoren',
+        matchRuntimeEnabled: raw.matchRuntimeEnabled === true && supportsFormalMatchMode(gameModeId) && requestedMatchMode !== 'duel',
         undercoverModeEnabled: undercoverEnabled,
-        caorenModifiersEnabled: raw.caorenModifiersEnabled === true,
+        caorenModifiersEnabled: false,
         duelMap: resolveDuelMapConfig(String(raw.duelMap || DUEL_DEFAULT_MAP), raw.duelMapWorkshopId).name,
         duelMapWorkshopId: resolveDuelMapConfig(String(raw.duelMap || DUEL_DEFAULT_MAP), raw.duelMapWorkshopId).workshopId,
         duelRoundTimeMinutes: normalizeDuelRoundTimeMinutes(raw.duelRoundTimeMinutes || DUEL_DEFAULT_ROUND_TIME_MINUTES),
@@ -1672,7 +1680,8 @@ const applyMatchOptions = (rawOptions: unknown) => {
 
         teamAName: normalizeTeamName((rawOptions as any)?.teamAName, 'A队'),
         teamBName: normalizeTeamName((rawOptions as any)?.teamBName, 'B队'),
-        abilityModeEnabled: requestedMatchMode !== 'duel' && gameModeId !== 'infection' && currentAbilityOptions.abilityModeEnabled,
+        abilityModeEnabled: requestedMatchMode !== 'duel' && modeUsesAbilityFlow(gameModeId) &&
+            (currentAbilityOptions.abilityModeEnabled || (session.matchOptions.gameModeId !== gameModeId && raw.matchRuntimeEnabled === true)),
         abilityBanCountPerTeam: currentAbilityOptions.abilityBanCountPerTeam,
         abilityBanSeconds: currentAbilityOptions.abilityBanSeconds,
         abilityDraftBatchSeconds: currentAbilityOptions.abilityDraftBatchSeconds,
@@ -1744,11 +1753,4 @@ export {
     isDraftComplete,
     syncPendingDraftOrderWithRoster,
     startCaptainDraftFunc as startCaptainDraft,
-};
-
-export const markStandardMatchLiveFromMatchZy = (roundKey = 'round-1'): boolean => {
-    const session = getSession();
-    if (session.phase !== GamePhase.PreGameSetup || session.matchOptions.matchMode === 'duel') return false;
-    if (isAbilityPhaseOneFormalStartBlocked(session)) { notifyMessage?.(ABILITY_PHASE_ONE_START_BLOCK_MESSAGE); return false; }
-    return markGameModeLiveFromRuntime(normalizeGameModeId(session.matchOptions.gameModeId, session.matchOptions), roundKey);
 };

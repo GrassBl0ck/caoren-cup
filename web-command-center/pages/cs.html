@@ -73,20 +73,18 @@
 })();
 /* v1.3.3 socket capture end */
 </script>
-    <script defer src="/js/caoren-audio-controller.js"></script>
     <link rel="stylesheet" href="/css/app.css?v=1.9.7-psb1">
     <link rel="stylesheet" href="/css/update-announcements.css">
-    <link rel="stylesheet" href="/css/caoren-mod-panel.css">
     <link rel="stylesheet" href="/css/caoren-motion.css">
     <link rel="stylesheet" href="/css/weaponpaints.css?v=skin-groups-2">
     <link rel="stylesheet" href="/css/caoren-2026.css?v=2.8.9-room">
     <script defer src="/js/caoren-motion.js?v=map-image-de-prefix-2"></script>
-<style>body[data-page="cs"] .admin-entry-block{display:none}body[data-page="admin"] #player-center-home,body[data-page="admin"] #player-center-entry-error{display:none!important}body[data-page="admin"] .lobby-desk{display:block}body[data-page="admin"] .desk-rail{max-width:620px;margin:24px auto}body[data-page="admin"] .desk-rail .rail-block:not(.admin-entry-block){display:none}</style>
     <link rel="stylesheet" href="/css/client-theme.css">
   <link rel="stylesheet" href="/css/room-icons.css?v=2.7-icons1">
+    <link rel="stylesheet" href="/css/entertainment-settings.css?v=2.9.0">
     <script src="/js/client-theme.js"></script>
 </head>
-<body class="caoren-modifiers-disabled" data-page="cs">
+<body data-page="cs">
     <div class="page-shell">
     <header class="site-header">
         <a class="site-brand" href="/" aria-label="草台杯对局指挥台首页">
@@ -143,18 +141,6 @@
                     </div>
                     <p class="rail-note">通过 Steam 启动 CS2。若没有响应，可在游戏控制台手动连接。</p><code id="server-connect-command">正在读取服务器地址……</code><button disabled data-room-icon="copy" id="copy-server-command" type="button">复制连接命令</button><p id="server-connect-message" role="status"></p>
                 </div>
-                <div class="rail-block admin-entry-block">
-                    <h3>管理员管理台</h3>
-                    <details id="admin-login-entry" class="admin-login-entry">
-                        <summary>管理员登录</summary>
-                        <p>管理员认证是独立流程；登录管理员不会创建玩家账号，也不会自动参赛。</p>
-                        <div class="admin-login-row">
-                            <input id="admin-login-password" type="password" maxlength="128" autocomplete="current-password" placeholder="管理员密码">
-                            <button id="admin-login-btn" type="button">登录管理台</button>
-                        </div>
-                        <div id="admin-login-error" class="player-center-message" aria-live="polite"></div>
-                    </details>
-                </div>
             </aside>
         </div><!-- /lobby-desk -->
     </div>
@@ -181,7 +167,7 @@
                 <p class="muted-line">管理当前大厅、玩家准入与比赛流程</p>
             </div>
             <div class="identity-toolbar-actions">
-                <div id="lobby-phase-summary" class="lobby-phase-summary">当前阶段读取中</div>
+                <div id="lobby-phase-summary" hidden class="lobby-phase-summary">当前阶段读取中</div>
                 <button id="v1333-lobby-connect-server-btn" type="button" disabled>连接 CS2</button>
                 <button id="device-logout-btn" type="button" style="display:none;">退出设备登录</button>
                 <div id="timer-display"></div><div id="lobby-notification-display" style="display:none;"></div>
@@ -198,9 +184,6 @@
             </div>
             <p id="pregame-readiness-detail" class="pregame-readiness-detail"></p>
             <div id="pregame-readiness-blockers" class="pregame-readiness-blockers"></div>
-            <div class="pregame-readiness-actions">
-                <button id="force-test-bots-ready-btn" type="button" class="secondary-btn" hidden>强制完成测试 BOT 准备</button>
-            </div>
         </section>
         <div id="admin-controls" class="lobby-workspace" style="display:none;">
             <section id="flow-undo-safety-bar" class="flow-undo-safety-bar" aria-live="polite" hidden>
@@ -216,7 +199,6 @@
                 <div class="flow-undo-actions">
                     <button id="advance-phase-btn" disabled type="button" onclick="advancePhase()">推进阶段</button>
                     <button id="flow-undo-btn" type="button" class="secondary-btn" onclick="undoFlowAction()" disabled>撤销上一步</button>
-                    <button id="flow-audio-cue-btn" type="button" class="secondary-btn" onclick="playAdminAudioCue()">发送提示音</button>
                 </div>
             </section>
             <div class="admin-mobile-nav">
@@ -226,8 +208,7 @@
                     <option value="access">玩家与准入</option>
                     <option value="setup">比赛设置</option>
                     <option value="announcement">公告</option>
-                    <option value="tasks">卧底任务</option>
-                    <option value="mods">娱乐修改</option>
+                    <option value="tasks" hidden>卧底任务</option>
                 </select>
             </div>
             <div class="admin-shell">
@@ -238,15 +219,13 @@
                         <button type="button" class="admin-nav-btn" data-admin-view="access" aria-controls="admin-access" onclick="switchAdminView('access')">玩家与准入</button>
                         <button type="button" class="admin-nav-btn" data-admin-view="setup" aria-controls="admin-tab-setup" onclick="switchAdminView('setup')">比赛设置</button>
                         <button type="button" class="admin-nav-btn" data-admin-view="announcement" aria-controls="admin-tab-announcement" onclick="switchAdminView('announcement')">公告</button>
-                        <button type="button" class="admin-nav-btn" data-admin-view="tasks" aria-controls="admin-tab-tasks" onclick="switchAdminView('tasks')">卧底任务</button>
-                        <button type="button" class="admin-nav-btn" data-admin-view="mods" aria-controls="admin-tab-mods" onclick="switchAdminView('mods')">娱乐修改</button>
+                        <button type="button" class="admin-nav-btn" data-admin-view="tasks" hidden aria-controls="admin-tab-tasks" onclick="switchAdminView('tasks')">卧底任务</button>
                     </nav>
                 </aside>
                 <main id="admin-workspace" class="admin-workspace">
                     <section id="admin-overview" class="admin-view-panel" data-admin-view-panel="overview" aria-labelledby="admin-overview-title">
                         <div class="admin-view-heading"><div><span class="section-eyebrow">对局概况</span><h2 id="admin-overview-title">总览</h2></div><button type="button" onclick="refreshIdentityAdmin()">刷新状态</button></div>
                         <div class="overview-metrics">
-                            <div class="overview-metric"><span>当前阶段</span><strong id="overview-phase">读取中</strong></div>
                             <div class="overview-metric"><span>大厅玩家</span><strong id="overview-player-count">0</strong></div>
                             <div class="overview-metric"><span>待确认</span><strong id="overview-pending-count">0</strong></div>
                             <div class="overview-metric"><span>服务器</span><strong id="overview-server-status">正在检测</strong></div>
@@ -376,7 +355,7 @@
             <div id="admin-tab-setup" class="admin-view-panel" data-admin-view-panel="setup" role="tabpanel">
             <div id="match-options-panel" class="match-options-panel">
                 <h4>本局模式设置</h4>
-                <div id="match-options-status" class="match-options-status">当前阶段：读取中……</div>
+                <div id="match-options-status" class="match-options-status" role="status">正在读取设置……</div>
 
                 <div class="match-options-row" id="game-mode-selection-row">
                     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;width:100%;">
@@ -393,95 +372,24 @@
                                 <option value="unbalanced" hidden disabled>非对称竞技</option>
                             </select>
                         </label>
-                        <label>
-                            <div class="match-options-title">热身时长（秒）</div>
-                            <input id="game-mode-warmup-seconds" type="number" min="1" max="300" step="1" value="15">
-                        </label>
                     </div>
-                    <div id="chaos-options" hidden>
-                        <label>每组持续回合 <input id="chaos-interval" type="number" value="1" min="1" max="30" step="1"></label>
-                        <label>每组影响力预算 <input id="chaos-budget" type="number" value="7" min="1" step="1"></label>
-                        <label>完整玩法独占回合
-                            <select id="chaos-exclusive">
-                                <option value="1">是，忽略点数和张数</option>
-                                <option value="0">否，按 6 点搭配</option>
-                            </select>
-                        </label>
-                    </div>
-                    <div class="match-options-desc" style="margin-top:6px;">在客户端完成阵容和模式设置后，由管理员开始；热身结束后自动开赛。</div>
+                    <div id="entertainment-settings" hidden></div>
                 </div>
-
-                <label class="match-options-row">
-                    <div style="width:100%;">
-                        <div class="match-options-title">比赛管理方式</div>
-                        <label><input type="checkbox" id="match-option-runtime-enabled">启用草台杯正式比赛流程（竞技／异能）</label>
-                        <select id="match-runtime-controller" style="width:100%;margin-top:6px;">
-                            <option value="matchzy">MatchZy（现有回滚路径）</option>
-                            <option value="caoren">草台杯比赛运行时</option>
-                        </select>
-                        <div class="match-options-desc">选择草台杯后，可在赛前面板检查准备情况、开赛和管理暂停。</div>
-                    </div>
-                </label>
 
                 <div class="match-options-row" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
                     <label><span class="match-options-title">A 队名称</span><input id="match-option-team-a-name" type="text" maxlength="32" value="A队"></label>
                     <label><span class="match-options-title">B 队名称</span><input id="match-option-team-b-name" type="text" maxlength="32" value="B队"></label>
                 </div>
 
-                <div class="match-options-row" id="match-option-test-bots-row" style="display:none;">
-                    <div style="width:100%;">
-                        <div class="match-options-title">&#27979;&#35797;BOT</div>
-                        <div class="match-options-actions" style="margin-top:8px;">
-                            <button type="button" class="secondary-btn" onclick="adminAddTestBots(2)">&#28155;&#21152;2&#20010;&#27979;&#35797;BOT</button>
-                            <button type="button" class="secondary-btn" onclick="adminAddTestBots(6)">&#28155;&#21152;6&#20010;&#27979;&#35797;BOT</button>
-                            <button type="button" class="secondary-btn" onclick="adminClearTestBots()">&#28165;&#29702;&#27979;&#35797;BOT</button>
-                        </div>
-                        <div class="match-options-desc" style="margin-top:6px;">&#21482;&#29992;&#20110;&#32593;&#39029;&#27969;&#31243;&#27979;&#35797;&#65292;&#19981;&#20250;&#36827;&#20837; CS2 &#26381;&#21153;&#22120;&#65292;&#20063;&#19981;&#20250;&#20135;&#29983;&#30495;&#23454;&#20987;&#26432;&#25968;&#25454;&#12290;</div>
-                    </div>
-                </div>
-
-                <label class="match-options-row" id="legacy-undercover-option" style="display:none;" aria-hidden="true">
-                    <input type="checkbox" id="match-option-undercover">
-                    <div>
-                        <div class="match-options-title">启用卧底模式</div>
-                        <div class="match-options-desc">
-                            开启：照常分配 Soldier / Undercover / Detective，并启用卧底任务、侦探问答、赛后指认和卧底相关计分。<br>
-                            关闭：本局所有玩家按普通比赛处理，不分配卧底/侦探，不生成卧底任务，比赛结束后直接进入积分结算。
-                        </div>
-                    </div>
-                </label>
-
-                <label class="match-options-row">
-                    <input type="checkbox" id="match-option-caoren">
-                    <div>
-                        <div class="match-options-title">启用 草台杯修改</div>
-                        <div class="match-options-desc">第一阶段只记录本局是否启用。第二阶段再接入网页可视化修改面板和游戏内插件下发。</div>
-                    </div>
-                </label>
-
-                <div class="match-options-actions">
+                <div class="match-options-actions" id="mode-actions">
                     <button type="button" class="primary-btn" id="start-game-mode-btn" onclick="startSelectedGameMode()">开始热身</button>
                     <button type="button" class="secondary-btn" id="stop-game-mode-btn" onclick="stopSelectedGameMode()">停止模式</button>
                 </div>
-                <div class="match-options-actions">
-                    <button type="button" class="primary-btn" id="save-match-options-btn" onclick="saveMatchOptions()">保存本局模式</button>
-                    <button type="button" class="secondary-btn" id="refresh-match-options-btn" onclick="refreshMatchOptions()">刷新状态</button>
+                <div class="match-options-actions" id="match-options-recovery" hidden>
+                    <button type="button" class="primary-btn" onclick="saveMatchOptions()">重试保存</button>
+                    <button type="button" class="secondary-btn" onclick="refreshMatchOptions()">放弃修改并重新读取</button>
                 </div>
-                <div class="match-options-warning">只能在大厅阶段修改；进入队长选择后，本局模式会锁定。</div>
             </div>
-                <div class="admin-action-row">
-                    <button id="template-config-btn" class="secondary-btn" onclick="openTemplateModal()" style="font-size:15px; padding:9px 16px;">配置任务模板</button>
-                </div>
-
-                <div id="team-lock-panel" class="match-options-panel">
-                <h4>网页强制分队</h4>
-                <div id="team-lock-status" class="match-options-status">按网页 A/B 队和选边结果，把玩家同步到游戏内 CT/T，并锁定防止自行换边。</div>
-                <div class="match-options-actions">
-                    <button type="button" class="primary-btn" onclick="syncTeamLock()">同步并锁队</button>
-                    <button type="button" class="secondary-btn" onclick="clearTeamLock()">解除锁队</button>
-                </div>
-                <div class="match-options-warning">第 13 回合开始会自动按半场换边重新同步；如插件重载，可手动再点一次同步。</div>
-                </div>
                 <div class="admin-danger-zone">
                     <div>
                         <strong>本局管理</strong>
@@ -509,77 +417,6 @@
                 </div>
             </div>
 
-            <div id="admin-tab-mods" class="admin-view-panel" data-admin-view-panel="mods" role="tabpanel">
-                <div id="admin-mods-empty-state" class="match-options-panel admin-mods-empty-state">
-                    <h4>草台杯修改</h4>
-                    <div class="match-options-status">本局未启用 草台杯修改。需要使用娱乐修改时，先到“本局设置”里开启并保存。</div>
-                </div>
-            <div id="caoren-mod-panel" class="caoren-mod-panel" style="display:none;">
-                <h4>草台杯修改可视化面板</h4>
-                <div id="caoren-mod-status" class="caoren-mod-status">请先在“本局模式设置”中启用 草台杯修改。</div>
-                <div class="caoren-mod-grid">
-                    <div class="caoren-mod-card">
-                        <h5>无中生有：弹药 / 道具概率</h5>
-                        <p>对应 <code>css_ammo</code>。例如：所有人开枪 50% 不耗弹，扔雷 20% 不消耗。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-ammo-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">开枪不耗弹 % <input id="caoren-ammo-bullet" type="number" min="0" max="100" step="1" value="50"></label>
-                        <label class="caoren-mod-field">道具不消耗 % <input id="caoren-ammo-grenade" type="number" min="0" max="100" step="1" value="20"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('ammo','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('ammo','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>防弹衣耐久</h5>
-                        <p>对应 <code>css_armor</code>。设置购买防弹衣后的护甲值。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-armor-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">护甲值 <input id="caoren-armor-value" type="number" min="0" max="999" step="1" value="150"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('armor','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('armor','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>剑气效果</h5>
-                        <p>对应 <code>css_aura</code>。设置刀击远程剑气、击退联动和伤害衰减。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-aura-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">击退联动 <input id="caoren-aura-knockback" type="checkbox" checked></label>
-                        <label class="caoren-mod-field">衰减倍率 <input id="caoren-aura-decay" type="number" min="0" max="5" step="0.1" value="0.5"></label>
-                        <label class="caoren-mod-field">最低伤害 <input id="caoren-aura-min" type="number" min="0" max="200" step="1" value="15"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('aura','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('aura','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>经济倍率</h5>
-                        <p>对应 <code>css_cash</code>。设置经济倍率，可选择是否影响回合奖励。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-cash-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">倍率 <input id="caoren-cash-multiplier" type="number" min="0" max="10" step="0.1" value="1.5"></label>
-                        <label class="caoren-mod-field">回合奖励 <input id="caoren-cash-round" type="checkbox" checked></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('cash','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('cash','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>二段跳 / 多段跳</h5>
-                        <p>对应 <code>css_dj</code>。设置额外跳跃次数与向上推力。</p>
-                        <label class="caoren-mod-field">阵营 <select id="caoren-dj-target"><option value="all">所有人</option><option value="t">T</option><option value="ct">CT</option></select></label>
-                        <label class="caoren-mod-field">跳跃次数 <input id="caoren-dj-jumps" type="number" min="1" max="8" step="1" value="2"></label>
-                        <label class="caoren-mod-field">向上推力 <input id="caoren-dj-force" type="number" min="0" max="2000" step="10" value="300"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('doublejump','apply')">应用</button><button class="secondary" onclick="sendCaorenModCommand('doublejump','disable')">禁用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>全局血量上下限</h5>
-                        <p>对应 <code>css_hpcap</code>。供流血 / 回血等模块共用。</p>
-                        <label class="caoren-mod-field">最低血量 <input id="caoren-hpcap-min" type="number" min="0" max="999" step="1" value="1"></label>
-                        <label class="caoren-mod-field">最高血量 <input id="caoren-hpcap-max" type="number" min="1" max="999" step="1" value="150"></label>
-                        <div class="caoren-mod-actions"><button onclick="sendCaorenModCommand('hpcap','apply')">应用</button></div>
-                    </div>
-
-                    <div class="caoren-mod-card">
-                        <h5>一键重置修改</h5>
-                        <p>对应 <code>reset_plu</code>。会重置娱乐插件本体的修改状态，建议赛前确认后使用。</p>
-                        <div class="caoren-mod-actions"><button class="danger" onclick="sendCaorenModCommand('reset_all','apply')">重置所有修改</button></div>
-                    </div>
-                </div>
-            </div>
-
-            </div>
                 </main>
             </div>
         </div>
@@ -858,25 +695,13 @@
     <script src="/js/caoren-dialog.js?v=1.9.2-modern-dialog11"></script>
     <script src="/js/task-template-history.js?v=undercover-ui1"></script>
     <script src="/js/ability-bp-ui.js?v=ability-bp-task7-20260720"></script>
-    <script src="/js/lobby-app.js?v=2.4.1-security1-2.8.9-room"></script>
+    <script src="/js/entertainment-catalog.js?v=2.9.0"></script>
+    <script src="/js/entertainment-settings.js?v=2.9.0"></script>
+    <script src="/js/lobby-app.js?v=2.4.1-security1-2.9-lobby-settings"></script>
     <script src="/js/update-announcement-public.js"></script>
     <script src="/js/update-announcement-admin-mutation-state.js"></script>
     <script src="/js/update-announcement-admin.js?v=1.9.2-modern-dialog8"></script>
     </div>
-<!-- PHASE2_UNIFIED_CAOREN_MOD_PANEL_V4_START -->
-<script src="/js/caoren-unified-mod-panel.js"></script>
-<!-- PHASE2_UNIFIED_CAOREN_MOD_PANEL_V4_END -->
-
-
-
-
-
-
-<!-- PHASE2_SAFE_ADMIN_VISIBILITY_V3_START -->
-<script src="/js/admin-visibility.js"></script>
-<!-- PHASE2_SAFE_ADMIN_VISIBILITY_V3_END -->
-
-
 <script src="/js/access-admin.js?v=1.9.2-modern-dialog8"></script>
 <script src="/js/player-center.js?v=2.2.4-email1"></script>
 <script src="/js/weaponpaints-draft.js?v=1.9.2-qol2"></script>

@@ -66,7 +66,6 @@ export const buildSessionSnapshotPayload = (
         sideVote: session.sideVote,
         selectedSide: session.selectedSide,
         matchOptions: session.matchOptions,
-        desktopFormalRoom: session.desktopFormalRoom,
         undercoverCount: session.undercoverCount,
         detectiveCount: session.detectiveCount,
         rolesReleased: session.rolesReleased,
@@ -110,6 +109,10 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
 
     restored.players = restored.players || {};
     restored.playerOrder = Array.isArray(restored.playerOrder) ? restored.playerOrder : Object.keys(restored.players);
+    for (const [id, seat] of Object.entries(restored.players)) {
+        if (seat.role === 'Admin' && !seat.identityId) delete restored.players[id];
+    }
+    restored.playerOrder = restored.playerOrder.filter(id => restored.players[id]);
     restored.teams = restored.teams || base.teams;
     restored.captains = restored.captains || base.captains;
     restored.rollValues = restored.rollValues || base.rollValues;
@@ -144,13 +147,16 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
         && Number.isSafeInteger(restored.matchRuntime?.revision)
         && Number.isSafeInteger(restored.matchRuntime?.runtimeEpoch)
         && Number(restored.matchRuntime?.runtimeEpoch) > 0;
-    const desktopRoomAwaitingLaunch = restored.desktopFormalRoom === true
-        && [GamePhase.Lobby, GamePhase.CaptainSelection, GamePhase.Roll, GamePhase.PlayerDraft, GamePhase.MapBan,
+    const awaitingLaunch = [GamePhase.Lobby, GamePhase.CaptainSelection, GamePhase.Roll, GamePhase.PlayerDraft, GamePhase.MapBan,
             GamePhase.SidePick, GamePhase.AbilityBan, GamePhase.AbilityDraft, GamePhase.PreGameSetup].includes(restored.phase);
-    restored.matchOptions.matchController = restored.matchOptions.matchMode === 'duel' ? 'caoren' : restored.matchOptions.matchController === 'matchzy' ? 'matchzy' : 'caoren';
-    restored.matchOptions.matchRuntimeEnabled = validCaorenRuntime
-        || (canRestoreFormalMatch && (desktopRoomAwaitingLaunch
-            || (restored.phase === GamePhase.PreGameSetup && restored.formalServer !== undefined)));
+    restored.matchOptions.matchController = 'caoren';
+    if (restored.liveGameData?.matchController) restored.liveGameData.matchController = 'caoren';
+    restored.matchOptions.caorenModifiersEnabled = false;
+    if (restored.phase === GamePhase.Lobby && gameModeId !== 'ability') {
+        restored.matchOptions.abilityModeEnabled = false;
+    }
+    restored.matchOptions.matchRuntimeEnabled = validCaorenRuntime ||
+        (awaitingLaunch && restored.matchOptions.matchMode !== 'duel' && supportsFormalMatchMode(gameModeId));
     if (!validCaorenRuntime) {
         restored.matchRuntime = undefined;
         restored.matchRuntimeEventEpoch = undefined;

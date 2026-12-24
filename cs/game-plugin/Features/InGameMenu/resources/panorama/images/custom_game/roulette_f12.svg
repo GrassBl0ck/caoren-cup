@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(-1 6)">
+<g transform="rotate(89.381)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-101 -9H-45V-23H-33V-13H97L73 8L45 14H-33V23H-45V9H-101Z"/>
+<path fill="#152027" d="M-90 -10h5v12h-5Z"/>
+<path fill="#152027" d="M-80 -3h5v13h-5Z"/>
+<path fill="#152027" d="M-22 -3L71 -3L53 2L-22 2Z"/>
+</g>
+</g>
+</g>
+<path fill="#edeee8" d="M-170 104h340v13h-340Z"/>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M-12 89L-49.116 21.262"/>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M-34 91L-61.968 67.033"/>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M12 89L49.116 21.262"/>
+<path fill="none" stroke="#edeee8" stroke-width="9" stroke-linecap="butt" stroke-linejoin="miter" d="M34 91L61.968 67.033"/>
+</g>
+</g>
+</svg>

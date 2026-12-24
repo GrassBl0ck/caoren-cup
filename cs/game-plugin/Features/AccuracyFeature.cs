@@ -320,13 +320,35 @@ public partial class AccuracyFeature : ICaorenFeature
         var player = owner.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>();
         if (player is not { IsValid: true }) return HookResult.Continue;
         var personal = CaorenCupPlayerEffectsAccess.Get(player);
-        if (personal is null || personal.MovePenaltyMultiplier >= 1) return HookResult.Continue;
+        if (personal is null) return HookResult.Continue;
+        if (personal.NoSpread)
+        {
+            hook.SetReturn(0f);
+            for (int i = 1; i <= 2; i++)
+                if (hook.GetParam<nint>(i) is var pointer && pointer != 0) Marshal.WriteInt32(pointer, 0);
+            return HookResult.Handled;
+        }
+        if (personal.MovePenaltyMultiplier >= 1 && personal.AirPenaltyMultiplier >= 1 &&
+            personal.SniperPenaltyMultiplier >= 1) return HookResult.Continue;
         var parts = CaorenCupNativeEngine.WeaponInaccuracy(weapon, personal.MovePenaltyMultiplier);
-        hook.SetReturn(parts.Total);
+        var pawn = owner.As<CCSPlayerPawn>();
+        float sniper = personal.SniperPenaltyMultiplier;
+        float unscoped = 0, floor = 0;
+        if (sniper < 1 && weapon.VData is { Handle: not 0 } data)
+        {
+            // Data mode 0 is unscoped. Remove only its excess over the scoped
+            // baseline, never the gun's underlying spread or accumulated firing penalty.
+            var stance = (pawn.Flags & (uint)PlayerFlags.FL_DUCKING) != 0
+                ? data.InaccuracyCrouch.Values : data.InaccuracyStand.Values;
+            floor = Math.Min(parts.Total, stance[1]);
+            if (!pawn.IsScoped) unscoped = Math.Max(0, stance[0] - stance[1]);
+        }
+        var airScale = Math.Min(sniper, personal.AirPenaltyMultiplier);
+        hook.SetReturn(Math.Max(floor, parts.Total - parts.Air * (1 - airScale) - unscoped * (1 - sniper)));
         var movement = hook.GetParam<nint>(1);
         var air = hook.GetParam<nint>(2);
         if (movement != nint.Zero) Marshal.WriteInt32(movement, BitConverter.SingleToInt32Bits(parts.Movement));
-        if (air != nint.Zero) Marshal.WriteInt32(air, BitConverter.SingleToInt32Bits(parts.Air));
+        if (air != nint.Zero) Marshal.WriteInt32(air, BitConverter.SingleToInt32Bits(parts.Air * airScale));
         return HookResult.Handled;
     }
 

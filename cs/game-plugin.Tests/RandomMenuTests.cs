@@ -28,7 +28,7 @@ public sealed class RandomMenuTests
     public void Purchase_feedback_shows_awarded_level_and_only_closes_after_success(bool success)
     {
         var events = new List<string>();
-        var awarded = RandomCatalog.Cards.Single(card => card.Key == "reload_aftercare").View(2);
+        var awarded = RandomCatalog.Cards.Single(card => card.Key == "extra_jump").View(2);
         var result = new GameModeResult(success, success ? "升级成功" : "页面已更新，请重新选择。");
         var closed = RandomMenuPresentation.FinishPurchase(result, awarded,
             message => CaorenCupChat.Send(message, CaorenCupChatAudience.Private, events.Add), () => events.Add("close"));
@@ -41,12 +41,12 @@ public sealed class RandomMenuTests
         }
         Assert.Equal("close", events[^1]);
         Assert.Equal(3, events.Count);
-        var visible = events[1].Replace("\x01", "");
+        var visible = events[1].Replace("\x01", "").Replace("\x0B", "");
         Assert.Equal(CaorenCupChat.FormatPrivateMessage(awarded.DetailedDescription).Replace("\x01", ""), visible);
-        Assert.Contains("补满护甲并回复10点生命", visible);
-        Assert.Contains("\x01" + "10" + "\x01" + "点", events[1]);
-        Assert.DoesNotContain("15点", events[1]);
-        Assert.DoesNotContain("20点", events[1]);
+        Assert.Contains("额外 2 次空中跳", visible);
+        Assert.Contains("\x0B" + "2" + "\x01" + " 次", events[1]);
+        Assert.DoesNotContain("1 次空中跳", visible);
+        Assert.DoesNotContain("3 次空中跳", visible);
     }
 
     [Fact]
@@ -88,12 +88,12 @@ public sealed class RandomMenuTests
     }
 
     [Theory]
-    [InlineData(1, "口袋急救包")]
-    [InlineData(2, "口袋急救包-2级")]
-    [InlineData(3, "口袋急救包-3级")]
+    [InlineData(1, "快速突进")]
+    [InlineData(2, "快速突进-2级")]
+    [InlineData(3, "快速突进-3级")]
     public void Card_title_only_adds_the_current_or_target_level_after_the_base_level(int level, string expected)
     {
-        Assert.Equal(expected, RandomMenuPresentation.CardTitle(RandomCatalog.Cards[1].View(level)));
+        Assert.Equal(expected, RandomMenuPresentation.CardTitle(RandomCatalog.Find(RandomCatalog.QuickDash)!.View(level)));
     }
 
     [Theory]
@@ -156,8 +156,8 @@ public sealed class RandomMenuTests
             Assert.DoesNotContain(card.Descendants("Label"), e => ((string?)e.Attribute("text"))?.Contains("random_card_meta") == true || ((string?)e.Attribute("text"))?.Contains("random_card_level") == true);
         }
         var footer = ById("random_footer");
-        Assert.Equal(2, footer.Elements("Panel").Count());
-        foreach (var id in new[] { "random_reroll", "random_exchange" })
+        Assert.Equal(4, footer.Elements("Panel").Count());
+        foreach (var id in new[] { "random_reroll", "random_exchange", "random_undo_latest", "random_directed" })
             Assert.Contains(footer, ById(id).Ancestors());
         Assert.DoesNotContain(document.Descendants("Button"), e => (string?)e.Attribute("id") == "random_toggle");
         foreach (var (id, title) in new[] { ("random_reroll", "重抽卡牌"), ("random_exchange", "兑换强化券") })
@@ -369,14 +369,14 @@ public sealed class RandomMenuTests
     [Fact]
     public void Overview_counts_only_primary_categories_and_only_one_copy_of_an_upgraded_card()
     {
-        var reload = RandomCatalog.Find(RandomCatalog.Reload)!;
+        var medic = RandomCatalog.Find("friendly_medic")!;
         var pearl = RandomCatalog.Find(RandomCatalog.EnderPearl)!;
-        var cards = new[] { reload.View(1), reload.View(3), pearl.View(1) };
+        var cards = new[] { medic.View(1), medic.View(3), pearl.View(1) };
         var qualities = RandomMenuPresentation.CountQualities(cards);
         var counts = RandomMenuPresentation.CountCategories(cards);
 
         Assert.Equal(5, qualities.Count);
-        Assert.Equal(1, qualities["D"]);
+        Assert.Equal(1, qualities["B"]);
         Assert.Equal(1, qualities["S"]);
         Assert.Equal(7, counts.Count);
         Assert.Equal(2, counts.Values.Sum());
@@ -425,7 +425,7 @@ public sealed class RandomMenuTests
             var view = card.View(level);
             foreach (var description in new[] { view.SimpleDescription, view.DetailedDescription })
             {
-                Assert.DoesNotMatch("每回合限次|回合次数限制|限次数|直接击杀|持有上限|弹药正常消耗|升级：", description);
+                Assert.DoesNotMatch("每回合限次|回合次数限制|(?<!不)限次数|弹药正常消耗|升级：", description);
                 Assert.DoesNotMatch("无法抵挡炸弹|地图致死区域|其余伤害仍正常结算", description);
             }
         }

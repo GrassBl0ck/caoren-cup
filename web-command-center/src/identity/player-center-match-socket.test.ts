@@ -147,7 +147,7 @@ test('scoreboard new-round action clears all players and leaves every old-sessio
     ]);
     const session = sessionManager.createInitialSession();
     session.phase = GamePhase.Scoreboard;
-    session.players.admin = { playerId: 'admin', name: 'Admin', role: 'Admin', isReady: false, isOnline: true };
+    session.players.admin = { playerId: 'admin', identityId: 'host-account', steamId: '76561198000010111', name: 'Admin', role: 'Admin', isReady: false, isOnline: true };
     session.playerOrder.push('admin');
     sessionManager.setSession(session);
     const created = await createTestLoginAccount(identityRuntime.lobbyIdentityService, {
@@ -161,6 +161,7 @@ test('scoreboard new-round action clears all players and leaves every old-sessio
     const admin = new FakeSocket('admin-socket');
     io.connect(admin);
     admin.data.playerId = 'admin';
+    admin.data.desktopHost = true;
     const participant = new FakeSocket('participant-socket');
     participant.data.identityId = created.identity.identityId;
     io.connect(participant);
@@ -175,17 +176,18 @@ test('scoreboard new-round action clears all players and leaves every old-sessio
     assert.deepEqual(Object.keys(current.players), ['admin']);
     assert.deepEqual(current.playerOrder, ['admin']);
     assert.equal(current.players.admin.role, 'Admin');
+    assert.equal(current.players.admin.identityId, 'host-account');
+    assert.equal(current.players.admin.steamId, '76561198000010111');
     assert.equal(admin.data.playerId, 'admin');
     assert.equal(identityRuntime.lobbyIdentityService.listMemberships(session.sessionId).length, 0);
     assert.equal(participant.data.identityId, created.identity.identityId);
     assert.equal(participant.data.playerId, null);
 });
 
-test('administrator login never restores a normal match player with the same name', async () => {
-    const [socketModule, sessionManager, constants] = await Promise.all([
+test('neither retired password event can create a host or take over a player', async () => {
+    const [socketModule, sessionManager] = await Promise.all([
         (require('../socket-handlers') as typeof import('../socket-handlers')),
         (require('../session-manager') as typeof import('../session-manager')),
-        (require('../game-constants') as typeof import('../game-constants')),
     ]);
     const session = sessionManager.createInitialSession();
     session.players.player = { playerId: 'player', name: 'Same Name', role: 'Player', isReady: false };
@@ -196,12 +198,13 @@ test('administrator login never restores a normal match player with the same nam
     const admin = new FakeSocket('isolated-admin');
     io.connect(admin);
 
-    await admin.trigger(WsEvents.LOGIN, { name: 'Same Name', extraParam: constants.ADMIN_PASSWORD });
-
-    const response = admin.last(WsEvents.LOGIN_RESPONSE);
-    assert.equal(response?.success, true);
-    assert.notEqual(admin.data.playerId, 'player');
-    assert.equal(session.players[admin.data.playerId]?.role, 'Admin');
+    for (const event of ['LOGIN', 'GAME_CODE_LOGIN']) {
+        await assert.rejects(admin.trigger(event, {
+            name: 'Same Name', extraParam: process.env.ADMIN_PASSWORD, credential: process.env.ADMIN_PASSWORD,
+        }), /missing handler/);
+    }
+    assert.equal(admin.data.playerId, null);
+    assert.deepEqual(Object.keys(session.players), ['player']);
     assert.equal(session.players.player.role, 'Player');
 });
 
@@ -247,13 +250,26 @@ test('room administrators can see only current match confirmation status and can
     const joined = await identityRuntime.lobbyIdentityService.joinPlayerCenterMatch(account.identity.identityId, room.sessionId);
     assert.equal(joined.ok, true);
     room.players['fixture-admin'] = {
-        playerId: 'fixture-admin', name: 'Fixture Admin', role: 'Admin', isReady: true,
+        playerId: 'fixture-admin', identityId: account.identity.identityId, name: 'Fixture Admin', role: 'Admin', isReady: true,
     };
     const io = new FakeIo();
     socketModule.registerSocketHandlers(io as any, { broadcastState() {}, notifyMessage() {} });
     const host = new FakeSocket('fixture-host');
     io.connect(host);
-    await host.trigger(WsEvents.LOGIN, { name: 'Fixture Admin', extraParam: process.env.ADMIN_PASSWORD });
+    const identityId = account.identity.identityId;
+    const ticket = () => identityRuntime.playerCenterMatchSocketTickets.issue({
+        identityId, membershipId: 'fixture-admin', sessionId: room.sessionId, desktopHost: true,
+    }, 30_000).ticket;
+    host.data.identityId = identityId;
+    process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = identityId;
+    try {
+        await host.trigger(WsEvents.PLAYER_CENTER_MATCH_LOGIN, { ticket: ticket() });
+        assert.equal(host.last(WsEvents.LOGIN_RESPONSE)?.success, false);
+        host.handshake.headers['x-caoren-desktop-version'] = '2.9.0';
+        await host.trigger(WsEvents.PLAYER_CENTER_MATCH_LOGIN, { ticket: ticket() });
+    } finally {
+        delete process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS;
+    }
     assert.equal(host.last(WsEvents.LOGIN_RESPONSE)?.success, true);
     await host.trigger(WsEvents.IDENTITY_ADMIN_ACTION, { action: 'GET_STATUS' });
     const status = host.last(WsEvents.IDENTITY_ADMIN_ACTION);

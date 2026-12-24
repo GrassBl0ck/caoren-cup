@@ -45,7 +45,7 @@ test('room reminders identify only a pending action for that participant and sta
     assert.equal(roomActionReminder(room, player, 100), undefined);
 });
 
-test('admin email file grants only an enabled, verified account and an empty list keeps web hosting', async (t) => {
+test('admin email file grants only an enabled, verified account and an empty list grants nobody access', async (t) => {
     const dir = await mkdtemp(path.join(tmpdir(), 'caoren-admins-'));
     t.after(() => rm(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'admins.json');
@@ -119,7 +119,16 @@ test('desktop participants and hosts must use verified account identities and oc
         issuePlayerSocketTicket: () => ({}),
         publish: () => {},
         start: () => { room.phase = GamePhase.CaptainSelection; return true; },
-        changeMode: () => {},
+        changeMode: (modeId, overrides) => {
+            room.matchOptions.gameModeId = modeId;
+            room.matchOptions.gameModeCvarOverrides = overrides ?? {};
+            return { success: true };
+        },
+        warmup: modeId => {
+            assert.equal(modeId, 'rush');
+            room.phase = GamePhase.PreGameSetup;
+            return { success: true };
+        },
     });
     const server = app.listen(0, '127.0.0.1');
     t.after(() => new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve())));
@@ -129,7 +138,7 @@ test('desktop participants and hosts must use verified account identities and oc
     const request = (viewer: string, route = '', body?: object, channel = 'desktop-room', playerOnly = false) => fetch(
         `http://127.0.0.1:${address.port}/api/player-center/${channel}${route}`, {
             method: body ? 'POST' : 'GET',
-            headers: { 'content-type': 'application/json', 'x-test-view': viewer, 'x-test-player-only': playerOnly ? '1' : '0' },
+            headers: { 'content-type': 'application/json', 'x-caoren-desktop-version': '2.9.0', 'x-test-view': viewer, 'x-test-player-only': playerOnly ? '1' : '0' },
             body: body ? JSON.stringify({ sessionId: room.sessionId, ...body }) : undefined,
         },
     );
@@ -162,7 +171,6 @@ test('desktop participants and hosts must use verified account identities and oc
             request('player', '/join', { as: 'player', steamId: player }, channel)));
         assert.deepEqual(simultaneous.map(response => response.status), [200, 200]);
         assert.equal(Object.keys(room.players).length, 1);
-        assert.ok(!room.desktopFormalRoom);
         assert.equal((await request('player', '/action', { action: 'ready', steamId: player, ready: true })).status, 200);
         assert.equal((await request('player', '/action', { action: 'ready', steamId: player, ready: false })).status, 200);
     } finally {
@@ -207,6 +215,37 @@ test('desktop participants and hosts must use verified account identities and oc
     const hostView = await (await request('host')).json();
     const seats = Object.values(hostView.state.players) as Array<{ role: string }>;
     assert.equal(hostView.hosting, true);
+    assert.equal(hostView.modes.find((mode: any) => mode.id === 'rush').available, true);
+    assert.equal(hostView.modes.find((mode: any) => mode.id === 'rush').formal, false);
+    assert.equal(hostView.modes.find((mode: any) => mode.id === 'random').available, false);
+    assert.equal(hostView.modes.some((mode: any) => mode.id === 'duel'), false);
+    const action = (action: string, modeId: string) => request('host', '/action', { action, modeId, steamId: alternate });
+    assert.equal((await action('warmup', 'competitive')).status, 409);
+    assert.equal((await action('change-mode', 'random')).status, 409);
+    room.availableGameModes = ['random', 'chaos'];
+    const edit = { action: 'configure-mode', phase: GamePhase.Lobby, modeId: 'random', steamId: alternate, cvarOverrides: { css_random_cap: '5' } };
+    assert.equal((await request('host', '/action', edit)).status, 409);
+    assert.equal((await action('change-mode', 'random')).status, 200);
+    assert.equal((await request('host', '/action', edit, 'room')).status, 403);
+    assert.equal((await request('host', '/action', edit, 'desktop-room', true)).status, 403);
+    assert.equal((await request('player', '/action', { ...edit, steamId: player })).status, 403);
+    for (const value of ['6;quit', '11', '4.0', '', 5]) {
+        assert.equal((await request('host', '/action', { ...edit, cvarOverrides: { css_random_cap: value } })).status, 400);
+    }
+    assert.deepEqual(room.matchOptions.gameModeCvarOverrides, {});
+    assert.equal((await request('host', '/action', edit)).status, 200);
+    assert.deepEqual((await (await request('host')).json()).state.matchOptions.gameModeCvarOverrides, edit.cvarOverrides);
+    room.phase = GamePhase.PreGameSetup;
+    assert.equal((await request('host', '/action', edit)).status, 409);
+    room.phase = GamePhase.Lobby;
+    assert.equal((await action('change-mode', 'rush')).status, 200);
+    assert.equal((await action('start', 'rush')).status, 409);
+    assert.equal((await action('warmup', 'random')).status, 409);
+    assert.equal((await action('warmup', 'rush')).status, 200);
+    assert.equal(room.phase, GamePhase.PreGameSetup);
+    room.phase = GamePhase.Lobby;
+    assert.equal((await action('change-mode', 'ability')).status, 200);
+    assert.equal((await action('warmup', 'ability')).status, 409);
     assert.equal(seats.filter(seat => seat.role === 'Admin').length, 1);
     assert.equal(seats.filter(seat => seat.role === 'Player').length, 2);
     assert.equal((await (await request('player')).json()).canHost, false);

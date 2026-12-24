@@ -7,14 +7,53 @@ namespace CaorenCupPlugin.Tests;
 public class GameModeBridgePolicyTests
 {
     [Fact]
-    public void Chaos_exclusive_crosses_the_bridge_as_a_boolean_only()
+    public void Chaos_heartbeat_only_exposes_supported_round_intervals()
     {
-        const string key = "css_chaos_exclusive";
-        foreach (var value in new[] { "0", "1", "true", "false" })
-            Assert.True(GameModeCommandPolicy.IsAllowedCvar(key, value));
-        Assert.False(GameModeCommandPolicy.IsAllowedCvar(key, "2"));
-        Assert.False(GameModeCommandPolicy.IsAllowedCvar(key, "yes"));
+        foreach (var value in new[] { "1", "2", "3", "4", "5" })
+            Assert.True(GameModeCommandPolicy.IsAllowedCvar("css_chaos_interval", value));
+        foreach (var value in new[] { "0", "6", "30", "true" })
+            Assert.False(GameModeCommandPolicy.IsAllowedCvar("css_chaos_interval", value));
+        foreach (var key in new[] { "css_chaos_exclusive", "css_chaos_count", "css_chaos_budget" })
+            Assert.False(GameModeCommandPolicy.IsAllowedCvar(key, "1"));
     }
+
+    [Theory]
+    [InlineData("random", "css_random_cards", "extra_jump.quick_dash.ant", true)]
+    [InlineData("random", "css_random_cards", "ant.ant.quick_dash", false)]
+    [InlineData("random", "css_random_cards", "quick_dash.ant", false)]
+    [InlineData("random", "css_random_freeze", "60", true)]
+    [InlineData("random", "css_random_freeze", "61", false)]
+    [InlineData("random", "css_random_income", "1\n", false)]
+    [InlineData("random", "css_random_free", "0", true)]
+    [InlineData("random", "mp_freezetime", "20", false)]
+    [InlineData("random", "css_chaos_interval", "3", false)]
+    [InlineData("chaos", "css_chaos_weights", "0.0.0.0.100", true)]
+    [InlineData("chaos", "css_chaos_weights", "0.0.0.1.100", false)]
+    [InlineData("chaos", "css_chaos_games", "F05.F32", true)]
+    [InlineData("chaos", "css_chaos_games", "F43", false)]
+    [InlineData("chaos", "css_chaos_mods", "none", true)]
+    [InlineData("chaos", "css_chaos_mods", "M04;quit", false)]
+    [InlineData("chaos", "css_chaos_mods", "F32", false)]
+    [InlineData("chaos", "css_chaos_mods", "H01.H01", false)]
+    [InlineData("chaos", "css_chaos_games", "none", false)]
+    public void Entertainment_settings_are_scoped_and_bounded(string mode, string key, string value, bool valid)
+        => Assert.Equal(valid, GameModeCommandPolicy.IsAllowedCvar(mode, key, value));
+
+    [Fact]
+    public void Invalid_or_late_entertainment_edits_do_not_reach_runtime()
+    {
+        var runtime = new FakeRuntime { Loaded = true, SelectedMode = "random" };
+        var options = new Dictionary<string, string> { ["css_random_cards"] = new string('a', 2048) + ".ant.quick_dash" };
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "random", options).Success);
+        options["css_random_cards"] = "extra_jump.ant.quick_dash";
+        runtime.Lifecycle = GameModeLifecycleState.Warmup;
+        Assert.False(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "random", options).Success);
+        Assert.Equal((0, 0), (runtime.Selections, runtime.Overrides));
+        runtime.Lifecycle = GameModeLifecycleState.Lobby;
+        Assert.True(GameModeBridgePolicy.Apply(runtime, "GAME_MODE_SELECT", "random", options).Success);
+        Assert.Equal(1, runtime.Overrides);
+    }
+
     [Theory]
     [InlineData("competitive")]
     [InlineData("rush")]
@@ -229,12 +268,14 @@ public class GameModeBridgePolicyTests
         public string SelectedMode = "competitive";
         public int? Warmup;
         public string? Map;
-        public ActiveGameModeState State => new(SelectedMode, GameModeLifecycleState.Lobby, 15, 1);
+        public GameModeLifecycleState Lifecycle = GameModeLifecycleState.Lobby;
+        public ActiveGameModeState State => new(SelectedMode, Lifecycle, 15, 1);
         public IReadOnlyList<GameModeDescriptor> AvailableModes => Loaded ? [
             new("duel", "Duel", "Duel", [], null, 15, [new("mp_freezetime", GameModeCvarType.Integer, "3")]),
             new("infection", "生化模式", "CaorenCupGamemode_Infection", ["de_dust2", "de_mirage"], null, 15, []),
             new("random", "随机乱斗", "Random", [], null, 15,
-            [new("mp_maxrounds", GameModeCvarType.Integer, "24", "24", "24", WebEditable: false, GameEditable: false)])] : [];
+            [new("css_random_cards", GameModeCvarType.Text, "all"),
+             new("mp_maxrounds", GameModeCvarType.Integer, "24", "24", "24", WebEditable: false, GameEditable: false)])] : [];
         public GameModeResult SelectMode(string modeId) { Selections++; return RejectSelection ? GameModeResult.Fail("blocked") : GameModeResult.Ok("selected"); }
         public GameModeResult SetOverride(string name, string value, bool webSource) { Overrides++; return GameModeResult.Ok("set"); }
         public GameModeResult Start(string? mapName = null, int? warmupSeconds = null) { Starts++; Map = mapName; Warmup = warmupSeconds; return GameModeResult.Ok("started"); }

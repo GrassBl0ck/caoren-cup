@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="224" viewBox="0 0 280 224">
+  <path d="M28 3 A25 25 0 0 1 35.73 4.22" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M84 3 A25 25 0 0 1 98.69 7.77" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M140 3 A25 25 0 0 1 160.23 13.31" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M196 3 A25 25 0 0 1 219.78 20.27" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M252 3 A25 25 0 0 1 277.00 28.00" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M28 59 A25 25 0 0 1 51.78 91.73" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M84 59 A25 25 0 0 1 104.23 98.69" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M140 59 A25 25 0 0 1 154.69 104.23" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M196 59 A25 25 0 0 1 203.73 107.78" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M252 59 A25 25 0 0 1 252.00 109.00" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M28 115 A25 25 0 1 1 20.27 163.78" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M84 115 A25 25 0 1 1 69.31 160.23" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M140 115 A25 25 0 1 1 119.77 154.69" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M196 115 A25 25 0 1 1 172.22 147.73" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M252 115 A25 25 0 1 1 227.00 140.00" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M28 171 A25 25 0 1 1 4.22 188.27" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M84 171 A25 25 0 1 1 63.77 181.31" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M140 171 A25 25 0 1 1 125.31 175.77" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M196 171 A25 25 0 1 1 188.27 172.22" stroke="#ffffff" stroke-width="3" fill="none"/>
+  <path d="M252 171 a25 25 0 0 1 0 50 a25 25 0 0 1 0 -50" stroke="#ffffff" stroke-width="3" fill="none"/>
+</svg>

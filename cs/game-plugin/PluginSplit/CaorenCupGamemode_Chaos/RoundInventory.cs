@@ -510,9 +510,7 @@ internal sealed class RoundInventory
         }
         if(!_states.TryGetValue("refund",out var s) || Random.Shared.Next(100)>=s.Value)return HookResult.Continue;
         // Longer than the normal lifetime; also check actual smoke/fire entities before replenishing.
-        var delay=s.Value==100 ? type switch {
-            "weapon_smokegrenade"=>22f,"weapon_incgrenade" or "weapon_molotov"=>8f,"weapon_decoy"=>16f,_=>2f
-        } : 0.25f;
+        var delay = s.Value == 100 ? ModifierRules.ReturnDelay(type) : .25f;
         _waiting[(p.PlayerPawn.Raw,type)]=Server.CurrentTime+delay;
         return HookResult.Continue;
     }

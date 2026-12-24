@@ -11,7 +11,7 @@ module.exports = {
         GAME_SERVER_CONNECT_URL: "",
         WEB_BIND_HOST: "127.0.0.1",
         TRUST_PROXY: "loopback",
-        ADMIN_PASSWORD: "CHANGE_ME_ADMIN_PASSWORD",
+        CAOREN_ROOM_ADMIN_CONFIG: "/etc/caoren-cup/room-admins.json",
         PLUGIN_TOKEN: "CHANGE_ME_TO_A_LONG_RANDOM_SECRET",
         WEAPONPAINTS_DATA_ROOT: "/opt/cs2/game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupQOLs/CaorenWeaponPaints/data",
         WEAPONPAINTS_DB_HOST: "127.0.0.1",

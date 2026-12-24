@@ -79,7 +79,9 @@ public sealed partial class CaorenCupRandomPlugin
     private void TrackPearlThrow(CCSPlayerController player)
     {
         var id = Id(player);
-        if (_match.Level(id, RandomCatalog.EnderPearl) > 0 && !OldEra(player))
+        var usage = _match.Usage(id, RandomCatalog.EnderPearl);
+        if (_match.Level(id, RandomCatalog.EnderPearl) > 0 && !OldEra(player) &&
+            usage.Used < 3 && usage.NextAllowed <= Server.CurrentTime && !_blackHoles.ContainsKey(player.PlayerPawn.Raw))
             _pearlThrows[player.PlayerPawn.Raw] = new(id, player.PlayerPawn.Raw, _match.Round, Server.CurrentTime);
     }
 
@@ -87,10 +89,10 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (entity.DesignerName != "decoy_projectile") return;
         var handle = new CHandle<CDecoyProjectile>(entity.EntityHandle.Raw);
-        var round = _match.Round;
+        var round = _match.RoundId;
         Server.NextFrame(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || round != _match.Round ||
+            if (!IsRunning || !_match.RoundOpen || round != _match.RoundId ||
                 handle.Value is not { IsValid: true } decoy || _generatedProjectiles.ContainsKey(handle.Raw) ||
                 !_pearlThrows.TryGetValue(decoy.Thrower.Raw, out var pearl) || Server.CurrentTime - pearl.Thrown > 0.25f) return;
             _pearlThrows.Remove(decoy.Thrower.Raw);
@@ -115,8 +117,23 @@ public sealed partial class CaorenCupRandomPlugin
         {
             var landing = FindPearlLanding(pawn, impact);
             if (landing is null) return HookResult.Continue;
-            pawn.Teleport(landing, null, new Vector(0, 0, 0));
-            WriteRoundHealth(pawn, pawn.MaxHealth, RandomThirdRules.PearlHealth(pawn.Health));
+            Effect(pearl.Owner, RandomCatalog.EnderPearl, 3, 4, () =>
+            {
+                var origin = pawn.AbsOrigin == null ? null : SnapshotReferencePosition(pawn.AbsOrigin);
+                pawn.Teleport(landing, null, new Vector(0, 0, 0));
+                if (!RandomVisualRules.Arrived(Distance(landing, pawn.AbsOrigin))) return false;
+                if (Capturing)
+                {
+                    var actor = ActorStats(pearl.Owner);
+                    actor.Pearl = origin != null && Distance(origin, landing) >= 1000 &&
+                        !_referenceBleeding.ContainsKey(pawn.EntityHandle.Raw) && actor.LastBurn + 1 < Server.CurrentTime
+                        ? Server.CurrentTime : -1;
+                    actor.ForcedUntil = Server.CurrentTime + .5f;
+                    if (origin != null) _match.Combat(pearl.Owner, "travel", (int)Distance(origin, landing), RandomCatalog.EnderPearl);
+                }
+                WriteRoundHealth(pawn, pawn.MaxHealth, RandomThirdRules.PearlHealth(pawn.Health));
+                return true;
+            });
         }
         catch (Exception error)
         {
@@ -156,8 +173,9 @@ public sealed partial class CaorenCupRandomPlugin
                 return new[] { edge, new Vector(edge.X * 0.8f + center.X * 0.2f,
                     edge.Y * 0.8f + center.Y * 0.2f, edge.Z * 0.8f + center.Z * 0.2f), center };
             })
-            .OrderBy(candidate => Distance(impact, candidate))
-            .Select(Stand).FirstOrDefault(point => point is not null);
+            .Where(candidate => Distance(impact, candidate) <= 120)
+            .Select(Stand).Where(point => point is not null && Distance(impact, point) <= 120)
+            .MinBy(point => Distance(impact, point));
     }
 
     private void ResetThirdIntel()

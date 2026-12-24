@@ -100,7 +100,7 @@ public sealed class FormalMatchRuntime
     {
         if (!featureEnabled) return Failure("FEATURE_DISABLED", "草人杯正式比赛运行时尚未启用。");
         if (!string.Equals(matchController, "caoren", StringComparison.OrdinalIgnoreCase))
-            return Failure("CONTROLLER_CONFLICT", "当前标准竞技仍由 MatchZy 控制。");
+            return Failure("CONTROLLER_CONFLICT", "当前比赛未交由草台杯正式比赛流程控制。");
         if (payload.ValueKind != JsonValueKind.Object)
             return Failure("INVALID_PAYLOAD", "比赛运行时命令必须是对象。");
         if (AcquireServerAuthority() is { } conflict) return conflict;

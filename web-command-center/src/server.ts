@@ -3,9 +3,6 @@ import { registerLinkedSignup } from './identity/registration-relay';
 import { restoreRoomNames } from './identity/room-names';
 import type { TLSSocket } from 'node:tls';
 import { isLoopbackAddress, isSocketAuthTransportSecure } from './identity/auth-core';
-import { isIP } from 'node:net';
-import { AccountLoginGuard } from './identity/password-auth';
-import { isCurrentAbilitySyncConfirmed } from './ability-phase-one-policy';
 // server.ts
 import { createServer } from 'http';
 import path from 'node:path';
@@ -22,9 +19,7 @@ import { loadTaskPresets } from './task-preset-store';
 import { generateBindCode, sanitizeGameStateForViewer } from './player-utils';
 import { desktopRoomAdmins } from './desktop-formal-room';
 import { registerMatchAdminSessions } from './routes/match-admin-session';
-import { registerMatchOptionsRoutes } from './routes/match-options-routes';
 import { registerGameModeRoutes } from './routes/game-mode-routes';
-import { registerCaorenModRoutes } from './routes/caoren-mod-routes';
 import {
     LobbyAnnouncement,
     readLobbyAnnouncement,
@@ -49,14 +44,12 @@ import {
 } from './game-flow-manager';
 import {
     enqueuePluginCommand,
-    getPluginCommandQueueSummary,
     waitForModeCommand,
 } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
 import {
     ABILITY_BAN_DEFAULT_SECONDS,
     ABILITY_DRAFT_BATCH_DEFAULT_SECONDS,
-    ADMIN_PASSWORD,
 } from './game-constants';
 import { DUEL_DEFAULT_MAP, DUEL_DEFAULT_ROUND_TIME_MINUTES, DUEL_DEFAULT_UTILITY_MODE, DUEL_DEFAULT_WORKSHOP_ID, getDefaultDuelRounds, normalizeDuelMap, normalizeDuelRoundTimeMinutes, normalizeDuelRounds, normalizeDuelUtilityMode, normalizeDuelWorkshopId } from './duel-config';
 import { registerSteamAuthRoutes } from './identity/steam-auth-routes';
@@ -130,11 +123,7 @@ app.use(express.static('public', {
         if (normalizedFilePath.endsWith('.json')) {
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
         }
-        if (normalizedFilePath.includes('/assets/audio/')) {
-            res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else {
-            res.setHeader('Cache-Control', 'no-cache');
-        }
+        res.setHeader('Cache-Control', 'no-cache');
     }
 }));
 // Older catalogs and the desktop cache use the original PNG paths. In web
@@ -200,6 +189,8 @@ const hasMatchSocket = (playerId: string) => !!io.sockets.adapter.rooms.get(play
 const roomViewerId = (socket: import('socket.io').Socket, room: ReturnType<typeof getSession>) => {
     const seat = room.players[socket.data.playerId];
     if (!seat) return null;
+    if (seat.role === 'Admin' && (!seat.identityId || socket.data.playerOnly ||
+        !socket.data.desktopHost || !desktopVersion(socket.handshake.headers))) return null;
     if (seat.identityId) {
         const account = lobbyIdentityService.getLoginAccount(seat.identityId);
         if (socket.data.playerCenterSessionInvalid || socket.data.identityId !== seat.identityId || !account?.age14ConfirmedAt || !account.enabled ||
@@ -244,6 +235,7 @@ const clearSocketMatchPermission = (socket: any, message: string) => {
     const playerId = String(socket.data.playerId || '');
     if (playerId) socket.leave(playerId);
     socket.data.playerId = null;
+    socket.data.desktopHost = false;
     socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, resetClient: true, message });
 };
 
@@ -310,16 +302,9 @@ registerIdentityAuthRoutes(app, {
         hasMatchSocket,
         publish: broadcastState,
         start: (host) => advancePhase(GamePhase.Lobby, GamePhase.CaptainSelection, host.name, host.playerId),
-        changeMode: (modeId) => {
-            const current = getSession().matchOptions;
-            current.abilityModeEnabled = modeId === 'ability';
-            applyMatchOptions({
-                ...current, gameModeId: modeId, matchMode: 'competitive',
-                gameModeCvarOverrides: current.gameModeId === modeId ? current.gameModeCvarOverrides : {},
-                gameModeWarmupSeconds: current.gameModeId === modeId ? current.gameModeWarmupSeconds : DEFAULT_GAME_MODE_WARMUP_SECONDS,
-                matchController: 'caoren', matchRuntimeEnabled: true,
-            });
-        },
+        changeMode: (modeId, cvarOverrides) => lobbyModes.select({ gameModeId: modeId, cvarOverrides }),
+        warmup: modeId => lobbyModes.start({ gameModeId: modeId }),
+        modeBusy: () => lobbyModes.isPending(),
     },
     onDesktopAuthAudit: (event) => {
         // 不记录 Bearer、完整 SteamID 或 Cookie；HTTP 风险由 transport 字段明确保留。
@@ -399,7 +384,7 @@ const ensureMatchOptions = () => {
         && ['competitive','ability'].includes(gameModeId)
         && session.matchOptions.matchMode !== 'duel'
         && session.matchOptions.matchController === 'caoren';
-    session.matchOptions.matchController = session.matchOptions.matchMode === 'duel' ? 'caoren' : session.matchOptions.matchController === 'matchzy' ? 'matchzy' : 'caoren';
+    session.matchOptions.matchController = 'caoren';
     session.matchOptions.matchRuntimeEnabled = restoredCaorenRuntime;
     session.matchOptions.abilityModeEnabled = session.matchOptions.matchMode === 'duel'
         ? false
@@ -417,7 +402,7 @@ const ensureMatchOptions = () => {
         ? Math.max(1, Math.floor(abilityDraftBatchSeconds))
         : ABILITY_DRAFT_BATCH_DEFAULT_SECONDS;
     session.matchOptions.undercoverModeEnabled = session.matchOptions.matchMode === 'duel' ? false : modeUsesUndercoverFlow(gameModeId);
-    session.matchOptions.caorenModifiersEnabled = session.matchOptions.caorenModifiersEnabled === true;
+    session.matchOptions.caorenModifiersEnabled = false;
     session.matchOptions.unbalancedModeEnabled = modeUsesUnbalancedRoster(gameModeId);
     session.matchOptions.duelMap = normalizeDuelMap(session.matchOptions.duelMap);
     session.matchOptions.duelMapWorkshopId = normalizeDuelWorkshopId(session.matchOptions.duelMapWorkshopId) || DUEL_DEFAULT_WORKSHOP_ID;
@@ -428,28 +413,13 @@ const ensureMatchOptions = () => {
     return session.matchOptions;
 };
 
-// Both legacy login messages share a failure budget across reconnects.
-const legacyLoginGuard = new AccountLoginGuard();
+// Recheck the live account and room seat before every socket action.
 io.on('connection', socket => {
-    socket.use(([event, payload], next) => {
-        if (event !== 'LOGIN' && event !== 'GAME_CODE_LOGIN') {
-            if (socket.data.playerId && !roomViewerId(socket, getSession())) {
-                clearSocketMatchPermission(socket, '房间会话已失效，请重新进入。');
-            }
-            return next();
-        }
-        if (configuredSite) return; // Linked sites use scoped room tickets, never the legacy admin password.
-        const remote = socket.handshake.address;
-        const forwarded = String(socket.handshake.headers['x-forwarded-for'] || '').split(',').at(-1)?.trim() || '';
-        const localProxy = process.env.TRUST_PROXY === 'loopback' && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remote);
-        const keys = [localProxy && isIP(forwarded) ? forwarded : remote];
-        if (legacyLoginGuard.check(keys).blocked) {
-            socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '尝试次数过多，请稍后登录。' });
+    socket.use((_packet, next) => {
+        if (socket.data.playerId && !roomViewerId(socket, getSession())) {
+            clearSocketMatchPermission(socket, '房间会话已失效，请重新进入。');
             return;
         }
-        const supplied = event === 'LOGIN' ? payload?.extraParam : payload?.credential;
-        if (!ADMIN_PASSWORD || typeof supplied !== 'string' || supplied.trim() !== ADMIN_PASSWORD) legacyLoginGuard.recordFailure(keys);
-        else legacyLoginGuard.clear(keys);
         next();
     });
 });
@@ -460,20 +430,9 @@ const isMatchAdmin = registerMatchAdminSessions(io, getSession, (identityId, cen
         desktopRoomAdmins.allows(identityId, lobbyIdentityService);
 });
 
-registerMatchOptionsRoutes(app, {
-    getAvailableGameModes: () => getSession().availableGameModes,
-    isMatchAdmin,
-    getPhase: () => getSession().phase,
-    ensureMatchOptions,
-    applyMatchOptions,
-    notify: notifyMessage,
-    broadcastState,
-});
-
-registerGameModeRoutes(app, {
+const lobbyModes = registerGameModeRoutes(app, {
     waitForModeCommand,
     getRoom: getSession,
-    isAbilitySyncConfirmed: () => isCurrentAbilitySyncConfirmed(getSession()),
     isMatchAdmin,
     getPhase: () => getSession().phase,
     getAvailableGameModes: () => getSession().availableGameModes,
@@ -485,16 +444,6 @@ registerGameModeRoutes(app, {
     ensureMatchOptions,
     applyMatchOptions,
     enqueuePluginCommand,
-    notify: notifyMessage,
-    broadcastState,
-});
-
-registerCaorenModRoutes(app, {
-    isMatchAdmin,
-    getPhase: () => getSession().phase,
-    ensureMatchOptions,
-    enqueuePluginCommand,
-    getPluginCommandQueueSummary,
     notify: notifyMessage,
     broadcastState,
 });
@@ -519,7 +468,6 @@ registerUpdateAnnouncementAdminSocketHandlers({
 });
 
 registerPluginRoutes(app, {
-    isMatchAdmin,
     broadcastState,
     requestStateBroadcast: () => pluginStateBroadcastScheduler.request(),
     flushStateBroadcast: () => pluginStateBroadcastScheduler.flush(),
@@ -529,6 +477,7 @@ registerPluginRoutes(app, {
 registerWeaponPaintsHttpRoutes(app);
 
 const socketHandlers = registerSocketHandlers(io, {
+    modeBusy: () => lobbyModes.isPending(),
     hasMatchSocket,
     broadcastState,
     notifyMessage,
@@ -558,11 +507,7 @@ io.on('connection', (socket) => {
     }
 });
 
-registerGameCodeLogin(app, io, {
-    quickPlay,
-    broadcastState,
-    identityService: lobbyIdentityService,
-});
+registerGameCodeLogin(app, { quickPlay });
 
 // 定时器轮询
 setInterval(() => {

@@ -2,6 +2,18 @@ namespace CaorenCup.Gamemodes.Random;
 
 internal static class RandomVisualRules
 {
+    // A control effect or forced exposure owns its own channel. Never replace it
+    // with an optional buff marker, even during an invulnerability frame.
+    internal static string Primary(bool suppressed, bool absorbed, bool charging, bool flying, bool overdrive, bool drain)
+    {
+        if (suppressed) return "";
+        if (absorbed) return "shield";
+        if (charging) return "ram";
+        if (flying) return "jet";
+        if (overdrive) return "surge";
+        return drain ? "drain" : "";
+    }
+
     public static bool RamReady(double now, double since, BuffUsage usage) =>
         since > 0 && now - since >= 1.2 && usage.Used + usage.Pending < 2 && now >= usage.NextAllowed;
 

@@ -4,12 +4,16 @@ namespace CaorenCup.Gamemodes.Random;
 
 public sealed partial class RandomMatch
 {
-    private static bool CanPayForCard(Player player, BuffDefinition card) =>
-        card.Cost <= player.Coupons && (long)player.Coupons - card.Cost <= int.MaxValue;
-
-    private static void RecordCardPurchase(Player player, BuffDefinition card, int level, int paid)
+    private void RecordCardPurchase(Player player, BuffDefinition card, int level, int paid)
     {
-        if (paid == 0 || card.Scope == "团队") return;
+        if (paid == 0) return;
+        if (card.Scope == "团队")
+        {
+            var key = (player.Team, card.Key);
+            if (!_teamPayments.TryGetValue(key, out var team)) _teamPayments[key] = team = [];
+            team[level] = paid;
+            return;
+        }
         if (!player.PaidByLevel.TryGetValue(card.Key, out var purchases))
             player.PaidByLevel[card.Key] = purchases = [];
         purchases[level] = paid;
@@ -53,10 +57,9 @@ public sealed partial class RandomMatch
                 return GameModeResult.Fail($"退还 {card.Name} 需归还 {-delta} 张强化券，目前有 {player.Coupons} 张。");
 
             var change = ChangeCoupons(player, delta);
-            CancelCardTasks(id, key);
-            SetLevel(player, card, 0);
-            player.Growth.Remove(key);
-            ReconcileOffers(player);
+            RecordTrade(player, RoundEventKind.Sale, change, key);
+            player.Refunded += change;
+            RemoveSoldCard(player, key);
             player.Revision = ++_revision;
             var settlement = change switch
             {

@@ -1,0 +1,67 @@
+.Screen, .Roulette { width: 100%; height: 100%; }
+.Roulette { visibility: collapse; }
+.Roulette.Shown { visibility: visible; }
+.Roulette Label { color: #f6f5ed; font-size: 24px; font-weight: bold; text-shadow: 1px 2px 4px 3 #070c10; }
+.Score, .Alerts { horizontal-align: center; flow-children: down; }
+.Score { y: 8.5%; }
+.Headline { horizontal-align: center; flow-children: right; }
+.Headline .RuleIcon { width: 94px; height: 59px; margin-right: 7px; }
+.Headline .Title { font-size: 29px; vertical-align: center; }
+.Score .Phase { horizontal-align: center; color: #e9f0fc; }
+.Alerts { y: 24%; }
+.Alerts .Alert { horizontal-align: center; font-size: 30px; color: #ffba80; }
+.Alerts .Notice { horizontal-align: center; margin-top: 5px; }
+.Readout { y: 81%; width: 100%; height: 17%; }
+.Left, .Right { width: 32%; height: 100%; }
+.Left { x: 13%; }
+.Right { x: 55%; }
+.Readout Label { vertical-align: center; white-space: normal; width: 100%; }
+.Left Label { text-align: right; }
+.Rail { horizontal-align: right; width: 65%; height: 5px; y: 66%; }
+.Fill { height: 100%; width: 0px; background-color: #e8eef5; }
+.Diamonds { visibility: collapse; flow-children: right; horizontal-align: right; y: 9%; }
+.Charge0, .Charge1, .Charge2, .Charge3 { visibility: visible; }
+.Gem { width: 19px; height: 19px; transform: rotateZ(45deg); margin: 7px 12px; border: 2px solid #ffffff; background-color: #0f192a99; }
+.Blue Label { color: #73d7ff; }
+.Blue .Fill, .Charge1 .First { background-color: #49c5ff; }
+.Violet Label { color: #d0abff; }
+.Charge2 .First, .Charge2 .Second { background-color: #b390ff; }
+.Gold Label { color: #ffda71; }
+.Gold .Fill, .Charge3 .Gem { background-color: #ffce43; }
+.Danger Label { color: #ff8665; }
+.Danger .Fill { background-color: #ff6543; }
+.Mint Label { color: #80efba; }
+.Mint .Fill { background-color: #80efba; }
+.Modifiers { x: 2%; y: 78%; flow-children: right; }
+.Badge { visibility: collapse; width: 50px; height: 50px; margin: 9px 11px; }
+.Badge Label { horizontal-align: center; vertical-align: center; }
+.Badge.Ready { border-bottom: 3px solid #8befd4; }
+.Badge.Triggered { transform: scale3d(1.18, 1.18, 1); border-bottom: 4px solid #ffd069; }
+.Badge.Spent { wash-color: #8994a4; }
+.Badge.Cooling { opacity: 0.72; }
+.Guide { visibility: collapse; horizontal-align: center; vertical-align: center; width: 58%; flow-children: down; background-color: #111b23f2; padding: 18px 28px; }
+.Inspect .Guide { visibility: visible; }
+.Guide .Copy { visibility: collapse; width: 100%; white-space: normal; font-size: 21px; margin: 8px 0px; }
+.Guide #copy0 { color: #ffda80; font-size: 23px; }
+.Guide .Copy.Present, .Badge.Present { visibility: visible; }
+.Fill.Step0 { width: 0%; }
+.Fill.Step1 { width: 5%; }
+.Fill.Step2 { width: 10%; }
+.Fill.Step3 { width: 15%; }
+.Fill.Step4 { width: 20%; }
+.Fill.Step5 { width: 25%; }
+.Fill.Step6 { width: 30%; }
+.Fill.Step7 { width: 35%; }
+.Fill.Step8 { width: 40%; }
+.Fill.Step9 { width: 45%; }
+.Fill.Step10 { width: 50%; }
+.Fill.Step11 { width: 55%; }
+.Fill.Step12 { width: 60%; }
+.Fill.Step13 { width: 65%; }
+.Fill.Step14 { width: 70%; }
+.Fill.Step15 { width: 75%; }
+.Fill.Step16 { width: 80%; }
+.Fill.Step17 { width: 85%; }
+.Fill.Step18 { width: 90%; }
+.Fill.Step19 { width: 95%; }
+.Fill.Step20 { width: 100%; }

@@ -5,11 +5,13 @@ namespace CaorenCup.Contracts;
 public sealed record CaorenCupPreference(int Transparency = 10, int Volume = 100,
     bool MouseEffectEnabled = false, string MouseEffectColor = "blue")
 {
+    public string Seen290 { get; init; } = "";
     public CombatHudLayout? HudLayout { get; init; }
     public RandomDescriptionMode RandomDescription { get; init; }
 
     public CaorenCupPreference Clamp() => this with
     {
+        Seen290 = Seen290 ?? "",
         Transparency = Math.Clamp(Transparency, 0, 100), Volume = Math.Clamp(Volume, 0, 100),
         RandomDescription = Enum.IsDefined(RandomDescription) ? RandomDescription : RandomDescriptionMode.Detailed
     };
@@ -21,6 +23,13 @@ public interface ICaorenCupPreferences
     void Set(string steamId, int? transparency = null, int? volume = null);
     // 任意冲突都使整个导入停止；旧文件由调用方备份，绝不删除。
     void ImportLegacy(IReadOnlyDictionary<string, CaorenCupPreference> values);
+}
+
+public interface IGuidePreferences
+{
+    bool Seen(ulong steam, string mode, string feature = "start");
+    bool Remember(ulong steam, string mode, string feature = "start");
+    void ResetGuide(ulong steam, string mode);
 }
 
 public interface IRandomDescriptionPreferences

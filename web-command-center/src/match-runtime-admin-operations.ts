@@ -1,13 +1,11 @@
 import { randomUUID } from 'node:crypto';
 
 import type { BridgeCommand } from './plugin-command-queue';
-import { cancelPluginCommands } from './plugin-command-queue';
 import { enqueueMatchRuntimeCommand, type MatchRuntimeAction } from './match-runtime-orchestrator';
-import { GamePhase, type GameSession, type MatchController } from './types';
-import { supportsFormalMatchMode, type MatchRuntimeStage } from './match-runtime-types';
+import { GamePhase, type GameSession } from './types';
+import type { MatchRuntimeStage } from './match-runtime-types';
 
 export type MatchRuntimeAdminAction =
-    | 'SET_MATCH_CONTROLLER'
     | 'MATCH_RUNTIME_PREPARE'
     | 'MATCH_RUNTIME_WARMUP'
     | 'MATCH_RUNTIME_READY_CHECK'
@@ -91,24 +89,6 @@ const queue = (
         : response(false, 'COMMAND_REJECTED', '当前比赛状态不能执行该操作。');
 };
 
-const setController = (
-    session: GameSession,
-    payload: Record<string, unknown>,
-): MatchRuntimeAdminResult => {
-    if (session.phase !== GamePhase.Lobby) return response(false, 'PHASE_LOCKED', '只能在大厅阶段切换比赛控制器。');
-    const controller = payload.controller;
-    if (controller !== 'matchzy' && controller !== 'caoren') return response(false, 'INVALID_CONTROLLER', '比赛控制器格式无效。');
-    if (payload.enabled === true && !supportsFormalMatchMode(session.matchOptions.gameModeId)) return response(false, 'MODE_NOT_SUPPORTED', '该模式暂不支持正式比赛流程。');
-    session.matchOptions.matchRuntimeEnabled = payload.enabled === true && controller === 'caoren' && session.matchOptions.matchMode !== 'duel';
-    session.matchOptions.matchController = controller as MatchController;
-    session.matchRuntime = undefined;
-    session.matchRuntimeEventEpoch = undefined;
-    session.matchRuntimeLastEventSequence = undefined;
-    session.matchRuntimeRevision = Math.max(1, Number(session.matchRuntimeRevision || 1)) + 1;
-    cancelPluginCommands(command => command.type === 'MATCH_RUNTIME_COMMAND');
-    return response(true, 'CONTROLLER_CHANGED', controller === 'caoren' ? '本局将使用草人杯比赛运行时。' : '本局将使用 MatchZy。');
-};
-
 export const applyMatchRuntimeAdminAction = (
     session: GameSession,
     action: string,
@@ -117,7 +97,7 @@ export const applyMatchRuntimeAdminAction = (
     confirmations: MatchRuntimeConfirmationStore = matchRuntimeConfirmationStore,
 ): MatchRuntimeAdminResult => {
     const known = new Set<MatchRuntimeAdminAction>([
-        'SET_MATCH_CONTROLLER', 'MATCH_RUNTIME_PREPARE', 'MATCH_RUNTIME_WARMUP',
+        'MATCH_RUNTIME_PREPARE', 'MATCH_RUNTIME_WARMUP',
         'MATCH_RUNTIME_READY_CHECK', 'MATCH_RUNTIME_START', 'MATCH_RUNTIME_SIDE_SWAP',
         'MATCH_RUNTIME_TACTICAL_PAUSE', 'MATCH_RUNTIME_TECHNICAL_PAUSE',
         'MATCH_RUNTIME_FORCE_UNPAUSE', 'MATCH_RUNTIME_SUBSTITUTE',
@@ -128,7 +108,6 @@ export const applyMatchRuntimeAdminAction = (
     const payload = rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)
         ? rawPayload as Record<string, unknown>
         : {};
-    if (typedAction === 'SET_MATCH_CONTROLLER') return setController(session, payload);
     if (session.matchOptions.matchRuntimeEnabled !== true || session.matchOptions.matchController !== 'caoren') return response(false, 'NOT_CAOREN_CONTROLLER', '当前比赛不由草人杯运行时控制。');
 
     if (typedAction === 'MATCH_RUNTIME_PREPARE') {

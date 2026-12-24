@@ -1,0 +1,51 @@
+<root>
+  <styles>
+    <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_roulette_icons.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_chaos_hud.vcss_c"/>
+  </styles>
+  <Panel class="Screen" hittest="false">
+    <Panel id="roulette" class="Roulette" hittest="false">
+      <Panel class="Score" hittest="false">
+        <Panel class="Headline" hittest="false">
+          <Panel id="modeIcon" class="RuleIcon" hittest="false"/>
+          <Label class="Title" text="{s:mode}" hittest="false"/>
+        </Panel>
+        <Label class="Phase" text="{s:phase}" hittest="false"/>
+      </Panel>
+      <Panel class="Alerts" hittest="false">
+        <Label class="Alert" text="{s:alert1}" hittest="false"/>
+        <Label class="Notice" text="{s:alert2}" hittest="false"/>
+      </Panel>
+      <Panel id="readout" class="Readout" hittest="false">
+        <Panel class="Left" hittest="false">
+          <Panel id="diamonds" class="Diamonds" hittest="false">
+            <Panel class="Gem First" hittest="false"/>
+            <Panel class="Gem Second" hittest="false"/>
+            <Panel class="Gem Third" hittest="false"/>
+          </Panel>
+          <Label text="{s:left}" hittest="false"/>
+          <Panel class="Rail" hittest="false"><Panel id="meter" class="Fill" hittest="false"/></Panel>
+        </Panel>
+        <Panel class="Right" hittest="false"><Label text="{s:right}" hittest="false"/></Panel>
+      </Panel>
+      <Panel class="Modifiers" hittest="false">
+        <Panel id="mod1" class="RuleIcon Badge" hittest="false">
+          <Label text="{s:clock1}" hittest="false"/>
+        </Panel>
+        <Panel id="mod2" class="RuleIcon Badge" hittest="false">
+          <Label text="{s:clock2}" hittest="false"/>
+        </Panel>
+        <Panel id="mod3" class="RuleIcon Badge" hittest="false">
+          <Label text="{s:clock3}" hittest="false"/>
+        </Panel>
+      </Panel>
+      <Panel class="Guide" hittest="false">
+        <Label id="copy0" class="Copy" text="{s:rule0}" hittest="false"/>
+        <Label id="copy1" class="Copy" text="{s:rule1}" hittest="false"/>
+        <Label id="copy2" class="Copy" text="{s:rule2}" hittest="false"/>
+        <Label id="copy3" class="Copy" text="{s:rule3}" hittest="false"/>
+      </Panel>
+    </Panel>
+  </Panel>
+</root>

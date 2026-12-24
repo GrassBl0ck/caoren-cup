@@ -74,7 +74,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $resources 'addoninfo.txt') -Destination $content
     $compilerArgs = @('-game',(Join-Path $Cs2Root 'game\csgo'))
     $expected = @()
-    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_hud_effects','caoren_chaos_reveal','caoren_first_round_guide','caoren_infection_hud')) {
+    foreach ($name in @('caoren_admin_menu','caoren_player_menu','caoren_vote','caoren_ability_hud','caoren_binding_hud','caoren_match_menu','caoren_combat_hud','caoren_hud_effects','caoren_chaos_reveal','caoren_chaos_hud','caoren_results','caoren_atlas','caoren_carnival','caoren_first_round_guide','caoren_infection_hud')) {
         foreach ($part in @(@{Dir='layout';Ext='vxml'},@{Dir='styles';Ext='vcss'})) {
             $relative = "panorama\$($part.Dir)\custom_game\$name.$($part.Ext)"
             $sourcePath = Join-Path $content $relative
@@ -83,13 +83,14 @@ try {
             $expected += ($relative + '_c')
         }
     }
-    foreach ($style in 'caoren_buff_icons','caoren_hud_positions','caoren_compact_menus') {
+    foreach ($style in 'caoren_buff_icons','caoren_hud_positions','caoren_compact_menus','caoren_roulette_icons') {
         $relative = "panorama\styles\custom_game\$style.vcss"
         $compilerArgs += @('-i',(Join-Path $content $relative))
         $expected += ($relative + '_c')
     }
+    $iconInputs = @()
     foreach ($svg in Get-ChildItem -LiteralPath (Join-Path $content 'panorama\images\custom_game') -Filter '*.svg' -File) {
-        $compilerArgs += @('-i',$svg.FullName)
+        $iconInputs += $svg.FullName
         $expected += "panorama\images\custom_game\$($svg.BaseName).vsvg_c"
     }
     # PNG 只作为纹理编译输入。仅把本次特效的编译产物加入分发清单。
@@ -149,6 +150,15 @@ try {
         Copy-Item -LiteralPath (Join-Path $bankOutput 'soundevents_addon.vsndevts') -Destination (Join-Path $content $eventsRelative)
         $compilerArgs += @('-i',(Join-Path $content $eventsRelative))
         $expected += ($eventsRelative + '_c')
+    }
+    # Keep Windows command lines below the process limit as the icon set grows.
+    for ($start = 0; $start -lt $iconInputs.Count; $start += 48) {
+        $batch = @('-game',(Join-Path $Cs2Root 'game\csgo'),'-f','-nop4','-v')
+        foreach ($file in ($iconInputs | Select-Object -Skip $start -First 48)) {
+            $batch += @('-i',$file)
+        }
+        & $compiler @batch *> (Join-Path $OutputDirectory "icons-$start.log")
+        if ($LASTEXITCODE -ne 0) { throw "图标批次 $start 编译失败，请检查 icons-$start.log。" }
     }
     & $compiler @compilerArgs *> (Join-Path $OutputDirectory 'resourcecompiler.log')
     if ($LASTEXITCODE -ne 0) { throw 'resourcecompiler 失败；检查日志中的具体文件，上一份产物未覆盖。' }

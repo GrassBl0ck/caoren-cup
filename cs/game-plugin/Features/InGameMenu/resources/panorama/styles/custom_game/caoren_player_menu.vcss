@@ -210,10 +210,10 @@
 /* The cards span 21%–79%. Align the balance with the tab row; reserve
    48px plus an 8px gap for the close button in the navigation overlay. */
 .RbFloatingOffers .CaorenRandomHeader {
-    ignore-parent-flow: true; y: 24px; width: 58%; horizontal-align: center;
+    ignore-parent-flow: true; y: 24px; width: 68%; horizontal-align: center;
     height: 46px; padding-right: 56px; margin: 0px;
 }
-.CaorenSettings.RbFloatingOffers #player_exit_host { width: 48px; height: 46px; margin: 34px 21% 0px 0px; }
+.CaorenSettings.RbFloatingOffers #player_exit_host { width: 48px; height: 46px; margin: 34px 16% 0px 0px; }
 .RbFloatingOffers #player_exit { background-color: #12191fe0; }
 .RbFloatingOffers #player_exit:hover { background-color: #35464deb; }
 .CaorenSettings.RbFloatingOffers .CaorenExitButton .CaorenExitGlyph { color: #eef3f5; font-size: 30px; }
@@ -566,7 +566,7 @@
 .RbTicketIcon { width: 20px; height: 20px; vertical-align: center; margin: 0px 4px; }
 .RbCardPrice, .RbTradePrice, .RbBasePrice { flow-children: right; horizontal-align: center; height: 28px; width: fit-children; }
 .RbCardPrice Label, .RbTradePrice Label, .RbBasePrice Label { color: #f7f2e5; vertical-align: center; font-size: 17px; }
-.RbFloatingOffers #random_footer { width: 334px; height: 56px; horizontal-align: center; }
+.RbFloatingOffers #random_footer { width: 682px; height: 56px; horizontal-align: center; }
 .RbFloatingOffers #random_footer .CaorenRandomFooterGroup { width: 160px; height: 56px; margin-right: 14px; }
 .RbFloatingOffers #random_footer .CaorenRandomFooterLast { margin-right: 0px; }
 .RbFloatingOffers #random_footer .CaorenRandomActionHost { height: 100%; }
@@ -641,3 +641,29 @@
 .RbGrenadeCaps { height: 30px; }
 .RbGrenadeCap { flow-children: right; height: 100%; margin-left: 13px; }
 .RbStatGrenadeIcon { width: 22px; height: 22px; vertical-align: center; }
+#random_footer .RbTradeSubtitle { color: #d9e5ee; font-size: 14px; horizontal-align: center; text-align: center; }
+#random_footer .RbTradeMuted .RbTradeSubtitle { color: #a3b2bc; }
+.RbBuildActions { flow-children: right; height: 40px; width: fit-children; horizontal-align: center; margin-top: 5px; }
+.RbBuildActions .RbBuildHost { width: 156px; height: 36px; margin: 0px 4px; }
+.RbBuildButton { width: 100%; height: 36px; margin: 0px; background-color: #233746; border: 1px solid #91acbb55; }
+.RbBuildButton:hover { background-color: #36596b; }
+.RbBuildButton Label { font-size: 16px; horizontal-align: center; vertical-align: center; color: #f3f6f8; }
+.RbUpgradePreview { width: 100%; height: fit-children; flow-children: down; }
+.RbUpgradeLine { width: fit-children; height: 22px; horizontal-align: center; flow-children: right; }
+.RbUpgradeLine Label { font-size: 16px; color: #ebf1f4; width: fit-children; height: fit-children; }
+.RbFloatingOffers #random_lock_bar .RbAffordableLock Label { color: #ffd482; }
+
+/* Trading status shares one baseline with the coupon total. */
+.RbTicketBalance .RbWallet { color: #d4e5ec; margin-right: 10px; font-size: 16px; }
+.RbFloatingOffers .RbBaseEffect { font-size: 14px; text-align: center; white-space: normal; }
+.RbGroups { flow-children: right; horizontal-align: center; margin-top: 10px; }
+.RbGroups .CategoryTabHost { width: 96px; height: 33px; margin: 0px 3px; }
+.RbFloatingOwned .RbOwnedGrid { height: 482px; margin-top: 10px; }
+.RbFloatingOwned .RbOwnedCard { height: 112px; padding: 5px; }
+.RbFloatingOwned .RbOwnedCategoryArt { margin-top: 3px; }
+.RbFloatingOwned .RbOwnedTitle { font-size: 14px; margin-top: 2px; }
+.RbFloatingOwned .RbOwnedCard.CanUpgrade { border: 2px solid #f8cf72; background-color: #403823ef; }
+.CanUpgrade .RbOwnedCategoryText { color: #ffdf91; }
+#random_pin { background-color: #234351; }
+
+.RbFloatingOffers #random_collection_nav { horizontal-align: center; margin-right: 200px; }

@@ -47,6 +47,7 @@ class FakeIo {
 
 const player = (playerId: string, name: string, role: Player['role'] = 'Player'): Player => ({
     playerId, name, role, isReady: false, isOnline: true,
+    identityId: playerId, lobbyReady: 'self', steamId: '76561198000000001',
 });
 
 const undoPayload = (session: ReturnType<typeof createInitialSession>, actor: Player) => {
@@ -82,6 +83,7 @@ test('old duel socket settings are rejected before any session change in lobby, 
     const socket = new FakeSocket('admin-socket');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
 
     for (const phase of [GamePhase.Lobby, GamePhase.PreGameSetup, GamePhase.LiveGame]) {
         session.phase = phase;
@@ -117,6 +119,7 @@ test('a saved duel cannot advance to start, but its scoreboard can still reopen 
     const socket = new FakeSocket('admin-socket');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
     const advance = () => socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action: 'ADVANCE_PHASE' });
 
     for (const phase of [GamePhase.Lobby, GamePhase.PreGameSetup]) {
@@ -159,6 +162,7 @@ test('admin can undo phase advance, forced draft assignment, and forced map ban 
     const socket = new FakeSocket('admin-socket');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
 
     await socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action: 'ADVANCE_PHASE' });
     assert.equal(session.phase, GamePhase.CaptainSelection);
@@ -231,6 +235,7 @@ test('Gamemode runtime enters LiveGame and clears pregame undo history', async (
     const socket = new FakeSocket('admin-live');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
 
     await socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action: 'ADVANCE_PHASE' });
 
@@ -258,6 +263,7 @@ test('no-op assignment and duel LiveGame assignment do not create undo history',
     const socket = new FakeSocket('admin-noop');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
 
     await socket.trigger(WsEvents.ADMIN_ACTION, {
         playerId: admin.playerId,
@@ -304,6 +310,7 @@ test('duplicate socket undo request cannot pop two checkpoints', async () => {
     const socket = new FakeSocket('duplicate-undo');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
     const payload = undoPayload(session, admin);
 
     await socket.trigger(WsEvents.ADMIN_ACTION, { playerId: admin.playerId, action: 'UNDO_FLOW_ACTION', payload });
@@ -339,6 +346,7 @@ test('invalid participant failure is private and refreshes sanitized state for e
     const socket = new FakeSocket('invalid-participant');
     io.connect(socket);
     socket.data.playerId = admin.playerId;
+    socket.data.desktopHost = true;
 
     await socket.trigger(WsEvents.ADMIN_ACTION, {
         playerId: admin.playerId,

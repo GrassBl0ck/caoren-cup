@@ -35,6 +35,35 @@ const requirePersistenceApi = () => {
     };
 };
 
+test('an old lobby cannot restore a retired controller or unrelated mode options', () => {
+    const { serialize, deserialize } = requirePersistenceApi();
+    const session = createInitialSession();
+    Object.assign(session.matchOptions, {
+        matchController: 'retired', matchRuntimeEnabled: true, gameModeId: 'competitive',
+        abilityModeEnabled: true, caorenModifiersEnabled: true,
+    });
+    const restored = deserialize(serialize(session));
+    assert.equal(restored?.matchOptions.matchController, 'caoren');
+    assert.equal(restored?.matchOptions.matchRuntimeEnabled, true);
+    assert.equal(restored?.matchOptions.abilityModeEnabled, false);
+    assert.equal(restored?.matchOptions.caorenModifiersEnabled, false);
+});
+
+test('restoring an older lobby drops password seats but keeps the account host and players', () => {
+    const { serialize, deserialize } = requirePersistenceApi();
+    const session = createInitialSession();
+    session.players = {
+        old: { playerId: 'old', role: 'Admin', name: 'Old', isReady: true },
+        host: { playerId: 'host', role: 'Admin', name: 'Host', identityId: 'acct', isReady: true },
+        player: { playerId: 'player', role: 'Player', name: 'Player', isReady: false },
+    };
+    session.playerOrder = ['old', 'host', 'player'];
+    const restored = deserialize(serialize(session));
+    assert.deepEqual(restored?.playerOrder, ['host', 'player']);
+    assert.equal(restored?.players.old, undefined);
+    assert.equal(restored?.players.host.identityId, 'acct');
+});
+
 test('restores a managed formal launch before the first game heartbeat', () => {
     const { serialize, deserialize } = requirePersistenceApi();
     const session = createInitialSession();
@@ -56,7 +85,6 @@ test('restores a managed formal launch before the first game heartbeat', () => {
 test('a desktop room keeps its chosen formal mode while waiting for its server', () => {
     const { serialize, deserialize } = requirePersistenceApi();
     const session = createInitialSession();
-    session.desktopFormalRoom = true;
     session.phase = GamePhase.PreGameSetup;
     session.matchOptions.gameModeId = 'ability';
     session.matchOptions.matchRuntimeEnabled = true;

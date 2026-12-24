@@ -262,8 +262,10 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         var state = _states[player.Slot];
 
         // 复用原来的每发增量补偿。玩法只用稳枪手参数，射速不再附加后坐力缩放。
-        float fireMultiplier = personal is null ? PercentToMultiplier(_settings.FireSpeedPercent) : 1 / personal.RecoilMultiplier;
-        if (fireMultiplier <= 1.0f + 0.01f)
+        float recoilScale = personal is null
+            ? Math.Clamp(1f / PercentToMultiplier(_settings.FireSpeedPercent), 0.05f, 1f)
+            : Math.Clamp(personal.RecoilMultiplier, 0f, 1f);
+        if (recoilScale >= 1f)
             return HookResult.Continue;
 
         QAngle baseAimPunch = state.HasLastAimPunchAngle
@@ -289,7 +291,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
             baseAimPunch,
             baseAimPunchVel,
             baseViewPunch,
-            fireMultiplier
+            recoilScale
         );
 
         // 有些情况下 weapon_fire Post 时后坐力还没完全写完，
@@ -314,7 +316,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
                     baseAimPunch,
                     baseAimPunchVel,
                     baseViewPunch,
-                    fireMultiplier
+                    recoilScale
                 );
             });
         }
@@ -513,7 +515,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         QAngle baseAimPunch,
         QAngle baseAimPunchVel,
         QAngle baseViewPunch,
-        float fireMultiplier)
+        float recoilScale)
     {
         if (pawn == null || !pawn.IsValid) return false;
 
@@ -529,9 +531,6 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         // 当前还没有新增后坐力，说明这个时机太早，等 0.01 秒那次再处理。
         if (AngleMagnitude(deltaAimPunch) < 0.0001f)
             return false;
-
-        // 射速 200% -> 每发后坐力乘 0.5，使单位时间后坐力接近原版。
-        float recoilScale = Math.Clamp(1.0f / fireMultiplier, 0.05f, 1.0f);
 
         QAngle newAimPunch = AddAngle(baseAimPunch, MulAngle(deltaAimPunch, recoilScale));
 

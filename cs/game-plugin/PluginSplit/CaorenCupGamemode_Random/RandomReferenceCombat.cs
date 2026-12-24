@@ -8,9 +8,9 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class CaorenCupRandomPlugin
 {
     private sealed record Bleeding(CHandle<CCSPlayerController> Source, uint SourcePawn,
-        CHandle<CCSPlayerPawn> Victim, float Next, int Ticks, int Level, int Carry);
+        CHandle<CCSPlayerPawn> Victim, float Next, int Ticks, int Level, int Carry, float? StillSince);
 
-    private readonly Dictionary<(uint Source, uint Victim), Bleeding> _referenceBleeding = [];
+    private readonly Dictionary<uint, Bleeding> _referenceBleeding = [];
     private readonly Dictionary<uint, float> _referenceGrenadeDue = [];
     private readonly Dictionary<(uint Source, uint Target), int> _referenceMedicHits = [];
 
@@ -18,7 +18,9 @@ public sealed partial class CaorenCupRandomPlugin
     {
         var level = _match.Level(Id(attacker), ReferenceBuffs.Medic);
         if (level == 0) return false;
-        Heal(target, RandomReferenceRules.Tier(level, 15, 20, 25));
+        if (_medicReady.GetValueOrDefault(target.EntityHandle.Raw) <= Server.CurrentTime &&
+            Heal(target, RandomReferenceRules.Tier(level, 15, 20, 25), ReferenceBuffs.Medic, Id(attacker)) > 0)
+            _medicReady[target.EntityHandle.Raw] = Server.CurrentTime + .25f;
         _referenceMedicHits[(attacker.PlayerPawn.Raw, target.EntityHandle.Raw)] = Server.TickCount;
         // A full-health teammate is protected too.
         return true;
@@ -27,6 +29,7 @@ public sealed partial class CaorenCupRandomPlugin
     private HookResult OnReferenceMedicTrace(EventBulletImpact e, GameEventInfo info)
     {
         var player = e.Userid;
+        TraceMiss(player, e);
         if (!IsRunning || !_match.RoundOpen || ConVar<bool>.Find("mp_friendlyfire")?.Value != false ||
             !Participant(player) || player is not { PawnIsAlive: true } ||
             _match.Level(Id(player), ReferenceBuffs.Medic) == 0 ||
@@ -45,11 +48,11 @@ public sealed partial class CaorenCupRandomPlugin
         if (Controller(target) is not { PawnIsAlive: true } teammate || teammate.Slot == player.Slot || teammate.TeamNum != player.TeamNum)
             return HookResult.Continue;
         var tick = Server.TickCount;
-        var round = _match.Round;
+        var round = _match.RoundId;
         var pair = (Source: player.PlayerPawn.Raw, Target: target.EntityHandle.Raw);
         Server.NextWorldUpdate(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid || !player.PawnIsAlive ||
+            if (!IsRunning || !_match.RoundOpen || _match.RoundId != round || !player.IsValid || !player.PawnIsAlive ||
                 player.PlayerPawn.Raw != pair.Source || !teammate.IsValid || !teammate.PawnIsAlive ||
                 teammate.PlayerPawn.Raw != pair.Target || teammate.TeamNum != player.TeamNum ||
                 _referenceMedicHits.GetValueOrDefault(pair, int.MinValue) >= tick) return;
@@ -62,7 +65,17 @@ public sealed partial class CaorenCupRandomPlugin
     {
         if (!killer.PawnIsAlive || killer.PlayerPawn.Value is not { IsValid: true } pawn) return false;
         var amount = RandomReferenceRules.KillHealAmount(_match.Level(Id(killer), ReferenceBuffs.KillHeal));
-        return amount > 0 && Heal(pawn, amount) > 0;
+        if (amount == 0) return false;
+        var restored = Heal(pawn, amount, ReferenceBuffs.KillHeal);
+        var id = Id(killer);
+        if (OldEra(killer)) return restored > 0;
+        var total = _overheal.GetValueOrDefault(id);
+        var extra = CombatAmounts.Overheal(amount, restored, total, pawn.MaxHealth,
+            _match.Level(id, RandomCatalog.HalfLife) > 0);
+        if (extra <= 0) return restored > 0;
+        _overheal[id] = total + extra;
+        ApplyPawnAttributes(killer);
+        return true;
     }
 
     private bool ApplyReferenceDeathHeal(CCSPlayerController dead)
@@ -85,12 +98,15 @@ public sealed partial class CaorenCupRandomPlugin
     {
         var level = _match.Level(Id(attacker), ReferenceBuffs.Bleed);
         if (level == 0 || !attacker.PawnIsAlive || victim.Health <= 0) return false;
-        var key = (attacker.PlayerPawn.Raw, victim.EntityHandle.Raw);
-        // Refresh duration without postponing the next tick during a burst.
+        uint key = victim.EntityHandle.Raw;
         var existing = _referenceBleeding.GetValueOrDefault(key);
-        var next = existing?.Next ?? Server.CurrentTime + 1;
+        if (existing is not null && (existing.Source.Value is not { IsValid: true, PawnIsAlive: true } owner ||
+            owner.PlayerPawn.Raw != existing.SourcePawn)) existing = null;
+        if (!CombatAmounts.UpdateBleed(existing?.Level ?? 0, level)) return false;
+        // A full burst refreshes duration, not the time until the next tick.
         _referenceBleeding[key] = new(new(attacker.EntityHandle.Raw), attacker.PlayerPawn.Raw,
-            new(victim.EntityHandle.Raw), next, RandomReferenceRules.BleedTicks, level, existing?.Carry ?? 0);
+            new(key), existing?.Next ?? Server.CurrentTime + 1, RandomReferenceRules.BleedTicks, level,
+            existing?.Carry ?? 0, existing?.StillSince);
         SyncBleed(victim.EntityHandle.Raw);
         return true;
     }
@@ -105,15 +121,27 @@ public sealed partial class CaorenCupRandomPlugin
                 _match.Level(Id(source), ReferenceBuffs.Bleed) == 0)
             {
                 _referenceBleeding.Remove(key);
-                SyncBleed(key.Victim);
+                SyncBleed(key);
                 continue;
             }
-            if (now < bleed.Next) continue;
+            float? since = (victim.Buttons & PlayerButtons.Duck) != 0 && pawn.AbsVelocity.Length() < 1
+                ? bleed.StillSince ?? now : null;
+            if (since is { } start && now - start >= 1.5f)
+            {
+                _referenceBleeding.Remove(key);
+                SyncBleed(key);
+                continue;
+            }
+            if (now < bleed.Next)
+            {
+                if (since != bleed.StillSince) _referenceBleeding[key] = bleed with { StillSince = since };
+                continue;
+            }
             var (damage, carry) = RandomReferenceRules.BleedPulse(bleed.Level, pawn.MaxHealth, bleed.Carry);
             if (bleed.Ticks == 1) _referenceBleeding.Remove(key);
-            else _referenceBleeding[key] = bleed with { Next = now + 1, Ticks = bleed.Ticks - 1, Carry = carry };
-            if (damage > 0) DealBuffDamage(source, pawn, damage);
-            SyncBleed(key.Victim);
+            else _referenceBleeding[key] = bleed with { Next = bleed.Next + 1, Ticks = bleed.Ticks - 1, Carry = carry, StillSince = since };
+            if (damage > 0) DealBuffDamage(source, pawn, damage, card: ReferenceBuffs.Bleed);
+            SyncBleed(key);
         }
     }
 
@@ -133,32 +161,5 @@ public sealed partial class CaorenCupRandomPlugin
         if (now < due) return;
         _referenceGrenadeDue[pawn] = now + 10;
         ApplyReferenceTimedGrenade(player);
-    }
-
-    private HookResult OnReferenceBlindPre(EventPlayerBlind flash, GameEventInfo info)
-    {
-        var player = flash.Userid;
-        if (!IsRunning || !_match.RoundOpen || !Participant(player) || player is not { PawnIsAlive: true } ||
-            _match.Level(Id(player), ReferenceBuffs.FlashImmune) == 0 ||
-            player.PlayerPawn.Value is not { IsValid: true } pawn) return HookResult.Continue;
-        var handle = new CHandle<CCSPlayerPawn>(pawn.EntityHandle.Raw);
-        var round = _match.Round;
-        flash.BlindDuration = 0;
-        ClearReferenceNativeFlash(pawn);
-        Server.NextWorldUpdate(() =>
-        {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || handle.Value is not { IsValid: true, Health: > 0 } current ||
-                Controller(current) is not { } owner || _match.Level(Id(owner), ReferenceBuffs.FlashImmune) == 0) return;
-            if (current.FlashDuration > 0) ClearReferenceNativeFlash(current);
-        });
-        return HookResult.Continue;
-    }
-
-    private static void ClearReferenceNativeFlash(CCSPlayerPawn pawn)
-    {
-        pawn.FlashDuration = 0;
-        pawn.FlashMaxAlpha = 0;
-        Utilities.SetStateChanged(pawn, "CCSPlayerPawnBase", "m_flFlashDuration");
-        Utilities.SetStateChanged(pawn, "CCSPlayerPawnBase", "m_flFlashMaxAlpha");
     }
 }

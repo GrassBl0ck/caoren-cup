@@ -31,24 +31,11 @@ const session = () => {
     return current;
 };
 
-test('controller can change only in lobby and clears stale runtime state', () => {
+test('retired controller action cannot change a room', () => {
     const current = session();
-    current.matchRuntime = {
-        matchId: 'old', revision: 1, runtimeEpoch: 1, stage: 'aborted', pauseState: 'running',
-        scoreA: 0, scoreB: 0, completedRounds: 0, overtimeIndex: 0, overtimeRoundInStage: 0,
-        teamAEngineSide: 'counterTerrorist', sideSwapPending: false, currentRoundKey: null, lastEventSequence: 1,
-    };
-
-    const changed = applyMatchRuntimeAdminAction(current, 'SET_MATCH_CONTROLLER', { controller: 'caoren' }, 'admin-1');
-    current.phase = GamePhase.PreGameSetup;
-    const locked = applyMatchRuntimeAdminAction(current, 'SET_MATCH_CONTROLLER', { controller: 'matchzy' }, 'admin-1');
-
-    assert.equal(changed.ok, true);
-    assert.equal(current.matchOptions.matchController, 'caoren');
-    assert.equal(current.matchRuntime, undefined);
-    assert.equal(current.matchRuntimeRevision, 2);
-    assert.equal(locked.ok, false);
-    assert.equal(locked.code, 'PHASE_LOCKED');
+    const result = applyMatchRuntimeAdminAction(current, 'SET_MATCH_CONTROLLER', { enabled: false }, 'admin-1');
+    assert.equal(result.handled, false);
+    assert.equal(current.matchOptions.matchRuntimeEnabled, true);
 });
 
 test('prepare and stage actions enqueue structured runtime commands', () => {
@@ -124,9 +111,9 @@ test('substitute validates seat steam id and safe runtime stage', () => {
     assert.equal(valid.command?.payload.steamId, '76561198222222222');
 });
 
-test('lobby match options controller change invalidates stale runtime identity', () => {
+test('enabling the formal flow invalidates stale runtime identity', () => {
     const current = session();
-    current.matchOptions.matchController = 'matchzy';
+    current.matchOptions.matchRuntimeEnabled = false;
     current.matchRuntimeRevision = 4;
     current.matchRuntime = {
         matchId: 'old', revision: 4, runtimeEpoch: 2, stage: 'aborted', pauseState: 'running',

@@ -49,8 +49,8 @@ public sealed partial class ChaosPlugin
                             RuntimeHelpers.PrepareMethod(method.MethodHandle);
                     }
                 }
-                if (_catalog.IsCompletedSuccessfully && !token.IsCancellationRequested)
-                    _catalog.Result.Pool.Draw(7, new HashSet<string>(), _ => true, new Random(0), requireFollowingGroup: true);
+                if (!token.IsCancellationRequested)
+                    _ = ChaosCombinations.Shared.Value;
             }
             catch (Exception error)
             {

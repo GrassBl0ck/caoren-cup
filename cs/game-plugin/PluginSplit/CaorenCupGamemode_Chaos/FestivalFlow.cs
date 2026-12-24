@@ -77,22 +77,27 @@ public sealed partial class ChaosPlugin
             {
                 _briefed.Remove(p.EntityHandle.Raw);
                 _festival?.Leave(p, _retired);
+                _context?.Honor.Leave(p.SteamID.ToString(), p.PlayerPawn.Raw);
+                foreach (var module in _modules) module.Leave(p);
+                _usedJumps.Remove(p.PlayerPawn.Raw);
             }
             return HookResult.Continue;
         }, HookMode.Pre);
     }
 
+    private bool AllRoundShop => _inPlay && !_shop.Disabled && _active.Any(rule => rule.Id == "E03");
     private bool PurchaseBlocked(CCSPlayerController player) => _shopping &&
-        (_shop.Stage(Server.CurrentTime) != ShopStage.Buy || _festival?.Tiny(player) == true);
+        (!AllRoundShop && _shop.Stage(Server.CurrentTime) != ShopStage.Buy || _festival?.Tiny(player) == true);
 
     private string ShopHint(CCSPlayerController p)
     {
         var now = Server.CurrentTime;
-        var stage = _shop.Stage(now);
+        var stage = AllRoundShop ? ShopStage.Buy : _shop.Stage(now);
         if (stage == ShopStage.Draw) return "抽卡中，揭晓后阅读规则";
         if (_shop.Disabled) return _inventory.DecoyOnly ? "禁买 · 仅诱饵弹，投出自动补给" :
-            _festival?.Id == 1 ? "禁买 · 自动发放鸟狙和刀" : "禁买 · 仅刀下劈";
+            _festival?.Id == 1 ? "禁买 · 自动发放鸟狙和刀" : "禁买 · 按玩法发放装备";
         if (_festival?.Tiny(p) == true) return "小人 · 仅刀，不能购买 · 50 HP";
+        if (AllRoundShop) return "流动商店 · 本回合随时随地购买";
         if (stage == ShopStage.Closed) return "本回合购买已结束";
         var zone = _festival?.Id == 7 ? "全图" : "购买区";
         if (stage == ShopStage.Read) return $"阅读 {_shop.Remaining(now)} 秒后可购买";
@@ -109,7 +114,7 @@ public sealed partial class ChaosPlugin
         _shopping = true;
         _lastStage = null;
         _nextPrompt = 0;
-        _shop.Begin(_inventory.DecoyOnly || _festival?.Id is 1 or 12, _newGroup, Server.CurrentTime);
+        _shop.Begin(_inventory.DecoyOnly || NoShop, _newGroup, Server.CurrentTime);
         GateShop(_newGroup || _shop.Disabled);
     }
 
@@ -152,7 +157,7 @@ public sealed partial class ChaosPlugin
     {
         if (!_shopping) return;
         float now = Server.CurrentTime;
-        var stage = _shop.Stage(now);
+        var stage = AllRoundShop ? ShopStage.Buy : _shop.Stage(now);
         if (stage == _lastStage && now < _nextPrompt) return;
         _nextPrompt = now + .5f;
         if (stage == ShopStage.Draw)

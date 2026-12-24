@@ -280,6 +280,7 @@ test('异能 BP 与完成后的 PreGameSetup 阶段拒绝管理员踢人并保�
         const socket = new FakeSocket(`admin-${phase}`);
         io.connect(socket);
         socket.data.playerId = 'admin';
+        socket.data.desktopHost = true;
         return { session, socket };
     };
 
@@ -340,6 +341,7 @@ test('SidePick 踢人请求在异步封禁前原子移除阵容，不会跨阶�
     const socket = new FakeSocket('admin-race');
     io.connect(socket);
     socket.data.playerId = 'admin';
+    socket.data.desktopHost = true;
 
     const kickPromise = socket.trigger('ADMIN_ACTION', {
         playerId: 'admin', action: 'KICK_PLAYER', payload: { playerId: 'a1' },

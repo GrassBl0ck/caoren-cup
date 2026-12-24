@@ -179,3 +179,140 @@
 .Intel { background-color: #647a34fa; }
 .Intel .Stamp { background-image: url("s2r://panorama/images/custom_game/chaos_intel.vsvg"); }
 .Other { background-color: #475666fa; }
+
+.FullGame.Wheel { border: 0px; background-color: #00000000; padding: 0px; }
+.FullGame .Heading { font-size: 25px; letter-spacing: 4px; }
+.FullGame .BrandRow, .FullGame .Results, .FullGame .Type, .Hero, .Extra, .Vanilla,
+.FullGame.Settled .Rail, .FullGame.Settled .Heading, .FullGame.Swap .Rail { visibility: collapse; }
+.FullGame .Window { background-color: #0c1419e6; }
+.FullGame .Tile { background-color: #152027; }
+.FullGame .Title { font-size: 25px; vertical-align: bottom; margin-bottom: 10px; }
+.FullGame .Stamp { width: 210px; height: 132px; vertical-align: top; margin-top: 6px; opacity: 1; }
+.FullGame .MarkerUpper, .FullGame .MarkerLower { width: 216px; height: 4px; background-color: #fbefe0; }
+.FullGame.Settled .Hero { visibility: visible; }
+.Hero { width: 1104px; height: 422px; horizontal-align: center; }
+.HeroMain { width: 960px; height: 280px; horizontal-align: center; flow-children: right; background-color: #152027fa; }
+.HeroCopy { flow-children: down; padding-left: 40px; width: 510px; vertical-align: center; }
+.Intensity { font-size: 24px; font-weight: bold; color: #94dfb2; }
+.Tier1 .Intensity { color: #8dcdf0; }
+.Tier2 .Intensity { color: #bfaff6; }
+.Tier3 .Intensity { color: #ffb463; }
+.Tier4 .Intensity { color: #ff6543; }
+.HeroTitle { font-size: 57px; font-weight: bold; color: #f1f0e8; margin-top: 8px; }
+.HeroRule { padding-top: 12px; margin-top: 10px; width: 450px; border-top: 2px solid #68757b; color: #f1f0e8; font-size: 24px; white-space: normal; }
+.Viewport { width: 448px; height: 280px; overflow: clip clip; }
+.Motion { width: 1792px; height: 1120px; }
+.Settled .Motion { animation-name: RouletteAction; animation-duration: 2.32s; animation-timing-function: linear; animation-iteration-count: 1; animation-fill-mode: forwards; }
+.Settled .HeroMain { animation-name: Unfold; animation-duration: 0.38s; animation-iteration-count: 1; }
+@keyframes 'Unfold' {
+    0% { transform: scale3d(0.25, 0.78, 1); opacity: 0; }
+    100% { transform: scale3d(1, 1, 1); opacity: 1; }
+}
+.Rift { visibility: collapse; width: 1104px; height: 320px; }
+.Tier4.Settled .Rift { visibility: visible; opacity: 0; animation-name: FrameBreak; animation-duration: 1.45s; animation-iteration-count: 1; }
+.Shard { width: 280px; height: 12px; background-color: #ff5734; transform: rotateZ(-15deg); }
+.Shard.Upper { horizontal-align: right; margin-top: 43px; }
+.Shard.Lower { vertical-align: bottom; margin-bottom: 56px; }
+@keyframes 'FrameBreak' {
+    0% { opacity: 0; }
+    55% { opacity: 0; transform: scale3d(0.79, 0.76, 1); }
+    65% { opacity: 1; transform: scale3d(0.91, 0.84, 1); }
+    100% { opacity: 0; transform: scale3d(1.22, 1.5, 1); }
+}
+.ExtraRow { width: 960px; y: 290px; height: 122px; horizontal-align: center; flow-children: right; }
+.Extra.Present { visibility: visible; width: fill-parent-flow(1); height: 114px; flow-children: down; background-color: #111c23f4; margin: 0px 1px; }
+.ExtraHead { flow-children: right; horizontal-align: center; margin-top: 17px; }
+.ExtraHead .RuleIcon { width: 40px; height: 40px; margin-right: 10px; }
+.ExtraName { font-size: 24px; font-weight: bold; vertical-align: center; color: #f1f0e8; }
+.ExtraNote, .Vanilla { font-size: 20px; horizontal-align: center; color: #c5ced0; margin-top: 9px; }
+.Count0 .Vanilla { visibility: visible; text-shadow: 1px 1px 4px 3 #000000; }
+.Settled .Extra, .Settled .Vanilla { animation-name: DealExtra; animation-iteration-count: 1; animation-duration: 1.55s; }
+.Settled .Pick2 { animation-duration: 1.95s; }
+.Settled .Pick3 { animation-duration: 2.3s; }
+.Settled.Swap .Extra, .Settled.Swap .Vanilla { animation-duration: 0.3s; }
+@keyframes 'DealExtra' {
+    0% { opacity: 0; }
+    75% { opacity: 0; transform: translateY(38px); }
+    100% { opacity: 1; transform: translateY(0px); }
+}
+.Fold .Hero { animation-name: ToScore; animation-duration: 0.35s; animation-iteration-count: 1; animation-fill-mode: forwards; }
+@keyframes 'ToScore' {
+    0% { opacity: 1; transform: translateY(0px) scale3d(1, 1, 1); }
+    100% { opacity: 0; transform: translateY(-345px) scale3d(0.25, 0.25, 1); }
+}
+@keyframes 'RouletteAction' {
+    0% { transform: translateX(0px) translateY(0px); }
+    6.24% { transform: translateX(0px) translateY(0px); }
+    6.25% { transform: translateX(-448px) translateY(0px); }
+    12.49% { transform: translateX(-448px) translateY(0px); }
+    12.5% { transform: translateX(-896px) translateY(0px); }
+    18.74% { transform: translateX(-896px) translateY(0px); }
+    18.75% { transform: translateX(-1344px) translateY(0px); }
+    24.99% { transform: translateX(-1344px) translateY(0px); }
+    25% { transform: translateX(0px) translateY(-280px); }
+    31.24% { transform: translateX(0px) translateY(-280px); }
+    31.25% { transform: translateX(-448px) translateY(-280px); }
+    37.49% { transform: translateX(-448px) translateY(-280px); }
+    37.5% { transform: translateX(-896px) translateY(-280px); }
+    43.74% { transform: translateX(-896px) translateY(-280px); }
+    43.75% { transform: translateX(-1344px) translateY(-280px); }
+    49.99% { transform: translateX(-1344px) translateY(-280px); }
+    50% { transform: translateX(0px) translateY(-560px); }
+    56.24% { transform: translateX(0px) translateY(-560px); }
+    56.25% { transform: translateX(-448px) translateY(-560px); }
+    62.49% { transform: translateX(-448px) translateY(-560px); }
+    62.5% { transform: translateX(-896px) translateY(-560px); }
+    68.74% { transform: translateX(-896px) translateY(-560px); }
+    68.75% { transform: translateX(-1344px) translateY(-560px); }
+    74.99% { transform: translateX(-1344px) translateY(-560px); }
+    75% { transform: translateX(0px) translateY(-840px); }
+    81.24% { transform: translateX(0px) translateY(-840px); }
+    81.25% { transform: translateX(-448px) translateY(-840px); }
+    87.49% { transform: translateX(-448px) translateY(-840px); }
+    87.5% { transform: translateX(-896px) translateY(-840px); }
+    93.74% { transform: translateX(-896px) translateY(-840px); }
+    93.75% { transform: translateX(-1344px) translateY(-840px); }
+    100% { transform: translateX(-1344px) translateY(-840px); }
+}
+.Motion.F01 { background-image: url("s2r://panorama/images/custom_game/roulette_f01_motion.vsvg"); }
+.Motion.F02 { background-image: url("s2r://panorama/images/custom_game/roulette_f02_motion.vsvg"); }
+.Motion.F03 { background-image: url("s2r://panorama/images/custom_game/roulette_f03_motion.vsvg"); }
+.Motion.F04 { background-image: url("s2r://panorama/images/custom_game/roulette_f04_motion.vsvg"); }
+.Motion.F05 { background-image: url("s2r://panorama/images/custom_game/roulette_f05_motion.vsvg"); }
+.Motion.F06 { background-image: url("s2r://panorama/images/custom_game/roulette_f06_motion.vsvg"); }
+.Motion.F07 { background-image: url("s2r://panorama/images/custom_game/roulette_f07_motion.vsvg"); }
+.Motion.F08 { background-image: url("s2r://panorama/images/custom_game/roulette_f08_motion.vsvg"); }
+.Motion.F09 { background-image: url("s2r://panorama/images/custom_game/roulette_f09_motion.vsvg"); }
+.Motion.F10 { background-image: url("s2r://panorama/images/custom_game/roulette_f10_motion.vsvg"); }
+.Motion.F11 { background-image: url("s2r://panorama/images/custom_game/roulette_f11_motion.vsvg"); }
+.Motion.F12 { background-image: url("s2r://panorama/images/custom_game/roulette_f12_motion.vsvg"); }
+.Motion.F13 { background-image: url("s2r://panorama/images/custom_game/roulette_f13_motion.vsvg"); }
+.Motion.F14 { background-image: url("s2r://panorama/images/custom_game/roulette_f14_motion.vsvg"); }
+.Motion.F15 { background-image: url("s2r://panorama/images/custom_game/roulette_f15_motion.vsvg"); }
+.Motion.F16 { background-image: url("s2r://panorama/images/custom_game/roulette_f16_motion.vsvg"); }
+.Motion.F17 { background-image: url("s2r://panorama/images/custom_game/roulette_f17_motion.vsvg"); }
+.Motion.F18 { background-image: url("s2r://panorama/images/custom_game/roulette_f18_motion.vsvg"); }
+.Motion.F19 { background-image: url("s2r://panorama/images/custom_game/roulette_f19_motion.vsvg"); }
+.Motion.F20 { background-image: url("s2r://panorama/images/custom_game/roulette_f20_motion.vsvg"); }
+.Motion.F21 { background-image: url("s2r://panorama/images/custom_game/roulette_f21_motion.vsvg"); }
+.Motion.F22 { background-image: url("s2r://panorama/images/custom_game/roulette_f22_motion.vsvg"); }
+.Motion.F23 { background-image: url("s2r://panorama/images/custom_game/roulette_f23_motion.vsvg"); }
+.Motion.F24 { background-image: url("s2r://panorama/images/custom_game/roulette_f24_motion.vsvg"); }
+.Motion.F25 { background-image: url("s2r://panorama/images/custom_game/roulette_f25_motion.vsvg"); }
+.Motion.F26 { background-image: url("s2r://panorama/images/custom_game/roulette_f26_motion.vsvg"); }
+.Motion.F27 { background-image: url("s2r://panorama/images/custom_game/roulette_f27_motion.vsvg"); }
+.Motion.F28 { background-image: url("s2r://panorama/images/custom_game/roulette_f28_motion.vsvg"); }
+.Motion.F29 { background-image: url("s2r://panorama/images/custom_game/roulette_f29_motion.vsvg"); }
+.Motion.F30 { background-image: url("s2r://panorama/images/custom_game/roulette_f30_motion.vsvg"); }
+.Motion.F31 { background-image: url("s2r://panorama/images/custom_game/roulette_f31_motion.vsvg"); }
+.Motion.F32 { background-image: url("s2r://panorama/images/custom_game/roulette_f32_motion.vsvg"); }
+.Motion.F33 { background-image: url("s2r://panorama/images/custom_game/roulette_f33_motion.vsvg"); }
+.Motion.F34 { background-image: url("s2r://panorama/images/custom_game/roulette_f34_motion.vsvg"); }
+.Motion.F35 { background-image: url("s2r://panorama/images/custom_game/roulette_f35_motion.vsvg"); }
+.Motion.F36 { background-image: url("s2r://panorama/images/custom_game/roulette_f36_motion.vsvg"); }
+.Motion.F37 { background-image: url("s2r://panorama/images/custom_game/roulette_f37_motion.vsvg"); }
+.Motion.F38 { background-image: url("s2r://panorama/images/custom_game/roulette_f38_motion.vsvg"); }
+.Motion.F39 { background-image: url("s2r://panorama/images/custom_game/roulette_f39_motion.vsvg"); }
+.Motion.F40 { background-image: url("s2r://panorama/images/custom_game/roulette_f40_motion.vsvg"); }
+.Motion.F41 { background-image: url("s2r://panorama/images/custom_game/roulette_f41_motion.vsvg"); }
+.Motion.F42 { background-image: url("s2r://panorama/images/custom_game/roulette_f42_motion.vsvg"); }

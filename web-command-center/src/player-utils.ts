@@ -210,7 +210,7 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
     const showStats = session.phase !== GamePhase.Scoreboard || personalStats;
     s.personalStatsEnabled = personalStats;
     for (const key of [
-        'sessionId', 'matchId', 'phase', 'desktopFormalRoom', 'matchOptions', 'availableGameModes', 'gameModeRuntime',
+        'sessionId', 'matchId', 'phase', 'matchOptions', 'availableGameModes', 'gameModeRuntime',
         'formalServer', 'abilitySyncState', 'playerOrder', 'teams', 'captains', 'rollValues', 'draftOrder',
         'draftIndex', 'draftCaptainsActive', 'draftPickTimeoutAt', 'mapPool', 'bannedMaps', 'selectedMap', 'currentBanTeam',
         'banSequence', 'mapVote', 'sidePickTeam', 'sideVote', 'selectedSide', 'undercoverCount', 'detectiveCount',

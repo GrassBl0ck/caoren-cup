@@ -1059,62 +1059,6 @@ body[data-theme="dark"] .danger-btn {
     background: var(--cc-sheet);
 }
 
-.admin-login-entry {
-    border: 0;
-    background: transparent;
-}
-
-.admin-login-entry > summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 42px;
-    padding: 0 12px;
-    border: 1px solid var(--cc-line-strong);
-    border-radius: var(--cc-radius);
-    color: var(--cc-ink);
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-    list-style: none;
-}
-
-.admin-login-entry > summary::-webkit-details-marker {
-    display: none;
-}
-
-.admin-login-entry > summary::after {
-    content: "+";
-    color: var(--cc-muted);
-    font-family: var(--cc-display);
-    font-size: 16px;
-}
-
-.admin-login-entry[open] > summary::after {
-    content: "−";
-}
-
-.admin-login-entry > p {
-    margin: 10px 0 0;
-    color: var(--cc-muted);
-    font-size: 12.5px;
-    line-height: 1.6;
-}
-
-.admin-login-row {
-    display: grid;
-    gap: 8px;
-    margin-top: 10px;
-}
-
-.admin-login-row input {
-    min-height: 40px;
-}
-
-.admin-login-row button {
-    min-height: 40px;
-}
-
 /* announcement */
 .lobby-announcement {
     margin: 20px 0 0;
@@ -1411,8 +1355,7 @@ body[data-theme="dark"] .admin-nav-btn.active {
 .stage-content,
 .identity-admin-panel,
 .player-list,
-.admin-view-panel > .match-options-panel,
-.admin-view-panel > .caoren-mod-panel {
+.admin-view-panel > .match-options-panel {
     padding: 24px;
     border: 1px solid var(--cc-line);
     border-radius: var(--cc-radius);
@@ -1436,7 +1379,7 @@ body[data-theme="dark"] .admin-nav-btn.active {
 
 .overview-metrics {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     border: 1px solid var(--cc-line);
     border-radius: var(--cc-radius);
     overflow: hidden;
@@ -1484,8 +1427,6 @@ body[data-theme="dark"] .admin-nav-btn.active {
 /* option panels & repeated cards */
 .match-options-panel,
 .modal-content,
-.caoren-mod-panel,
-.caoren-mod-card,
 .task-grid,
 .task-cell,
 #phase-info,
@@ -1499,7 +1440,6 @@ body[data-theme="dark"] .admin-nav-btn.active {
 }
 
 .match-options-row,
-.caoren-mod-card,
 .task-cell {
     background-color: var(--cc-subtle) !important;
 }
@@ -1518,7 +1458,6 @@ body[data-theme="dark"] .admin-nav-btn.active {
 }
 
 .match-options-title,
-.caoren-mod-card h5,
 .task-cell strong,
 .modal-content h2,
 .modal-content h3,
@@ -1530,7 +1469,6 @@ body[data-theme="dark"] .admin-nav-btn.active {
 
 .match-options-desc,
 .match-options-status,
-.caoren-mod-card p,
 .task-desc {
     color: var(--cc-muted) !important;
     font-size: 13px;
@@ -1544,12 +1482,34 @@ body[data-theme="dark"] .admin-nav-btn.active {
     border-radius: var(--cc-radius);
 }
 
+#match-options-panel [hidden],
+.admin-nav-btn[hidden],
+#lobby-phase-summary[hidden] {
+    display: none !important;
+}
+
+#game-mode-selection-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+}
+
+#chaos-options:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+    gap: 10px;
+}
+
+@media (min-width: 640px) and (max-width: 1100px) {
+    body.desktop-host .admin-sidebar .admin-nav {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
 .match-options-row + .match-options-row {
     margin-top: 10px;
 }
 
-.match-options-status,
-.caoren-mod-status {
+.match-options-status {
     background: var(--cc-subtle) !important;
     border: 1px solid var(--cc-line) !important;
     color: var(--cc-muted) !important;
@@ -2823,12 +2783,6 @@ body[data-theme="dark"] .rules-success-note {
         border-bottom: 0;
     }
 
-    .cc-audio-panel {
-        position: relative !important;
-        right: auto !important;
-        bottom: auto !important;
-        margin: 12px 0;
-    }
 
     .site-legal-footer {
         flex-direction: column;
@@ -2900,48 +2854,12 @@ body[data-theme="dark"] .rules-success-note {
 }
 
 /* ---------- 12b. Floating utilities & editor details ---------- */
-/* The audio console belongs to a live lobby, not to the public sign-in sheet. */
-body:has(#lobby-area[style*="display:none"]) .cc-audio-panel,
-body:has(#lobby-area[style*="display: none"]) .cc-audio-panel {
-    display: none;
-}
 
-.cc-audio-panel {
-    background: var(--cc-sheet) !important;
-    color: var(--cc-ink) !important;
-    border: 1px solid var(--cc-line) !important;
-    border-radius: 4px !important;
-    box-shadow: none !important;
-    font-family: var(--cc-font) !important;
-}
 
-.cc-audio-panel .cc-audio-status {
-    color: var(--cc-muted) !important;
-}
 
-.cc-audio-panel .cc-audio-title span {
-    color: var(--cc-muted);
-}
 
-.cc-audio-panel button {
-    background: var(--cc-ink) !important;
-    border: 1px solid var(--cc-ink) !important;
-    border-radius: 3px !important;
-    color: #101413 !important;
-    font-weight: 700;
-}
 
-.cc-audio-panel button:hover {
-    background: var(--cc-signal) !important;
-    border-color: var(--cc-signal) !important;
-    color: var(--cc-signal-ink) !important;
-}
 
-.cc-audio-panel .cc-audio-btn {
-    background: var(--cc-signal) !important;
-    border-color: var(--cc-signal) !important;
-    color: var(--cc-signal-ink) !important;
-}
 
 .update-announcement-section-editor h6 {
     margin: 0;
@@ -2995,8 +2913,7 @@ body[data-theme="dark"] .theme-toggle:hover {
     color: var(--cc-ink);
 }
 
-body[data-theme="dark"] .status-chip,
-body[data-theme="dark"] .caoren-mod-status {
+body[data-theme="dark"] .status-chip {
     background: var(--cc-subtle) !important;
     border-color: var(--cc-line) !important;
     color: var(--cc-ink-2) !important;
@@ -3201,11 +3118,6 @@ body.web-skins #weaponpaints-panel { margin-block: 16px; }
 .room-member b { display: block; overflow-wrap: anywhere; }
 .room-member small { display: block; margin-top: 3px; opacity: .8; }
 
-/* Keep collapsed audio controls in the page flow, clear of the last roster row. */
-body[data-page="cs"] .cc-audio-panel.minimized {
-    position: static !important;
-    margin: 12px 16px 16px auto;
-}
 #caoren-match-runtime-panel > ul {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

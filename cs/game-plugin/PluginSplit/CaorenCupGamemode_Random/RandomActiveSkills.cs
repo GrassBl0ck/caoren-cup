@@ -16,7 +16,7 @@ public sealed partial class RandomMatch
         {
             if (player.ActiveSlots[i] is not { } key) continue;
             var card = Card(key);
-            result.Add(new(i + 1, card.View(Level(player, card))));
+            if (CanCast(player, card)) result.Add(new(i + 1, card.View(Level(player, card))));
         }
         return result;
     }
@@ -35,21 +35,6 @@ public sealed partial class RandomMatch
             var empty = Array.IndexOf(player.ActiveSlots, null);
             if (empty >= 0) player.ActiveSlots[empty] = key;
         }
-    }
-
-    private GameModeResult CommitPurchase(Player player, BuffDefinition card, int targetLevel)
-    {
-        var before = player.Coupons;
-        var walletChange = ChangeCoupons(player, -(long)card.Cost);
-        player.PurchasedCards.Add(card.Key);
-        if (player.Locked == card.Key) player.Locked = "";
-        SetLevel(player, card, targetLevel);
-        RecordCardPurchase(player, card, targetLevel, -walletChange);
-        ReconcileOffers(player);
-        player.Revision = ++_revision;
-        RefreshTeamOffers(player, card);
-        var refund = card.Cost < 0 ? $" 返还 {player.Coupons - before} 张强化券。" : "";
-        return GameModeResult.Ok($"已获得 {card.Name} · {targetLevel}级。{refund}");
     }
 
     public GameModeResult ResolveActiveChoice(string id, string discardKey, long revision, bool freeze)
@@ -71,15 +56,11 @@ public sealed partial class RandomMatch
             if (slot < 0 || !player.Offers.Contains(key))
                 return GameModeResult.Fail("主动强化已变化，请重新选择。");
             var card = Card(key);
-            if (player.PurchasesRemaining == 0 || player.PurchasedCards.Contains(key) || !CanPayForCard(player, card) ||
+            if (player.PurchasesRemaining == 0 || player.PurchasedCards.Contains(key) || !CanPay(player, card.Cost) ||
                 Level(player, card) != 0 || !CanImprove(player, card))
                 return GameModeResult.Fail("余额或强化状态已变化，请重新选择。");
             var discarded = Card(discardKey);
-            CancelCardTasks(id, discardKey);
-            SetLevel(player, discarded, 0);
-            player.ActiveSlots[slot] = key;
-            var purchase = CommitPurchase(player, card, 1);
-            return purchase with { Message = $"{purchase.Message} 已弃掉 {discarded.Name}。" };
+            return CommitPurchase(player, card, 1, discard: discarded);
         }
     }
 
@@ -129,9 +110,21 @@ public sealed partial class CaorenCupRandomPlugin
     private int _draftCutRound;
     private float _nextDraftCheck;
 
+    private void ApplyDraftFreeze()
+    {
+        var proxy = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault();
+        if (proxy?.GameRules is not
+            {
+                WarmupPeriod: false, FreezePeriod: true, MatchWaitingForResume: false,
+                CTTimeOutActive: false, TerroristTimeOutActive: false, TechnicalTimeOut: false
+            } rules || rules.TotalRoundsPlayed + 1 != _match.Round) return;
+        rules.RoundStartTime = Server.CurrentTime + _match.Settings.FreezeDuration(_match.Round);
+        Utilities.SetStateChanged(proxy, "CCSGameRulesProxy", "m_pGameRules");
+    }
+
     private void TickDraftFreeze()
     {
-        if (!IsRunning || !_match.RoundOpen || _buyEnd != 0 || _draftCutRound == _match.Round ||
+        if (!IsRunning || !_match.RoundOpen || !_match.Trading || GuideActive || _draftCutRound == _match.Round ||
             Server.CurrentTime < _nextDraftCheck) return;
         _nextDraftCheck = Server.CurrentTime + 0.1f;
         var participants = Utilities.GetPlayers()
@@ -142,7 +135,7 @@ public sealed partial class CaorenCupRandomPlugin
 
     private bool TryShortenDraftFreeze(IReadOnlyCollection<string> participants)
     {
-        if (_draftCutRound == _match.Round || !_match.AllDraftsComplete(participants)) return false;
+        if (GuideActive || _draftCutRound == _match.Round || !_match.AllDraftsComplete(participants)) return false;
         var proxy = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault();
         if (proxy?.GameRules is not
             {

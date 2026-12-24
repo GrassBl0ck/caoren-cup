@@ -1,0 +1,50 @@
+#entertainment-settings {
+  --es-line: var(--line, var(--cc-line, #474746));
+  --es-muted: var(--muted, var(--cc-muted, #b3b0a9));
+  --es-panel: var(--panel, var(--cc-sheet, #1b1b1a));
+  --es-accent: var(--accent, var(--cc-signal, #ff743a));
+  margin: 0 0 14px;
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+#entertainment-settings [hidden], #entertainment-settings[hidden] { display: none !important; }
+#entertainment-settings > label { display: grid; gap: 5px; }
+#entertainment-settings > button { width: 100%; text-align: left; padding: 8px 12px; }
+#entertainment-settings > label select { width: 100%; }
+#entertainment-settings .es-note { margin: 0; font-size: 13px; color: var(--es-muted); }
+#entertainment-settings .es-dialog {
+  width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+  padding: 0; background: var(--es-panel); border: 1px solid var(--es-line); color: inherit;
+}
+#entertainment-settings .es-dialog::backdrop { background: #080909c4; }
+#entertainment-settings .es-dialog[open] { display: flex; flex-direction: column; }
+#entertainment-settings .es-body { overflow-y: auto; padding: 0 20px 16px; }
+#entertainment-settings .es-dialog h2 { margin: 0; padding: 18px 20px 12px; font-size: 20px; }
+#entertainment-settings .es-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+#entertainment-settings .es-dialog > .es-tools { padding: 12px 20px; border-top: 1px solid var(--es-line); margin: 0; }
+#entertainment-settings .es-tools [role=status], #entertainment-settings .es-tools strong { margin-right: auto; }
+#entertainment-settings .es-tools label, #entertainment-settings .es-dialog .es-entry label {
+  display: flex; align-items: center; gap: 7px; cursor: pointer; margin: 0;
+}
+#entertainment-settings .es-tools button { width: auto; padding: 6px 10px; }
+#entertainment-settings .es-fields, #entertainment-settings .es-catalog {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(236px, 100%), 1fr)); gap: 9px;
+}
+#entertainment-settings .es-entry {
+  border: 1px solid var(--es-line); padding: 9px 12px; align-self: start; overflow-wrap: anywhere;
+}
+#entertainment-settings .es-entry:has(input:checked) { border-left: 3px solid var(--es-accent); padding-left: 10px; }
+#entertainment-settings .es-entry small { display: block; color: var(--es-muted); }
+#entertainment-settings .es-entry summary { cursor: pointer; font-size: 13px; margin-top: 5px; }
+#entertainment-settings .es-body p { white-space: pre-line; margin: 8px 0 0; line-height: 1.65; }
+#entertainment-settings .es-fields label { display: flex; align-items: center; gap: 8px; }
+#entertainment-settings .es-dialog input[type=checkbox] {
+  flex: none; accent-color: var(--es-accent); width: 17px; height: 17px; margin: 0;
+}
+#entertainment-settings .es-dialog input:is([type=number],[type=search]) {
+  padding: 7px 8px; border: 1px solid var(--es-line); color: inherit; background: transparent;
+}
+#entertainment-settings .es-dialog input[type=number] { width: 78px; margin-left: auto; }
+#entertainment-settings .es-dialog input:invalid { border-color: var(--es-accent); }
+#entertainment-settings .es-dialog input[type=search] { flex: 1; min-width: min(170px, 100%); }

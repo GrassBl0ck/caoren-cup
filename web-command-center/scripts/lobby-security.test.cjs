@@ -47,28 +47,32 @@ test('team-only scoreboard keeps the result and demo without stale scores or imp
     assert.doesNotMatch(extraDiv.innerHTML, /score-detail-table|postmatch-panels|导入|等待主裁/);
 });
 
-test('chaos exclusive selection defaults on and keeps an explicit zero through the settings panel', () => {
-    const select = { reportValidity: () => true };
-    const pending = {};
-    const ctx = vm.createContext({
-        state: { availableGameModes: ['chaos'] }, gameModeId: 'chaos', editable: true,
-        document: { getElementById: id => id === 'chaos-exclusive' ? select : null },
-        serverOptions: {}, optionValue: (key, fallback) => pending[key] ?? fallback,
-        setPendingMatchOption: (key, value) => { pending[key] = value; },
-        scheduleMatchOptionsAutosave() {},
-    });
-    const render = new vm.Script('{' + between('const chaosLoaded =', 'gameModeInput.value = gameModeId') + '}');
-    render.runInContext(ctx);
-    assert.equal(select.value, '1');
-    select.value = '0';
-    select.onchange();
-    render.runInContext(ctx);
-    assert.equal(pending.css_chaos_exclusive, '0');
-    assert.equal(select.value, '0');
-    delete pending.css_chaos_exclusive;
-    ctx.serverOptions.gameModeCvarOverrides = { css_chaos_exclusive: 'false' };
-    render.runInContext(ctx);
-    assert.equal(select.value, '0');
+test('chaos rotation preserves a valid interval and ignores removed controls on old rooms', () => {
+    const ctx = vm.createContext({ window: {} });
+    vm.runInContext(fs.readFileSync('public/js/entertainment-settings.js', 'utf8'), ctx);
+    const { read, presetName, presetValues, poolMessage } = ctx.window.CaorenSettings;
+    const chaos = read('chaos', { css_chaos_interval: '4' });
+    assert.equal(chaos.css_chaos_interval, '4');
+    assert.equal(chaos.css_chaos_recent, '1');
+    const legacy = read('chaos', { css_chaos_interval: '26', css_chaos_exclusive: 'false' });
+    assert.equal(legacy.css_chaos_interval, '1');
+    assert.equal(legacy.css_chaos_exclusive, undefined);
+    assert.equal(presetName('chaos', legacy), '标准轮盘');
+    assert.equal(presetName('random', read('random')), '标准乱斗');
+    for (const [label, expected] of Object.entries({
+        '标准乱斗': '4.4.2.1.3.4', '富豪乱斗': '8.4.3.2.5.2', '穷鬼乱斗': '3.2.2.1.1.6',
+        '原汁原味': '100.0.0.0.0', '标准轮盘': '15.25.35.20.5',
+        '疯狂轮盘': '0.10.30.40.20', '彻底疯狂': '0.0.0.0.100',
+    })) {
+        const mode = label.endsWith('乱斗') ? 'random' : 'chaos';
+        const settings = presetValues(mode, label);
+        assert.equal(Object.values(settings).join('.'), expected);
+        assert.equal(presetName(mode, read(mode, settings)), label);
+    }
+    const cards = ['B', 'A', 'A', 'S'].map((quality, key) => ({ quality, key: String(key) }));
+    assert.match(poolMessage('css_random_cards', cards, new Set(['1', '2', '3'])), /取消首蓝/);
+    assert.match(poolMessage('css_random_cards', cards, new Set(['1', '2'])), /至少/);
+    assert.match(poolMessage('css_chaos_mods', [], new Set()), /不叠加/);
 });
 
 for (const isAdmin of [false, true]) test('nicknames remain literal text throughout the ' + (isAdmin ? 'admin' : 'player') + ' view', () => {
@@ -140,7 +144,9 @@ test('the phase prompt only offers an action that can be taken now', () => {
         + between('function readySummary(', 'function renderCaorenMatchRuntimePanel('), ctx);
     const a = { role: 'Player', rosterTeam: 'A', lobbyReady: 'self' };
     const b = { role: 'Player' };
-    const state = { phase: 'Lobby', desktopFormalRoom: true, players: { a, b } };
+    const state = { phase: 'Lobby', players: { a, b } };
+    assert.equal(ctx.phaseAction({ ...state, matchOptions: { gameModeId: 'rush' } }).warmup, true);
+    assert.equal(ctx.phaseAction({ ...state, matchOptions: { gameModeId: 'ability' } }).warmup, undefined);
     assert.match(ctx.phaseAction(state).reason, /1 人未准备/);
     b.lobbyReady = 'self';
     assert.match(ctx.phaseAction(state).label, /队长/);

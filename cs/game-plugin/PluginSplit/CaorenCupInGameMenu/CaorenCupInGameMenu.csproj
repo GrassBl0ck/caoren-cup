@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="CaorenCup.GamePlugin.Tests" />
+    <EmbeddedResource Include="EntertainmentCatalog.json" LogicalName="CaorenCup.InGameMenu.EntertainmentCatalog.json" />
     <EmbeddedResource Include="PlayerCommandHelpCatalog.json" LogicalName="CaorenCup.InGameMenu.PlayerCommandHelpCatalog.json" />
     <Compile Include="..\TickDispatch.cs" Link="Shared\TickDispatch.cs" />
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />

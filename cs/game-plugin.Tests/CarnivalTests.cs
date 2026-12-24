@@ -122,10 +122,10 @@ public sealed class CarnivalTests
     [InlineData("0")]
     [InlineData("true")]
     [InlineData("false")]
-    public void Exclusive_command_accepts_boolean_values(string value)
+    public void Removed_exclusive_setting_cannot_override_the_new_draft(string value)
     {
-        Assert.True(ChaosPlugin.ParseOptions(["exclusive", value], out var settings).Success);
-        Assert.Equal(value, settings["css_chaos_exclusive"]);
+        Assert.False(ChaosPlugin.ParseOptions(["exclusive", value], out var settings).Success);
+        Assert.Empty(settings);
         Assert.False(ChaosPlugin.ParseOptions(["exclusive", "2"], out _).Success);
     }
 

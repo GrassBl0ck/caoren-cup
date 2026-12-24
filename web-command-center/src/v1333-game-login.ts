@@ -3,20 +3,14 @@ import { webPlayersEnabled } from './web-player-access';
 import type { QuickPlayAccess } from './quick-play';
 import express from 'express';
 import crypto from 'node:crypto';
-import { Server as SocketIOServer } from 'socket.io';
-import { v4 as uuidv4 } from 'uuid';
-import { Player, WsEvents } from './types';
 import { getSession } from './session-manager';
 import { currentServerActivity } from './server-activity';
 import { formalServerLifecycle } from './formal-server-lifecycle';
-import { normalizeSteamId, normalizeLoginText, generateBindCode } from './player-utils';
-import { LobbyIdentityService } from './identity/identity-service';
-import { lobbyIdentityService } from './identity/identity-runtime';
+import { normalizeSteamId, normalizeLoginText } from './player-utils';
 import {
     V1333_GAME_LOGIN_CODE_TTL_SECONDS,
     V1333_PLUGIN_ONLINE_TTL_MS,
     V1333_GAME_SERVER_CONNECT_URL,
-    ADMIN_PASSWORD,
 } from './game-constants';
 
 type GameCodePurpose = 'bind' | 'login';
@@ -79,12 +73,7 @@ export const v1333ConsumeGameLoginTicket = (codeRaw: unknown, purpose: GameCodeP
     return ticket.expiresAt <= Date.now() ? undefined : ticket;
 };
 
-export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, deps: {
-    broadcastState: () => void;
-    identityService?: LobbyIdentityService;
-    quickPlay?: QuickPlayAccess;
-}) {
-    const identityService = deps.identityService || lobbyIdentityService;
+export function registerGameCodeLogin(app: express.Express, deps: { quickPlay?: QuickPlayAccess }) {
     app.get('/api/public/server-status', (_req, res) => {
         res.set('Cache-Control', 'no-store');
         const session = getSession();
@@ -148,50 +137,5 @@ export function registerGameCodeLogin(app: express.Express, io: SocketIOServer, 
                 error: error instanceof Error ? error.message : 'failed to create game login code',
             });
         }
-    });
-
-    // 兼容现有管理员客户端：GAME_CODE_LOGIN 仅接受管理员密码，绝不消费玩家游戏码。
-    io.on('connection', (socket) => {
-        socket.on('GAME_CODE_LOGIN', (payload: { credential?: unknown }) => {
-            const credentialRaw = normalizeLoginText(payload?.credential);
-            const session = getSession();
-            if (session.desktopFormalRoom || !ADMIN_PASSWORD || credentialRaw !== ADMIN_PASSWORD) {
-                socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '管理员密码错误。' });
-                return;
-            }
-            const existingAdmin = Object.values(session.players).find((player) => player.role === 'Admin' && player.name === 'Admin' && !player.identityId);
-            const adminPlayer = existingAdmin || (() => {
-                const playerId = uuidv4();
-                const player: Player = {
-                    playerId,
-                    name: 'Admin',
-                    role: 'Admin',
-                    bindCode: generateBindCode(),
-                    isReady: true,
-                };
-                session.players[playerId] = player;
-                session.playerOrder.push(playerId);
-                return player;
-            })();
-            adminPlayer.isOnline = true;
-            socket.data.playerId = adminPlayer.playerId;
-            socket.join(adminPlayer.playerId);
-            socket.emit(WsEvents.LOGIN_RESPONSE, {
-                success: true,
-                playerId: adminPlayer.playerId,
-                player: adminPlayer,
-                role: adminPlayer.role,
-                name: adminPlayer.name,
-                bindCode: adminPlayer.bindCode,
-                message: '管理员登录成功。',
-            });
-            socket.emit(WsEvents.PRIVATE_DATA, {
-                bindCode: adminPlayer.bindCode,
-                taskGrid: undefined,
-                gameRole: undefined,
-                undercoverTaskAckStage: undefined,
-            });
-            deps.broadcastState();
-        });
     });
 }

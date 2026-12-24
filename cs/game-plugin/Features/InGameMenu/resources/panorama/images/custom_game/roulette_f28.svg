@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(-126 46)">
+<g transform="rotate(2.865)">
+<g transform="scale(1.45 1.45)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#152027" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+</g>
+<g transform="translate(0 -51)">
+<g transform="rotate(2.865)">
+<g transform="scale(1.45 1.45)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#152027" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" d="M-97 13L-51 29L-77 -25L-25 -36"/>
+<g transform="translate(136 26)">
+<g transform="rotate(2.865)">
+<g transform="scale(1.45 1.45)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#152027" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="8" stroke-linecap="butt" stroke-linejoin="miter" d="M29 -84L75 -68L59 52L111 41"/>
+<path fill="#edeee8" d="M-96 -119L-158 -43L-131 -43L-160 0L-74 -72L-111 -72Z"/>
+</g>
+</g>
+</svg>

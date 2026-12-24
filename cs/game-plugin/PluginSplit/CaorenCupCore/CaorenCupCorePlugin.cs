@@ -12,7 +12,7 @@ namespace CaorenCup.Core;
 public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
     public override string ModuleName => "CaorenCup Core";
-    public override string ModuleVersion => "2.8.12";
+    public override string ModuleVersion => "2.9.0";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
     private CaorenCupConfigStore _configStore = null!;
@@ -58,6 +58,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             message => CaorenCupChat.PrintToChatAll(message),
             ResetFeaturesForWarmup)
         {
+            AnnounceSettings = EntertainmentNotice.Global,
             LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
             ReadWarmupCvar = ManagedCvarScope.ReadCurrentValue,
             // Native exec expands in the engine command buffer, after the caller returns.
@@ -79,11 +80,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         RegisterListener<Listeners.OnMapStart>(_ =>
         {
             ApplyWaitingBotPolicy();
-            ScheduleMapSetup();
             Server.NextWorldUpdate(runtime.OnMapStart);
         });
-        RegisterMatchZyPracticeStateListeners();
-        ScheduleMapSetup();
         if (!CoreConfig.PublicChatTrigger.Contains(".") || CoreConfig.SilentChatTrigger.Contains(".") ||
             !CoreConfig.SilentChatTrigger.Contains("/"))
             Logger.LogWarning("请检查 CounterStrikeSharp configs/core.json：PublicChatTrigger 应包含英文句点，SilentChatTrigger 应包含 / 且不包含句点。修改后重启实例。");
@@ -123,15 +121,6 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             reason => Logger.LogWarning("启动时暂未清理机器人，等人模式将重试：{Reason}", reason));
     }
 
-    private void ScheduleMapSetup()
-    {
-        AddTimer(0.25f, () =>
-        {
-            // Only suppress the old auto-start on servers that still load the legacy plugin.
-            if (CaorenCupPracticeState.IsLegacyMatchZyLoaded) Server.ExecuteCommand("matchzy_autostart_mode 0");
-        }, TimerFlags.STOP_ON_MAPCHANGE);
-    }
-
     public override void Unload(bool hotReload)
     {
         ClearCorePause(resumeMatch: OwnsPauseCommands);
@@ -146,7 +135,6 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             catch (Exception ex) { Console.Error.WriteLine($"[草人杯] 正式比赛清理失败：{ex.Message}"); }
             finally { CaorenCupMatchAuthority.Release(FormalMatch); }
         }
-        UnregisterMatchZyPracticeStateListeners();
         CaorenCupPreferencesAccess.Withdraw(_preferences);
         CaorenCupCoreAccess.Withdraw(this);
     }

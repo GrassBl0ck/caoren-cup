@@ -26,6 +26,24 @@ internal sealed class ChaosRevealHud : IRevealSurface
         _hud.StrLayout = "panorama/layout/custom_game/caoren_chaos_reveal.xml";
         _hud.DispatchSpawn();
         _draw = draw;
+        if (draw.FullGame)
+        {
+            Class("chaos", "FullGame");
+            Class("chaos", "Tier" + draw.Band);
+            Class("chaos", "Swap", draw.Swap);
+            Class("chaos", "Count" + (draw.Results.Length - 1));
+            Class("motion", draw.Results[0].Id);
+            _hud.SetDialogVariableString("dialog", "intensity", draw.Swap ? "交换大小身份 · 延续上一轮规则" :
+                new[] { "原汁原味", "小有变化", "混乱升级", "大型狂欢", "彻底疯狂" }[draw.Band]);
+            for (int i = 1; i < draw.Results.Length; i++)
+            {
+                var item = draw.Results[i];
+                Class("extra" + i, "Present");
+                Class("icon" + i, item.Id);
+                _hud.SetDialogVariableString("dialog", "extra" + i, item.Title);
+                _hud.SetDialogVariableString("dialog", "note" + i, item.Summary);
+            }
+        }
         _nextCard = Server.CurrentTime + .05f;
         return _hud.IsValid;
     }
@@ -36,10 +54,10 @@ internal sealed class ChaosRevealHud : IRevealSurface
     {
         if (_hud is not { IsValid: true }) throw new InvalidOperationException("轮盘布局已被移除。");
         var strips = _draw!.Strips;
-        int total = strips.Length * RevealDraw.CardCount;
+        int total = _draw.Swap ? 0 : strips.Length * RevealDraw.CardCount;
         if (_card == total) return true;
         if (now < _nextCard) return false;
-        _nextCard = now + .05f;
+        _nextCard = now + .025f;
         int lane = _card / RevealDraw.CardCount;
         int card = _card % RevealDraw.CardCount;
         Bind(Slot(lane, card), strips[lane][card], false);
@@ -73,6 +91,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
     }
 
     public void PinBatch() => Class("chaos", "Settled");
+    public void Fold() => Class("chaos", "Fold");
     public void RefreshAudience(float now)
     {
         if (_hud is not { IsValid: true } hud || now < _nextAudienceUpdate) return;
@@ -121,7 +140,7 @@ internal sealed class ChaosRevealHud : IRevealSurface
 
     private void Bind(string panel, RevealCard card, bool result)
     {
-        string theme = Themes[Array.IndexOf(RevealCard.Categories, card.Category)];
+        string theme = _draw?.FullGame == true ? card.Id : Themes[Array.IndexOf(RevealCard.Categories, card.Category)];
         if (_themes.TryGetValue(panel, out var previous) && previous != theme) Class(panel, previous, false);
         Class(panel, theme);
         _themes[panel] = theme;

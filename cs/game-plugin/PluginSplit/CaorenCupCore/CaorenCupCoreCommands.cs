@@ -13,31 +13,6 @@ public sealed partial class CaorenCupCorePlugin
 {
     private bool _allowPlayerNoclip;
 
-    private void RegisterMatchZyPracticeStateListeners()
-    {
-        foreach (var command in new[] { "prac", "css_prac", "sleep", "css_sleep", "exitprac", "css_exitprac", "noprac", "css_noprac" })
-            AddCommandListener(command, OnMatchZyPracticeStateCommand, HookMode.Pre);
-    }
-
-    private void UnregisterMatchZyPracticeStateListeners()
-    {
-        foreach (var command in new[] { "prac", "css_prac", "sleep", "css_sleep", "exitprac", "css_exitprac", "noprac", "css_noprac" })
-            RemoveCommandListener(command, OnMatchZyPracticeStateCommand, HookMode.Pre);
-    }
-
-    private HookResult OnMatchZyPracticeStateCommand(CCSPlayerController? player, CommandInfo command)
-    {
-        if (CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled) return HookResult.Continue;
-        var name = command.GetCommandString.TrimStart('!', '/').ToLowerInvariant();
-        if (name.Contains("exitprac", StringComparison.Ordinal) ||
-            name.Contains("noprac", StringComparison.Ordinal) ||
-            name.Contains("sleep", StringComparison.Ordinal))
-            CaorenCupPracticeState.EnterSleep();
-        else if (name.Contains("prac", StringComparison.Ordinal))
-            CaorenCupPracticeState.EnterPractice();
-        return HookResult.Continue;
-    }
-
     private void RegisterCoreCommands()
     {
         AddCommand("helpall", "查看所有指令入口", OnCommandHelp);

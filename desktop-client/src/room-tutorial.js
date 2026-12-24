@@ -62,12 +62,20 @@
         ? { title: '可以开服了', description: '点「开服候场」，等地图加载完成。', target: 'open-server' }
         : { title: '管理本场', description: '打开「管理比赛」，查看当前阶段和下一步。', target: 'phase-page' };
     }
+    if (state.phase === 'Lobby' && state.directWarmup && state.isHost) {
+      return state.canStart
+        ? { title: '开始热身', description: '这个模式不需要分队，热身结束后自动开赛。', target: 'start' }
+        : { title: '等待模式就绪', description: '请检查游戏服是否已加载所选模式。', target: 'mode-choice' };
+    }
     if (state.canJoin) return {
       title: '报名参赛', description: '点「加入比赛」，你的名字就会出现在阵容里。', target: 'join-player',
     };
     if (state.canReady) return {
       title: '准备参赛', description: '有空打完这局，就点「准备」。开赛前还能取消。', target: 'ready',
     };
+    if (state.phase === 'Lobby' && state.directWarmup) {
+      return { title: '等待热身', description: '无需点准备，等管理员开始热身即可。', target: null };
+    }
     if (state.phase === 'Lobby') {
       if (state.canStart) return { title: '全员已准备', description: '点「开始分队」，进入赛前流程。', target: 'start' };
       if (state.isReady) return { title: '已准备', description: state.waitingFor

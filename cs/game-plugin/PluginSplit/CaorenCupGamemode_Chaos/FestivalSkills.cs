@@ -42,7 +42,14 @@ public sealed partial class ChaosPlugin
         });
         AddCommandListener("css_rbcast", (p, cmd) =>
         {
-            if (_festival?.Id is not (14 or 15) || p == null || !int.TryParse(cmd.GetArg(1), out var slot)) return HookResult.Continue;
+            if (p == null || cmd.ArgCount < 2 || !int.TryParse(cmd.GetArg(1), out var slot) ||
+                slot is < 1 or > 3) return HookResult.Continue;
+            if (Game == 29 && _context?.Playing == true)
+            {
+                foreach (var module in _modules) module.Skill(p, slot);
+                return HookResult.Handled;
+            }
+            if (_festival?.Id is not (14 or 15)) return HookResult.Continue;
             _festival.Skill(p, slot);
             return HookResult.Handled;
         });
@@ -178,6 +185,9 @@ public sealed partial class ChaosPlugin
             Notice(target, "被控制 · 连按 6 次跳跃挣脱并回出生点");
             var victim = target.PlayerPawn.Value!;
             var t = State(target);
+            Credits.Evidence.Add(p, "control");
+            Credits.Evidence.Add(target, "controlled");
+            Credits.Bonus(p, 30, "控制敌人");
             t.Controlled = true;
             t.Controller = p.EntityHandle.Raw;
             t.Jumps = 0;
@@ -266,6 +276,7 @@ public sealed partial class ChaosPlugin
             {
                 Ring(destination + Vec.UnitZ * 2, 42, System.Drawing.Color.Gold, .25);
                 pawn.Teleport(destination, null, Vec.Zero);
+                Credits.Evidence.Add(p, "ticket");
                 Notice(p, "传送成功 · 门票已使用");
                 ClearTicket(m);
                 m.Expires = 0;
@@ -466,6 +477,7 @@ public sealed partial class ChaosPlugin
             }
             catch { board.Remove(); throw; }
             if (old != null) { old.Remove(); boards.Remove(old); }
+            Credits.Evidence.Add(p, "boards");
             boards.Add(board);
             ClearPreview(m);
             Notice(p, $"已建造{(m.Half ? "半身" : "完整")}挡板 · {board.Initial} HP");
@@ -505,16 +517,30 @@ public sealed partial class ChaosPlugin
             Server.NextFrame(() =>
             {
                 if (!boards.Contains(board) || board.NativeHits.GetValueOrDefault(attacker, -1) == tick) return;
-                board.Health = CarnivalRules.HitBoard(board.Health, damage);
+                ApplyBoardHit(board, attacker, damage);
             });
         }
+        private void ApplyBoardHit(Board board, uint attacker, float damage)
+        {
+            var previous = board.Health;
+            board.Health = CarnivalRules.HitBoard(previous, damage);
+            if (!Credits.Carnival && new CHandle<CCSPlayerController>(board.Owner).Value is { IsValid: true } owner &&
+                new CHandle<CBaseEntity>(attacker).Value is { IsValid: true, DesignerName: "player" } source &&
+                source.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() is { IsValid: true } shooter &&
+                shooter.TeamNum != owner.TeamNum)
+            {
+                Credits.Evidence.Add(owner, "blocks", previous - Math.Max(0, board.Health));
+                Credits.Honor.Block(owner, previous - Math.Max(0, board.Health));
+            }
+        }
+
         public bool DamageBoard(uint raw, uint attacker, float damage)
         {
             var board = boards.FirstOrDefault(b => b.Parts.Any(part => part.IsValid && part.EntityHandle.Raw == raw));
             if (board == null) return false;
             if (damage <= 0 || !float.IsFinite(damage)) return false;
             board.NativeHits[attacker] = Server.TickCount;
-            board.Health = CarnivalRules.HitBoard(board.Health, damage);
+            ApplyBoardHit(board, attacker, damage);
             return true;
         }
         // Some imports expose unrotated local bounds. Once the panel has risen

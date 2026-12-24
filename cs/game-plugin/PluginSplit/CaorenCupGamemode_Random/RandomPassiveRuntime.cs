@@ -26,20 +26,23 @@ public static class RandomAttributes
     public static int MaxHealth(int baseline, bool tank, int growth, int hardyLevel = 0, bool ant = false,
         bool partners = false, int extraHealth = 0)
     {
-        var current = baseline + extraHealth + (tank ? 50 + Math.Clamp(growth, 0, 5) * 10 : 0) +
-            (hardyLevel <= 6 ? Math.Max(0, hardyLevel) * 15 : RandomReferenceRules.Tier(hardyLevel - 6, 120, 160, 200)) + (partners ? 50 : 0);
+        var current = baseline + extraHealth + (tank ? 50 + Math.Clamp(growth, 0, 5) * 20 : 0) +
+            (hardyLevel <= 6 ? Math.Max(0, hardyLevel) * 15 : RandomReferenceRules.Tier(hardyLevel - 6, 120, 160, 200)) + (partners ? 150 : 0);
         var value = ant ? current * 0.4 : current;
         return Math.Clamp((int)Math.Floor(value + 1e-9), 1, RandomThirdRules.NormalHealthCap);
     }
 
     public static float Speed(float baseline, bool tank, bool light, int lightGrowth,
         int knifeLevel, bool knifeActive, int smokeLevel, bool smokeActive, bool diagonal, bool holdingKnife,
-        bool ant = false, bool sniper = false, bool knifeSwingBoost = false, bool partners = false)
+        bool ant = false, bool sniper = false, int knifeBonus = 0, bool partners = false,
+        int diagonalLevel = 1, int sniperLevel = 1, int extraSpeed = 0)
     {
-        var percent = -(tank ? 0.08f : 0) + (light ? 0.05f + Math.Clamp(lightGrowth, 0, 5) * 0.05f : 0);
+        var percent = -(tank ? 0.12f : 0) + (light ? 0.05f + Math.Clamp(lightGrowth, 0, 5) * 0.05f : 0);
         if (knifeActive) percent += knifeLevel switch { 1 => 0.1f, 2 => 0.15f, _ => 0 };
-        if (smokeActive) percent += smokeLevel switch { 1 => 0.08f, 2 => 0.12f, _ => 0 };
-        var flat = (diagonal ? 40 : 0) + (ant ? 50 : 0) + (sniper ? 100 : 0) + (knifeSwingBoost ? 10 : 0) + (partners ? 30 : 0);
+        if (smokeActive) percent += smokeLevel switch { 1 => 0.30f, 2 => 0.50f, _ => 0 };
+        if (diagonal) percent += RandomReferenceRules.Tier(diagonalLevel, 75, 125, 200) / 100f;
+        var flat = (ant ? 50 : 0) + (sniper ? RandomReferenceRules.Tier(sniperLevel, 100, 150, 200) : 0)
+            + knifeBonus + (partners ? 100 : 0) + extraSpeed;
         var result = ApplyBaseModifiers(baseline, flat, percent);
         return Math.Clamp(result, holdingKnife ? MinimumKnifeSpeed : 0, MaximumWalkingSpeed);
     }
@@ -50,16 +53,17 @@ public static class RandomAttributes
 
     public static float GunDamage(float baseDamage, int tankGrowth, bool light, float reduction, float otherChanges = 0, float flatChange = 0) =>
         Math.Max(0, ApplyBaseModifiers(baseDamage, flatChange,
-            Math.Clamp(tankGrowth, 0, 5) * 0.01f - (light ? 0.10f : 0f) - reduction + otherChanges));
+            Math.Clamp(tankGrowth, 0, 5) * 0.02f - (light ? 0.10f : 0f) - reduction + otherChanges));
 
     public static float LightKnifeDamage(int growth) => 1.15f + Math.Clamp(growth, 0, 5) * 0.20f;
 
-    public static float TimeDamageReduction(int level, double combatSeconds) => level switch
+    public static float TimeDamageReduction(int level, double combatSeconds)
     {
-        1 => Math.Min(5, (int)(Math.Max(0, combatSeconds) / 5)) * 0.02f,
-        2 => Math.Min(8, (int)(Math.Max(0, combatSeconds) / 4)) * 0.02f,
-        _ => 0
-    };
+        var seconds = RandomReferenceRules.Tier(level, 10, 8, 6);
+        if (seconds == 0) return 0;
+        var steps = (int)(Math.Max(0, combatSeconds) / seconds);
+        return Math.Min(steps * 0.10f, RandomReferenceRules.Tier(level, 50, 60, 75) / 100f);
+    }
 }
 
 public readonly record struct DeathInsuranceWindow(int Round, double Until)
@@ -81,6 +85,7 @@ public sealed partial class CaorenCupRandomPlugin
         public float Tag = 1, NativeTag = 1, SpeedMultiplier = 1;
         public double KnifeUntil, SmokeUntil, NextSmokeCheck, NextSmokeHeal, ForwardSince;
         public float? OriginalSize, AppliedSize;
+        public readonly Queue<(double At, float Speed)> RunSamples = new();
         public DeathInsuranceWindow Insurance;
     }
     private readonly Dictionary<string, PassiveState> _passives = new();
@@ -98,11 +103,14 @@ public sealed partial class CaorenCupRandomPlugin
         ClearReferenceLife(player);
         _deaths.Remove((_match.Round, player.PlayerPawn.Raw));
         _passives.Remove(id);
+        var round = _match.RoundId;
+        var life = player.PlayerPawn.Raw;
         Server.NextFrame(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || !Participant(player) || player.EntityHandle.Raw != controller) return;
+            if (!IsRunning || !_match.RoundOpen || round != _match.RoundId || !Participant(player) ||
+                player.EntityHandle.Raw != controller || player.PlayerPawn.Raw != life) return;
             ApplyPawnAttributes(player);
-            GiveRoundSupplies(player);
+            if (!ReviveProtected(player)) GiveRoundSupplies(player);
         });
         return HookResult.Continue;
     }
@@ -110,13 +118,18 @@ public sealed partial class CaorenCupRandomPlugin
     private void ResetPassiveUsage(CCSPlayerController player, string key)
     {
         var id = Id(player);
+        ResetCombatUsage(player, key);
         if (key is "" or "time_resist") _combatSeconds[id] = 0;
         ResetReferenceUsage(player, key);
         if (!_passives.TryGetValue(id, out var state)) return;
         if (key is "" or "knife_sprint") state.KnifeUntil = 0;
         if (key is "" or "death_insurance") state.Insurance = default;
         if (key is "" or "smoke_regen") state.NextSmokeHeal = 0;
-        if (key is "" or "battering_ram") state.ForwardSince = 0;
+        if (key is "" or "battering_ram")
+        {
+            state.ForwardSince = 0;
+            state.RunSamples.Clear();
+        }
     }
 
     private PassiveState Passive(CCSPlayerController player)
@@ -148,7 +161,7 @@ public sealed partial class CaorenCupRandomPlugin
             }
             if (state.OriginalSize is { } initialSize)
             {
-                var target = RandomAttributes.BodyScale(initialSize, light ? -0.20f : 0f, ant);
+                var target = RandomAttributes.BodyScale(initialSize, light ? -0.20f - 0.04f * _match.Growth(id, RandomCatalog.Light) : 0f, ant);
                 if (state.AppliedSize != target)
                 {
                     SetPawnSize(pawn, target);
@@ -158,22 +171,14 @@ public sealed partial class CaorenCupRandomPlugin
         }
         else RestorePlayerSize(player);
         var partners = PartnersBoosted(id);
-        if (ApplySpecialHealth(player, pawn, state, id, partners)) return;
         var tank = _match.Level(id, RandomCatalog.Tank) > 0;
         var growth = _match.Growth(id, RandomCatalog.Tank);
-        var hardy = _match.Level(id, RandomCatalog.Hardy);
         var baseline = PlayerBaseHealth(id, state);
-        var extraHealth = ReferenceHealthBonus(player);
-        var maximum = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, partners, extraHealth);
-        var grantIncrease = !_unsealing.Remove(id);
-        if (partners && _partnerHealed.Add(id))
-        {
-            var withoutPartners = RandomAttributes.MaxHealth(baseline, tank, growth, hardy, ant, extraHealth: extraHealth);
-            var ordinaryIncrease = grantIncrease ? Math.Max(0, withoutPartners - state.AppliedMaxHealth) : 0;
-            state.AppliedMaxHealth = maximum;
-            WriteRoundHealth(pawn, maximum, pawn.Health + ordinaryIncrease + 50);
-        }
-        else SetPassiveHealth(pawn, state, maximum, grantIncrease);
+        var extraHealth = ReferenceHealthBonus(player) + Legacy(id).Health + _overheal.GetValueOrDefault(id);
+        var bonus = extraHealth + (tank ? growth * 20 : 0) + (partners ? 150 : 0);
+        if (ApplySpecialHealth(player, pawn, state, id, bonus)) return;
+        var maximum = RandomAttributes.MaxHealth(baseline, tank, growth, ant: ant, partners: partners, extraHealth: extraHealth);
+        SetPassiveHealth(pawn, state, maximum, true);
     }
 
     private int PlayerBaseHealth(string id, PassiveState state) =>
@@ -209,6 +214,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (!IsRunning || !_match.RoundOpen) return;
         var combat = Rules() is { WarmupPeriod: false, FreezePeriod: false };
         var players = Utilities.GetPlayers().Where(player => Participant(player) && player.PawnIsAlive).ToArray();
+        if (combat) SampleBattle(players, now);
         _visuals.Expire(now);
         SyncVisualReservations();
         TickThirdBatch(players, combat, now);
@@ -222,8 +228,10 @@ public sealed partial class CaorenCupRandomPlugin
         }
         foreach (var player in players)
         {
+            // A preceding bleed, explosion or smoke tick may have killed this actor.
+            if (!player.IsValid || !player.PawnIsAlive ||
+                player.PlayerPawn.Value is not { IsValid: true, Health: > 0 } pawn) continue;
             var id = Id(player);
-            var pawn = player.PlayerPawn.Value!;
             var state = Passive(player);
             ApplyPawnAttributes(player);
             if (combat)
@@ -232,6 +240,8 @@ public sealed partial class CaorenCupRandomPlugin
                 TickReferenceGrenade(player, now);
                 ObserveReferencePosition(player, pawn, now);
                 TickReferenceSilence(player, pawn, now);
+                TickCombatState(player, now);
+                TickRocket(player, pawn, (float)elapsed);
             }
             // 当前服务器实测原版受击速度每秒恢复0.4，移速加成与此归一量分层保存。
             state.Tag = Math.Min(1, state.Tag + (float)elapsed * 0.4f);
@@ -261,16 +271,16 @@ public sealed partial class CaorenCupRandomPlugin
                     {
                         state.NextSmokeHeal = now + 1;
                         var level = _match.Level(id, "smoke_regen");
-                        var cap = level == 1 ? 30 : 45;
-                        var amount = Math.Min(level == 1 ? 3 : 5, Math.Min(
+                        var cap = RandomReferenceRules.Tier(level, 100, 200, 300);
+                        var amount = Math.Min(RandomReferenceRules.Tier(level, 15, 30, 50), Math.Min(
                             Math.Max(0, cap - _match.Usage(id, "smoke_regen").Used), Math.Max(0, pawn.MaxHealth - pawn.Health)));
-                        if (level > 0 && amount > 0) Effect(id, "smoke_regen", cap, 0, () => Heal(pawn, amount) > 0, amount);
+                        if (level > 0 && amount > 0) Effect(id, "smoke_regen", cap, 0, () => Heal(pawn, amount, "smoke_regen") > 0, amount);
                     }
                 }
                 else
                 {
                     state.NextSmokeHeal = 0;
-                    if (wasInSmoke) state.SmokeUntil = now + 4;
+                    if (wasInSmoke) state.SmokeUntil = now + 2;
                 }
             }
             ApplyMovement(player, state, knife, now);
@@ -296,21 +306,18 @@ public sealed partial class CaorenCupRandomPlugin
     private float MovementSpeed(CCSPlayerController player, PassiveState state, float baseline,
         bool knife, bool diagonal, bool sniper, double now, bool switchingToKnife = false)
     {
-        var pawn = player.PlayerPawn.Value!;
         var id = Id(player);
         var upgradedBase = RandomAttributes.UpgradedSpeed(baseline, _match.BaseLevels(id).Speed);
-        var speed = RandomAttributes.Speed(upgradedBase, _match.Level(id, RandomCatalog.Tank) > 0,
+        var extra = ReferenceOverdrivePhase(player) switch { 1 => 100, -1 => -60, _ => 0 };
+        extra += Legacy(id).Speed + (DuelBoosted(id, now) ? 80 : 0);
+        var diagonalLevel = diagonal ? _match.Level(id, "diagonal_speed") : 0;
+        var sniperLevel = sniper ? _match.Level(id, RandomCatalog.Sniper) : 0;
+        return RandomAttributes.Speed(upgradedBase, _match.Level(id, RandomCatalog.Tank) > 0,
             _match.Level(id, RandomCatalog.Light) > 0, _match.Growth(id, RandomCatalog.Light),
             _match.Level(id, "knife_sprint"), knife && (switchingToKnife || now < state.KnifeUntil),
             _match.Level(id, "smoke_haste"), state.InSmoke || now < state.SmokeUntil,
-            diagonal && _match.Level(id, "diagonal_speed") > 0, knife,
-            _match.Level(id, RandomCatalog.Ant) > 0,
-            sniper && _match.Level(id, RandomCatalog.Sniper) > 0,
-            knife && _knifeBoost.GetValueOrDefault(pawn.EntityHandle.Raw) > now &&
-            _match.Level(id, RandomCatalog.KnifeAccel) > 0, PartnersBoosted(id));
-        var extra = ReferenceOverdrivePhase(player) switch { 1 => 50, -1 => -40, _ => 0 };
-        return Math.Clamp(speed + extra, knife ? RandomAttributes.MinimumKnifeSpeed : 0,
-            RandomAttributes.MaximumWalkingSpeed);
+            diagonalLevel > 0, knife, _match.Level(id, RandomCatalog.Ant) > 0, sniperLevel > 0,
+            KnifeSpeedBonus(player, knife, now), PartnersBoosted(id), diagonalLevel, sniperLevel, extra);
     }
 
     private void NormalizeMovementForDamage(CCSPlayerController player)
@@ -343,8 +350,22 @@ public sealed partial class CaorenCupRandomPlugin
             var id = Id(player);
             var killed = player.Slot == killer.Slot;
             var damage = _directDamage.GetValueOrDefault((id, pawn));
-            if ((killed || damage >= 26) && _match.AddGrowth(id, RandomCatalog.Tank)) ApplyPawnAttributes(player);
-            if (killed || damage >= 41) _match.AddGrowth(id, RandomCatalog.Light);
+            if ((killed || damage >= 26) && _match.AddGrowth(id, RandomCatalog.Tank))
+            {
+                int before = player.PlayerPawn.Value?.Health ?? 0;
+                ApplyPawnAttributes(player);
+                if (Capturing)
+                {
+                    _match.MaxCombat(id, "layer", _match.Growth(id, RandomCatalog.Tank), RandomCatalog.Tank);
+                    _match.Combat(id, "healing", Math.Max(0, (player.PlayerPawn.Value?.Health ?? 0) - before), RandomCatalog.Tank);
+                }
+            }
+            if ((killed || damage >= 41) && _match.AddGrowth(id, RandomCatalog.Light))
+            {
+                ApplyPawnAttributes(player);
+                if (Capturing) _match.MaxCombat(id, "layer", _match.Growth(id, RandomCatalog.Light), RandomCatalog.Light);
+            }
+            _directDamage.Remove((id, pawn));
         }
     }
 

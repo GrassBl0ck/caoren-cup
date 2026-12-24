@@ -54,7 +54,7 @@ test('finishing a manual draft batch preserves the next captain choices', () => 
 test('manual phase advance records one unified checkpoint with its actor', () => {
     const session = createInitialSession();
     session.players.admin = { playerId: 'admin', name: 'Admin', role: 'Admin', isReady: false };
-    session.players.player = { playerId: 'player', name: 'Player', role: 'Player', isReady: false };
+    session.players.player = { playerId: 'player', name: 'Player', role: 'Player', isReady: false, lobbyReady: 'self', steamId: '76561198000000001' };
     session.playerOrder = ['admin', 'player'];
     setSession(session);
 

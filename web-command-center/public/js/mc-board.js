@@ -3,7 +3,7 @@
   var address = '';
   var target = document.getElementById('mc-message');
   var button = document.getElementById('copy-mc-address');
-  function message(text) { target.textContent = '[草人杯] ' + text; }
+  function message(text) { target.textContent = '[草台杯] ' + text; }
   fetch('/api/mc/info', { credentials: 'same-origin', cache: 'no-store' }).then(async function (response) {
     if (response.status === 401) { window.location.replace('/?next=mc'); return; }
     var data = await response.json();

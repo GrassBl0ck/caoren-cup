@@ -62,6 +62,14 @@ public sealed partial class ChaosPlugin
             var state = State(p);
             if (state.Frozen) return;
             state.Frozen = true;
+            if (info.Attacker.Value is { IsValid: true, DesignerName: "player" } source &&
+                source.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>() is { IsValid: true } enemy &&
+                enemy.TeamNum != p.TeamNum)
+            {
+                Credits.Honor.Freeze(enemy, p, Now, false);
+                if (Credits.Evidence.Row(enemy) is { } attackerRow && Credits.Evidence.Row(p) is { } frozen)
+                    Credits.Evidence.Ice(attackerRow, frozen, false, false);
+            }
             Lock(pawn, true);
             pawn.TakesDamage = true; // Teammate shots must reach the rescue hook.
             FreezeBody(p, pawn);
@@ -95,6 +103,12 @@ public sealed partial class ChaosPlugin
                 if (attacker is { PawnIsAlive: true } && attacker.TeamNum == p.TeamNum && attacker.Slot != p.Slot &&
                     info.Inflictor.Value?.DesignerName is not ("inferno" or "hegrenade_projectile" or "molotov_projectile" or "incgrenade_projectile"))
                 {
+                    if (Credits.Evidence.Row(attacker) is { } helperRow && Credits.Evidence.Row(p) is { } thawed)
+                    {
+                        bool last = !Players().Any(other => other.PawnIsAlive && other.TeamNum == attacker.TeamNum &&
+                            other.Slot != attacker.Slot && !State(other).Frozen);
+                        Credits.Evidence.Ice(helperRow, thawed, true, last);
+                    }
                     m.Frozen = false;
                     RemoveIce(p.EntityHandle.Raw);
                     Shatter(Position(p));
@@ -107,6 +121,7 @@ public sealed partial class ChaosPlugin
                     var helper = attacker.PlayerPawn.Value!;
                     Health(helper, Math.Min(100, helper.Health + 20));
                     State(attacker).Rescues++;
+                    Credits.Honor.Freeze(attacker, p, Now, true);
                     Notice(p, "已解冻 · 2 秒保护，攻击解除");
                     Notice(attacker, "救援成功 · 回复生命");
                     Console.WriteLine($"[草台杯] 冰封标本：槽位 {attacker.Slot} 解救 {p.Slot}。");
@@ -144,6 +159,7 @@ public sealed partial class ChaosPlugin
                 if (push.Length() > 900) push = Vec.Normalize(push) * 900;
                 push.Z = Math.Min(500, velocity.Z + 320 * force);
                 pawn.Teleport(null, null, push);
+                if (owner != null && owner.TeamNum != p.TeamNum) Credits.Evidence.Add(p, "controlled");
                 State(p).Until = Now + .5;
             }
         }

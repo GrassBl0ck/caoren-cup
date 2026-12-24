@@ -47,7 +47,8 @@ const errors = {
   admin_required: '请先以管理员身份进入房间。',
   server_response_unavailable: '服务器暂时没有返回房间信息。',
   match_server_unavailable: '比赛服暂不可用，请检查开服状态后重试。',
-  match_mode_unavailable: '该模式还未接入正式房间。',
+  match_mode_unavailable: '模式已切换或暂不可用，请重新选择。',
+  mode_busy: '上一条操作正在等待游戏服确认。',
   undercover_task_unread: '请先在当前阶段确认你的卧底任务。',
 };
 
@@ -111,6 +112,10 @@ desktop.onPlayerAction(request => {
     byId(current.id).click();
   } else publishPlayerAction();
 });
+function directWarmup(mode) {
+  return mode?.formal === false && mode.id !== 'duel';
+}
+
 function modeLabel(mode) {
   if (mode?.id === 'competitive' && mode.name === 'Competitive') return '竞技';
   return mode?.name;
@@ -194,7 +199,7 @@ function renderAccountAvatar(profile) {
   setVisible('guest-icon', !profile);
 }
 
-function seatCard(player, self) {
+function seatCard(player, self, warmup) {
   const seat = document.createElement('article');
   const name = String(player.name || '玩家');
   seat.className = 'seat';
@@ -209,7 +214,7 @@ function seatCard(player, self) {
   seat.append(identity);
   const seatState = room?.state?.matchRuntime?.readySeats?.find(item => item.seatId === player.playerId);
   let status = player.lobbyReady === 'forced' ? 'forced' : player.lobbyReady ? 'ready' : 'waiting';
-  if (room?.state?.phase !== 'Lobby') status = 'joined';
+  if (room?.state?.phase !== 'Lobby' || warmup) status = 'joined';
   if (player.isOnline === false) status = 'offline';
   if (seatState?.connected) {
     status = seatState.confirmed ? 'confirmed' : 'arrived';
@@ -223,7 +228,7 @@ function seatCard(player, self) {
   return seat;
 }
 
-function displayRosters(state, players, localPlayer) {
+function displayRosters(state, players, localPlayer, warmup) {
   const root = byId('rosters');
   root.replaceChildren();
   const hasTeams = state?.phase !== 'Lobby' && players.some(player => player.rosterTeam);
@@ -242,7 +247,7 @@ function displayRosters(state, players, localPlayer) {
     const group = textElement('div', '', label === '待选' ? 'team team-waiting' : 'team');
     if (label) group.append(textElement('h3', label, 'group-title'));
     const roster = textElement('div', '', 'group');
-    roster.append(...list.map(player => seatCard(player, player === localPlayer)));
+    roster.append(...list.map(player => seatCard(player, player === localPlayer, warmup)));
     group.append(roster);
     root.append(group);
   }
@@ -261,7 +266,9 @@ function render() {
   const canMatch = !!me && me.role === 'Player' && room.selectedSteamId === steam?.steamId;
   const forHost = scope !== 'player' && room?.hosting === true;
   const selectedModeId = state?.matchOptions?.gameModeId;
+  window.CaorenAtlas?.checkBindings(inRoom && canMatch ? selectedModeId : null, steam?.steamId);
   const currentMode = room?.modes?.find(mode => mode.id === selectedModeId);
+  const warmup = directWarmup(currentMode);
   document.body.classList.toggle('at-home', !inRoom);
   setVisible('phase', inRoom);
   setVisible('quick-play', !inRoom);
@@ -296,8 +303,22 @@ function render() {
       }));
       modeListSignature = signature;
     }
-    if (document.activeElement !== select) select.value = selectedModeId || '';
+    if (!busy) select.value = selectedModeId || '';
+    select.disabled = busy;
   }
+  const settings = byId('entertainment-settings');
+  settings.inert = busy;
+  window.CaorenSettings?.sync(settings, changeMode && currentMode?.available ? selectedModeId : null,
+    state?.matchOptions?.gameModeCvarOverrides, async cvarOverrides => {
+      if (busy || !room?.hosting || room.state.sessionId !== state.sessionId ||
+          room.state.phase !== 'Lobby' || room.state.matchOptions.gameModeId !== selectedModeId) return;
+      settings.inert = true;
+      byId('mode-choice').disabled = true;
+      byId('start').disabled = true;
+      const saved = await act('action', { action: 'configure-mode', modeId: selectedModeId, cvarOverrides });
+      if (saved && room?.state.sessionId === state.sessionId) feedback('玩法设置已保存。');
+      render();
+    }, state?.sessionId);
   const sides = { CT: '防守方（CT）', T: '进攻方（T）' };
   const firstSide = state?.selectedSide;
   const otherSide = firstSide === 'CT' ? 'T' : 'CT';
@@ -319,8 +340,8 @@ function render() {
     readinessMeter.replaceChildren(...participants.map(() => document.createElement('span')));
   }
   Array.from(readinessMeter.children).forEach((segment, index) => segment.classList.toggle('filled', index < readyCount));
-  setVisible('lobby-readiness', waiting && participants.length > 0);
-  displayRosters(state, participants, me);
+  setVisible('lobby-readiness', waiting && !warmup && participants.length > 0);
+  displayRosters(state, participants, me, warmup);
 
   let title = '';
   let description = '';
@@ -385,16 +406,17 @@ function render() {
   setVisible('updates', !!account);
   setVisible('player-view', !!me);
   byId('player-view').disabled = !me;
-  setVisible('ready', waiting && canMatch && activeSteamBound);
+  setVisible('ready', waiting && !warmup && canMatch && activeSteamBound);
   setVisible('leave-player', canLeave);
   byId('leave-player').disabled = busy;
   const readyButton = byId('ready');
   readyButton.title = me?.lobbyReady ? '暂时离开时可以取消准备，仍保留名额。' : '确认你可以参加这场比赛。';
   readyButton.textContent = me?.lobbyReady ? '取消准备' : '准备';
   readyButton.setAttribute('aria-pressed', String(!!me?.lobbyReady));
-  setVisible('force', waiting && forHost && readyCount < participants.length);
+  setVisible('force', waiting && !warmup && forHost && readyCount < participants.length);
   setVisible('start', waiting && forHost);
-  byId('start').disabled = busy || !participants.length || readyCount < participants.length;
+  byId('start').textContent = warmup ? '开始热身' : '开始分队';
+  byId('start').disabled = busy || !currentMode?.available || (!warmup && (!participants.length || readyCount < participants.length));
   setVisible('phase-page', !!state && !waiting && (forHost || !!me));
   const nextLabel = { roll: '去掷点', draft: '去选人', map: '去选地图', side: '去选边',
     'ability-ban': '去禁用职业', 'ability-draft': '去选职业' };
@@ -446,6 +468,7 @@ function render() {
     isPlayer: canMatch,
     isReady: !!me?.lobbyReady,
     waitingFor: participants.length - readyCount,
+    directWarmup: warmup,
     canStart: !byId('start').hidden && !byId('start').disabled,
     canOpenServer: !byId('open-server').hidden,
     needsSide: state?.phase === 'PreGameSetup' && seat?.connected && !seat.onExpectedSide,
@@ -713,7 +736,7 @@ async function act(operation, body) {
     if (!reply.body.success) {
       const fallback = operation === 'join' ? '暂时没能加入，请核对 Steam 账号后重试。'
         : '房间没有确认这次操作，请查看最新状态后重试。';
-      feedback(errors[reply.body.error] || fallback);
+      feedback(reply.body.error === 'mode_failed' ? reply.body.message || fallback : errors[reply.body.error] || fallback);
       return;
     }
     return reply.body;
@@ -1398,8 +1421,19 @@ byId('leave-confirm').onclick = async () => {
   } catch { if (epoch === viewEpoch) feedback('退出失败，请重试。'); }
   finally { busy = false; await refresh(); render(); }
 };
-byId('start').onclick = () => act('action', { action: 'start' });
-byId('mode-choice').onchange = event => act('action', { action: 'change-mode', modeId: event.target.value });
+byId('start').onclick = () => {
+  const modeId = room.state.matchOptions.gameModeId;
+  const mode = room.modes.find(item => item.id === modeId);
+  if (!mode?.available || byId('mode-choice').value !== modeId) return;
+  return act('action', { action: directWarmup(mode) ? 'warmup' : 'start', modeId });
+};
+byId('mode-choice').onchange = async event => {
+  const select = event.target;
+  select.disabled = true;
+  byId('start').disabled = true;
+  await act('action', { action: 'change-mode', modeId: select.value });
+  render();
+};
 byId('open-server').onclick = () => act('action', { action: 'open-server' });
 byId('game-ready').onclick = async () => {
   if (!await act('action', { action: 'game-ready' })) return;

@@ -29,8 +29,8 @@ import { EmailAuthError, EmailCodeService, EmailCodePurpose } from './email-code
 import { normalizeEmail } from './email-address';
 import { isRegularArchiveDemo, listFormalArchives, readFormalArchive } from '../formal-server-lifecycle';
 import { registerSteamBindingRoutes } from './steam-binding-routes';
-import { registerDesktopRoomRoutes } from './desktop-room-routes';
-import { webPlayersEnabled } from '../web-player-access';
+import { registerDesktopRoomRoutes, type DesktopRoomDependencies } from './desktop-room-routes';
+import { desktopVersion, webPlayersEnabled } from '../web-player-access';
 
 
 // This chooses the session's interface. Hosting also requires a configured admin account and verified Steam identity.
@@ -58,13 +58,7 @@ export interface IdentityAuthRouteDependencies {
     onAccountErased?: (identityId: string) => void | Promise<void>;
     onPlayerCenterMatchLeft?: (identityId: string, membershipId: string) => void | Promise<void>;
     consumeGameLoginTicket?: (code: unknown, purpose?: 'bind' | 'login') => { steamId: string; name: string; purpose?: 'bind' | 'login' } | undefined;
-    desktopRoomActions?: {
-        quickPlay?: import('../quick-play').QuickPlayAccess;
-        hasMatchSocket?: (playerId: string) => boolean;
-        publish: () => void;
-        start: (host: import('../types').Player) => boolean;
-        changeMode: (modeId: import('../types').GameModeId) => void;
-    };
+    desktopRoomActions?: Pick<DesktopRoomDependencies, 'quickPlay' | 'hasMatchSocket' | 'publish' | 'start' | 'changeMode' | 'warmup' | 'modeBusy'>;
     emailCodes?: EmailCodeService;
     onDesktopAuthAudit?: (event: {
         action: 'account_login' | 'device_login' | 'rotation_confirm' | 'logout';
@@ -526,7 +520,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
             return res.status(409).json({ success: false, error: 'match_not_waiting' });
         }
         const joined = await service.joinPlayerCenterMatch(centerSession.identityId, activeSession.sessionId,
-            !activeSession.desktopFormalRoom && allowsPendingBinding(activeSession));
+            false);
         if (!joined.ok) {
             const status = joined.reason === 'blocked_for_session' ? 403 : joined.reason === 'nickname_in_use' ? 409 : joined.reason === 'game_binding_required' ? 409 : 401;
             return res.status(status).json({ success: false, error: joined.reason });
@@ -546,7 +540,7 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         const steamId: unknown = req.body?.steamId;
         const room = getActiveSession();
         const host = Object.values(room.players).find(player => player.role === 'Admin' && player.identityId === centerSession.identityId);
-        if (centerSession.playerOnly || !room.desktopFormalRoom || !host || !identity || typeof steamId !== 'string' ||
+        if (centerSession.playerOnly || !desktopVersion(req.headers) || !host || !identity || typeof steamId !== 'string' ||
             host.steamId !== steamId || !desktopRoomAdmins.allows(centerSession.identityId, service) ||
             !canPlay(identity, steamId)) {
             return res.status(403).json({ success: false, error: 'admin_required' });

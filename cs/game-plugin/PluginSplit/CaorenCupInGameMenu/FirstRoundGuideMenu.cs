@@ -43,26 +43,20 @@ public sealed partial class CaorenCupInGameMenuPlugin
                     new("天降 C4", "留意事件提示。看到「天降 C4」时，双方都要离开预警区域。", Heading: "其他帮助")
                 ], ScrollHint: "↓ 事件提示见下方"),
             ["chaos"] = new("规则轮盘",
-                "每次轮换时，轮盘会自动抽取一组规则，对双方同时生效。先看这次改了什么，再决定怎么打。",
+                "先看本轮目标，再决定怎么打。双方使用同一套玩法，额外搭配最多三条小修改。",
                 [
-                    new("本回合规则", "认真阅读规则，确认本回合的玩法。剩下的，爽就行了！", Heading: "你的目标和注意事项"),
-                    new("/chaosinfo", "卡面只写摘要，聊天里会公布细节。没看清或想核对数值，揭晓后输入这条指令回看整组。", Heading: "其他帮助")
-                ]),
+                    new("看上方", "爆破按原目标；限时赛看本轮击杀或积分。狂欢结束会全员归位，再打爆破。", Heading: "你的目标和注意事项"),
+                    new("看下方", "阵营图标两侧是个人状态，左下是小修改。中上方的预警优先处理。"),
+                    new("/chaosinfo", "揭晓后查看完整规则。输入 /atlas 可自由查阅全部玩法。", Heading: "其他帮助")
+                ], "按住 HUD 查看规则，松开返回；技能键按自己的客户端设置。"),
             ["random"] = new("随机乱斗",
-                "比赛打满 24 回合。每回合开始时打开选牌页面，用强化券购买适合自己的卡牌，再和其他玩家展开对抗。",
+                "冻结时点击整张卡购买。每回合强化累积，换边也保留。解冻后只可查看或发动技能。",
                 [
-                    new("每回合最多选两张", "同名牌本回合限选一次，侧栏的基础属性升级不占购买次数。"),
-                    new("每回合发 4 券", "击杀敌人 +2，阵亡、助攻、下包、拆包各 +1。每回合表现奖励最多再拿 4 券。", Heading: "强化券的获取"),
-                    new("锁牌和重抽", "品质从 D、C、B、A 到 S，按标价购买。可以免费锁一张牌，重抽时保留。"),
-                    new("下回合重置价格", "重抽依次花 0、1、2…券。每换 1 券依次花 $500、$1000、$1500…。"),
-                    new("距离", "没有加减速时，持刀在平地直走 1 秒约 250 单位。", Heading: "数值和机制规范"),
-                    new("百分比", "先算基础属性升级，再用升级后的基础值算百分比加成，牌面另有说明的除外。"),
-                    new("联动", "一个强化可以触发另一个，但要满足后者的条件和牌面限制。效果不会无限循环，牌面写明的限次连锁照常生效。"),
-                    new("/randombuffs、/cm", "打开选牌。三个主动键在客户端「账户中心 → 游戏键位」分别设置，实战看屏幕提示。", Heading: "按键和指令"),
-                    new("/rbkeys", "查自己的主动技能按键。"),
-                    new("/rbcast 2", "发动第 2 个技能，也可以输入 /rbskill 加技能名。")
-                ], "第四张主动牌：点旧牌就替换它，沿用原键；点新牌则取消购买。",
-                ScrollHint: "↓ 向下滚动查看按键和指令"),
+                    new("赚强化券", "直接击杀 +2，被敌方击杀、助攻、安包或拆包各 +1。实际余额和表现上限看左下角。", Heading: "强化券的获取"),
+                    new("买牌与升级", "再买同名牌即可升级。定向回合在「我的构筑」中点亮的卡可直接升级。", Heading: "数值和机制规范"),
+                    new("/randombuffs、/cm", "打开商店或查看构筑。输入 /atlas 可查图鉴，不花券。", Heading: "按键和指令"),
+                    new("/rbkeys", "查看三个主动技能键。")
+                ], "技能最多三个。第四张主动牌需选择替换或放弃；键位可在客户端「账户中心 → 游戏键位」设置。"),
             ["ability"] = new("异能模式",
                 "各职业分工不同。被动技能满足条件就生效，主动技能攒够充能后手动释放。",
                 [
@@ -101,6 +95,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private readonly Dictionary<ulong, GuideWindow> _openFirstGuides = [];
     private bool _helpAlias;
     private float _nextFirstGuideUpdate;
+    private bool _resumeDraft;
+    private static bool DraftOnHold => CaorenCupFirstRoundGuideAccess.TryGet()?.HoldsRoundPresentation("random") == true;
 
     private bool FirstRoundGuideOwnsInput(CCSPlayerController player) => _openFirstGuides.ContainsKey(player.SteamID);
 
@@ -109,7 +105,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void RegisterFirstRoundGuideMenu()
     {
-        AddCommand("css_cchelp", "重看本局玩法指引", OnGuideCommand);
+        AddCommand("css_cchelp", "重看本局玩法指引；/cchelp reset 重置当前模式", OnGuideCommand);
+        RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            Server.NextFrame(NotifyLateReaders);
+            return HookResult.Continue;
+        });
         RegisterListener<Listeners.OnMapStart>(_ => _nextFirstGuideUpdate = 0);
         RegisterListener<Listeners.OnMapEnd>(ClearFirstGuides);
     }
@@ -119,6 +120,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (Server.CurrentTime < _nextFirstGuideUpdate) return;
         _nextFirstGuideUpdate = Server.CurrentTime + .1f;
         RefreshFirstGuides();
+        if (_resumeDraft && !DraftOnHold)
+        {
+            _resumeDraft = false;
+            OpenRoundRandomMenus();
+        }
     }
 
     private void RegisterGuideHelpAlias()
@@ -154,6 +160,19 @@ public sealed partial class CaorenCupInGameMenuPlugin
             CaorenCupChat.Reply(player, "当前模式没有赛前指引。用 /helpall 查看指令。");
             return;
         }
+        if (command.ArgCount == 2 && command.GetArg(1).Equals("reset", StringComparison.OrdinalIgnoreCase) &&
+            mode is "random" or "chaos")
+        {
+            try
+            {
+                if (CaorenCupPreferencesAccess.TryGet() is not IGuidePreferences settings) return;
+                settings.ResetGuide(player.SteamID, mode);
+                CaorenCupChat.Reply(player, "已重置本模式指引。下一场首次参与时重新显示。");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { CaorenCupChat.Reply(player, "指引记录未能保存，请稍后重试。"); }
+            return;
+        }
         if (FirstRoundGuideOwnsInput(player) && _firstGuideSurface.IsAlive) return;
         var sid = player.SteamID.ToString();
         if (IsVoteDraftAwaitingInput(sid) || _chatRelays.ContainsKey(sid))
@@ -181,6 +200,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
                     if (!_firstGuideSurface.IsAlive) ShowGuide(player, current);
                     continue;
                 }
+                if (open && !current.IsReplay && current.ModeId == mode)
+                    GuideTips.Remember(player, current.ModeId, "start");
                 CloseFirstGuide(player.SteamID, player);
                 continue;
             }
@@ -195,6 +216,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (!_enabled || !FirstRoundGuideCopy.TryGetValue(window.ModeId, out var copy)) return false;
         _firstGuideSurface.EnsureEntity();
         if (!_firstGuideSurface.IsAlive) return false;
+        CloseAtlas(player);
         ForgetCombat(player);
         ClosePersonalMenu(player);
         CloseVotePage(player);
@@ -212,7 +234,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
             if (line.Heading is not null)
                 _firstGuideSurface.SetVariable(player, $"guide_heading_{i}", line.Heading);
             _firstGuideSurface.SetVariable(player, $"guide_key_{i}", line.Key);
-            _firstGuideSurface.SetVariable(player, $"guide_text_{i}", line.Text);
+            var text = line.Key == "/rbkeys" ? GuideTips.Keys(RandomSkillKeyDirectory.Read(player.SteamID)) : line.Text;
+            _firstGuideSurface.SetVariable(player, $"guide_text_{i}", text);
         }
         bool undercover = window.ModeId.Equals("undercover", StringComparison.OrdinalIgnoreCase);
         _firstGuideSurface.SetClass(player, "guide_score_header", "Hidden", !undercover);
@@ -242,8 +265,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (!_openFirstGuides.TryGetValue(player.SteamID, out var window) ||
             !window.Confirm(player.SteamID, CaorenCupFirstRoundGuideAccess.TryGet())) return;
+        if (!window.IsReplay) GuideTips.Remember(player, window.ModeId, "start");
         CloseFirstGuide(player.SteamID, player);
-        if (window.ModeId == "random" && (!window.IsReplay || window.ReturnToDraft))
+        if (window.ModeId == "random" && window.ReturnToDraft && window.IsReplay)
             OpenRoundRandomMenus(player);
     }
 
@@ -256,6 +280,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void ClearFirstGuides()
     {
+        _resumeDraft = false;
+        _nextFeatureTip.Clear();
         _openFirstGuides.Clear();
         _firstGuideSurface.RemoveEntity();
     }

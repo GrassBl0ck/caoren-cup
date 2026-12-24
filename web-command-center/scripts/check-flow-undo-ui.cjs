@@ -15,7 +15,6 @@ for (const id of [
   'flow-undo-reason',
   'flow-undo-btn',
   'advance-phase-btn',
-  'flow-audio-cue-btn',
 ]) {
   if (!html.includes(`id="${id}"`)) throw new Error(`missing flow undo UI id: ${id}`);
 }
@@ -23,11 +22,8 @@ for (const id of [
 const safetyBarStart = html.indexOf('id="flow-undo-safety-bar"');
 const safetyBarEnd = html.indexOf('</section>', safetyBarStart);
 const advanceButton = html.indexOf('id="advance-phase-btn"');
-const audioCueButton = html.indexOf('id="flow-audio-cue-btn"');
-for (const [label, buttonIndex] of [['advance phase', advanceButton], ['audio cue', audioCueButton]]) {
-  if (buttonIndex < safetyBarStart || buttonIndex > safetyBarEnd) {
-    throw new Error(`${label} button must live in the persistent flow bar`);
-  }
+if (advanceButton < safetyBarStart || advanceButton > safetyBarEnd) {
+  throw new Error('advance button must live in the persistent flow bar');
 }
 
 for (const removedToken of [
@@ -35,6 +31,14 @@ for (const removedToken of [
   'id="admin-tab-flow"',
   'id="flow-undo-inline-btn"',
   '进入流程控制',
+  'flow-audio-cue-btn',
+  'caoren-audio-controller',
+  'id="team-lock-panel"',
+  'data-admin-view="mods"',
+  'id="match-option-caoren"',
+  'id="game-mode-warmup-seconds"',
+  'test-bots',
+  'id="overview-phase"',
   '标准比赛控制器',
   'id="match-option-controller"',
 ]) {
@@ -43,11 +47,9 @@ for (const removedToken of [
 
 const setupStart = html.indexOf('id="admin-tab-setup"');
 const tasksStart = html.indexOf('id="admin-tab-tasks"');
-for (const setupToken of ['id="team-lock-panel"', 'class="admin-danger-zone"']) {
-  const tokenIndex = html.indexOf(setupToken);
-  if (tokenIndex < setupStart || tokenIndex > tasksStart) {
-    throw new Error(`match setup must contain ${setupToken}`);
-  }
+const dangerZone = html.indexOf('class="admin-danger-zone"');
+if (dangerZone < setupStart || dangerZone > tasksStart) {
+  throw new Error('match setup must contain the game termination action');
 }
 
 if (!html.includes('id="admin-undercover-task-visibility"')) {
@@ -72,7 +74,7 @@ for (const token of [
   '当前阶段之后产生的流程操作将被丢弃',
   '进入正式比赛后将无法撤销赛前流程',
   "document.querySelectorAll('[data-flow-undo-action]')",
-  "const ADMIN_VIEWS = ['overview', 'access', 'setup', 'announcement', 'tasks', 'mods'];",
+  "const ADMIN_VIEWS = ['overview', 'access', 'setup', 'announcement', 'tasks'];",
   'function confirmTaskTemplateReplacement()',
   '所有卧底的任务会立即重新生成',
   '任务进度、操作记录和确认状态会被清空',
@@ -80,7 +82,7 @@ for (const token of [
   if (!js.includes(token)) throw new Error(`missing flow undo browser behavior: ${token}`);
 }
 
-for (const selector of ['.flow-undo-safety-bar', '.flow-undo-summary', '.flow-phase-grid', '.flow-undo-actions', '#advance-phase-btn', '#flow-audio-cue-btn']) {
+for (const selector of ['.flow-undo-safety-bar', '.flow-undo-summary', '.flow-phase-grid', '.flow-undo-actions', '#advance-phase-btn']) {
   if (!css.includes(selector)) throw new Error(`missing flow undo style: ${selector}`);
 }
 

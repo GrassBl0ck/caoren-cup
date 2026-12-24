@@ -37,7 +37,7 @@ mp_warmup_end
 ```
 
 - 未再把 `grass/default.cfg` 当作所有模式的直接配置。
-- 未使用 MatchZy 的 `warmup.cfg`、`live.cfg`、`sleep.cfg` 或 `prac.cfg` 作为 Gamemode 配置。
+- 未使用旧版比赛插件的 `warmup.cfg`、`live.cfg`、`sleep.cfg` 或 `prac.cfg` 作为 Gamemode 配置。
 
 ### 2. 模式时间和回合参数
 
@@ -58,12 +58,9 @@ Duel 默认阶段回合数仍为：
 手枪 8 + 步枪 16 + 狙击 12 = 36 回合
 ```
 
-### 3. MatchZy 边界
+### 3. 旧比赛插件边界（历史记录）
 
-- 正式模式代码不再执行 `css_exitprac`、`.ready`、`.start` 或 `css_sleep`。
-- MatchZy 仍保留用于 `/prac` 和 `/sleep`。
-- 服务器配置增加了 `matchzy_autostart_mode 0`，并尝试了启动参数和 Core 延迟保护。
-- 当前安装的 MatchZy 0.8.15 仍存在启动时序竞态：启动时偶尔先打印一次 `AutoStart autoStartMode: 1` 和 `StartWarmup`，随后读取配置切到 `autoStartMode: 0` 和 Sleep。根据用户授权，本夜接受这一极短启动窗口，正式模式本身不再调用 MatchZy 比赛逻辑。
+当时正式模式已停止调用外部比赛逻辑，仅保留练习和自动开赛保护；这些兼容逻辑已在 2.9 移除。
 
 ### 4. Practice/Sleep 模式锁
 
@@ -142,7 +139,7 @@ CS2 进程正常
 
 测试结果：
 
-1. `/prac` 成功进入 MatchZy Practice；
+1. `/prac` 成功进入旧版比赛插件 Practice；
 2. Practice 中执行 `/gamemode competitive` 被拒绝，并提示先使用 `/sleep`；
 3. Practice 中执行 `/duel start` 被拒绝；
 4. `/sleep` 成功回到非 Practice 状态；
@@ -164,7 +161,7 @@ mp_warmup_pausetimer = 0
 
 以下事项没有阻塞本夜测试，因此没有等待用户拍板：
 
-1. MatchZy 0.8.15 启动时短暂 `autoStartMode: 1` 的竞态仍存在。当前已接受为极短启动窗口；如果以后要求完全没有 MatchZy 启动日志，需要替换/修补 MatchZy，或建立更严格的插件加载隔离方案。
+1. 当时旧比赛插件启动时存在短暂的自动开赛竞态。
 2. `grass/default.cfg` 保持不变；新的模式 CFG 已独立建立。未来如果增加模式，只新增对应的 `default_<mode>.cfg`，不使用模糊的 `all` 配置代替。
 3. 通用 CFG 目前只放经过筛选的公共 CVar，没有把 `grass/default.cfg` 中大量 `alias` 和 `echo` 命令复制进去。
 4. Ability、Undercover、Unbalanced 已有配置文件骨架，但完整玩法 DLL 尚未实现。

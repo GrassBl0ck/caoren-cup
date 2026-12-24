@@ -209,11 +209,3 @@ export const applyMatchRuntimeHeartbeat = (
         session.matchRestorePoints = clone(payload.restorePoints.slice(0, 64));
     return { snapshotApplied, eventsApplied };
 };
-
-export const shouldTreatRoundStartAsLegacyMatchzy = (
-    session: GameSession,
-    eventType: string,
-): boolean => eventType === 'round_start'
-    && session.matchOptions?.matchMode !== 'duel'
-    && session.matchOptions?.matchController === 'matchzy'
-    && !isBridgeMatchRuntimeEnabled(session);

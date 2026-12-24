@@ -29,7 +29,7 @@ addons/counterstrikesharp/
 └─ gamedata/weaponpaints.json
 ```
 
-v1.10 清单包含 13 个可从仓库构建的主插件。CS2Snake 的公开分发来源和许可尚待核对，列为外部组件；不能从生产目录复制二进制补进公开包。MetaMod、CounterStrikeSharp、MatchZy 和 MAM 不随包自动安装。
+v1.10 清单包含 13 个可从仓库构建的主插件。CS2Snake 的公开分发来源和许可尚待核对，列为外部组件；不能从生产目录复制二进制补进公开包。MetaMod、CounterStrikeSharp 和 MAM 不随包自动安装。
 
 共享契约不是运行插件，只保留一份。插件目录与主 DLL 名称对应；每个包记录相对路径、大小和 SHA-256，示例预设放 `examples/`。
 

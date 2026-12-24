@@ -4,9 +4,14 @@ namespace CaorenCup.Effects;
 
 internal static class EffectAssets
 {
-    // Five combat cues. The placement guide is private to its builder.
+    // Per-pawn primary cues are mutually exclusive; the wall guide remains private.
     private static readonly Dictionary<(string Key, string State), string> Names = new()
     {
+        [("primary", "ram")] = "ram",
+        [("primary", "jet")] = "jet",
+        [("primary", "drain")] = "drain",
+        [("primary", "surge")] = "surge",
+        [("primary", "shield")] = "shield",
         [("black_hole", "vortex")] = "vortex",
         [("quick_scrape", "up")] = "up",
         [("M18", "up")] = "up",

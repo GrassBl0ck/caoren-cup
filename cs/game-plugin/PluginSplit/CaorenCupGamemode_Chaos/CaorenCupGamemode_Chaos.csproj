@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
     <ProjectReference Include="../CaorenCupContracts/CaorenCupContracts.csproj" />
+    <EmbeddedResource Include="chaos-rules.json" LogicalName="CaorenCup.Chaos.Rules" />
     <Content Include="chaos-pool.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

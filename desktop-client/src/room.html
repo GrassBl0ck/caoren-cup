@@ -6,7 +6,13 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
   <title>草台杯 CS</title>
   <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="atlas.css">
   <script defer src="room-welcome.js"></script>
+  <link rel="stylesheet" href="entertainment-settings.css">
+  <script defer src="entertainment-catalog.js"></script>
+  <script defer src="atlas-images.js"></script>
+  <script defer src="atlas.js"></script>
+  <script defer src="entertainment-settings.js"></script>
   <script defer src="room.js"></script>
   <script defer src="room-keybinds.js"></script>
   <script defer src="room-resources.js"></script>
@@ -59,6 +65,7 @@
       <button id="quick-switch" type="button" role="switch" aria-checked="false" hidden disabled>
         开放直连<span class="switch-track" aria-hidden="true"></span>
       </button>
+      <button id="atlas-open" type="button" class="guide-link">娱乐图鉴</button>
       <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">地图资源</button>
       <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
       <button id="account-toggle" class="bar-icon" type="button" aria-label="账户中心" title="账户中心" popovertarget="account-menu">
@@ -96,6 +103,7 @@
       <img src="room-banner.jpg" class="art" alt="">
       <div>
         <h1 id="phase" hidden></h1>
+        <div id="atlas-bind-tip" hidden>三个主动技能键都未绑定。<button id="atlas-bind" type="button">设置键位</button><button id="atlas-dismiss" type="button">跳过</button></div>
         <button id="server-activity-guide" class="server-activity-guide" type="button" title="查看服务器当前玩法" hidden></button>
         <p id="next-step" role="status"></p>
         <div class="match-action" id="match-action" hidden>
@@ -157,6 +165,7 @@
             <div id="lobby-readiness-meter" role="progressbar" aria-label="房间准备进度" aria-valuemin="0"></div>
           </div>
           <label id="mode-edit" hidden>比赛模式<select id="mode-choice"></select></label>
+          <div id="entertainment-settings" hidden></div>
           <p id="match-details" hidden></p>
           <div class="actions">
             <button id="join-host" type="button" hidden>以管理员身份进入</button>
@@ -176,6 +185,29 @@
       </section>
     </div>
   </main>
+  <dialog id="atlas" aria-labelledby="atlas-title">
+    <header class="atlas-head">
+      <h2 id="atlas-title">娱乐图鉴</h2>
+      <nav aria-label="图鉴类别">
+        <button type="button" data-atlas="cards">随机强化</button>
+        <button type="button" data-atlas="games">完整玩法</button>
+        <button type="button" data-atlas="modifiers">小修改</button>
+      </nav>
+      <button id="atlas-close" type="button" aria-label="关闭图鉴">关闭</button>
+    </header>
+    <div class="atlas-body">
+      <section class="atlas-index">
+        <input type="search" aria-label="搜索当前名称或效果" placeholder="搜索当前名称或效果" id="atlas-search" maxlength="80">
+        <div class="atlas-filters">
+          <select id="atlas-grade" aria-label="品质"><option value="">全部品质</option><option value="B">蓝色</option><option value="A">紫色</option><option value="S">金色</option></select>
+          <select id="atlas-type" aria-label="类型"></select>
+          <span id="atlas-count" aria-live="polite"></span>
+        </div>
+        <div id="atlas-items" role="group" aria-label="图鉴条目"></div>
+      </section>
+      <article id="atlas-entry" tabindex="-1"></article>
+    </div>
+  </dialog>
   <dialog id="resources-dialog" aria-labelledby="resources-title">
     <header class="sheet-heading sheet-heading-actions">
       <h2 id="resources-title">工坊地图</h2>

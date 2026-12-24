@@ -11,16 +11,11 @@ namespace CaorenCup.Gamemodes.Random;
 
 public sealed partial class CaorenCupRandomPlugin
 {
-    private sealed class BloodGrenade(string owner, uint pawn, int level)
+    private sealed record BloodGrenade(string Owner, uint Pawn, int Level)
     {
-        public readonly string Owner = owner;
-        public readonly uint Pawn = pawn;
-        public readonly int Level = level;
-        public int Total;
-        public bool Resolved;
+        public BloodThrow Damage { get; } = new(Level);
     }
 
-    private sealed record BloodRecovery(int Amount, float Next, int Remaining);
     private sealed record Opening(bool DealtFirst, float Until);
     private sealed class BlackHoleState(CCSPlayerPawn pawn, byte side, float expires)
     {
@@ -29,15 +24,15 @@ public sealed partial class CaorenCupRandomPlugin
         public readonly MoveType_t ActualMoveType = pawn.ActualMoveType;
         public readonly byte Side = side;
         public readonly bool DuckOverride = pawn.MovementServices!.As<CCSPlayer_MovementServices>().DuckOverride;
+        public readonly float LethalAt = expires - 38;
         public float Expires = expires;
         public int Kills;
     }
 
     private readonly Dictionary<uint, (float When, BloodGrenade Grenade)> _bloodThrows = new();
     private readonly Dictionary<uint, BloodGrenade> _bloodGrenades = new();
-    private readonly Dictionary<uint, BloodRecovery> _bloodRecovery = new();
     private readonly Dictionary<uint, int> _knifeContact = new();
-    private readonly Dictionary<uint, float> _knifeBoost = new();
+    private readonly Dictionary<uint, (float Until, int Stacks)> _knifeBoost = new();
     private readonly Dictionary<string, Opening> _openings = new(StringComparer.Ordinal);
     private readonly Dictionary<uint, BlackHoleState> _blackHoles = new();
     private readonly HashSet<uint> _blackHoleExecutions = [];
@@ -117,7 +112,8 @@ public sealed partial class CaorenCupRandomPlugin
     private void PayForBloodGrenade(CCSPlayerController player)
     {
         var level = _match.Level(Id(player), RandomCatalog.BloodHe);
-        if (level == 0 || player.PlayerPawn.Value is not { } pawn) return;
+        if (level == 0 || player.PlayerPawn.Value is not { } pawn ||
+            !_match.TryUse(Id(player), RandomCatalog.BloodHe, 3, 0, Server.CurrentTime)) return;
         var cost = RandomSecondBatchRules.BloodHe(level).Cost;
         pawn.Health = Math.Max(1, pawn.Health - cost);
         Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
@@ -135,30 +131,41 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void RecordBloodGrenadeDamage(CCSPlayerController owner, CTakeDamageInfo damage, int actual)
     {
-        if (!_bloodGrenades.TryGetValue(damage.Inflictor.Raw, out var grenade) || grenade.Resolved ||
+        if (!_bloodGrenades.TryGetValue(damage.Inflictor.Raw, out var grenade) ||
             grenade.Owner != Id(owner) || !owner.PawnIsAlive || owner.PlayerPawn.Raw != grenade.Pawn ||
             _match.Level(grenade.Owner, RandomCatalog.BloodHe) == 0) return;
-        var (cost, amount) = RandomSecondBatchRules.BloodHe(grenade.Level);
-        grenade.Total += actual;
-        if (grenade.Total <= cost) return;
-        grenade.Resolved = true;
-        _bloodRecovery[grenade.Pawn] = new(amount, Server.CurrentTime + 1, 10);
+        var gain = grenade.Damage.Add(actual);
+        if (gain > 0 && owner.PlayerPawn.Value is { Health: > 0 } pawn) Heal(pawn, gain, RandomCatalog.BloodHe);
     }
 
     private void ObserveKnifeSwing(CCSPlayerController player)
     {
         if (_match.Level(Id(player), RandomCatalog.KnifeAccel) == 0 ||
             (player.Buttons & (PlayerButtons.Attack | PlayerButtons.Attack2)) != PlayerButtons.Attack) return;
-        var round = _match.Round;
+        var round = _match.RoundId;
         var tick = Server.TickCount;
         var handle = player.PlayerPawn.Raw;
         Server.NextFrame(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid || !player.PawnIsAlive ||
+            if (!IsRunning || !_match.RoundOpen || _match.RoundId != round || !player.IsValid || !player.PawnIsAlive ||
                 player.PlayerPawn.Raw != handle || _knifeContact.GetValueOrDefault(handle, int.MinValue) >= tick ||
                 _match.Level(Id(player), RandomCatalog.KnifeAccel) == 0) return;
-            _knifeBoost[handle] = Server.CurrentTime + 5;
+            var prior = _knifeBoost.GetValueOrDefault(handle);
+            var now = Server.CurrentTime;
+            _knifeBoost[handle] = (now + 3, now < prior.Until ? Math.Min(5, prior.Stacks + 1) : 1);
         });
+    }
+
+    private int KnifeSpeedBonus(CCSPlayerController player, bool knife, double now)
+    {
+        var raw = player.PlayerPawn.Raw;
+        if (!_knifeBoost.TryGetValue(raw, out var boost)) return 0;
+        if (!knife || now >= boost.Until)
+        {
+            _knifeBoost.Remove(raw);
+            return 0;
+        }
+        return boost.Stacks * RandomReferenceRules.Tier(_match.Level(Id(player), RandomCatalog.KnifeAccel), 30, 50, 80);
     }
 
     private float OpeningDamage(string id, bool outgoing) =>
@@ -178,38 +185,40 @@ public sealed partial class CaorenCupRandomPlugin
         var handle = new CHandle<CCSPlayerPawn>(target.EntityHandle.Raw);
         var sourceHandle = new CHandle<CCSPlayerPawn>(source.EntityHandle.Raw);
         var visualRound = _visuals.Round;
-        var round = _match.Round;
+        var round = _match.RoundId;
         // Apply after the engine's damage and tagging updates.
         Server.NextWorldUpdate(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round ||
+            if (!IsRunning || !_match.RoundOpen || _match.RoundId != round ||
                 handle.Value is not { IsValid: true, Health: > 0 } victim || victim.MoveType == MoveType_t.MOVETYPE_NONE ||
                 sourceHandle.Value is not { IsValid: true } attacker || Controller(attacker) is not { } owner ||
                 _match.Level(Id(owner), RandomCatalog.QuickScrape) == 0) return;
+            if (!_knockups.TryGetValue(handle.Raw, out var window))
+                _knockups[handle.Raw] = window = new();
+            if (!window.Available(Server.CurrentTime)) return;
             var before = SnapshotReferencePosition(victim.AbsVelocity);
             if (CaorenCupPlayerMovement.Knockback(victim, attacker, 100, 165, 0.5f, 240, retainUpward: true) &&
-                visualRound == _visuals.Round && Distance(before, victim.AbsVelocity) > .01f)
-                PlayerPulse(victim, RandomCatalog.QuickScrape, "up");
+                Distance(before, victim.AbsVelocity) > .01f)
+            {
+                window.Record(Server.CurrentTime);
+                if (Capturing && Controller(victim) is { } who && PlayingHuman(who) && PlayingHuman(owner))
+                {
+                    _match.Combat(Id(who), "forced");
+                    _match.Combat(Id(who), "forcedRoot");
+                    ActorStats(Id(who)).ForcedUntil = Server.CurrentTime + 1;
+                    _match.Combat(Id(owner), "controls", card: RandomCatalog.QuickScrape);
+                }
+                if (visualRound == _visuals.Round) PlayerPulse(victim, RandomCatalog.QuickScrape, "up");
+            }
         });
     }
 
     private void TickSecondPassive(CCSPlayerController player, CCSPlayerPawn pawn, string id, float now)
     {
-        var raw = pawn.EntityHandle.Raw;
-        if (_bloodRecovery.TryGetValue(raw, out var recovery))
-        {
-            if (_match.Level(id, RandomCatalog.BloodHe) == 0) _bloodRecovery.Remove(raw);
-            else if (now >= recovery.Next)
-            {
-                Heal(pawn, recovery.Amount);
-                if (recovery.Remaining == 1) _bloodRecovery.Remove(raw);
-                else _bloodRecovery[raw] = recovery with { Next = recovery.Next + 1, Remaining = recovery.Remaining - 1 };
-            }
-        }
         if (_match.Level(id, RandomCatalog.PistolMaster) == 0 || pawn.WeaponServices is not { } weapons ||
             pawn.ItemServices?.As<CCSPlayer_ItemServices>() is not { } items) return;
         foreach (var handle in weapons.MyWeapons.ToArray())
-            if (handle.Value is { IsValid: true } weapon && weapon.OwnerEntity.Raw == raw &&
+            if (handle.Value is { IsValid: true } weapon && weapon.OwnerEntity.Raw == pawn.EntityHandle.Raw &&
                 PrimaryWeapon(weapon.As<CCSWeaponBase>().VData))
                 items.DropActivePlayerWeapon(weapon);
     }
@@ -271,7 +280,7 @@ public sealed partial class CaorenCupRandomPlugin
                 var length = MathF.Sqrt(dx * dx + dy * dy);
                 var distance = Distance(center, at);
                 var reach = Math.Clamp(pawn.Collision.Maxs.X + target.Collision.Maxs.X + 6, 16, 72);
-                if (distance <= reach && BlackHoleCanTouch(target, pawn))
+                if (now >= state.LethalAt && distance <= reach && BlackHoleCanTouch(target, pawn))
                 {
                     ExecuteBlackHoleTarget(owner, player, target);
                     if (!player.PawnIsAlive || target.Health <= 0)
@@ -305,8 +314,9 @@ public sealed partial class CaorenCupRandomPlugin
         _blackHoleExecutions.Add(raw);
         try
         {
-            if (Enemy(owner, target)) DealBuffDamage(owner, pawn, 100_000);
+            if (Enemy(owner, target)) DealBuffDamage(owner, pawn, 100_000, card: RandomCatalog.BlackHole);
             if (target.PawnIsAlive && pawn.Health > 0) target.CommitSuicide(false, true);
+            if (!target.PawnIsAlive || pawn.Health <= 0) CreditHoleAlly(owner, target);
         }
         finally { _blackHoleExecutions.Remove(raw); }
     }
@@ -326,7 +336,6 @@ public sealed partial class CaorenCupRandomPlugin
         _openings.Clear();
         _bloodThrows.Clear();
         _bloodGrenades.Clear();
-        _bloodRecovery.Clear();
         _knifeContact.Clear();
         _knifeBoost.Clear();
         ResetSecondBatchVision();

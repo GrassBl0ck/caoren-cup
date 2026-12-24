@@ -49,7 +49,7 @@
 
 玩家从官网下载 Windows 客户端或使用发行页的 MSI。管理员从 v2.3.0 升级时，更新网页包、安装其锁定依赖并保留账号、配置和比赛数据。CS 与 MC 可以继续使用 v2.3.0 程序。
 
-将同版 MSI 放入网页根目录的 `public/downloads/caotai-cup-setup.msi`，也可以设置 `CAOTAI_INSTALLER_PATH` 指向独立存放的 MSI。自建服的 Steam 绑定和管理员邮箱配置见网页包根目录的 `ACCOUNT-SETUP.md`。正式房间目前开放竞技、异能。
+将同版 MSI 放入网页根目录的 `public/downloads/caotai-cup-setup.msi`，也可以设置 `CAOTAI_INSTALLER_PATH` 指向独立存放的 MSI。自建服的 Steam 绑定和管理员邮箱配置见网页包根目录的 `ACCOUNT-SETUP.md`。客户端管理员统一在大厅主持。竞技、异能按正式比赛流程开赛，其他可选模式直接开始热身。
 
 ## v2.0.0 双板块与账户升级（历史）
 

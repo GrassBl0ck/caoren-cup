@@ -55,7 +55,6 @@ public sealed class CommandHelpCatalogTests
         });
         Assert.Equal("管理员", player.Entries.Single(entry => entry.Name == "/unpause").Permission);
         Assert.Contains(player.Entries.Single(entry => entry.Name == "/tech").Notes, note => note.Contains("回合冻结时间"));
-        Assert.DoesNotContain("MatchZy", System.Text.Json.JsonSerializer.Serialize(player.Entries));
         Assert.Contains(CommandHelpCatalog.Load().Entries, entry => entry.Name == "/noclip" && entry.Console == "css_noclip");
         Assert.DoesNotContain(CommandHelpCatalog.Load().Entries, e => e.Name == "/status");
     }

@@ -30,14 +30,9 @@ export function configuredSecret(value: string | undefined): string {
     return value?.trim() && !placeholders.includes(value.trim()) ? value : '';
 }
 
-const adminSecret = configuredSecret(process.env.ADMIN_PASSWORD);
+// A bridge token previously shared with a retired login must be rotated.
 const bridgeSecret = configuredSecret(process.env.PLUGIN_TOKEN);
-export const ADMIN_PASSWORD = adminSecret !== bridgeSecret ? adminSecret : '';
-export const PLUGIN_TOKEN = adminSecret !== bridgeSecret ? bridgeSecret : '';
-
-// 本地开发专用：置 CAOREN_DEV_PLAYER_LOGIN=1 后，登录名以 P: 开头并输入管理员密码，
-// 将以普通玩家（Player）身份进入房间，用于无 CS2 服务器时测试玩家侧交互。生产环境不得设置此变量。
-export const DEV_PLAYER_LOGIN_ENABLED = process.env.CAOREN_DEV_PLAYER_LOGIN === '1';
+export const PLUGIN_TOKEN = bridgeSecret !== process.env.ADMIN_PASSWORD ? bridgeSecret : '';
 
 export const DRAFT_PICK_SECONDS = Number(process.env.DRAFT_PICK_SECONDS || 15);
 export const MAP_BAN_FIRST_SECONDS = Number(process.env.MAP_BAN_FIRST_SECONDS || 12);

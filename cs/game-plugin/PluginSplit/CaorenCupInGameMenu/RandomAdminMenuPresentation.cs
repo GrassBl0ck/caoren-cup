@@ -8,6 +8,9 @@ public static class RandomAdminMenuPresentation
     public static string[] PageKeys(IEnumerable<string> current, IReadOnlyList<string> displayed, int page, bool preserveSlots) =>
         preserveSlots ? displayed.ToArray() : current.Skip(Math.Max(0, page) * 6).Take(6).ToArray();
 
+    public static int AdjustAmount(int current, int step, bool everyone) =>
+        (int)Math.Clamp((long)current + step, everyone ? 0 : -int.MaxValue, int.MaxValue);
+
     public static string Presence(RandomAdminPlayerView player) =>
         $"{(player.Connected ? "在线" : "离线")} · {player.Team switch { 2 => "T", 3 => "CT", _ => "旁观 / 未分队" }} · {(player.Participating ? "本局参赛" : "未参赛")}";
 

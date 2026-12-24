@@ -3,11 +3,10 @@ import { canConfirmSeat } from './identity/desktop-play';
 import { Server as SocketIOServer } from 'socket.io';
 import { syncRoomPresence } from './desktop-formal-room';
 import { v4 as uuidv4 } from 'uuid';
-import { AbilityId, RuleResult, CellStatus, GamePhase, GameSession, LiveGameData, Player, PlayerRole, RosterTeam, TaskCell, WsEvents } from './types';
+import { AbilityId, RuleResult, CellStatus, GamePhase, GameSession, LiveGameData, Player, RosterTeam, TaskCell, WsEvents } from './types';
 import { getSession, resetSessionWithAdmins, terminateAndClear } from './session-manager';
 import {
     findPlayerById,
-    generateBindCode,
     getGamePlayers,
     playerTurnKey,
     sanitizeGameStateForViewer,
@@ -37,7 +36,8 @@ import {
     finishAbilityDraftBatch,
 } from './game-flow-manager';
 import { clearDraftPickTimer, clearMapVoteTimer, clearAllFlowTimers } from './game-timers';
-import { ADMIN_PASSWORD, DEV_PLAYER_LOGIN_ENABLED } from './game-constants';
+import { desktopVersion } from './web-player-access';
+import { supportsFormalMatchMode } from './match-runtime-types';
 import { desktopRoomAdmins } from './desktop-formal-room';
 import { cancelPluginCommands, enqueuePluginCommand } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
@@ -103,13 +103,6 @@ const createEmptyLiveGameData = (): LiveGameData => ({
 
 const isUndercoverModeEnabled = () => getSession().matchOptions?.undercoverModeEnabled !== false;
 const isDuelMode = () => getSession().matchOptions?.matchMode === 'duel';
-const isDuelWaitingForPlayers = () => {
-    const session = getSession();
-    return session.matchOptions?.matchMode === 'duel' &&
-        session.phase === GamePhase.LiveGame &&
-        session.liveGameData?.duelWaitingForPlayers === true;
-};
-
 const getReadinessBlockers = () => {
     const session = getSession();
     const players = getGamePlayers(session);
@@ -197,6 +190,7 @@ const appendTaskActionLog = (player: Player, cell: TaskCell, cellId: string, act
 };
 
 export function registerSocketHandlers(io: SocketIOServer, deps: {
+    modeBusy?: () => boolean;
     hasMatchSocket?: (playerId: string) => boolean;
     broadcastState: () => void;
     notifyMessage: (msg: string) => void;
@@ -224,6 +218,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
 
     const establishSocketIdentity = (socket: any, player: Player, message: string) => {
         socket.data.playerId = player.playerId;
+        socket.data.desktopHost = player.role === 'Admin';
         socket.join(player.playerId);
         socket.emit(WsEvents.LOGIN_RESPONSE, {
             success: true,
@@ -338,7 +333,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             if (ticket?.desktopHost) {
                 const host = session.players[ticket.membershipId];
                 if (socket.data.playerOnly || !identityId || ticket.identityId !== identityId || ticket.sessionId !== session.sessionId ||
-                    host?.role !== 'Admin' || host.identityId !== identityId || !session.desktopFormalRoom ||
+                    host?.role !== 'Admin' || host.identityId !== identityId || !desktopVersion(socket.handshake.headers) ||
                     !lobbyIdentityService.getLoginAccount(identityId)?.enabled || !desktopRoomAdmins.allows(identityId, lobbyIdentityService)) {
                     socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '房间管理员权限失效，请回到客户端重新进入。' });
                     return;
@@ -356,7 +351,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             if (!ticket || !identityId || ticket.identityId !== identityId || ticket.sessionId !== session.sessionId ||
                 !membership || membership.sessionId !== session.sessionId || membership.identityId !== identityId ||
                 membership.leftAt || membership.blockedAt || !account?.enabled ||
-                (account.passwordState === 'active' && !account.password) || !identity || !player) {
+                (account.passwordState === 'active' && !account.password) || !identity || !player || player.role === 'Admin') {
                 socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '比赛登录票据无效或已过期，请回到玩家中心重试。' });
                 return;
             }
@@ -367,8 +362,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
         socket.on(WsEvents.IDENTITY_ADMIN_ACTION, (data: { action?: string }) => {
             const session = getSession();
             const admin = socket.data.playerId ? findPlayerById(session, socket.data.playerId) : undefined;
-            if (socket.data.playerOnly || !admin || admin.role !== 'Admin' || (session.desktopFormalRoom &&
-                (!admin.identityId || socket.data.identityId !== admin.identityId || !desktopRoomAdmins.allows(admin.identityId, lobbyIdentityService)))) {
+            if (socket.data.playerOnly || !socket.data.desktopHost || admin?.role !== 'Admin') {
                 socket.emit(WsEvents.IDENTITY_ADMIN_ACTION, { success: false, error: 'admin_required' });
                 return;
             }
@@ -382,60 +376,11 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             socket.emit(WsEvents.IDENTITY_ADMIN_ACTION, { success: true, action: 'GET_STATUS', memberships });
         });
 
-        socket.on(WsEvents.LOGIN, (data: { name: string; extraParam?: string }) => {
-            const session = getSession();
-            const rawName = String(data?.name || '').trim();
-            const extraParam = String(data?.extraParam || '').trim();
-            if (socket.data.playerOnly || session.desktopFormalRoom || !ADMIN_PASSWORD || extraParam !== ADMIN_PASSWORD) {
-                socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '管理员密码错误。' });
-                return;
-            }
-            const isDevPlayer = DEV_PLAYER_LOGIN_ENABLED && rawName.startsWith('P:');
-            const name = (isDevPlayer ? rawName.slice(2).trim() : rawName) || (isDevPlayer ? 'DevPlayer' : 'Admin');
-            const role: PlayerRole = isDevPlayer ? 'Player' : 'Admin';
-            const existingByName = Object.values(session.players).find((player) =>
-                player.role === role && player.name === name && !player.identityId,
-            );
-            const existing = existingByName;
-
-            if (existing) {
-                existing.isOnline = true;
-                socket.data.playerId = existing.playerId;
-                socket.join(existing.playerId);
-                socket.emit(WsEvents.LOGIN_RESPONSE, {
-                    success: true,
-                    playerId: existing.playerId,
-                    bindCode: existing.bindCode,
-                    message: `欢迎，${existing.name}！已恢复你的房间身份。`,
-                });
-                sendPrivateData(socket.id, existing.playerId);
-                broadcastState();
-                return;
-            }
-
-            const playerId = uuidv4();
-            const bindCode = generateBindCode();
-            const newPlayer: Player = { playerId, name, role, bindCode, isReady: !isDevPlayer, isOnline: true };
-            session.players[playerId] = newPlayer;
-            session.playerOrder.push(playerId);
-            socket.data.playerId = playerId;
-            socket.join(playerId);
-            socket.emit(WsEvents.LOGIN_RESPONSE, {
-                success: true,
-                playerId,
-                bindCode,
-                message: isDevPlayer ? `开发测试玩家 ${name} 登录成功。` : `管理员 ${name} 登录成功。`,
-            });
-            sendPrivateData(socket.id, playerId);
-            broadcastState();
-        });
-
         socket.on(WsEvents.ADMIN_ACTION, async (data: { playerId: string; action: string; payload?: any }) => {
             const session = getSession();
             if (!isAuthenticatedActor(data.playerId)) return;
             const admin = findPlayerById(session, data.playerId);
-            if (!admin || admin.role !== 'Admin' || (session.desktopFormalRoom &&
-                (!admin.identityId || socket.data.identityId !== admin.identityId || !desktopRoomAdmins.allows(admin.identityId, lobbyIdentityService)))) {
+            if (socket.data.playerOnly || !socket.data.desktopHost || admin?.role !== 'Admin') {
                 socket.emit(WsEvents.NOTIFICATION, { message: '只有管理员才能执行此操作' });
                 return;
             }
@@ -567,6 +512,10 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     socket.emit(WsEvents.NOTIFICATION, { message: WEB_DUEL_DISABLED_MESSAGE });
                     return;
                 }
+                if (current === GamePhase.Lobby && (deps.modeBusy?.() || !supportsFormalMatchMode(session.matchOptions.gameModeId))) {
+                    socket.emit(WsEvents.NOTIFICATION, { message: '请等待模式保存完成。娱乐模式请直接开始热身。' });
+                    return;
+                }
                 switch (current) {
                     case GamePhase.Lobby: nextPhase = GamePhase.CaptainSelection; break;
                     case GamePhase.CaptainSelection: nextPhase = GamePhase.Roll; break;
@@ -593,7 +542,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                         socket.emit(WsEvents.NOTIFICATION, { message: ABILITY_PHASE_ONE_START_BLOCK_MESSAGE });
                         return;
                     }
-                    socket.emit(WsEvents.NOTIFICATION, { message: '请在总览中检查进服情况，或在比赛设置中开始热身。' });
+                    socket.emit(WsEvents.NOTIFICATION, { message: supportsFormalMatchMode(session.matchOptions.gameModeId) ? '请在总览中检查进服情况。' : '等待游戏服热身结束。' });
                     return;
                 }
 
@@ -637,11 +586,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 return;
             }
 
-            if (data.action === 'PLAY_AUDIO_CUE') {
-                const cue = typeof data.payload?.cue === 'string' ? data.payload.cue : 'adminPrompt';
-                io.emit('AUDIO_CUE', { cue, source: 'admin' });
-                socket.emit(WsEvents.NOTIFICATION, { message: '已向所有网页玩家发送提示音。' });
-            } else if (data.action === 'ABILITY_SYNC_RETRY') {
+            if (data.action === 'ABILITY_SYNC_RETRY') {
                 if (session.phase !== GamePhase.PreGameSetup
                     || session.matchOptions.matchMode === 'duel'
                     || session.matchOptions.abilityModeEnabled !== true) {
@@ -684,6 +629,10 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     socket.emit(WsEvents.NOTIFICATION, { message: '只能在大厅阶段修改异能模式设置。进入异能 Ban 后配置已锁定。' });
                     return;
                 }
+                if (session.matchOptions.gameModeId !== 'ability' || session.matchOptions.matchMode === 'duel') {
+                    socket.emit(WsEvents.NOTIFICATION, { message: '请先选择异能模式。' });
+                    return;
+                }
                 const payload = data.payload;
                 if (!payload || typeof payload.abilityModeEnabled !== 'boolean') {
                     socket.emit(WsEvents.NOTIFICATION, { message: '异能模式开关格式无效。' });
@@ -708,75 +657,16 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     return;
                 }
 
-                session.matchOptions.abilityModeEnabled = session.matchOptions.matchMode === 'duel'
-                    ? false
-                    : payload.abilityModeEnabled;
+                session.matchOptions.abilityModeEnabled = payload.abilityModeEnabled;
                 session.matchOptions.abilityBanCountPerTeam = banCount;
                 session.matchOptions.abilityBanSeconds = banSeconds;
                 session.matchOptions.abilityDraftBatchSeconds = draftBatchSeconds;
                 broadcastState();
                 socket.emit(WsEvents.NOTIFICATION, {
-                    message: session.matchOptions.matchMode === 'duel'
-                        ? '单挑模式固定跳过异能 BP；其余异能设置已保存。'
-                        : '异能模式设置已保存。',
+                    message: '异能模式设置已保存。',
                 });
             } else if (data.action === 'TERMINATE_GAME') {
                 await terminateCurrentGameAndKickAll('管理员强制终止本局游戏');
-            } else if (data.action === 'FORCE_READY') {
-                if (session.phase === GamePhase.PreGameSetup) {
-                    getGamePlayers(session).forEach(p => {
-                        p.isReady = true;
-                        if (p.gameRole === 'Undercover') p.undercoverTaskAckStage = 'read';
-                    });
-                    broadcastState();
-                }
-            } else if (data.action === 'ADD_TEST_BOTS') {
-                if (![GamePhase.Lobby, GamePhase.PreGameSetup, GamePhase.LiveGame].includes(session.phase)) {
-                    socket.emit(WsEvents.NOTIFICATION, { message: '只能在大厅、赛前准备或单挑等待开赛阶段添加测试BOT。' });
-                    return;
-                }
-                if (session.phase === GamePhase.LiveGame && !isDuelWaitingForPlayers()) {
-                    socket.emit(WsEvents.NOTIFICATION, { message: '正式比赛已经开始后不能添加测试BOT。' });
-                    return;
-                }
-                const count = Math.max(1, Math.min(10, Number(data.payload?.count || 2)));
-                const existing = Object.values(session.players).filter(p => p.isTestBot).length;
-                for (let i = 0; i < count; i++) {
-                    const id = uuidv4();
-                    const botIndex = existing + i + 1;
-                    const rosterTeam = isDuelMode() ? (botIndex % 2 === 1 ? 'A' : 'B') as RosterTeam : undefined;
-                    const bot: Player = {
-                        playerId: id,
-                        name: `测试BOT-${botIndex}`,
-                        role: 'Player',
-                        gameRole: isDuelMode() ? 'Soldier' : undefined,
-                        bindCode: `BOT${String(botIndex).padStart(3, '0')}`,
-                        steamId: `TESTBOT-${id.slice(0, 8)}`,
-                        rosterTeam,
-                        team: rosterTeam === 'A' ? 'CT' : rosterTeam === 'B' ? 'T' : undefined,
-                        isReady: true,
-                        isOnline: true,
-                        isTestBot: true,
-                        steamIdBound: true,
-                    };
-                    session.players[id] = bot;
-                    session.playerOrder.push(id);
-                    if (rosterTeam && !session.teams[rosterTeam].players.includes(id)) session.teams[rosterTeam].players.push(id);
-                }
-                if (isDuelMode()) setRosterLiveSides(session.selectedSide || 'CT');
-                notifyMessage(`管理员已添加 ${count} 个网页测试BOT。测试BOT只用于网页流程，不会进入 CS2 服务器。`);
-                broadcastState();
-            } else if (data.action === 'CLEAR_TEST_BOTS') {
-                const botIds = Object.values(session.players).filter(p => p.isTestBot).map(p => p.playerId);
-                for (const id of botIds) {
-                    removePlayerFromRosterTeams(id);
-                    delete session.players[id];
-                }
-                session.playerOrder = session.playerOrder.filter(id => !botIds.includes(id));
-                if (session.captains.A && botIds.includes(session.captains.A)) session.captains.A = null;
-                if (session.captains.B && botIds.includes(session.captains.B)) session.captains.B = null;
-                notifyMessage(`管理员已清理 ${botIds.length} 个网页测试BOT。`);
-                broadcastState();
             } else if (data.action === 'RERANDOM_CAPTAIN') {
                 if (session.phase !== GamePhase.CaptainSelection) return;
                 const target = data.payload?.team;
@@ -1181,8 +1071,8 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 socket.emit(WsEvents.NOTIFICATION, { message: '请先绑定 CS 游戏身份，再确认准备。' });
                 return;
             }
-            if (session.desktopFormalRoom && (!player.identityId ||
-                !canConfirmSeat(session, player, lobbyIdentityService.getIdentity(player.identityId)))) {
+            if (!player.identityId ||
+                !canConfirmSeat(session, player, lobbyIdentityService.getIdentity(player.identityId))) {
                 socket.emit(WsEvents.NOTIFICATION, { message: '请先用本场参赛账号进服，并加入指定队伍。' });
                 return;
             }

@@ -26,13 +26,13 @@ public sealed class RandomCombatWarmupTests
             "TickReferenceSilence", "Ram", "SyncPlayerVisuals", "Status",
             "OnShot", "OnReferenceMedicTrace", "ApplyReferenceExtraTrajectories", "BreakCloak",
             "OnHurt", "Record", "DamageAttacker", "DamageWeapon", "DamageSource", "NearbyArmy",
-            "ReferenceScavengeDamage", "ReserveInsurance", "RecordOpenings", "ApplyReferenceRewind",
+            "ReferenceScavengeDamage", "ReserveInsurance", "CommitIncomingDamage", "RecordOpenings", "ApplyReferenceRewind",
             "ApplyEmergencyCard", "ArmorBuddy", "KineticHit", "ApplyReferenceBleed", "ApplyReferenceSwap",
-            "OnDeath", "Award", "QueueReferenceRespawn", "KillSupplies", "SmokeKillSupply",
+            "OnDeath", "Award", "QueueReferenceRespawn", "KillSupplies", "TickFieldSupport",
             "GrowOnKill", "RescueTeam", "DeathSupplies"
         ];
         foreach (var name in plugin) yield return (typeof(CaorenCupRandomPlugin), name);
-        foreach (var name in new[] { "CancelActiveChoices", "SetDuelDomain", "Record", "Usage", "TryReserve", "AwardPerformance" })
+        foreach (var name in new[] { "CancelActiveChoices", "Record", "Usage", "TryReserve", "AwardPerformance" })
             yield return (typeof(RandomMatch), name);
     }
 

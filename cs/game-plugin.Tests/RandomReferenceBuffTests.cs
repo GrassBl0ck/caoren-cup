@@ -105,9 +105,9 @@ public sealed class RandomReferenceBuffTests
         Assert.Equal("field_repair", RandomCatalog.Find("猎命回春")!.Key);
         Assert.Equal("谢幕冲击", RandomCatalog.Find("B-9")!.Name);
         Assert.Equal("death_bombs", RandomCatalog.Find("谢幕冲击")!.Key);
-        Assert.Equal(9, RandomCatalog.Find(RandomCatalog.Hardy)!.MaxLevel);
+        Assert.Null(RandomCatalog.Find(RandomCatalog.Hardy));
         Assert.Equal("快速突进", RandomCatalog.Find(RandomCatalog.QuickDash)!.Name);
-        Assert.Equal("单挑领域大神", RandomCatalog.Find(RandomCatalog.DuelDomain)!.Name);
+        Assert.Equal("西部对决", RandomCatalog.Find(RandomCatalog.DuelDomain)!.Name);
         Assert.Null(RandomCatalog.Find("long_dash"));
         Assert.Null(RandomCatalog.Find("team_cash_transfer"));
         Assert.Null(RandomCatalog.Find("steal_passive"));
@@ -119,11 +119,11 @@ public sealed class RandomReferenceBuffTests
     {
         var (dashUses, dashSeconds) = RandomReferenceRules.ActiveUse(RandomCatalog.QuickDash, 3);
         Assert.Equal(int.MaxValue, dashUses);
-        Assert.Equal(1.95, RandomReferenceRules.ActiveCooldown(dashSeconds, 3), 6);
+        Assert.Equal(.25, RandomReferenceRules.ActiveCooldown(dashSeconds, 3), 6);
         Assert.Equal(1.5, RandomReferenceRules.ActiveCooldown(2, 3));
         Assert.Equal(0, RandomReferenceRules.ActiveCooldown(0, 3));
         Assert.Equal((1, 0d), RandomReferenceRules.ActiveUse(ReferenceBuffs.Insight, 2));
-        Assert.Equal((2, 0d), RandomReferenceRules.ActiveUse(ReferenceBuffs.Insight, 3));
+        Assert.Equal((1, 0d), RandomReferenceRules.ActiveUse(ReferenceBuffs.Insight, 3));
     }
 
     [Theory]
@@ -140,21 +140,21 @@ public sealed class RandomReferenceBuffTests
     }
 
     [Theory]
-    [InlineData(1, 30, 0.15f)]
-    [InlineData(2, 50, 0.25f)]
-    [InlineData(3, 70, 0.40f)]
-    public void Revised_recovery_and_armor_apply_their_level_values(int level, int heal, float reduction)
+    [InlineData(1, 50, 50)]
+    [InlineData(2, 100, 100)]
+    [InlineData(3, 150, 150)]
+    public void Revised_recovery_and_shield_apply_their_level_values(int level, int heal, int capacity)
     {
         Assert.Equal(heal, RandomReferenceRules.KillHealAmount(level));
-        Assert.Equal(reduction, RandomReferenceRules.StableReduction(level), 5);
+        Assert.Equal(capacity, RandomReferenceRules.ShieldCapacity(level));
     }
 
     [Theory]
-    [InlineData(1, 100, 10)]
-    [InlineData(2, 250, 25)]
-    [InlineData(3, 250, 50)]
-    [InlineData(1, 50, 5)]
-    public void Bleeding_preserves_fractional_health_across_its_ten_pulses(int level, int health, int totalDamage)
+    [InlineData(1, 100, 18)]
+    [InlineData(2, 250, 75)]
+    [InlineData(3, 250, 120)]
+    [InlineData(1, 50, 9)]
+    public void Bleeding_preserves_fractional_health_across_its_six_pulses(int level, int health, int totalDamage)
     {
         var remaining = 0;
         var damage = 0;
@@ -164,9 +164,9 @@ public sealed class RandomReferenceBuffTests
             damage += hit;
             remaining = carry;
         }
-        Assert.Equal(10, RandomReferenceRules.BleedTicks);
+        Assert.Equal(6, RandomReferenceRules.BleedTicks);
         Assert.Equal(totalDamage, damage);
-        Assert.Equal((4, 0), RandomReferenceRules.BleedPulse(1, 400, 0));
+        Assert.Equal((12, 0), RandomReferenceRules.BleedPulse(1, 400, 0));
     }
 
     [Fact]
@@ -174,9 +174,12 @@ public sealed class RandomReferenceBuffTests
     {
         Assert.Equal(250, RandomAttributes.MaxHealth(100, false, 0, hardyLevel: 7, extraHealth: 30));
         Assert.Equal(500, RandomAttributes.MaxHealth(300, true, 5, hardyLevel: 9, extraHealth: 200));
-        Assert.Equal(20, RandomReferenceRules.LegDamage(1, 6));
-        Assert.Equal(50, RandomReferenceRules.LegDamage(2, 7));
-        Assert.Equal(0, RandomReferenceRules.LegDamage(2, 1));
+        Assert.Equal(1.5f, RandomReferenceRules.LegMultiplier(1, 6));
+        Assert.Equal(2.5f, RandomReferenceRules.LegMultiplier(2, 7));
+        Assert.Equal(4f, RandomReferenceRules.LegMultiplier(3, 7));
+        Assert.Equal(-.9f, RandomReferenceRules.LegMultiplier(2, 1));
+        Assert.Equal(310, RandomAttributes.GunDamage(100, 0, false, 0,
+            3 + RandomReferenceRules.LegMultiplier(3, 1)), 3);
         Assert.Equal(30, RandomReferenceRules.ReserveBonus(90, 1));
         Assert.Equal(90, RandomReferenceRules.ReserveBonus(90, 3));
         Assert.Equal(16000, RandomRoundCash.EndBalance(10000, 16000, RandomReferenceRules.Salary(3)));
@@ -197,8 +200,9 @@ public sealed class RandomReferenceBuffTests
     [InlineData("incgrenade_projectile", true)]
     [InlineData("hegrenade_projectile", false)]
     [InlineData("trigger_hurt", false)]
-    public void Incendiary_immunity_does_not_include_other_damage_origins(string origin, bool immune)
+    public void Incendiary_classification_does_not_grant_rocket_boots_fire_immunity(string origin, bool fire)
     {
-        Assert.Equal(immune, RandomReferenceRules.IsIncendiary(origin));
+        Assert.Equal(fire, RandomReferenceRules.IsIncendiary(origin));
+        Assert.Equal("火箭靴", RandomCatalog.Find(ReferenceBuffs.Rocket)!.Name);
     }
 }

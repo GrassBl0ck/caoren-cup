@@ -2,126 +2,158 @@ using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
-using Microsoft.Extensions.Logging;
 
 namespace CaorenCup.Gamemodes.Random;
 
 public sealed partial class CaorenCupRandomPlugin
 {
     private sealed record FlashTarget(CCSPlayerController Player, uint Pawn);
-    private sealed class FlashExplosion(int entityIndex, int tick, string owner, Vector position,
-        string source, int chain, int generation)
+    private sealed class FlashExplosion(int tick, Vector position)
     {
-        public readonly int EntityIndex = entityIndex, Tick = tick, Chain = chain, Generation = generation;
-        public readonly string Owner = owner, Source = source;
-        public readonly Vector Position = new(position.X, position.Y, position.Z);
+        public readonly int Tick = tick;
+        public Vector Position = position;
+        public readonly HashSet<string> Seen = [];
         public readonly Dictionary<string, FlashTarget> Targets = new(StringComparer.Ordinal);
-        public bool Queued, Resolved;
     }
 
-    private readonly Dictionary<int, FlashExplosion> _flashExplosions = new();
-    private readonly Dictionary<int, HashSet<string>> _flashChainTargets = new();
-    private int _nextChain;
-
-    private CFlashbangProjectile? CreateFlash(CCSPlayerController owner, Vector position, string card,
-        float delay, int chain = 0, int generation = 0)
-    {
-        if (owner.PlayerPawn.Value is not { IsValid: true }) return null;
-        var flash = Utilities.CreateEntityByName<CFlashbangProjectile>("flashbang_projectile");
-        if (flash is null) return null;
-        try
-        {
-            MarkProjectile(flash, owner, card, chain, generation);
-            flash.Teleport(new Vector(position.X, position.Y, position.Z + 8), null, new Vector(0, 0, 0));
-            flash.DispatchSpawn();
-            flash.DetonateTime = Server.CurrentTime + delay;
-            return flash;
-        }
-        catch (Exception error)
-        {
-            if (flash.IsValid) flash.Remove();
-            Logger.LogError(error, "随机乱斗追加闪光生成失败，释放本次额度");
-            return null;
-        }
-    }
+    private readonly Dictionary<int, FlashExplosion> _flashExplosions = [];
 
     private HookResult OnFlashExplosion(EventFlashbangDetonate e, GameEventInfo info)
     {
-        if (!IsRunning || !_match.RoundOpen || !Participant(e.Userid)) return HookResult.Continue;
-        var generated = GeneratedAt(e.Entityid);
-        var explosion = new FlashExplosion(e.Entityid, Server.TickCount, Id(e.Userid!), new(e.X, e.Y, e.Z),
-            generated?.Card ?? "manual", generated?.Chain ?? 0, generated?.Generation ?? 0);
-        if (_flashExplosions.TryGetValue(e.Entityid, out var before) && before.Tick == Server.TickCount)
-        {
-            foreach (var target in before.Targets) explosion.Targets[target.Key] = target.Value;
-        }
-        _flashExplosions[e.Entityid] = explosion;
-        QueueFlash(explosion);
+        if (!IsRunning || !_match.RoundOpen || GeneratedAt(e.Entityid) is not null) return HookResult.Continue;
+        var explosion = FlashAt(e.Entityid);
+        explosion.Position = new(e.X, e.Y, e.Z);
         return HookResult.Continue;
+    }
+
+    private FlashExplosion FlashAt(int index)
+    {
+        if (_flashExplosions.TryGetValue(index, out var current) && current.Tick == Server.TickCount) return current;
+        var position = Utilities.GetEntityFromIndex<CFlashbangProjectile>(index)?.AbsOrigin;
+        var explosion = new FlashExplosion(Server.TickCount, position == null ? new(0, 0, 0) :
+            new(position.X, position.Y, position.Z));
+        _flashExplosions[index] = explosion;
+        return explosion;
     }
 
     private HookResult OnBlind(EventPlayerBlind e, GameEventInfo info)
     {
-        var victim = e.Userid;
-        if (IsRunning && _match.RoundOpen && Participant(victim) && _match.Level(Id(victim!), ReferenceBuffs.FlashImmune) > 0)
+        var result = ResolveBlind(e);
+        if (!_manualProjectiles.Contains(_projectileHandles.GetValueOrDefault(e.Entityid)))
+            NoteBlind(e.Attacker, e.Userid, e.BlindDuration);
+        return result;
+    }
+
+    private HookResult ResolveBlind(EventPlayerBlind e)
+    {
+        if (!IsRunning || !_match.RoundOpen || e.Userid is not { PawnIsAlive: true } victim ||
+            !Participant(victim) || !Enemy(e.Attacker, victim) || GeneratedAt(e.Entityid) is not null ||
+            victim.PlayerPawn.Value is not { IsValid: true } pawn) return HookResult.Continue;
+
+        var owner = e.Attacker!;
+        var explosion = FlashAt(e.Entityid);
+        var targetId = Id(victim);
+        if (e.BlindDuration > 0) explosion.Seen.Add(targetId);
+        // Test the native duration before any defensive shortening.
+        if (e.BlindDuration < 1 || !explosion.Targets.TryAdd(targetId, new(victim, victim.PlayerPawn.Raw)))
             return HookResult.Continue;
-        if (!IsRunning || !_match.RoundOpen || !Participant(victim) || e.BlindDuration < 1 || !Enemy(e.Attacker, victim!))
-            return HookResult.Continue;
-        if (!_flashExplosions.TryGetValue(e.Entityid, out var explosion) || explosion.Tick != Server.TickCount)
+
+        var retaliation = _match.Level(targetId, "flash_retaliation");
+        if (retaliation > 0 && owner.PlayerPawn.Value?.AbsOrigin is { } feet)
         {
-            var entity = Utilities.GetEntityFromIndex<CFlashbangProjectile>(e.Entityid);
-            if (entity is not { IsValid: true } || entity.AbsOrigin is not { } origin) return HookResult.Continue;
-            var generated = _generatedProjectiles.GetValueOrDefault(entity.EntityHandle.Raw);
-            _flashExplosions[e.Entityid] = explosion = new(e.Entityid, Server.TickCount, Id(e.Attacker!), origin,
-                generated?.Card ?? "manual", generated?.Chain ?? 0, generated?.Generation ?? 0);
+            var position = new Vector(feet.X, feet.Y, feet.Z + 8);
+            if (Effect(targetId, "flash_retaliation", 2, 0, () => ReturnFlash(victim, pawn, position, retaliation)))
+            {
+                var scaled = e.BlindDuration * RandomOrdnance.FlashScale(retaliation);
+                e.BlindDuration = scaled;
+                pawn.FlashDuration = scaled;
+                pawn.BlindUntilTime = Server.CurrentTime + scaled;
+                Utilities.SetStateChanged(pawn, "CCSPlayerPawnBase", "m_flFlashDuration");
+            }
         }
-        explosion.Targets[Id(victim!)] = new(victim!, victim!.PlayerPawn.Raw);
-        QueueFlash(explosion);
+
+        if (explosion.Targets.Count == 1)
+        {
+            var round = _match.RoundId;
+            var handle = new CHandle<CCSPlayerController>(owner.EntityHandle.Raw);
+            var ownerPawn = owner.PlayerPawn.Raw;
+            Server.NextFrame(() =>
+            {
+                if (_match.RoundId != round || handle.Value is not { IsValid: true } caster ||
+                    caster.PlayerPawn.Raw != ownerPawn) return;
+                ResolveFlash(explosion, caster);
+            });
+        }
         return HookResult.Continue;
     }
 
-    private void QueueFlash(FlashExplosion explosion)
+    private bool ReturnFlash(CCSPlayerController player, CCSPlayerPawn pawn, Vector position, int count)
     {
-        if (explosion.Queued) return;
-        explosion.Queued = true;
-        var round = _match.Round;
-        Server.NextFrame(() =>
-        {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round) return;
-            // 两种引擎事件的先后均可接受，取同一帧最后合并的受盲名单。
-            if (_flashExplosions.TryGetValue(explosion.EntityIndex, out var current) && current.Tick == explosion.Tick)
-                ResolveFlash(current);
-        });
+        var any = false;
+        for (int i = 0; i < count; i++)
+            any |= CreateReferenceFork(player, pawn, position, new(0, 0, 0), "weapon_flashbang",
+                Server.CurrentTime + .6f + i * .8f, "flash_retaliation");
+        return any;
     }
 
-    private void ResolveFlash(FlashExplosion explosion)
+    private void ResolveFlash(FlashExplosion explosion, CCSPlayerController owner)
     {
-        if (explosion.Resolved) return;
-        explosion.Resolved = true;
-        var targets = explosion.Targets.Values.Where(target => Participant(target.Player) && target.Player.PawnIsAlive &&
-            target.Player.PlayerPawn.Raw == target.Pawn).OrderBy(target => Distance(explosion.Position, target.Player.PlayerPawn.Value!.AbsOrigin)).ToArray();
-        if (explosion.Source == "manual")
+        var id = Id(owner);
+        if (owner.PawnIsAlive && _match.Level(id, "flash_to_he") > 0)
         {
-            foreach (var target in targets)
-                Effect(Id(target.Player), "flash_retaliation", 1, 0, () =>
-                    CreateFlash(target.Player, target.Player.PlayerPawn.Value!.AbsOrigin!, "flash_retaliation", 0.6f) is not null);
+            bool given = TryGiveRandomGrenade(owner, "weapon_hegrenade");
+            if (Capturing) _match.Combat(id, given ? "supplied" : "lost", card: "flash_to_he");
         }
-        var owner = Utilities.GetPlayers().FirstOrDefault(player => Participant(player) && Id(player) == explosion.Owner);
-        if (owner is null || targets.Length == 0) return;
-        if (explosion.Source == "manual")
+        if (!_match.TryUse(id, "flash_chain", 1, 0, Server.CurrentTime)) return;
+        var first = explosion.Targets.Values.Where(target => Participant(target.Player) &&
+            target.Player.PawnIsAlive && target.Player.PlayerPawn.Raw == target.Pawn)
+            .OrderBy(target => Distance(explosion.Position, target.Player.PlayerPawn.Value?.AbsOrigin))
+            .FirstOrDefault();
+        if (first is not null) RelayFlash(owner, first.Player, explosion.Seen, 2);
+    }
+
+    private void RelayFlash(CCSPlayerController owner, CCSPlayerController source, HashSet<string> seen, int remaining)
+    {
+        if (source.PlayerPawn.Value is not { IsValid: true, AbsOrigin: { } at } from) return;
+        var target = Utilities.GetPlayers()
+            .Where(p => Participant(p) && p.PawnIsAlive && Enemy(owner, p) && !seen.Contains(Id(p)))
+            .Where(p => p.PlayerPawn.Value is { IsValid: true } to && Distance(at, to.AbsOrigin) <= 300 && Visible(from, to))
+            .MinBy(p => Distance(at, p.PlayerPawn.Value?.AbsOrigin));
+        if (target is null) return;
+
+        var pawn = target.PlayerPawn.Raw;
+        var round = _match.RoundId;
+        var id = Id(owner);
+        var generation = _match.Usage(id, "flash_chain").Generation;
+        var start = new Vector(at.X, at.Y, at.Z + 48);
+        var sourceLife = from.EntityHandle.Raw;
+        CaorenCupChat.PrintToChat(target, "闪光接力将在 0.8 秒后抵达，转头或躲进掩体！");
+        AddTimer(.8f, () =>
         {
-            var target = targets[0].Player;
-            Effect(explosion.Owner, "flash_partner", 1, 0, () =>
-                CreateFlash(owner, target.PlayerPawn.Value!.AbsOrigin!, "flash_partner", 0.8f) is not null);
-        }
-        if (explosion.Source is not ("manual" or "flash_partner" or "flash_chain") || explosion.Generation >= 2) return;
-        var chain = explosion.Chain == 0 ? ++_nextChain : explosion.Chain;
-        if (!_flashChainTargets.TryGetValue(chain, out var seen)) _flashChainTargets[chain] = seen = new(StringComparer.Ordinal);
-        var selected = targets.FirstOrDefault(target => !seen.Contains(Id(target.Player)));
-        if (selected is null) return;
-        if (Effect(explosion.Owner, "flash_chain", 2, 0, () =>
-            CreateFlash(owner, selected.Player.PlayerPawn.Value!.AbsOrigin!, "flash_chain", 0.8f, chain, explosion.Generation + 1) is not null))
-            seen.Add(Id(selected.Player));
+            if (_match.RoundId != round || !Participant(owner) || !_match.StillOwnsRefund(id, "flash_chain", generation) ||
+                !Participant(target) || !Enemy(owner, target) || !target.PawnIsAlive || target.PlayerPawn.Raw != pawn ||
+                target.PlayerPawn.Value is not { IsValid: true, AbsOrigin: { } feet } to || !seen.Add(Id(target))) return;
+            var eye = new Vector(feet.X, feet.Y, feet.Z + to.ViewOffset.Z);
+            var ray = Trace.TraceEndShape(eye, start, to);
+            if (ray.IsAllSolid || ray.Fraction < .98f && ray.HitEntity()?.EntityHandle.Raw != sourceLife) return;
+            float yaw = to.EyeAngles.Y * MathF.PI / 180, pitch = to.EyeAngles.X * MathF.PI / 180;
+            float facing = MathF.Cos(pitch) * (MathF.Cos(yaw) * (start.X - eye.X) + MathF.Sin(yaw) * (start.Y - eye.Y))
+                - MathF.Sin(pitch) * (start.Z - eye.Z);
+            if (facing <= 0) return;
+            // Private effect, not an area grenade. Never create a player_blind event or a new chain.
+            if (to.BlindUntilTime < Server.CurrentTime + .8f)
+            {
+                NoteBlind(owner, target, .8f);
+                if (Capturing) _match.Combat(id, "controls", card: "flash_chain");
+                to.BlindStartTime = Server.CurrentTime;
+                to.BlindUntilTime = Server.CurrentTime + .8f;
+                to.FlashDuration = .8f;
+                to.FlashMaxAlpha = 255;
+                Utilities.SetStateChanged(to, "CCSPlayerPawnBase", "m_flFlashDuration");
+                Utilities.SetStateChanged(to, "CCSPlayerPawnBase", "m_flFlashMaxAlpha");
+            }
+            if (remaining > 1) RelayFlash(owner, target, seen, remaining - 1);
+        }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
     }
 
     private HookResult OnHeExplosion(EventHegrenadeDetonate e, GameEventInfo info)
@@ -134,9 +166,19 @@ public sealed partial class CaorenCupRandomPlugin
 
     private bool TryClusterHe(CCSPlayerController owner, Vector position) => Effect(Id(owner), "cluster_he", 1, 0, () =>
     {
+        if (owner.PlayerPawn.Value is not { IsValid: true } pawn) return false;
         var success = false;
-        for (var i = 0; i < 3; i++)
-            success |= CreateHe(owner, position, "cluster_he", 0.5f, 0.2f, 0.5f) is not null;
+        for (int i = 1; i <= 3; i++)
+        {
+            var angle = i * MathF.Tau / 3;
+            var landing = new Vector(position.X + MathF.Cos(angle) * 48, position.Y + MathF.Sin(angle) * 48, position.Z);
+            var trace = Trace.TraceEndShape(position, landing, pawn);
+            if (trace.IsAllSolid || trace.Fraction < .99f) landing = new(position.X, position.Y, position.Z);
+            var delay = .4f * i;
+            if (CreateHe(owner, landing, "cluster_he", delay, .3f, .5f, new(0, 0, 0)) is null) continue;
+            WarnArea(landing, 18, delay, System.Drawing.Color.OrangeRed);
+            success = true;
+        }
         return success;
     });
 }

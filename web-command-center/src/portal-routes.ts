@@ -204,7 +204,7 @@ export function registerBoardPages(app: express.Express, options: {
                 return res.status(503).type('text').send('草台杯安装包暂时无法下载，请稍后重试。');
             }
         }
-        if (/^\/mc(?:\.html)?$/.test(page) || (!desktop && /^\/admin(?:\.html)?$/.test(page))) return res.redirect(303, '/');
+        if (/^\/(?:mc|admin)(?:\.html)?$/.test(page)) return res.redirect(303, '/');
         if (!desktop && /^\/cs(?:\.html)?$/.test(page)) return res.redirect(303, '/room');
         if (page === '/rules' || page === '/rules.html') {
             return res.sendFile(path.join(publicDirectory, 'rules.html'), { cacheControl: false });
@@ -245,21 +245,13 @@ export function registerBoardPages(app: express.Express, options: {
             }
         });
     }
-    // The management page shares the CS rendering template, with an independent admin login.
-    app.get(['/admin', '/admin.html'], async (_req, res) => {
-        res.setHeader('Cache-Control', 'no-store');
-        try {
-            const html = await readFile(path.resolve(options.pagesDirectory, 'cs.html'), 'utf8');
-            return res.type('html').send(html.replace(/(<body\b[^>]*\bdata-page=)"cs"/, '$1"admin"').replace('[草台杯] CS 大厅', '[草台杯] 管理员管理台'));
-        } catch { return res.status(503).type('text').send('[草台杯]管理页面暂时无法读取，请稍后重试。'); }
-    });
     app.get('/api/mc/info', async (req, res) => {
         res.setHeader('Cache-Control', 'no-store');
         try {
             if (!await authenticated(req)) return res.status(401).json({ success: false, error: 'player_center_session_invalid' });
             const serverAddress = process.env.MC_SERVER_ADDRESS?.trim();
             if (!serverAddress) return res.status(503).json({ success: false, error: 'mc_address_unconfigured' });
-            const version = process.env.MC_SERVER_VERSION || '26.3';
+            const version = process.env.MC_SERVER_VERSION || '26.4.1';
             if (!/^[A-Za-z0-9.:[\]_-]{1,254}$/.test(serverAddress) || !/^\d+(?:\.\d+){1,3}$/.test(version)) {
                 return res.status(503).json({ success: false, error: 'mc_info_unavailable' });
             }

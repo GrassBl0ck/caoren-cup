@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<g transform="translate(-61 -20)">
+<g transform="rotate(3.438)">
+<g transform="scale(1.68 1.68)">
+<path fill="#edeee8" fill-rule="evenodd" d="M-26 -3L-24 -17L-14 -29L7 -31L21 -22L29 -6L36 -3V3H-27Z M-22 7H28L26 19L17 21L15 34H-7L-12 22L-23 20Z"/>
+<path fill="#152027" d="M-2 7h30v8h-30Z"/>
+</g>
+</g>
+</g>
+<path fill="#edeee8" d="M-158 63L-90 22L-21 31L2 88L-158 88Z"/>
+<path fill="none" stroke="#edeee8" stroke-width="14" stroke-linecap="butt" stroke-linejoin="miter" d="M18 46L-68 116"/>
+<path fill="none" stroke="#edeee8" stroke-width="14" stroke-linecap="butt" stroke-linejoin="miter" d="M18 46L104 116"/>
+<g transform="translate(-3.604 0)">
+<g transform="scale(1 1)">
+<path fill="#152027" d="M-30 1h91v53h-91Z"/>
+<path fill="#edeee8" d="M-28 6h84v42h-84Z"/>
+<path fill="#edeee8" d="M57 5h80v10h-80Z"/>
+<path fill="#edeee8" d="M57 22h80v10h-80Z"/>
+<path fill="#edeee8" d="M57 39h80v10h-80Z"/>
+<path fill="#edeee8" d="M81 0h12v58h-12Z"/>
+<path fill="#edeee8" d="M127 0h10v58h-10Z"/>
+</g>
+</g>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M178.535 37.04L199.119 48.826"/>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M161.053 41.75L161.115 59.065"/>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M143.538 37.166L123.039 49.099"/>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M148.2 19.671L133.173 11.067"/>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M160.927 6.795L160.842 -16.925"/>
+<path fill="none" stroke="#edeee8" stroke-width="4.173" stroke-linecap="butt" stroke-linejoin="miter" d="M173.747 19.579L188.712 10.868"/>
+<path fill="#edeee8" d="M17 -69h18v10h-18Z"/>
+<path fill="#edeee8" d="M42 -69h18v10h-18Z"/>
+<path fill="#edeee8" d="M67 -69h18v10h-18Z"/>
+<path fill="#edeee8" d="M92 -69h18v10h-18Z"/>
+<path fill="#edeee8" d="M117 -69h18v10h-18Z"/>
+</g>
+</g>
+</svg>

@@ -48,10 +48,22 @@ public readonly record struct RandomBaseLevels(int Speed, int Health, int Damage
     };
 }
 
+// Extra data for the open shop only. Combat HUD polling does not project the next level of every card.
+public sealed record RandomBaseChange(RandomBaseStat Stat, int Level, int Cost, float Before, float After);
+public sealed record RandomShopInfo(int PurchaseLimit, int DirectedInterval,
+    IReadOnlyList<RandomBaseChange> Upgrades, long? Invested, RandomBuffView? NextLevel);
+
 public sealed record RandomPlayerView(long Revision, int Round, int Coupons, bool CanPurchase,
     bool CanReroll, bool CanExchange, string Status, IReadOnlyList<RandomBuffView> Offers,
     IReadOnlyList<RandomBuffView> Owned)
 {
+    public int ExchangesUsed { get; init; }
+    public int ExchangeLimit { get; init; }
+    public bool CanReorder { get; init; }
+    public bool DirectedRound { get; init; }
+    public bool DirectedUsed { get; init; }
+    public IReadOnlyList<RandomBuffView> DirectedOffers { get; init; } = [];
+    public IReadOnlyList<string> Undoable { get; init; } = [];
     public string LockedKey { get; init; } = "";
     public int PerformanceCoupons { get; init; }
     public bool CanLock { get; init; }
@@ -101,6 +113,7 @@ public interface ICaorenCupRandomApi
     // Optional managed-only preview. Safe off the game thread; does not use a live player or match.
     RandomPlayerView? CreateWarmupPreview() => null;
     RandomPlayerView? GetView(CCSPlayerController player);
+    RandomShopInfo? GetShopInfo(CCSPlayerController player, string selectedKey, long revision) => null;
     RandomOverviewStats? GetOverviewStats(CCSPlayerController player);
     RandomBlindView? GetBlindView(CCSPlayerController player) => null;
     bool IsTigaWhite(CCSPlayerController player) => false;
@@ -108,6 +121,12 @@ public interface ICaorenCupRandomApi
     bool AllowsActorCue(CCSPlayerController viewer, CCSPlayerController actor) => false;
     RandomAdminView? GetAdminView(CCSPlayerController administrator);
     GameModeResult Purchase(CCSPlayerController player, string key, long revision);
+    GameModeResult UndoPurchase(CCSPlayerController player, string key, long revision) =>
+        GameModeResult.Fail("当前模式版本不支持撤销。");
+    GameModeResult DirectedUpgrade(CCSPlayerController player, string key, long revision) =>
+        GameModeResult.Fail("当前模式版本不支持定向升级。");
+    GameModeResult SwapSlots(CCSPlayerController player, int first, int second, long revision) =>
+        GameModeResult.Fail("当前模式版本不支持换位。");
     GameModeResult Sell(CCSPlayerController player, string key, long revision);
     GameModeResult ResolveActiveChoice(CCSPlayerController player, string discardKey, long revision);
     GameModeResult SkipDraft(CCSPlayerController player, long revision);

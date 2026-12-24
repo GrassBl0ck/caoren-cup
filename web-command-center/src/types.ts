@@ -21,7 +21,7 @@ export type GameRole = 'Soldier' | 'Undercover' | 'Detective';
 export type Team = 'CT' | 'T' | 'Unassigned';
 export type RosterTeam = 'A' | 'B';
 export type MatchMode = 'competitive' | 'duel';
-export type MatchController = 'matchzy' | 'caoren';
+export type MatchController = 'caoren';
 export type GameModeId = 'competitive' | 'rush' | 'duel' | 'ability' | 'undercover' | 'unbalanced' | 'random' | 'chaos' | 'infection';
 export type GameModeLifecycle = 'Lobby' | 'Warmup' | 'Live' | 'Stopped' | 'Error';
 export type AbilityId =
@@ -366,7 +366,6 @@ export interface MatchOptions {
 
 export interface GameSession {
     sessionId: string;
-    desktopFormalRoom?: boolean;
     phase: GamePhase;
     matchId: string;
     matchOptions: MatchOptions;
@@ -436,7 +435,6 @@ export interface GameSession {
 }
 
 export enum WsEvents {
-    LOGIN = 'LOGIN',
     RESUME = 'RESUME',
     ADMIN_ACTION = 'ADMIN_ACTION',
     VOTE = 'VOTE',

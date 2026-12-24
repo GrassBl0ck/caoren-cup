@@ -52,8 +52,8 @@ internal static class HudEffectsPresentation
     // Short action constraints take precedence over reminders and persistent rules.
     private static int Priority(VisualEffect effect) => effect.State switch
     {
-        "root" or "shield" or "up" or "wait" => 0,
-        "vortex" or "damage" or "hidden" or "reveal" or "sealed" or "invalid" => 1,
+        "root" or "shield" or "up" or "wait" or "weak" or "vortex" or "damage" or "reveal" or "scan" or "exposed" => 0,
+        "hidden" or "sealed" or "invalid" => 1,
         "preview" or "swap" or "rewind" or "blocked" or "bleed" or "heal" => 2,
         _ when effect.Critical => 2,
         _ when Timed(effect) => 3,
@@ -80,7 +80,7 @@ internal static class HudEffectsPresentation
     }
 
     private static bool Timed(VisualEffect effect) => effect.State is
-        "shield" or "root" or "wait" or "vortex" or "placed" or "overdrive" or "weak" or "bleed" or
+        "scan" or "exposed" or "active" or "shield" or "root" or "wait" or "vortex" or "placed" or "overdrive" or "weak" or "bleed" or
         "speed" or "halve" or "hidden" or "regen" or "resist" or "next_heal" or "next_damage" or
         "phase" or "gravity" or "vulnerability" or "attack" or "vulnerable";
 
@@ -110,12 +110,15 @@ internal static class HudEffectsPresentation
             ("head_only", "blocked") => new("身体命中无效", "head_only", "Danger"),
             ("duel_domain", "sealed") => new("强化被封印", "duel_domain", "Danger"),
             ("duel_domain", "active") => new("单挑领域", "duel_domain", "Guard"),
+            ("wager", "exposed") => new("悬赏 · 远距暴露", "wager", "Danger"),
+            ("combat_insight", "scan") => new("即将被扫描", "combat_insight", "Danger"),
+            ("lifesteal", "active") => new("嗜血", "lifesteal", "Guard"),
             ("battering_ram", "ready") => new("冲撞就绪", "battering_ram", "Motion"),
             ("earth_wall", "preview") => new("掩体预览", "earth_wall", "Motion"),
             ("earth_wall", "invalid") => new("无法放置", "earth_wall", "Danger"),
             ("earth_wall", "placed") => new("掩体剩余", "earth_wall"),
             ("combat_overdrive", "overdrive") => new("超载", "combat_overdrive", "Guard"),
-            ("combat_overdrive", "weak") => new("虚弱", "half_life", "Danger"),
+            ("combat_overdrive", "weak") => new("虚弱 · 轮廓暴露", "half_life", "Danger"),
             ("gun_bleed", "bleed") => new("流血", "half_life", "Danger"),
             ("first_strike", "attack") => new("先手增伤", "first_strike", "Guard"),
             ("first_strike", "vulnerable") => new("先手易伤", "half_life", "Danger"),

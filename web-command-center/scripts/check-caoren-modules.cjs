@@ -69,7 +69,7 @@ for (const id of ['eco', 'ecoguess', 'tag', 'tagging', 'TaggingControl', 'magic'
   assert.strictEqual(caorenModules.findCaorenModule(id), undefined, '退役模块仍可解析：' + id);
   assert.throws(() => build(id, {}), /未知 CaorenCup 修改模块/);
 }
-const legacyPanel = ['pages/cs.html', 'public/js/lobby-app.js', 'public/js/caoren-unified-mod-panel.js'];
+const legacyPanel = ['pages/cs.html', 'public/js/lobby-app.js'];
 for (const file of legacyPanel) {
   assert.doesNotMatch(fs.readFileSync(path.join(projectRoot, file), 'utf8'),
     /\bcss_(?:eco|tag|magic|fov|alias_reload|radarcolor)\b|caoren-fov-/i, file);

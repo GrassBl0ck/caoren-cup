@@ -45,19 +45,23 @@ npm.cmd ci
 
 ## 2. 本机首次启动
 
-先生成两组不同的随机值，分别作为管理员密码和桥接 Token。安装 Node 后，在任意终端分别运行两次以下命令，并私人保存结果。
+先为桥接插件生成一个随机 Token。安装 Node 后，在终端运行以下命令，并私人保存结果。
 
 ```text
 node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Ubuntu 网站目录的终端执行，先替换两个秘密值。
+主持比赛需要客户端管理员账号。创建一个仅网站服务可读的 JSON 文件，例如 /etc/caoren-cup/room-admins.json，写入下列内容，并把示例邮箱换成管理员账号已验证的邮箱。用 CAOREN_ROOM_ADMIN_CONFIG 指向此文件，重启网站后从客户端选择「管理员身份」。只有旧网页密码的站点升级前也要完成这一步。已有账号 ID 授权名单的旧站点可以继续使用原名单；配置文件优先。
+
+{"adminEmails":["host@example.org"]}
+
+在 Ubuntu 网站目录的终端执行，先替换桥接 Token 和管理员文件路径。
 
 ```bash
 export NODE_ENV=development
 export WEB_BIND_HOST=127.0.0.1
 export PORT=3000
-export ADMIN_PASSWORD='REPLACE_ADMIN_PASSWORD'
+export CAOREN_ROOM_ADMIN_CONFIG='/etc/caoren-cup/room-admins.json'
 export PLUGIN_TOKEN='REPLACE_BRIDGE_TOKEN'
 export GAME_SERVER_CONNECT_URL='steam://connect/127.0.0.1:27015'
 npm start
@@ -69,7 +73,7 @@ Windows 网站目录的 PowerShell 执行。
 $env:NODE_ENV='development'
 $env:WEB_BIND_HOST='127.0.0.1'
 $env:PORT='3000'
-$env:ADMIN_PASSWORD='REPLACE_ADMIN_PASSWORD'
+$env:CAOREN_ROOM_ADMIN_CONFIG='C:\Caoren\room-admins.json'
 $env:PLUGIN_TOKEN='REPLACE_BRIDGE_TOKEN'
 $env:GAME_SERVER_CONNECT_URL='steam://connect/127.0.0.1:27015'
 npm.cmd start
@@ -158,7 +162,7 @@ $env:NODE_ENV='production'
 $env:WEB_BIND_HOST='127.0.0.1'
 $env:TRUST_PROXY='loopback'
 $env:PORT='3000'
-$env:ADMIN_PASSWORD='REPLACE_ADMIN_PASSWORD'
+$env:CAOREN_ROOM_ADMIN_CONFIG='C:\Caoren\room-admins.json'
 $env:PLUGIN_TOKEN='REPLACE_BRIDGE_TOKEN'
 $env:GAME_SERVER_CONNECT_URL='steam://connect/REPLACE_GAME_ADDRESS:27015'
 & 'C:\Program Files\nodejs\node.exe' '.\node_modules\tsx\dist\cli.mjs' '.\src\server.ts' *>> 'C:\Caoren\web.log'

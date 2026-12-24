@@ -24,7 +24,7 @@ namespace CaorenCupPlugin;
 public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchAdministration
 {
     public override string ModuleName => "CaorenCup Command Center Bridge";
-    public override string ModuleVersion => "2.8.12";
+    public override string ModuleVersion => "2.9.0";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
 
@@ -70,8 +70,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     private readonly object _webStateLock = new();
     private readonly List<WebPlayerState> _lastNoticeMissingTargets = new();
     private bool _teamLockEnabled;
-    private int _teamAssignmentsValidFromRound;
-    private int _teamAssignmentsValidUntilRound;
     private bool _roundStartedDuringLocalMatch;
     private volatile bool _isUnloading;
     private bool _hasSuccessfulLobbyStateSync;
@@ -149,7 +147,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         AddCommand(AbilitySyncProtocol.AckCommandName, "内部异能同步确认", OnAbilitySyncAckCommand);
         AddCommand(AbilityRuntimeProtocol.ReadyCommandName, "内部异能运行时就绪", OnAbilityRuntimeReadyCommand);
         var registerFormalCommands = _config.CaorenMatchRuntimeEnabled || IsManagedFormalInstance;
-        CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled = registerFormalCommands && !MatchRuntimeOwnership.IsMatchZyLoaded;
+        CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled = registerFormalCommands;
         if (registerFormalCommands) RegisterMatchCompatibilityCommands();
         _http.DefaultRequestHeaders.Remove("x-caoren-plugin-token");
         _http.DefaultRequestHeaders.Add("x-caoren-plugin-token", _config.PluginToken);
@@ -1092,14 +1090,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         {
             _webMatchRuntimeEnabled = state?.MatchRuntimeEnabled == true;
             _runtimeModeId = state?.GameModeId ?? "competitive";
-            _currentMatchController = state?.MatchController ?? "matchzy";
+            _currentMatchController = state?.MatchController ?? string.Empty;
         }
-        _currentWebPhase = state?.Phase;
         _abilityModeRequired = state?.AbilityModeEnabled == true;
         _abilitySyncConfirmed = state?.AbilitySyncConfirmed == true;
         RecoverRuntime(state);
         var heartbeatMatchId = string.IsNullOrWhiteSpace(state?.MatchId) ? null : state.MatchId.Trim();
-        if (_currentMatchId != heartbeatMatchId) { _pendingAbilitySyncDigests.Clear();_confirmedAbilityRuntimeIdentity=null;_lastAbilityRuntimeStartKey=null; }
+        if (_currentMatchId != heartbeatMatchId) { _pendingAbilitySyncDigests.Clear();_confirmedAbilityRuntimeIdentity=null; }
         if (heartbeatMatchId != null && heartbeatMatchId != _currentMatchId)
         {
             _currentMatchId = heartbeatMatchId;
@@ -1895,14 +1892,6 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 heartbeatCommand,
                 delaySeconds);
         }
-        else if (string.Equals(command.Type, "APPLY_TEAM_ASSIGNMENTS", StringComparison.OrdinalIgnoreCase))
-        {
-            ApplyTeamAssignments(command.Payload);
-        }
-        else if (string.Equals(command.Type, "CLEAR_TEAM_ASSIGNMENTS", StringComparison.OrdinalIgnoreCase))
-        {
-            ClearTeamAssignments();
-        }
         else if (string.Equals(command.Type, AbilitySyncProtocol.WebCommandType, StringComparison.OrdinalIgnoreCase))
         {
             return ApplyAbilitySyncCommandAsync(heartbeatCommand);
@@ -1967,84 +1956,18 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         return result;
     }
 
-    private void ApplyTeamAssignments(JsonElement payload)
-    {
-        if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-        if (ObserveLocalMatchOnGameThread())
-        {
-            Logger.LogWarning("Rejected APPLY_TEAM_ASSIGNMENTS because a local match is active.");
-            return;
-        }
-
-        if (payload.ValueKind != JsonValueKind.Object ||
-            !payload.TryGetProperty("assignments", out var assignmentsElement) ||
-            assignmentsElement.ValueKind != JsonValueKind.Array)
-        {
-            Logger.LogWarning("APPLY_TEAM_ASSIGNMENTS missing payload.assignments");
-            return;
-        }
-
-        var nextAssignments = new Dictionary<string, CsTeam>(StringComparer.Ordinal);
-        foreach (var item in assignmentsElement.EnumerateArray())
-        {
-            if (item.ValueKind != JsonValueKind.Object) continue;
-            var steamId = item.TryGetProperty("steamId", out var steamIdElement)
-                ? steamIdElement.GetString()?.Trim()
-                : string.Empty;
-            var side = item.TryGetProperty("side", out var sideElement)
-                ? sideElement.GetString()?.Trim()
-                : string.Empty;
-            var team = ParseTeam(side);
-            if (string.IsNullOrWhiteSpace(steamId) || team == null) continue;
-            nextAssignments[steamId] = team.Value;
-        }
-
-        _teamAssignments.Clear();
-        foreach (var assignment in nextAssignments)
-        {
-            _teamAssignments[assignment.Key] = assignment.Value;
-        }
-
-        _teamLockEnabled = payload.TryGetProperty("lockTeams", out var lockElement)
-            ? lockElement.ValueKind != JsonValueKind.False
-            : true;
-        _teamAssignmentsValidFromRound = ReadPayloadInt(payload, "validFromRound", 0);
-        _teamAssignmentsValidUntilRound = ReadPayloadInt(payload, "validUntilRound", 0);
-
-        Logger.LogInformation(
-            "Applied {Count} CaorenCup team assignments. Lock={Lock} ValidFromRound={FromRound} ValidUntilRound={UntilRound}",
-            _teamAssignments.Count,
-            _teamLockEnabled,
-            _teamAssignmentsValidFromRound,
-            _teamAssignmentsValidUntilRound);
-        Server.NextFrame(() =>
-        {
-            if (_isUnloading) return;
-            EnforceTeamAssignments();
-            PrintToAllPlayers($"强制分队已同步：{_teamAssignments.Count} 名玩家。");
-        });
-    }
-
     private void ClearTeamAssignments()
     {
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
         if (ObserveLocalMatchOnGameThread())
         {
-            Logger.LogWarning("Rejected CLEAR_TEAM_ASSIGNMENTS because a local match is active.");
             return;
         }
 
         _teamAssignments.Clear();
         _teamAssignmentBypass.Clear();
         _teamLockEnabled = false;
-        _teamAssignmentsValidFromRound = 0;
-        _teamAssignmentsValidUntilRound = 0;
         Logger.LogInformation("Cleared CaorenCup team assignments.");
-        Server.NextFrame(() =>
-        {
-            if (_isUnloading) return;
-            PrintToAllPlayers("强制分队已解除。");
-        });
     }
 
     private void EnforceTeamAssignments()
@@ -2103,30 +2026,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         return HookResult.Handled;
     }
 
-    private static CsTeam? ParseTeam(string? side)
-    {
-        return side?.Trim().ToUpperInvariant() switch
-        {
-            "CT" => CsTeam.CounterTerrorist,
-            "T" => CsTeam.Terrorist,
-            _ => null
-        };
-    }
-
-    private bool IsTeamAssignmentActiveForCurrentRound()
-    {
-        if (ObserveLocalMatchOnGameThread()) return false;
-        var effectiveRound = GetEffectiveTeamAssignmentRound();
-        if (_teamAssignmentsValidFromRound > 0 && effectiveRound < _teamAssignmentsValidFromRound) return false;
-        if (_teamAssignmentsValidUntilRound > 0 && effectiveRound > _teamAssignmentsValidUntilRound) return false;
-        return true;
-    }
-
-    private int GetEffectiveTeamAssignmentRound()
-    {
-        var nextRoundByScore = Math.Max(0, _scoreCt + _scoreT) + 1;
-        return Math.Max(_currentRound, nextRoundByScore);
-    }
+    private bool IsTeamAssignmentActiveForCurrentRound() => !ObserveLocalMatchOnGameThread();
 
     private static int ReadPayloadInt(JsonElement payload, string propertyName, int fallback)
     {
@@ -2755,7 +2655,7 @@ public sealed class PluginHeartbeatRequest
     public string MapName { get; set; } = string.Empty;
 
     [JsonPropertyName("matchController")]
-    public string MatchController { get; set; } = "matchzy";
+    public string MatchController { get; set; } = string.Empty;
 
     [JsonPropertyName("matchRuntime")]
     public MatchRuntimeSnapshot? MatchRuntime { get; set; }

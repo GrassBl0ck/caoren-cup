@@ -52,13 +52,14 @@ const playerCenter = read('public/js/player-center.js');
 const socketHandlers = read('src/socket-handlers.ts');
 const gameCodeLogin = read('src/v1333-game-login.ts');
 const authRoutes = read('src/identity/auth-routes.ts');
-for (const token of ['加入本场比赛', 'admin-login-password', 'href="/profile"']) {
+for (const token of ['加入本场比赛', 'href="/profile"']) {
   assert.ok(index.includes(token), `required login flow is missing from UI: ${token}`);
 }
 for (const token of ['/api/account-auth/login', '/api/player-center/match/join', 'PLAYER_CENTER_MATCH_LOGIN']) {
   assert.ok(playerCenter.includes(token) || authRoutes.includes(token) || socketHandlers.includes(token), `required player-center flow is missing: ${token}`);
 }
-assert.match(gameCodeLogin, /credentialRaw !== ADMIN_PASSWORD/, 'administrator password login must remain');
+assert.doesNotMatch(gameCodeLogin, /GAME_CODE_LOGIN|ADMIN_PASSWORD/);
+assert.doesNotMatch(read('pages/cs.html'), /admin-login-password|admin-login-btn/);
 assert.doesNotMatch(gameCodeLogin, /v1333ConsumeGameLoginTicket\(credential\)/, 'GAME_CODE_LOGIN must not consume a player game code');
 assert.match(authRoutes, /\/api\/desktop-auth\/account-login/, 'desktop account login must remain');
 assert.match(authRoutes, /\/api\/desktop-auth\/login/, 'desktop device login must remain');

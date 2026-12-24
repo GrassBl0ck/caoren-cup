@@ -47,7 +47,7 @@ public sealed class RandomModeTests
         Assert.False(match.ResolveActiveChoice("p", "active2", before.Revision, true).Success);
         Assert.True(match.ResolveActiveChoice("p", "active2", pending.Revision, true).Success);
         var after = match.View("p", true)!;
-        Assert.Equal(before.Coupons - 1, after.Coupons);
+        Assert.Equal(before.Coupons, after.Coupons); // One coupon paid, one refunded for the old skill.
         Assert.Null(after.PendingActiveCard);
         Assert.Equal(new[] { "active1", "active4", "active3" }, after.ActiveBindings.Select(binding => binding.Card.Key));
         Assert.Equal(0, match.Level("p", "active2"));
@@ -116,8 +116,12 @@ public sealed class RandomModeTests
 
     private static RandomMatch Match()
     {
-        var cards = new[] { RandomCatalog.Reload, RandomCatalog.Medkit, RandomCatalog.Ghost }
-            .Select(key => RandomCatalog.Find(key)! with { Cost = 1 }).ToArray();
+        // Exercise the original reload and first-aid handlers with an explicit legacy pool.
+        BuffDefinition[] cards = [
+            new(RandomCatalog.Reload, "D-1", "换弹售后", "防御", "回复", "换弹回复", 3),
+            new(RandomCatalog.Medkit, "D-2", "口袋急救包", "防御", "急救", "残血急救", 3),
+            new(RandomCatalog.Ghost, "D-3", "幽灵快递", "控场", "遗产", "阵亡投掷", 1)
+        ];
         var match = new RandomMatch(cards, roundCoupons: 1);
         match.Start();
         match.BeginRound(1, ["p"]);

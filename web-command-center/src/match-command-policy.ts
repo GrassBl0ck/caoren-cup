@@ -93,7 +93,6 @@ export const canEnqueueServerCommand = (
 ): CommandPolicyResult => {
   const commandClass = classifyServerCommand(command);
   const matchMode = session.matchOptions?.matchMode === 'duel' ? 'duel' : 'competitive';
-  // MatchZy 的旧比赛控制字段只做历史兼容，不再决定网页命令权限。
   // 所有正式模式统一由 CaorenCup Gamemode Runtime 接管。
   const controller = 'caoren';
   const caorenModifiersEnabled = session.matchOptions?.caorenModifiersEnabled === true;

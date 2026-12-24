@@ -8,19 +8,16 @@ public sealed partial class CaorenCupRandomPlugin
 {
     private float GeneralAttackAdjustment(string id, float changes = 0)
     {
-        changes += _match.WagerDamageAdjustment(id);
         if (_match.Level(id, RandomCatalog.Ant) > 0) changes -= 0.20f;
         if (_match.Level(id, RandomCatalog.QuickScrape) > 0) changes -= 0.50f;
         if (_match.Level(id, RandomCatalog.FirstStrike) > 0) changes += OpeningDamage(id, true);
-        if (PartnersBoosted(id)) changes += 0.20f;
+        if (PartnersBoosted(id)) changes += 0.50f;
+        changes += Legacy(id).Damage;
         return changes;
     }
 
     private float GeneralVulnerability(string id, float baseline = 0) =>
         baseline + (_match.Level(id, RandomCatalog.FirstStrike) > 0 ? OpeningDamage(id, false) : 0);
-
-    private static float EffectiveSteadyReduction(float steady, float existing, float timed = 0, float fall = 0) =>
-        Math.Min(steady, Math.Max(0, 0.75f - existing - timed - fall));
 
     private static RandomGrenadeOverview GrenadeOverview(int reserve, int nuke)
     {
@@ -42,8 +39,7 @@ public sealed partial class CaorenCupRandomPlugin
         var baseDamage = RandomAttributes.UpgradedDamage(1, _match.BaseLevels(id).Damage);
         var multiplier = RandomBatchCombatRules.Damage(baseDamage, GeneralAttackAdjustment(id));
         var nearby = NearbyArmy(player);
-        var steady = RandomReferenceRules.StableReduction(_match.Level(id, ReferenceBuffs.StableArmor));
-        var reduction = nearby + EffectiveSteadyReduction(steady, nearby) - GeneralVulnerability(id);
+        var reduction = nearby - GeneralVulnerability(id);
         var bodyScale = state.OriginalSize is > 0 && state.AppliedSize is { } applied ? applied / state.OriginalSize.Value : 1;
         return new(pawn.MaxHealth, knifeSpeed, multiplier, bodyScale,
             GrenadeOverview(_match.Level(id, RandomCatalog.GrenadeReserve), _match.Level(id, RandomCatalog.Nuke)), reduction);

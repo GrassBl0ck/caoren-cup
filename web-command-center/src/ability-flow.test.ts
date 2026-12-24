@@ -54,6 +54,7 @@ const createAbilityConfigSocketContext = (options: {
     const session = createInitialSession();
     session.bridgeProtocolCapabilities = { matchRuntime: 1, abilitySync: 1 };
     session.phase = options.phase ?? GamePhase.Lobby;
+    session.matchOptions.gameModeId = 'ability';
     session.players.admin = {
         playerId: 'admin',
         name: '管理员',
@@ -86,6 +87,7 @@ const createAbilityConfigSocketContext = (options: {
     const socket = new FakeSocket(`${actorId}-socket`);
     io.connect(socket);
     socket.data.playerId = actorId;
+    socket.data.desktopHost = actorId === 'admin';
     return { session, socket, actorId, getBroadcastCount: () => broadcastCount };
 };
 
@@ -231,7 +233,8 @@ test('通用本局设置入口不能绕过专用动作覆盖异能配置', () =>
     session.matchOptions.abilityDraftBatchSeconds = 90;
     setSession(session);
 
-    (flow as any).applyMatchOptions({
+    flow.applyMatchOptions({
+        gameModeId: 'ability',
         matchMode: 'competitive',
         undercoverModeEnabled: false,
         abilityModeEnabled: false,
@@ -245,6 +248,20 @@ test('通用本局设置入口不能绕过专用动作覆盖异能配置', () =>
     assert.equal(session.matchOptions.abilityBanSeconds, 60);
     assert.equal(session.matchOptions.abilityDraftBatchSeconds, 90);
     assert.equal(session.matchOptions.undercoverModeEnabled, false);
+});
+
+test('切回竞技后跳过异能 BP，拒绝迟到的异能设置', async () => {
+    const { session, socket, actorId } = createAbilityConfigSocketContext();
+    session.matchOptions.abilityModeEnabled = true;
+    flow.applyMatchOptions({ gameModeId: 'competitive' });
+    assert.equal(session.matchOptions.abilityModeEnabled, false);
+    await socket.trigger(WsEvents.ADMIN_ACTION, {
+        playerId: actorId,
+        action: 'SET_ABILITY_MODE_CONFIG',
+        payload: validAbilityConfigPayload,
+    });
+    assert.equal(session.matchOptions.abilityModeEnabled, false);
+    assert.match((socket.emitted.at(-1)?.payload as any).message, /请先选择异能模式/);
 });
 
 test('普通玩家不能修改异能配置', async () => {
@@ -314,6 +331,11 @@ test('保存后玩家加入导致上限下降时，实际 ADVANCE_PHASE 入口�
         session.playerOrder.push(playerId);
     }
 
+    for (let index = 1; index <= 5; index++) {
+        const participant = session.players['p' + index];
+        participant.steamId = '7656119800000000' + index;
+        participant.lobbyReady = 'self';
+    }
     await socket.trigger(WsEvents.ADMIN_ACTION, {
         playerId: actorId,
         action: 'ADVANCE_PHASE',
@@ -566,19 +588,19 @@ test('最后一批职业确认后完成 BP 并进入 PreGameSetup', () => {
     assert.deepEqual(getSession().abilityAssignments?.map((item) => item.playerId), ['b1', 'a1']);
 });
 
-test('阶段 1 异能配置完成后 MatchZy round_start 不能把 PreGameSetup 提升为 LiveGame', () => {
+test('阶段 1 异能配置完成后 Core 心跳 不能把 PreGameSetup 提升为 LiveGame', () => {
     const notifications: string[] = [];
     flow.injectNotify((message) => notifications.push(message));
     createCompletedAbilityPreGameSession();
 
-    assert.equal(flow.markStandardMatchLiveFromMatchZy(), false);
+    assert.equal(flow.markGameModeLiveFromRuntime(getSession().matchOptions.gameModeId!), false);
     assert.equal(getSession().phase, GamePhase.PreGameSetup);
     assert.match(notifications.at(-1) ?? '', /最终确认.*不能正式开赛/);
     assert.doesNotMatch(notifications.at(-1) ?? '', /\.start/);
 
     const incomplete = createCompletedAbilityPreGameSession();
     incomplete.abilityAssignments = incomplete.abilityAssignments?.slice(0, 1);
-    assert.equal(flow.markStandardMatchLiveFromMatchZy(), false);
+    assert.equal(flow.markGameModeLiveFromRuntime(getSession().matchOptions.gameModeId!), false);
     assert.equal(getSession().phase, GamePhase.PreGameSetup);
 });
 
@@ -589,6 +611,7 @@ test('管理员 ADVANCE_PHASE 不能绕过阶段 1 异能正式开赛门禁', as
     const socket = new FakeSocket('admin-socket');
     io.connect(socket);
     socket.data.playerId = 'admin';
+    socket.data.desktopHost = true;
 
     await socket.trigger(WsEvents.ADMIN_ACTION, { playerId: 'admin', action: 'ADVANCE_PHASE' });
 

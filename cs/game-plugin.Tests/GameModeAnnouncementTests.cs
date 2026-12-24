@@ -9,6 +9,55 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class GameModeAnnouncementTests
 {
     [Fact]
+    public void Late_warmup_callbacks_cannot_start_a_different_mode_or_a_new_match()
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var random = new Provider("random");
+        var chaos = new Provider("chaos");
+        var competitive = new Provider("competitive");
+        var preparation = new Queue<Action>();
+        Action? expire = null;
+        void Schedule(float delay, Action callback)
+        {
+            if (delay < 1) preparation.Enqueue(callback);
+            else expire = callback;
+        }
+        using var runtime = new GameModeRuntime(new ManagedCvarScope(), Schedule,
+            _ => { }, () => "de_ancient", _ => { }) { LoadChaosBaseline = () => null };
+        var matches = new HashSet<string>();
+        var providers = new[] { random, chaos, competitive };
+        foreach (var provider in providers) CaorenCupGameModeRegistry.Register(provider);
+        try
+        {
+            Action? previous = null;
+            foreach (var provider in new[] { random, chaos, random, competitive })
+            {
+                Assert.True(runtime.SelectMode(provider.Descriptor.Id).Success);
+                Assert.True(runtime.Start().Success);
+                previous?.Invoke();
+                Assert.Equal(GameModeLifecycleState.Warmup, runtime.State.Lifecycle);
+                Assert.True(matches.Add(runtime.State.MatchId!));
+                Assert.NotNull(expire);
+                var current = expire;
+                expire = null;
+                // Chaos and Random stage preparation across multiple engine frames.
+                while (preparation.TryDequeue(out var step)) step();
+                if (previous != null)
+                {
+                    current();
+                    Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
+                }
+                Assert.True(runtime.Stop().Success);
+                previous = current;
+            }
+        }
+        finally
+        {
+            foreach (var provider in providers) CaorenCupGameModeRegistry.Unregister(provider);
+        }
+    }
+
+    [Fact]
     public void Mode_selection_warmup_live_and_stop_publish_once_from_the_real_runtime()
     {
         CaorenCupPracticeState.EnterSleep();

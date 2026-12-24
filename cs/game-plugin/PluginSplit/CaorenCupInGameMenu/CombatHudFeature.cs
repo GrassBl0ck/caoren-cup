@@ -18,14 +18,45 @@ public sealed partial class CaorenCupInGameMenuPlugin
         public Dictionary<string, CombatHudItem> Items { get; } = new();
         public string Mode = string.Empty;
         public bool LowerEffects;
+        public readonly Dictionary<string, (float End, string Label, string Flash, float Until)> Readings = [];
+
+        public string Feedback(CombatHudItem item, float now)
+        {
+            if (item.Reading is not { } readout) return "";
+            string flash = "";
+            float until = 0;
+            if (Readings.TryGetValue(item.Key, out var last))
+            {
+                (flash, until) = (last.Flash, last.Until);
+                if (item.Key == "combat_overdrive" && readout.State == RandomHudState.Active &&
+                    last.End > now && readout.Until > last.End)
+                    (flash, until) = ($"+{readout.Until - last.End:0}s", now + .5f);
+                if (item.Slot == 0 && readout.Label.Contains('/') && last.Label.Contains('/') &&
+                    int.TryParse(readout.Label.Split('/')[0], out var count) && int.TryParse(last.Label.Split('/')[0], out var previous)
+                    && count > previous) (flash, until) = ($"+{count - previous}", now + .5f);
+            }
+            Readings[item.Key] = (readout.Until, readout.Label, flash, until);
+            return readout.Feedback.Length > 0 ? readout.Feedback : until > now ? flash : "";
+        }
     }
 
     private void RegisterCombatHud()
     {
         RegisterHudEffects();
+        RegisterEventHandler<EventPlayerDeath>((ev, _) =>
+        {
+            if (ev.Userid is { IsValid: true } dead && IsHuman(dead)) ForgetCombat(dead);
+            return HookResult.Continue;
+        });
+        RegisterEventHandler<EventRoundEnd>((_, _) =>
+        {
+            foreach (var player in Utilities.GetPlayers().Where(IsHuman)) ForgetCombat(player);
+            return HookResult.Continue;
+        });
         AddCommand("css_crchud_open", "按住查看战斗 HUD", (player, _) =>
         {
             if (player is null || !IsHuman(player) || !_enabled || OtherMenuOwnsInput(player)) return;
+            if (InspectResults(player, true) || ChaosInspection(player, true)) return;
             RefreshCombatHud(player);
             if (!_combatViews.TryGetValue(player.SteamID, out var view) || view.Held || view.Items.Count == 0) return;
             view.Begin(() =>
@@ -33,14 +64,19 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 _combat.SetClass(player, "dialog", "Inspecting", true);
                 _combat.SetInputCapture(player, true);
             });
+            if (view.Mode == "random")
+            {
+                view.Select("hud_more", view.Items);
+                RefreshCombatHud(player);
+            }
         });
         AddCommand("css_crchud_close", "松开返回瞄准", (player, _) =>
         {
-            if (player is { IsValid: true }) ReleaseCombatInput(player);
+            if (player is { IsValid: true } && !InspectResults(player, false)) ReleaseCombatInput(player);
         });
         AddCommand("css_crchud_bind", "查看个人 HUD 的绑键指引", CombatBindingGuide);
         AddTimer(0.1f, RefreshTigaWhite, TimerFlags.REPEAT);
-        AddTimer(0.5f, () =>
+        AddTimer(0.2f, () =>
         {
             if (!_enabled) return;
             var effectsRunning = CaorenCupVisualEffects.CurrentRound("random") != 0 ||
@@ -105,10 +141,15 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private bool OtherMenuOwnsInput(CCSPlayerController p)
     {
         var id = p.SteamID.ToString();
-        return _personalViews.ContainsKey(id) || _navigator.HasSession(id) || _votePages.ContainsKey(id)
+        return _atlases.ContainsKey(p.SteamID) || _personalViews.ContainsKey(id) || _navigator.HasSession(id) || _votePages.ContainsKey(id)
             || _heldMatchViews.ContainsKey(id) || IsVoteDraftAwaitingInput(id) || _chatRelays.ContainsKey(id)
             || FirstRoundGuideOwnsInput(p);
     }
+
+    private static bool ChaosInspection(CCSPlayerController player, bool held) =>
+        CaorenCupGameModeRegistry.Find("chaos") is IServiceProvider service &&
+        service.GetService(typeof(Func<CCSPlayerController, bool, bool>)) is Func<CCSPlayerController, bool, bool> show &&
+        show(player, held);
 
     private static CombatHudContent? ReadCombat(CCSPlayerController player)
     {
@@ -116,6 +157,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
         {
             var description = CaorenCupPreferencesAccess.TryGet()?.Get(player.SteamID.ToString()).RandomDescription
                 ?? RandomDescriptionMode.Detailed;
+            if (random is IRandomCombatHud live)
+                return live.ReadCombatHud(player) is { } snapshot
+                    ? CombatHudContent.FromSnapshot(snapshot, description, SavedLayout(player).Pins()) : null;
             return random.GetView(player) is { } view ? CombatHudContent.FromRandom(view, description) : null;
         }
         if (CaorenCupAbilityAccess.TryGet() is ICombatAbilityHud ability && ability.GetHud(player) is { } role)
@@ -128,10 +172,16 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void RefreshCombatHud(CCSPlayerController player)
     {
-        var data = ReadCombat(player);
-        if (data is null || data.Empty || OtherMenuOwnsInput(player))
+        if (OtherMenuOwnsInput(player) || !player.PawnIsAlive)
         {
             ForgetCombat(player);
+            return;
+        }
+        var data = ReadCombat(player);
+        if (data is null || data.Empty)
+        {
+            if (_combatViews.TryGetValue(player.SteamID, out var stale) && stale.Items.Count > 0)
+                ForgetCombat(player);
             return;
         }
         if (!_combat.IsAlive)
@@ -160,6 +210,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         var positions = SavedLayout(player);
         view.LowerEffects = HudEffectsPresentation.UseLowerStrip(positions, blind != null);
         paint.Position(_combat, player, "buffs", positions.Buffs);
+        bool randomMode = data.Mode == "random";
+        paint.Style(_combat, player, "skills", "mode", randomMode ? "SplitSkills" : "");
         paint.Position(_combat, player, "skills", positions.Skills);
         paint.Position(_combat, player, "intel", positions.Intel);
         view.Items.Clear();
@@ -168,9 +220,25 @@ public sealed partial class CaorenCupInGameMenuPlugin
             paint.Style(_combat, player, id, "visible", item is null ? "" : "HudVisible");
             if (item is null) return;
             view.Items[id] = item;
+            if (id.StartsWith("skill_", StringComparison.Ordinal) || id.StartsWith("buff_", StringComparison.Ordinal))
+            {
+                var reading = item.Reading;
+                paint.Style(_combat, player, id, "state", reading == null ? "" : "State" + reading.State);
+                var feedback = view.Feedback(item, Server.CurrentTime);
+                if (id.StartsWith("skill_", StringComparison.Ordinal))
+                {
+                    paint.Text(_combat, player, id + "_feedback", feedback);
+                    paint.Text(_combat, player, id + "_clock", reading?.Label ?? "");
+                    int step = (int)MathF.Round(Math.Clamp(reading?.Progress ?? 0, 0, 1) * 20);
+                    paint.Style(_combat, player, id + "_fill", "meter", "Fill" + step);
+                }
+                else if (feedback.Length > 0) item = item with { Caption = feedback };
+            }
             paint.Glyph(_combat, player, id + "_icon", item.Icon, item.Quality);
             paint.Style(_combat, player, id + "_icon", "empty", item.Icon.Length == 0 ? "NoIcon" : "");
-            paint.Text(_combat, player, id + "_label", item.Caption);
+            string label = item.Slot > 0 && item.Reading != null
+                ? $"[{item.KeyLabel}] {item.Reading.Counter}" : item.Caption;
+            paint.Text(_combat, player, id + "_label", label);
             paint.Text(_combat, player, id + "_hint", item.Name + " · " + item.Hint);
             var styled = data.Mode == "random" && view.Held;
             paint.Style(_combat, player, id, "buff_text", styled ? "RbHudUsesStyles" : "");
@@ -183,15 +251,28 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         for (var i = 0; i < CombatHudContent.CompactBuffCount; i++)
             Slot("buff_" + i, data.Buffs.ElementAtOrDefault(i));
-        for (var i = 0; i < 3; i++) Slot("skill_" + i, data.Skills.ElementAtOrDefault(i));
+        for (var i = 0; i < 3; i++)
+        {
+            var skill = randomMode ? data.Skills.FirstOrDefault(item => item.Slot == i + 1)
+                : data.Skills.ElementAtOrDefault(i);
+            Slot("skill_" + i, skill);
+        }
         Slot("intel_item", data.Intel);
         var extra = data.Buffs.Count - CombatHudContent.CompactBuffCount;
         paint.Style(_combat, player, "hud_more", "visible", extra > 0 ? "HudVisible" : "");
         if (extra > 0) paint.Text(_combat, player, "hud_more_count", "+" + extra);
-        else view.CollapseCollection();
+        else if (!randomMode) view.CollapseCollection();
         paint.Style(_combat, player, "collection", "visible", view.Expanded ? "HudVisible" : "");
         if (view.Expanded)
         {
+            if (randomMode)
+            {
+                var stats = CaorenCupRandomAccess.TryGet()?.GetOverviewStats(player);
+                paint.Text(_combat, player, "summary_stats", stats == null ? "" :
+                    $"生命上限 {stats.MaxHealth}   ·   持刀移速 {stats.KnifeSpeed:F0}   ·   伤害 ×{stats.DamageMultiplier:F2}");
+                paint.Text(_combat, player, "summary_skills", string.Join("    ", data.Skills
+                    .Where(skill => skill.Slot > 0).Select(skill => $"{skill.Name}  {skill.Caption}")));
+            }
             for (var i = 0; i < RandomCollectionSlots; i++) Slot("all_" + i, data.Buffs.ElementAtOrDefault(i));
         }
         var detail = view.DetailKey is null ? null : view.Items.Values.FirstOrDefault(x => x.Key == view.DetailKey);
@@ -221,6 +302,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void ReleaseCombatInput(CCSPlayerController player)
     {
+        ChaosInspection(player, false);
         if (!_combatViews.TryGetValue(player.SteamID, out var view) || !view.Held) return;
         view.Release(() => _combat.ReleaseInput(player));
         view.Paint.Style(_combat, player, "collection", "visible", "");
@@ -230,10 +312,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void ForgetCombat(CCSPlayerController player)
     {
-        if (!_combatViews.ContainsKey(player.SteamID)) return;
         ReleaseCombatInput(player);
+        if (!_combatViews.ContainsKey(player.SteamID)) return;
         // Preserve the delta cache: the shared entity still has this player's per-panel classes.
         var view = _combatViews[player.SteamID];
+        view.Readings.Clear();
         view.LowerEffects = false;
         view.Paint.Style(_combat, player, "dialog", "visible", "");
         view.Items.Clear();
@@ -241,6 +324,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void ClearCombatHud()
     {
+        foreach (var player in Utilities.GetPlayers().Where(IsHuman)) ReleaseCombatInput(player);
         ClearHudEffects();
         _combat.RemoveEntity();
         _combatViews.Clear();

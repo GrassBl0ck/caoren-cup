@@ -123,10 +123,12 @@ export const resetSessionWithAdmins = (): GameSession => {
     const newSession = createInitialSession();
     for (const playerId of oldSession.playerOrder) {
         const old = oldSession.players[playerId];
-        if (!old || old.role !== 'Admin') continue;
+        if (!old || old.role !== 'Admin' || !old.identityId) continue;
         newSession.players[playerId] = {
             playerId,
             name: old.name,
+            identityId: old.identityId,
+            steamId: old.steamId,
             role: 'Admin',
             bindCode: old.bindCode || Math.floor(1000 + Math.random() * 9000).toString(),
             isReady: false,

@@ -8,14 +8,14 @@ import {
 } from './match-runtime-orchestrator';
 import { GamePhase, type GameSession } from './types';
 
-const session = (controller: 'matchzy' | 'caoren' = 'caoren'): GameSession => ({
+const session = (): GameSession => ({
     sessionId: 'session-1',
     bridgeProtocolCapabilities: { matchRuntime: 1, abilitySync: 1 },
     matchId: 'match-web',
     phase: GamePhase.PreGameSetup,
     matchOptions: {
         matchMode: 'competitive',
-        matchController: controller, matchRuntimeEnabled: true,
+        matchController: 'caoren', matchRuntimeEnabled: true,
         abilityModeEnabled: false,
         undercoverModeEnabled: false,
         caorenModifiersEnabled: false,
@@ -109,9 +109,8 @@ test('runtime actions carry current identity expected stage and caller payload',
     });
 });
 
-test('matchzy controller and incomplete caoren definitions cannot enqueue runtime commands', () => {
+test('incomplete caoren definitions cannot enqueue runtime commands', () => {
     cancelPluginCommands(() => true);
-    assert.equal(enqueueMatchRuntimeCommand(session('matchzy'), 'load'), null);
     const incomplete = session();
     incomplete.selectedSide = null;
     assert.equal(enqueueMatchRuntimeCommand(incomplete, 'load'), null);

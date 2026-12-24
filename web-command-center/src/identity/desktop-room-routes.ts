@@ -9,15 +9,16 @@ import { randomUUID } from 'node:crypto';
 import type { Express, Request, RequestHandler, Response } from 'express';
 import { canStartDesktopRoom, ForceRoomReady, desktopRoomAdmins, markRoomPresent, roomActionReminder, syncRoomPresence } from '../desktop-formal-room';
 import { formalServerLifecycle } from '../formal-server-lifecycle';
-import { GAME_MODE_MANIFESTS } from '../game-mode';
+import { entertainmentOptionError, GAME_MODE_MANIFESTS, isLoadedGameMode, normalizeGameModeOverrides } from '../game-mode';
 import { canConfirmUndercoverReady, enqueueMatchRuntimeCommand } from '../match-runtime-orchestrator';
 import { supportsFormalMatchMode } from '../match-runtime-types';
 import { sanitizeForPublic } from '../player-utils';
 import { GamePhase, type GameModeId, type GameSession, type Player } from '../types';
 import type { LobbyIdentityService } from './identity-service';
 import { isVerifiedSteamIdentity, verifiedSteamIds, type IdentityRecord, type LobbyMembershipRecord } from './identity-types';
+import type { ModeResult } from '../routes/game-mode-routes';
 
-interface DesktopRoomDependencies {
+export interface DesktopRoomDependencies {
     quickPlay?: QuickPlayAccess;
     service: LobbyIdentityService;
     authenticate: (req: Request, res: Response) => Promise<{ identityId: string; playerOnly?: true } | undefined>;
@@ -28,7 +29,9 @@ interface DesktopRoomDependencies {
     hasMatchSocket?: (playerId: string) => boolean;
     publish: () => void;
     start: (host: Player) => boolean;
-    changeMode: (modeId: GameModeId) => void;
+    changeMode: (modeId: GameModeId, cvarOverrides?: Record<string, string>) => ModeResult | Promise<ModeResult>;
+    warmup?: (modeId: GameModeId) => ModeResult | Promise<ModeResult>;
+    modeBusy?: () => boolean;
 }
 
 const prefix = '/api/player-center/desktop-room';
@@ -73,7 +76,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         res.setHeader('Cache-Control', 'no-store');
         return res.json({ success: true, ageConfirmed: !!dep.service.getLoginAccount(account.identityId)?.age14ConfirmedAt, identityId: account.identityId, name: identity.displayName,
             ...bindingSummary(identity, account.playerOnly),
-            canHost: !account.playerOnly && desktopRoomAdmins.allows(account.identityId, dep.service),
+            canHost: !!desktopVersion(req.headers) && !account.playerOnly && desktopRoomAdmins.allows(account.identityId, dep.service),
             steamAvatarEnabled: identity.steamAvatarEnabled === true, avatarLogo: identity.avatarLogo, avatarJpeg: identity.avatarJpeg, guidePending: identity.desktopRoomGuide === 'pending' });
     });
 
@@ -109,7 +112,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (!account) return;
         const room = dep.getSession();
         const player = findSeat(room, account.identityId, false);
-        const authorized = !account.playerOnly && req.path === prefix && desktopRoomAdmins.allows(account.identityId, dep.service);
+        const authorized = !!desktopVersion(req.headers) && !account.playerOnly && req.path === prefix && desktopRoomAdmins.allows(account.identityId, dep.service);
         const admin = authorized ? findSeat(room, account.identityId, true) : undefined;
         markRoomPresent(player, admin);
         syncRoomPresence(room, dep.hasMatchSocket);
@@ -159,8 +162,9 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             actionReminder: req.path === prefix ? roomActionReminder(room, player) : undefined,
             state,
             profile: { name: identity?.displayName, avatarJpeg: identity?.avatarJpeg, avatarLogo: identity?.avatarLogo, steamAvatarEnabled: identity?.steamAvatarEnabled === true },
-            modes: Object.values(GAME_MODE_MANIFESTS).map(mode => ({
-                id: mode.id, name: mode.displayName, available: supportsFormalMatchMode(mode.id),
+            modes: Object.values(GAME_MODE_MANIFESTS).filter(mode => mode.id !== 'duel').map(mode => ({
+                id: mode.id, name: mode.displayName, available: isLoadedGameMode(mode.id, room.availableGameModes),
+                formal: supportsFormalMatchMode(mode.id),
             })),
         });
     });
@@ -235,7 +239,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             return fail(res, 409, 'game_binding_required');
         }
         if (req.body?.as === 'admin') {
-            if (account.playerOnly || req.path === playerPrefix + '/join') return fail(res, 403, 'player_only');
+            if (!desktopVersion(req.headers) || account.playerOnly || req.path === playerPrefix + '/join') return fail(res, 403, 'player_only');
             if (!desktopRoomAdmins.allows(account.identityId, dep.service)) return fail(res, 403, 'admin_required');
             const label = await resolveRoomName(identity, steamId);
             if (dep.getSession() !== room) return fail(res, 409, 'room_changed');
@@ -255,7 +259,6 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             };
             room.playerOrder.push(playerId);
             markRoomPresent(room.players[playerId]);
-            if (room.phase === GamePhase.Lobby) room.desktopFormalRoom = true;
             dep.publish();
             return res.json({ success: true });
         }
@@ -273,7 +276,6 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             if (joined.created) await dep.service.leaveMembership(joined.membership.membershipId);
             return fail(res, 409, replaced ? 'room_changed' : 'match_not_waiting');
         }
-        if (room.phase === GamePhase.Lobby && desktopRoomAdmins.configured()) room.desktopFormalRoom = true;
         const host = findSeat(room, account.identityId, true);
         if (host && host.steamId === steamId) host.name = joined.membership.nickname;
         await dep.onPlayerJoined(joined.membership);
@@ -288,7 +290,6 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         if (req.body?.sessionId !== room.sessionId) return fail(res, 409, 'room_changed');
         const action: unknown = req.body?.action;
         if (req.path === playerPrefix + '/action' && req.body?.phase !== room.phase) return fail(res, 409, 'room_phase_locked');
-        if (!room.desktopFormalRoom && action !== 'ready') return fail(res, 409, 'room_phase_locked');
         const steamId: unknown = req.body?.steamId;
         const identity = dep.service.getIdentity(account.identityId);
         if (!identity || !canAuthenticateSteam(steamId) || !(account.playerOnly || req.path.startsWith(playerPrefix + '/')
@@ -296,7 +297,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             return fail(res, 409, 'game_binding_required');
         }
         if (action === 'ready') {
-            if (room.phase !== GamePhase.Lobby) return fail(res, 409, 'room_phase_locked');
+            if (!supportsFormalMatchMode(room.matchOptions.gameModeId) || room.phase !== GamePhase.Lobby) return fail(res, 409, 'room_phase_locked');
             const player = findSeat(room, account.identityId, false);
             if (!player || player.role !== 'Player' || player.steamId !== steamId) return fail(res, 409, 'player_seat_required');
             if (typeof req.body?.ready !== 'boolean') return fail(res, 400, 'invalid_ready_state');
@@ -320,7 +321,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             dep.publish();
             return res.json({ success: true, pending: true });
         }
-        if (account.playerOnly || req.path === playerPrefix + '/action') return fail(res, 403, 'player_only');
+        if (!desktopVersion(req.headers) || account.playerOnly || req.path === playerPrefix + '/action') return fail(res, 403, 'player_only');
         const admin = desktopRoomAdmins.allows(account.identityId, dep.service) ? findSeat(room, account.identityId, true) : undefined;
         if (!admin || admin.steamId !== steamId) return fail(res, 403, 'admin_required');
         if (action === 'open-server') {
@@ -329,16 +330,35 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             return res.json({ success: true });
         }
         if (room.phase !== GamePhase.Lobby) return fail(res, 409, 'room_phase_locked');
+        if (dep.modeBusy?.()) return fail(res, 409, 'mode_busy');
+        const selected = room.matchOptions.gameModeId ?? 'competitive';
+        const formal = supportsFormalMatchMode(selected) && room.matchOptions.matchMode !== 'duel';
+        const reply = (result: ModeResult) => result.success ? res.json({ success: true }) :
+            res.status(result.status ?? 409).json({ success: false, error: 'mode_failed', message: result.error });
+        if (action === 'configure-mode') {
+            if ((selected !== 'random' && selected !== 'chaos') || selected !== req.body?.modeId ||
+                !isLoadedGameMode(selected, room.availableGameModes)) return fail(res, 409, 'match_mode_unavailable');
+            const submitted: unknown = req.body?.cvarOverrides;
+            const error = entertainmentOptionError(selected, submitted);
+            if (error) return reply({ success: false, status: 400, error });
+            const overrides = normalizeGameModeOverrides(selected, submitted);
+            if (!submitted || Object.keys(overrides).length === 0 || Object.keys(overrides).length !== Object.keys(submitted).length)
+                return fail(res, 400, 'invalid_room_action');
+            return reply(await dep.changeMode(selected, overrides));
+        }
         if (action === 'change-mode') {
             const modeId: unknown = req.body?.modeId;
             if (typeof modeId !== 'string' || !Object.prototype.hasOwnProperty.call(GAME_MODE_MANIFESTS, modeId) ||
-                !supportsFormalMatchMode(modeId)) {
+                modeId === 'duel' || !isLoadedGameMode(modeId as GameModeId, room.availableGameModes)) {
                 return fail(res, 409, 'match_mode_unavailable');
             }
-            dep.changeMode(modeId as GameModeId);
-            dep.publish();
-            return res.json({ success: true });
+            return reply(await dep.changeMode(modeId as GameModeId));
         }
+        if (action === 'warmup') {
+            if (formal || !dep.warmup || req.body?.modeId !== selected) return fail(res, 409, 'match_mode_unavailable');
+            return reply(await dep.warmup(selected));
+        }
+        if (!formal) return fail(res, 409, 'match_mode_unavailable');
         if (action === 'force-ready-preview') {
             const preview = force.preview(room, account.identityId);
             return preview ? res.json({ success: true, ...preview }) : fail(res, 409, 'no_unready_players');
@@ -347,9 +367,7 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             if (!force.confirm(room, account.identityId, req.body?.token)) return fail(res, 409, 'force_ready_preview_changed');
         } else if (action === 'start') {
             if (!canStartDesktopRoom(room)) return fail(res, 409, 'room_not_ready');
-            const modeId = room.matchOptions.gameModeId ?? 'competitive';
-            if (!supportsFormalMatchMode(modeId)) return fail(res, 409, 'match_mode_unavailable');
-            dep.changeMode(modeId);
+            if (req.body?.modeId && req.body.modeId !== selected) return fail(res, 409, 'match_mode_unavailable');
             if (!dep.start(admin)) return fail(res, 409, 'room_not_ready');
         } else {
             return fail(res, 400, 'invalid_room_action');

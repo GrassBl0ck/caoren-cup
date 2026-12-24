@@ -65,11 +65,11 @@ public sealed partial class CaorenCupRandomPlugin
         if (!IsRunning || !_match.RoundOpen || !Participant(player) || !player!.PawnIsAlive ||
             !CaorenCupDamageSources.IsGun(name) || _match.Level(Id(player), ReferenceBuffs.Reserve) == 0) return HookResult.Continue;
         var pawn = player.PlayerPawn.Raw;
-        var round = _match.Round;
+        var round = _match.RoundId;
         var purchaseTime = Server.CurrentTime;
         Server.NextWorldUpdate(() =>
         {
-            if (!IsRunning || !_match.RoundOpen || _match.Round != round || !player.IsValid || !player.PawnIsAlive ||
+            if (!IsRunning || !_match.RoundOpen || _match.RoundId != round || !player.IsValid || !player.PawnIsAlive ||
                 player.PlayerPawn.Raw != pawn || player.PlayerPawn.Value?.WeaponServices is not { } weapons) return;
             var bought = weapons.MyWeapons.Select(handle => handle.Value).OfType<CBasePlayerWeapon>()
                 .Where(weapon => weapon.IsValid && weapon.DesignerName == name && weapon.CreateTime >= purchaseTime - 0.12f)
@@ -117,7 +117,8 @@ public sealed partial class CaorenCupRandomPlugin
             weapon.As<CCSWeaponBase>().VData is not { Handle: not 0, Damage: > 0, Range: > 0 } data) return false;
         var eye = new Vector(origin.X, origin.Y, origin.Z + pawn.ViewOffset.Z);
         var range = Math.Min(4096, data.Range);
-        var offsets = level == 1 ? new[] { 6f } : new[] { -6f, 6f };
+        var spread = (pawn.Flags & (uint)PlayerFlags.FL_DUCKING) != 0 ? 3f : 6f;
+        var offsets = level == 1 ? new[] { spread } : new[] { -spread, spread };
         var pitch = pawn.EyeAngles.X * MathF.PI / 180;
         var options = new TraceOptions { InteractsWith = Masks.Shot };
         foreach (var offset in offsets)
@@ -130,7 +131,7 @@ public sealed partial class CaorenCupRandomPlugin
             if (trace.IsAllSolid || trace.HitEntity() is not { IsValid: true, DesignerName: "player" } hit ||
                 Controller(hit.As<CCSPlayerPawn>()) is not { PawnIsAlive: true } target || !Enemy(shooter, target)) continue;
             var decay = MathF.Pow(Math.Clamp(data.RangeModifier, 0.1f, 1), range * trace.Fraction / 500);
-            DealBuffDamage(shooter, hit.As<CCSPlayerPawn>(), Math.Max(1, (int)MathF.Round(data.Damage * 0.35f * decay)));
+            DealBuffDamage(shooter, hit.As<CCSPlayerPawn>(), Math.Max(1, (int)MathF.Round(data.Damage * 0.35f * decay)), card: ReferenceBuffs.ExtraTrajectories);
         }
         return true;
     }

@@ -16,7 +16,7 @@ const session = (): GameSession => ({
     matchId: 'match-1',
     phase: GamePhase.LiveGame,
     bridgeProtocolCapabilities: { matchRuntime: 1, abilitySync: 1 },
-    matchOptions: { abilityModeEnabled: true, matchController: 'matchzy' } as GameSession['matchOptions'],
+    matchOptions: { abilityModeEnabled: true, matchController: 'caoren' } as GameSession['matchOptions'],
     abilitySyncState: {
         status: 'confirmed',
         syncId: 'sync-1',

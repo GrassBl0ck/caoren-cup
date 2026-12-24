@@ -1,0 +1,91 @@
+<root>
+  <styles>
+    <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_buff_icons.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_roulette_icons.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_atlas.vcss_c"/>
+  </styles>
+  <Panel class="Screen" hittest="false">
+    <Panel id="dialog" class="Atlas" hittest="false">
+      <Panel class="Tabs" hittest="false">
+        <Label class="Heading" text="娱乐图鉴" hittest="false"/>
+        <Button id="cards"><Label text="随机强化" hittest="false"/></Button>
+        <Button id="games"><Label text="完整玩法" hittest="false"/></Button>
+        <Button id="mods"><Label text="小修改" hittest="false"/></Button>
+        <Button id="back"><Label text="返回" hittest="false"/></Button>
+        <Button id="close"><Label text="关闭" hittest="false"/></Button>
+      </Panel>
+      <Panel class="Columns" hittest="false">
+        <Panel class="List" hittest="false">
+          <Panel class="Filters" hittest="false">
+            <Button id="filter"><Label text="{s:filterLabel}" hittest="false"/></Button>
+            <Button id="grade"><Label text="{s:gradeLabel}" hittest="false"/></Button>
+            <Label class="LinkHeading" text="相关条目" hittest="false"/>
+          </Panel>
+          <Button id="item0" class="Item">
+            <Panel id="icon0" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name0}" hittest="false"/>
+          </Button>
+          <Button id="item1" class="Item">
+            <Panel id="icon1" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name1}" hittest="false"/>
+          </Button>
+          <Button id="item2" class="Item">
+            <Panel id="icon2" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name2}" hittest="false"/>
+          </Button>
+          <Button id="item3" class="Item">
+            <Panel id="icon3" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name3}" hittest="false"/>
+          </Button>
+          <Button id="item4" class="Item">
+            <Panel id="icon4" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name4}" hittest="false"/>
+          </Button>
+          <Button id="item5" class="Item">
+            <Panel id="icon5" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name5}" hittest="false"/>
+          </Button>
+          <Button id="item6" class="Item">
+            <Panel id="icon6" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name6}" hittest="false"/>
+          </Button>
+          <Button id="item7" class="Item">
+            <Panel id="icon7" class="Icon RuleIcon" hittest="false"/>
+            <Label text="{s:name7}" hittest="false"/>
+          </Button>
+          <Panel class="Paging" hittest="false">
+            <Button id="prev"><Label text="上一页" hittest="false"/></Button>
+            <Label text="{s:count}" hittest="false"/>
+            <Button id="next"><Label text="下一页" hittest="false"/></Button>
+          </Panel>
+        </Panel>
+        <Panel class="Detail">
+          <Panel class="Identity" hittest="false">
+            <Panel id="mainIcon" class="RuleIcon" hittest="false"/>
+            <Panel class="Copy" hittest="false">
+              <Label class="Title" text="{s:title}" hittest="false"/>
+              <Label class="Meta" text="{s:caption}" hittest="false"/>
+            </Panel>
+          </Panel>
+          <Panel class="Levels" hittest="false">
+            <Panel id="level0" class="Level" hittest="false">
+              <Label class="LevelTitle" text="{s:levelTitle0}" hittest="false"/>
+              <Label text="{s:levelText0}" hittest="false"/>
+            </Panel>
+            <Panel id="level1" class="Level" hittest="false">
+              <Label class="LevelTitle" text="{s:levelTitle1}" hittest="false"/>
+              <Label text="{s:levelText1}" hittest="false"/>
+            </Panel>
+            <Panel id="level2" class="Level" hittest="false">
+              <Label class="LevelTitle" text="{s:levelTitle2}" hittest="false"/>
+              <Label text="{s:levelText2}" hittest="false"/>
+            </Panel>
+          </Panel>
+          <Button id="related" class="Link"><Label text="查看联动与搭配 →" hittest="false"/></Button>
+          <Label class="Notes" text="{s:notes}" hittest="false"/>
+        </Panel>
+      </Panel>
+    </Panel>
+  </Panel>
+</root>

@@ -1,19 +1,15 @@
 import type { Express, Request, Response } from 'express';
-import type { ModeCommandResult } from '../plugin-command-queue';
 import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from '../duel-config';
-import { GamePhase, MatchOptions, GameModeId } from '../types';
-import {
-  GAME_MODE_MANIFESTS,
-  isLoadedGameMode,
-  normalizeGameModeId,
-  normalizeGameModeOverrides,
-} from '../game-mode';
+import { poolNotice } from '../entertainment-options';
+import { entertainmentOptionError, GAME_MODE_MANIFESTS, isLoadedGameMode, normalizeGameModeOverrides } from '../game-mode';
+import { supportsFormalMatchMode } from '../match-runtime-types';
+import type { ModeCommandResult } from '../plugin-command-queue';
+import { GamePhase, type MatchOptions, type GameModeId } from '../types';
 
 interface RegisterGameModeRoutesDeps {
   isMatchAdmin: (req: Request) => boolean;
   getRoom?: () => object;
   waitForModeCommand: (command: unknown) => ModeCommandResult | Promise<ModeCommandResult>;
-  isAbilitySyncConfirmed?: () => boolean;
   getPhase: () => GamePhase;
   getAvailableGameModes?: () => readonly GameModeId[] | undefined;
   getCurrentMap?: () => string | undefined;
@@ -25,18 +21,32 @@ interface RegisterGameModeRoutesDeps {
   broadcastState: () => void;
 }
 
-const canChangeMode = (phase: GamePhase) => phase === GamePhase.Lobby || phase === GamePhase.PreGameSetup;
+export interface ModeResult {
+  success: boolean;
+  status?: number;
+  error?: string;
+  phase?: GamePhase;
+  matchOptions?: MatchOptions;
+  pending?: boolean;
+}
+
 const requestsDuel = (body: Request['body']): boolean =>
   isDuelSelection(body) || isDuelSelection(body?.matchOptions) || isDuelSelection(body?.gameMode);
 
+const rejected = (status: number, error: string): ModeResult => ({ success: false, status, error });
+
 export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoutesDeps) {
+  // Both host windows must wait for the same game server acknowledgement.
   let pending = false;
-  function dispatch(res: Response, type: string, payload: Record<string, unknown>, done: (result: ModeCommandResult) => Response) {
-    if (pending) return res.status(409).json({ success: false, error: '上一条模式操作仍在等待游戏服确认。' });
+  const busy = () => rejected(409, '上一条模式操作仍在等待游戏服确认。');
+  function dispatch(type: string, payload: Record<string, unknown>, done: (result: ModeCommandResult) => ModeResult) {
+    if (pending) return busy();
     const room = deps.getRoom?.();
     const finish = (result: ModeCommandResult) => {
-      if (room !== deps.getRoom?.()) return res.status(409).json({ success: false, error: '房间已切换，请刷新。' });
-      if (!result.success) return res.status(409).json({ success: false, error: result.message });
+      if (room !== deps.getRoom?.() || (type === 'GAME_MODE_SELECT' && deps.getPhase() !== GamePhase.Lobby)) {
+        return rejected(409, '比赛状态已改变，请刷新。');
+      }
+      if (!result.success) return rejected(409, result.message);
       return done(result);
     };
     const result = deps.waitForModeCommand(deps.enqueuePluginCommand(type, payload));
@@ -44,6 +54,10 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
     pending = true;
     return result.then(finish).finally(() => { pending = false; });
   }
+
+  app.get('/api/match-options', (_req, res) => {
+    res.json({ success: true, phase: deps.getPhase(), matchOptions: deps.ensureMatchOptions() });
+  });
 
   app.get('/api/game-modes', (_req, res) => {
     const options = deps.ensureMatchOptions();
@@ -58,97 +72,96 @@ export function registerGameModeRoutes(app: Express, deps: RegisterGameModeRoute
     });
   });
 
-  app.post('/api/admin/game-mode', (req, res) => {
-    if (!deps.isMatchAdmin(req)) {
-      return res.status(403).json({ success: false, error: '请先以本房间管理员身份登录' });
-    }
-    const phase = deps.getPhase();
-    if (requestsDuel(req.body)) {
-      return res.status(400).json({ success: false, error: WEB_DUEL_DISABLED_MESSAGE, phase });
-    }
-    if (!canChangeMode(phase)) {
-      return res.status(400).json({ success: false, error: 'Warmup 或正式比赛开始后不能切换模式', phase });
-    }
-
-    const rawOptions = req.body?.matchOptions && typeof req.body.matchOptions === 'object' ? req.body.matchOptions : {};
-    const raw = { ...rawOptions, ...(req.body?.gameMode || {}), ...req.body };
-    const modeId = normalizeGameModeId(raw.gameModeId, rawOptions);
-    if (!isLoadedGameMode(modeId, deps.getAvailableGameModes?.())) {
-      return res.status(400).json({ success: false, error: `模式尚未加载：${modeId}`, phase });
-    }
-
+  function select(body: Request['body']) {
+    if (pending) return busy();
+    if (requestsDuel(body)) return rejected(400, WEB_DUEL_DISABLED_MESSAGE);
+    if (deps.getPhase() !== GamePhase.Lobby) return rejected(409, '只能在大厅修改本局模式。');
+    const rawOptions = body?.matchOptions && typeof body.matchOptions === 'object' ? body.matchOptions : {};
+    const raw = { ...rawOptions, ...(body?.gameMode || {}), ...body };
     const current = deps.ensureMatchOptions();
+    const modeId: GameModeId = raw.gameModeId ?? current.gameModeId ?? 'competitive';
+    if (typeof modeId !== 'string' || !Object.prototype.hasOwnProperty.call(GAME_MODE_MANIFESTS, modeId)) {
+      return rejected(400, '无效的游戏模式。');
+    }
+    if (modeId === 'duel') return rejected(400, WEB_DUEL_DISABLED_MESSAGE);
+    if (!isLoadedGameMode(modeId, deps.getAvailableGameModes?.())) return rejected(400, '模式尚未加载：' + modeId);
+
+    const submitted = raw.cvarOverrides !== undefined ? raw.cvarOverrides : raw.gameModeCvarOverrides;
+    const error = entertainmentOptionError(modeId, submitted);
+    if (error) return rejected(400, error);
     const sameMode = current.gameModeId === modeId;
     const cvarOverrides = normalizeGameModeOverrides(modeId, {
       ...(sameMode ? current.gameModeCvarOverrides : {}),
-      ...(raw.cvarOverrides ?? raw.gameModeCvarOverrides),
+      ...submitted,
     });
-    const duration = Number(raw.warmupSeconds ?? raw.gameModeWarmupSeconds ?? cvarOverrides.mp_warmuptime
-      ?? (sameMode ? current.gameModeWarmupSeconds : undefined) ?? GAME_MODE_MANIFESTS[modeId].defaultWarmupSeconds);
-    if (!Number.isInteger(duration) || duration < 1 || duration > 300)
-      return res.status(400).json({ success: false, error: '热身秒数必须是 1 至 300 的整数。' });
+    // Warmup is owned by the mode; older hosts can still submit the removed control.
+    const duration = GAME_MODE_MANIFESTS[modeId].defaultWarmupSeconds;
     delete cvarOverrides.mp_warmuptime;
     const options = {
-      ...current, ...rawOptions, gameModeId: modeId, matchMode: 'competitive',
+      ...current, ...rawOptions, gameModeId: modeId, matchMode: 'competitive', matchController: 'caoren',
+      matchRuntimeEnabled: supportsFormalMatchMode(modeId),
       gameModeWarmupSeconds: duration, gameModeCvarOverrides: cvarOverrides,
     };
     const commit = () => {
       const matchOptions = deps.applyMatchOptions(options);
-      deps.notify(`本局模式已选择：${GAME_MODE_MANIFESTS[modeId].displayName}`);
+      const warning = poolNotice(cvarOverrides.css_random_cards);
+      deps.notify('本局模式已选择：' + GAME_MODE_MANIFESTS[modeId].displayName + (warning ? '。' + warning : ''));
       deps.broadcastState();
-      return res.json({ success: true, phase: deps.getPhase(), matchOptions });
+      return { success: true, phase: deps.getPhase(), matchOptions };
     };
-    // Hosted rooms prepare a separate server later; don't select an unrelated lobby mode.
-    if (options.matchRuntimeEnabled === true && options.matchController === 'caoren' &&
-        (modeId === 'competitive' || modeId === 'ability')) return commit();
-    return dispatch(res, 'GAME_MODE_SELECT', {
-      modeId, warmupSeconds: duration, cvarOverrides, label: `选择 ${modeId} 模式`,
+    if (options.matchRuntimeEnabled) return commit();
+    return dispatch('GAME_MODE_SELECT', {
+      modeId, warmupSeconds: duration, cvarOverrides, label: '选择 ' + modeId + ' 模式',
     }, commit);
-  });
+  }
 
-  app.post('/api/admin/game-mode/start', (req, res) => {
-    if (!deps.isMatchAdmin(req)) {
-      return res.status(403).json({ success: false, error: '请先以本房间管理员身份登录' });
-    }
-    const phase = deps.getPhase();
-    if (requestsDuel(req.body) || isDuelSelection(deps.getMatchOptions())) {
-      return res.status(400).json({ success: false, error: WEB_DUEL_DISABLED_MESSAGE, phase });
-    }
-    if (!canChangeMode(phase)) {
-      return res.status(400).json({ success: false, error: '只能在大厅或赛前配置阶段开始模式', phase });
-    }
+  function start(body: Request['body']) {
+    if (pending) return busy();
+    if (requestsDuel(body) || isDuelSelection(deps.getMatchOptions())) return rejected(400, WEB_DUEL_DISABLED_MESSAGE);
+    if (deps.getPhase() !== GamePhase.Lobby) return rejected(409, '只能在大厅开始热身。');
     const matchOptions = deps.ensureMatchOptions();
-    if (matchOptions.abilityModeEnabled === true && deps.isAbilitySyncConfirmed?.() !== true) return res.status(409).json({ success: false, error: '异能职业配置尚未确认，不能开始正式模式。' });
-    if (matchOptions.matchRuntimeEnabled === true) return res.status(409).json({ success: false, error: '测试比赛运行时已选中，请使用其准备与开赛入口，不能同时启动 Core 模式。' });
-    if (!isLoadedGameMode(matchOptions.gameModeId!, deps.getAvailableGameModes?.())) {
-      return res.status(400).json({ success: false, error: `模式尚未加载：${matchOptions.gameModeId}`, phase });
+    const modeId = matchOptions.gameModeId ?? 'competitive';
+    if (supportsFormalMatchMode(modeId)) return rejected(409, '竞技和异能需先完成分队和选图。');
+    if (body?.gameModeId && body.gameModeId !== modeId) return rejected(409, '已选模式发生变化，请刷新后重新开始。');
+    if (!isLoadedGameMode(modeId, deps.getAvailableGameModes?.())) return rejected(400, '模式尚未加载：' + modeId);
+    const error = entertainmentOptionError(modeId, matchOptions.gameModeCvarOverrides);
+    if (error) return rejected(400, error);
+    const requestedMap = String(body?.mapName || '').trim() || undefined;
+    const currentMap = deps.getCurrentMap?.()?.trim().toLowerCase();
+    if (modeId === 'infection' && (!currentMap || (requestedMap && requestedMap.toLowerCase() !== currentMap))) {
+      return rejected(400, '生化只能在服务器当前已启用的原版地图开赛，请先切图。');
     }
-    const requestedMap = String(req.body?.mapName || '').trim() || undefined;
-    const infectionMap = deps.getCurrentMap?.()?.trim().toLowerCase();
-    if (matchOptions.gameModeId === 'infection' && (!infectionMap || (requestedMap && requestedMap.toLowerCase() !== infectionMap))) {
-      return res.status(400).json({ success: false, error: '生化只能在服务器当前已启用的原版地图开赛，请先切图。', phase });
-    }
-    if (req.body?.gameModeId && req.body.gameModeId !== matchOptions.gameModeId)
-      return res.status(409).json({ success: false, error: '已选模式发生变化，请刷新后重新开始。' });
-    return dispatch(res, 'GAME_MODE_START', {
-      modeId: matchOptions.gameModeId,
-      warmupSeconds: matchOptions.gameModeWarmupSeconds,
+    return dispatch('GAME_MODE_START', {
+      modeId, warmupSeconds: GAME_MODE_MANIFESTS[modeId].defaultWarmupSeconds,
       cvarOverrides: matchOptions.gameModeCvarOverrides,
-      mapName: matchOptions.gameModeId === 'infection' ? infectionMap : requestedMap,
-      label: `启动 ${matchOptions.gameModeId} 模式`,
+      mapName: modeId === 'infection' ? currentMap : requestedMap,
+      label: '启动 ' + modeId + ' 模式',
     }, () => {
-      deps.notify(`游戏服已接受 ${GAME_MODE_MANIFESTS[matchOptions.gameModeId!].displayName} 的开赛请求。`);
-      return res.json({ success: true, phase: deps.getPhase(), matchOptions });
+      deps.notify('游戏服已接受 ' + GAME_MODE_MANIFESTS[modeId].displayName + ' 的开赛请求。');
+      return { success: true, phase: deps.getPhase(), matchOptions };
     });
-  });
+  }
 
-  app.post('/api/admin/game-mode/stop', (req, res) => {
-    if (!deps.isMatchAdmin(req)) {
-      return res.status(403).json({ success: false, error: '请先以本房间管理员身份登录' });
-    }
-    return dispatch(res, 'GAME_MODE_STOP', { label: '停止当前游戏模式' }, result => {
+  function stop() {
+    if (supportsFormalMatchMode(deps.getMatchOptions().gameModeId)) return rejected(409, '请通过正式比赛管理操作结束本局。');
+    return dispatch('GAME_MODE_STOP', { label: '停止当前游戏模式' }, result => {
       deps.notify(result.pending ? '游戏服正在停止模式。' : '游戏服已确认停止模式。');
-      return res.json({ success: true, pending: result.pending, phase: deps.getPhase(), matchOptions: deps.ensureMatchOptions() });
+      return { success: true, pending: result.pending, phase: deps.getPhase(), matchOptions: deps.ensureMatchOptions() };
     });
-  });
+  }
+
+  function adminAction(action: (body: Request['body']) => ModeResult | Promise<ModeResult>) {
+    return (req: Request, res: Response) => {
+      if (!deps.isMatchAdmin(req)) return res.status(403).json({ success: false, error: '请先以管理员身份登录客户端。' });
+      const send = ({ status, ...data }: ModeResult) => status ? res.status(status).json(data) : res.json(data);
+      const result = action(req.body);
+      return result instanceof Promise ? result.then(send) : send(result);
+    };
+  }
+
+  app.post('/api/admin/match-options', adminAction(select));
+  app.post('/api/admin/game-mode', adminAction(select));
+  app.post('/api/admin/game-mode/start', adminAction(start));
+  app.post('/api/admin/game-mode/stop', adminAction(stop));
+  return { select, start, isPending: () => pending };
 }

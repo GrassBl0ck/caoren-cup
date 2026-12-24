@@ -62,8 +62,6 @@ let mainWindow = null;
 let deviceCredentialStore = null;
 let desktopAuthClient = null;
 
-app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-
 function isSameCommandCenterUrl(targetUrl) {
   if (!commandCenterUrl) return false;
 

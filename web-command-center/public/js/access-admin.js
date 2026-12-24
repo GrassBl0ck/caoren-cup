@@ -14,11 +14,6 @@
 
   var latestServerStatus = null;
 
-  function setAdminError(message) {
-    var element = byId('admin-login-error');
-    if (element) element.textContent = message || '';
-  }
-
   async function refreshServerStatus() {
     var status = byId('v1333-server-status');
     var dot = byId('v1333-server-dot');
@@ -67,17 +62,6 @@
     } catch (_) { connectMessage('Steam 启动失败，请确认已安装并启动 Steam，或在 CS2 控制台输入下方连接命令。'); }
   }
 
-  function loginAdmin() {
-    var passwordInput = byId('admin-login-password');
-    var password = String(passwordInput?.value || '');
-    if (!password) return setAdminError('请输入管理员密码。');
-    var loginSocket = socket();
-    if (!loginSocket) return setAdminError('大厅连接尚未初始化，请刷新页面重试。');
-    setAdminError('正在验证管理员身份...');
-    loginSocket.emit('LOGIN', { name: 'Admin', extraParam: password });
-    if (passwordInput) passwordInput.value = '';
-  }
-
   function renderIdentityStatus(data) {
     var container = byId('identity-admin-list');
     if (!container) return;
@@ -99,7 +83,6 @@
   Object.assign(window, { refreshIdentityAdmin });
 
   function boot() {
-    if (document.body.dataset.page === 'admin' && byId('admin-login-entry')) byId('admin-login-entry').open = true;
     byId('copy-server-command')?.addEventListener('click', async function () {
       var command = connectCommand();
       if (!command) return connectMessage('暂无可复制的服务器地址。');
@@ -109,8 +92,6 @@
     [byId('v1333-connect-server-btn'), byId('v1333-lobby-connect-server-btn')].forEach(function (button) {
       button?.addEventListener('click', connectServer);
     });
-    byId('admin-login-btn')?.addEventListener('click', loginAdmin);
-    byId('admin-login-password')?.addEventListener('keydown', function (event) { if (event.key === 'Enter') loginAdmin(); });
     var loginSocket = socket();
     if (loginSocket?.on) {
       loginSocket.on('IDENTITY_ADMIN_ACTION', function (data) {

@@ -7,18 +7,19 @@ namespace CaorenCup.Gamemodes.Chaos;
 public sealed partial class ChaosPlugin : IServiceProvider
 {
     object? IServiceProvider.GetService(Type type) =>
+        type == typeof(Func<CCSPlayerController, bool, bool>) ? (Func<CCSPlayerController, bool, bool>)InspectRules :
         type == typeof(Action<string>) ? (Action<string>)ManualEffect :
         type == typeof(Func<ulong, int, int>) ? (Func<ulong, int, int>)Decoration :
         type == typeof(Func<bool>) ? (Func<bool>)(() => _festival?.IsCarnival == true) : null;
 
     private readonly Dictionary<ulong, bool> _roles = [];
-    private bool _swapNext;
-    private int _held;
     private static ulong Key(CCSPlayerController p) => p.IsBot || p.SteamID == 0 ? p.EntityHandle.Raw : p.SteamID;
 
-    private static bool CanSwap(int round, CCSPlayerController[] players)
+    private static bool CanSwap(int round, CCSPlayerController[] players, bool showcase)
     {
         if (players.Count(p => p.TeamNum == 2) < 2 || players.Count(p => p.TeamNum == 3) < 2) return false;
+        // The one-off 17-round itinerary disables halftime and early victory.
+        if (showcase) return round < OpeningRound.ShowcaseRounds;
         var limit = (int)NumericCvar.Read("mp_maxrounds");
         if (limit > 0 && (round >= limit || round == limit / 2 && NumericCvar.Read("mp_halftime") != 0)) return false;
         var win = (int)NumericCvar.Read("mp_winlimit");

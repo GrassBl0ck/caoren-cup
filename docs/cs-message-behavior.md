@@ -49,7 +49,7 @@
 
 ## 明确保留的差异
 
-- SimpleAdmin、MatchZy：用户明确要求本次不动，包括源码、配置、语言文件和部署。
+- SimpleAdmin、旧版比赛插件：用户明确要求本次不动，包括源码、配置、语言文件和部署。
 - CS2Snake：现有 scripts/server-package-manifest.json 标为 not-bundled-pending-source-and-redistribution-review，未找到可对应的本地源码；本次没有修改或替换它。需要对应来源后才能继续整改，不能将其计为已覆盖。
 - 暂停的 ParticleMenu、私有 Diagnostics、弃用功能和 MC 内容未纳入。
 - 上述“验证”指本地逻辑、发送传输和源码接入；已完成 CS2 冷启动、插件加载及无真人命令检查；没有连接真人逐视角测试，不能宣称游戏颜色、聊天渲染及全部收件人视角已获验收。

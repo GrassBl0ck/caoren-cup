@@ -7,11 +7,11 @@ public sealed class RandomManualTestTests
 {
     [Theory]
     [InlineData("B-21", RandomManualTestRoute.Activate)]
-    [InlineData("D-1", RandomManualTestRoute.Effect)]
-    [InlineData("B-19", RandomManualTestRoute.Attributes)]
+    [InlineData("D-3", RandomManualTestRoute.Effect)]
+    [InlineData("A-2", RandomManualTestRoute.Attributes)]
     [InlineData("S-15", RandomManualTestRoute.Native)]
-    [InlineData("B-25", RandomManualTestRoute.Effect)]
-    [InlineData("A-27", RandomManualTestRoute.Effect)]
+    [InlineData("B-8", RandomManualTestRoute.Effect)]
+    [InlineData("B-9", RandomManualTestRoute.Effect)]
     [InlineData("A-22", RandomManualTestRoute.Activate)]
     public void Test_uses_the_real_runtime_path_for_the_selected_card(string card, RandomManualTestRoute expected)
     {

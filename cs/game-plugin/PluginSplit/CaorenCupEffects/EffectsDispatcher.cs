@@ -25,6 +25,7 @@ internal readonly record struct Permission(VisualPlayer? Owner, int Team, bool P
         e is { Channel: VisualChannel.World, Audience: VisualAudience.Scene, Player: { Pawn: > 0 } who }
         && e.Entity == who.Pawn && e.Position is null && !e.PublicWorld &&
         (e.Mode, e.Key, e.State) is ("random", "black_hole", "vortex")
+            or ("random", "primary", "ram" or "jet" or "drain" or "surge" or "shield")
             or ("random", "death_insurance", "shield") or ("random", "root_bomb", "root")
             or ("chaos", "H05" or "H14" or "E07", "shield");
 

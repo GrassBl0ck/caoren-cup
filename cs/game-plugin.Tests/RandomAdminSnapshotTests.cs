@@ -29,8 +29,8 @@ public sealed class RandomAdminSnapshotTests
     public void Inspection_does_not_create_players_spend_randomness_or_invalidate_a_pending_purchase()
     {
         var draws = 0;
-        var pool = RandomCatalog.Cards.Where(c => c.Quality == "D" && c.DrawWeight == 1).ToArray();
-        var match = new RandomMatch(pool, shuffle: _ => draws++, roundCoupons: 1);
+        var pool = RandomCatalog.Cards.Where(c => c.Quality == "B" && c.DrawWeight == 1).ToArray();
+        var match = new RandomMatch(pool, shuffle: _ => draws++, roundCoupons: 3);
         match.Start(); match.BeginRound(1, ["p"]); match.ObservePlayer(Identity());
         var before = match.View("p", true)!;
         for (var i = 0; i < 3; i++)
@@ -50,7 +50,7 @@ public sealed class RandomAdminSnapshotTests
         Assert.Equal(before.Revision, after.Revision);
         Assert.Equal(before.Coupons, after.Coupons);
         Assert.Equal(before.Offers.Select(card => card.Key), after.Offers.Select(card => card.Key));
-        Assert.True(match.Purchase("p", RandomCatalog.Reload, before.Revision, true).Success);
+        Assert.True(match.Purchase("p", "extra_jump", before.Revision, true).Success);
     }
 
     [Fact]
@@ -95,7 +95,7 @@ public sealed class RandomAdminSnapshotTests
     [Fact]
     public void Online_identity_is_current_but_queries_do_not_write_identity_metadata()
     {
-        var match = new RandomMatch(RandomCatalog.Cards.Where(c => c.Quality == "D").ToArray(), roundCoupons: 1); match.Start(); match.BeginRound(1, ["p"]);
+        var match = new RandomMatch(RandomCatalog.Cards.Where(c => c.Quality == "B").ToArray(), roundCoupons: 1); match.Start(); match.BeginRound(1, ["p"]);
         match.ObservePlayer(Identity(name: "此前名字", team: 2));
         var online = Assert.Single(match.AdminSnapshot([Identity(name: "新名字", team: 1)]).Players);
         Assert.Equal("新名字", online.Name);
@@ -114,18 +114,18 @@ public sealed class RandomAdminSnapshotTests
     [Fact]
     public void Buff_snapshots_are_detached_and_stop_clears_only_retained_match_participants()
     {
-        var match = new RandomMatch([RandomCatalog.Find(RandomCatalog.Reload)!], roundCoupons: 1);
+        var match = new RandomMatch([RandomCatalog.Find("extra_jump")!], roundCoupons: 3);
         match.Start();
         match.BeginRound(1, ["p"]);
         match.ObservePlayer(Identity());
         var first = match.View("p", true)!;
-        Assert.True(match.Purchase("p", RandomCatalog.Reload, first.Revision, true).Success);
+        Assert.True(match.Purchase("p", "extra_jump", first.Revision, true).Success);
         var snapshot = match.AdminSnapshot([Identity()]);
         var row = Assert.Single(snapshot.Players);
         Assert.Equal(1, Assert.Single(row.Owned).Level);
         Assert.Throws<NotSupportedException>(() => ((IList<RandomBuffView>)row.Owned).Clear());
         match.EndRound(1); match.BeginRound(2, ["p"]);
-        Assert.True(match.Purchase("p", RandomCatalog.Reload, match.View("p", true)!.Revision, true).Success);
+        Assert.True(match.Purchase("p", "extra_jump", match.View("p", true)!.Revision, true).Success);
         Assert.Equal(1, Assert.Single(row.Owned).Level);
         Assert.Equal(2, Assert.Single(Assert.Single(match.AdminSnapshot([]).Players).Owned).Level);
         match.Stop();

@@ -78,6 +78,8 @@ function render() {
   const self = state.players[room.playerId];
   renderAccountMark(room.profile, self);
   const lobby = state.phase === 'Lobby';
+  const mode = room.modes.find(item => item.id === (state.matchOptions.gameModeId || 'competitive'));
+  const warmup = mode?.formal === false;
   const ids = bindings.steamIds;
   const select = byId('steam');
   const placeholder = ids.length ? '请选择本场账号' : bindings.pendingDesktop ? '已在客户端绑定' : '尚未绑定 Steam 账号';
@@ -91,7 +93,7 @@ function render() {
   byId('bind').textContent = bindings.pendingDesktop ? '验证其他 Steam 账号' : '通过 Steam 验证新账号';
   byId('join').hidden = !!self || !lobby;
   byId('join').disabled = busy || !choice;
-  byId('ready').hidden = !self || !lobby;
+  byId('ready').hidden = !self || !lobby || warmup;
   byId('ready').disabled = busy;
   byId('leave').hidden = !self || !lobby;
   byId('leave').disabled = busy;
@@ -105,12 +107,12 @@ function render() {
   if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
   else if (bindings.pendingDesktop) hint = '已可在客户端参赛。要用网页参赛，请先从客户端进服一次。';
   else if (!ids.length) hint = bindings.available ? '请通过 Steam 官方验证选择参赛账号。' : '请到账户资料绑定参赛账号。';
+  else if (self && lobby && warmup) hint = '等待管理员开始热身。';
   else if (!self) hint = choice ? '核对当前 Steam 账号，点「加入比赛」报名。' : '请选择本场使用的 Steam 账号。';
   else if (lobby) hint = self.lobbyReady ? '已准备，等房主开始分队。' : '你已加入，点「准备」告诉房主。';
   if (roomHint.textContent !== hint) roomHint.textContent = hint;
   roomHint.hidden = !hint;
   byId('stage').textContent = phases[state.phase] || '本场比赛';
-  const mode = room.modes.find(item => item.id === (state.matchOptions.gameModeId || 'competitive'));
   byId('mode').textContent = ({ competitive: '竞技', ability: '异能' })[mode?.id] || mode?.name || '本场比赛';
   const players = Object.values(state.players).filter(p => p.role === 'Player');
   byId('count').textContent = '· ' + players.length + ' 人';
@@ -123,9 +125,9 @@ function render() {
     item.append(avatar, element('strong', p.name + (p.playerId === room.playerId ? '（我）' : '')));
     const seatState = p.isOnline === false ? 'offline' : p.lobbyReady === 'forced' ? 'forced' : p.lobbyReady ? 'ready' : 'waiting';
     const label = { ready: '已准备', waiting: '未准备', offline: '已掉线', forced: '管理员已确认' };
-    if (lobby && seatState === 'ready') item.classList.add('is-ready');
-    const status = element('span', lobby ? label[seatState] : (p.rosterTeam ? p.rosterTeam + ' 队' : '待分队'));
-    if (lobby && (seatState === 'ready' || seatState === 'waiting')) status.dataset.roomIcon = seatState;
+    if (lobby && !warmup && seatState === 'ready') item.classList.add('is-ready');
+    const status = element('span', warmup ? (p.isOnline === false ? '已掉线' : '已加入') : lobby ? label[seatState] : (p.rosterTeam ? p.rosterTeam + ' 队' : '待分队'));
+    if (lobby && !warmup && (seatState === 'ready' || seatState === 'waiting')) status.dataset.roomIcon = seatState;
     item.append(status);
     return item;
   }));

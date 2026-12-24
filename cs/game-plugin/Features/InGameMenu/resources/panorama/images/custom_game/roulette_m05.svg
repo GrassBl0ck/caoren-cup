@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<g transform="translate(4 4)">
+<g transform="scale(1.875 1.875)">
+<path fill="none" stroke="#f5f3e9" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M41 12L59 12"/>
+<path fill="none" stroke="#f5f3e9" stroke-width="5" stroke-linecap="butt" stroke-linejoin="miter" d="M46 20L56 20"/>
+<g transform="translate(1 2)">
+<g transform="scale(0.88 0.88)">
+<path fill="#f5f3e9" d="M10 9H31L32 27 40 35 55 38 59 47 53 53H7V42L12 35Z"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

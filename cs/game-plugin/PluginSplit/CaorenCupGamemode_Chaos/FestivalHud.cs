@@ -55,7 +55,7 @@ public sealed partial class ChaosPlugin
         public string PhaseText(bool showPurchase = true)
         {
             if (!timer.IsRunning) return paused ? "暂停中 · 恢复后继续" : "准备中";
-            var shopLeft = Math.Max(0, Math.Ceiling(PurchaseEnds - Server.CurrentTime));
+            var shopLeft = PurchaseEnds == float.MaxValue ? 0 : Math.Max(0, Math.Ceiling(PurchaseEnds - Server.CurrentTime));
             string buy = showPurchase && shopLeft > 0 ? $" · 购买 {shopLeft}s" : "";
             if (Timed(id)) return $"{Names[id]} · {Math.Max(0, Math.Ceiling(clock.Seconds - Now))} 秒{buy}";
             if (recall) return $"正在归位 · {Math.Max(0, Math.Ceiling(clock.Seconds + 5 - Now))} 秒后恢复移动";
@@ -86,7 +86,7 @@ public sealed partial class ChaosPlugin
         }
 
         private CCSCustomHudLayout? hud;
-        private bool hudFailed;
+        private bool hudFailed, splitHud;
         private readonly Dictionary<uint, (int Level, string Signal, int Cracks)> shown = [];
         private readonly Dictionary<uint, string> signals = [];
         private int steps = 40;
@@ -113,7 +113,7 @@ public sealed partial class ChaosPlugin
                 _ => ""
             };
         }
-        public void Display(Func<ulong, int, int> decoration, HashSet<uint> nativeHud)
+        public void Display(Func<ulong, int, int> decoration, HashSet<uint> nativeHud, bool split)
         {
             if (finished || Server.TickCount % 6 != 0) return;
             if (paused)
@@ -159,6 +159,8 @@ public sealed partial class ChaosPlugin
                     return;
                 }
                 if (hud is not { IsValid: true }) { hudFailed = true; return; }
+                if (split != splitHud)
+                    hud.SetHasClass("festival", "SplitHud", splitHud = split);
                 var remaining = clock.Seconds - Now;
                 bool bar = IsCarnival && !recall;
                 if (bar != showBar) hud.SetHasClass("festival", "Carnival", showBar = bar);

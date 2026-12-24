@@ -10,17 +10,15 @@ public sealed partial class CaorenCupRandomPlugin
         if (!IsRunning || !_match.RoundOpen || !Participant(player)) return null;
         TrackIdentity(player);
         var id = Id(player);
-        var switchLevel = _match.Level(id, "fast_switch");
-        var triggerLevel = _match.Level(id, "fast_trigger");
         var weapon = player.PlayerPawn.Value?.WeaponServices?.ActiveWeapon.Value?.DesignerName;
-        // 排除栓动狙击、泵动霰弹枪及非枪械。
-        var fireSpeed = weapon is "weapon_awp" or "weapon_ssg08" or "weapon_nova" or "weapon_sawedoff" ||
-            !CaorenCupDamageSources.IsGun(weapon) ? 100 : triggerLevel switch { 1 => 108, 2 => 112, _ => 100 };
-        return new(id, _match.Round, _match.Level(id, "extra_jump"), _match.ExtraJumpsUsed(id),
-            SwitchSpeedPercent: switchLevel switch { 1 => 100 / 0.85f, 2 => 100 / 0.75f, _ => 100 },
-            FireSpeedPercent: fireSpeed,
-            MovePenaltyMultiplier: _match.Level(id, "mobile_accuracy") switch { 1 => 0.85f, 2 => 0.75f, _ => 1 },
-            RecoilMultiplier: _match.Level(id, "recoil_control") switch { 1 => 0.85f, 2 => 0.75f, _ => 1 });
+        var sniper = IsSniper(weapon) ? _match.Level(id, RandomCatalog.Sniper) : 0;
+        var (movement, sniperPenalty) = RandomOrdnance.Accuracy(_match.Level(id, "mobile_accuracy"), sniper);
+        var jumps = _blackHoles.ContainsKey(player.PlayerPawn.Raw) ? 0 : _match.Level(id, "extra_jump");
+        return new(id, _match.Round, jumps, _match.ExtraJumpsUsed(id),
+            FireSpeedPercent: RandomOrdnance.FireSpeed(weapon, _match.Level(id, "fast_trigger")),
+            MovePenaltyMultiplier: movement,
+            RecoilMultiplier: RandomOrdnance.Recoil(_match.Level(id, "recoil_control")))
+            { SniperPenaltyMultiplier = sniperPenalty };
     }
 
     public void ReportExtraJumpsUsed(CCSPlayerController player, int used)

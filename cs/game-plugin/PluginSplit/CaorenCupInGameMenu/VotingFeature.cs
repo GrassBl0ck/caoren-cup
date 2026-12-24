@@ -299,6 +299,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
 
     private void OpenVotePage(CCSPlayerController player, bool resultOnly, bool fromPersonal = false)
     {
+        CloseAtlas(player);
         if (FirstRoundGuideOwnsInput(player)) return;
         if (IsVoteDraftAwaitingInput(player.SteamID.ToString()))
         {
@@ -505,6 +506,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private void GoMenuBack(CCSPlayerController player)
     {
+        if (_atlases.TryGetValue(player.SteamID, out var atlas))
+        {
+            if (atlas.Guide.CanBack) { atlas.Guide.Navigate("back"); PaintAtlas(player); }
+            else CloseAtlas(player);
+            return;
+        }
         if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player); return; }
         var sid = player.SteamID.ToString();
         if (HandlePersonalBack(player)) return;
@@ -549,6 +556,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     }
     private void ExitOwnMenus(CCSPlayerController player)
     {
+        CloseAtlas(player);
         if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player); return; }
         _voteDrafts.Remove(player.SteamID.ToString());
         _cancelVoteIds.Remove(player.SteamID.ToString());

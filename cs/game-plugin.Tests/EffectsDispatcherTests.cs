@@ -207,6 +207,11 @@ public sealed class EffectsDispatcherTests
     }
 
     [Theory]
+    [InlineData("random", "primary", "surge")]
+    [InlineData("random", "primary", "jet")]
+    [InlineData("random", "primary", "drain")]
+    [InlineData("random", "primary", "ram")]
+    [InlineData("random", "primary", "shield")]
     [InlineData("random", "black_hole", "vortex")]
     [InlineData("random", "root_bomb", "root")]
     [InlineData("random", "death_insurance", "shield")]
@@ -446,7 +451,7 @@ public sealed class EffectsDispatcherTests
     public void Precache_manifest_matches_world_mappings_and_never_substitutes_unrelated_assets()
     {
         var assets = EffectAssets.All.ToHashSet();
-        Assert.Equal(["preview", "root", "shield", "smoke_dual", "smoke_heal", "smoke_toxic", "up", "vortex"],
+        Assert.Equal(["drain", "jet", "preview", "ram", "root", "shield", "smoke_dual", "smoke_heal", "smoke_toxic", "surge", "up", "vortex"],
             assets.Order(StringComparer.Ordinal));
         foreach (var key in new[] { "death_insurance", "H05", "H14", "E07" })
             Assert.Equal("shield", EffectAssets.Resolve(_scene with { Key = key }));

@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="448" height="280" viewBox="0 0 448 280">
+<g transform="translate(224 140)">
+<g transform="scale(0.95 0.95)">
+<path fill="none" stroke="#edeee8" stroke-width="12" stroke-linecap="butt" stroke-linejoin="miter" d="M99 10A99 99 0 0 1 -99 10A99 99 0 0 1 99 10"/>
+<path fill="#edeee8" d="M-11 -122h22v29h-22Z"/>
+<path fill="#edeee8" d="M-31 -128h62v14h-62Z"/>
+<g transform="translate(0 10)">
+<g transform="rotate(24.225)">
+<g transform="scale(1 1)">
+<path fill="#edeee8" d="M-5 -86h10v82h-10Z"/>
+</g>
+</g>
+</g>
+<path fill="#152027" d="M-173 -30h346v82h-346Z"/>
+<g transform="translate(-149 -4.856)">
+<g transform="scale(3.92 3.92)">
+<path fill="none" stroke="#edeee8" stroke-width="1.6" d="M0 0H5L1 9"/>
+<g transform="translate(7.4 0)">
+<g transform="translate(3 0)">
+<path fill="none" stroke="#edeee8" stroke-width="1.6" d="M0 5H5M2.5 2.5V7.5"/>
+<g transform="translate(7.4 0)">
+<g transform="translate(3 0)">
+<path fill="none" stroke="#edeee8" stroke-width="1.6" d="M0 0H5V9H0ZM0 4H5"/>
+<g transform="translate(7.4 0)">
+<g transform="translate(3 0)">
+<path fill="none" stroke="#edeee8" stroke-width="1.6" d="M0 3H5M0 6H5"/>
+<g transform="translate(7.4 0)">
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+</g>
+<g transform="translate(71 -13.8)">
+<g transform="scale(6 6)">
+<path fill="none" stroke="#edeee8" stroke-width="1.6" d="M0 1L2 0H5V4L2 5V6M2 8V9"/>
+<g transform="translate(7.4 0)">
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

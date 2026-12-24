@@ -184,21 +184,9 @@ html[data-caoren-window] {
   @media(max-width:650px) {
     .portal-shell .settings-grid { grid-template-areas: "email" "steam" "password"; }
   }
-  body[data-page="admin"] #login-area { margin: 0; padding: 20px clamp(18px, 5vw, 32px); min-height: 0; }
-  body[data-page="admin"] #login-area .desk-rail { max-width: 480px; margin: 0 auto; padding: 0; }
-  body[data-page="admin"] .admin-entry-block { padding: 16px 0; border: none; background: transparent; }
-  body[data-page="admin"] .admin-entry-block h3 { font-size: 23px; color: var(--window-text); }
-  body[data-page="admin"] .admin-login-entry { border: 0; padding: 0; background: none; }
-  body[data-page="admin"] .admin-login-entry[open] > summary,
-  body[data-page="admin"] .admin-login-entry > p, .footer-brand { display: none; }
-  body[data-page="admin"] .admin-login-row { grid-template-columns: 1fr; gap: 12px; }
-  body[data-page="admin"] .admin-login-row input { background: var(--window-panel); color: var(--window-text); border: 1px solid var(--window-edge); padding: 10px 12px; border-radius: 2px; }
-  body[data-page="admin"] #admin-login-btn { background: var(--window-accent); color: #20130d; border: 0; border-radius: 2px; min-height: 40px; }
+  .footer-brand { display: none; }
   .portal-shell .settings-grid { align-items: start; }
   body #login-area .lobby-desk { margin-top: 0; animation: none; }
-  body[data-page="admin"] #login-area .desk-rail { border: 0; background: transparent; }
-  body[data-page="admin"] .admin-login-row label { font-size: 14px; color: var(--window-muted); }
-  body[data-page="admin"]:has(#admin-login-entry[open]) .site-footer { display: none; }
   body[data-page="profile"] .settings-grid { grid-template-rows: min-content 1fr; }
   .rules-hero > div > p { display: none; }
   body.rules-page-body .rules-hero { padding: 18px 22px; align-items: center; }

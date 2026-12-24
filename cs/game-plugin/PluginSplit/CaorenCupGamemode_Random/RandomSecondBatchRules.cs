@@ -9,7 +9,9 @@ public sealed partial class RandomMatch
 
     private void RemoveSpentBlackHole(Player player)
     {
-        if (!_spentBlackHoleTeams.Contains(player.Team) || !player.Levels.Remove(RandomCatalog.BlackHole)) return;
+        if (!_spentBlackHoleTeams.Contains(player.Team)) return;
+        Archive(player, RandomCatalog.BlackHole, "已消耗");
+        if (!player.Levels.Remove(RandomCatalog.BlackHole)) return;
         player.PaidByLevel.Remove(RandomCatalog.BlackHole);
         UpdateActiveSlot(player, RandomCatalog.BlackHole, 0);
     }
@@ -36,24 +38,19 @@ public sealed partial class RandomMatch
 
 public static class RandomSecondBatchRules
 {
-    public static (int Cost, int PerSecond) BloodHe(int level) => level switch
+    public static (int Cost, int MaxHealthGain) BloodHe(int level) => level switch
     {
-        1 => (40, 4), 2 => (30, 6), 3 => (20, 8), _ => default,
+        1 => (30, 60), 2 => (30, 90), 3 => (30, 120), _ => default,
     };
 
     public static int DashDistance(int level) => level switch { 1 => 100, 2 => 175, 3 => 250, _ => 0 };
 
-    public static int BlindTiles(int level) => level switch { 1 => 5, 2 => 8, 3 => 13, _ => 0 };
+    // Seven of the twenty tiles around the always-clear crosshair.
+    public const uint HearingMask = (1u << 2) | (1u << 3) | (1u << 4) |
+        (1u << 9) | (1u << 10) | (1u << 15) | (1u << 17);
 
-    public static uint BlindMask(int level, System.Random random)
-    {
-        Span<int> tiles = stackalloc int[20];
-        for (var i = 0; i < tiles.Length; i++) tiles[i] = i;
-        random.Shuffle(tiles);
-        uint mask = 0;
-        for (var i = 0; i < BlindTiles(level); i++) mask |= 1u << tiles[i];
-        return mask;
-    }
+    public static bool Exposed(bool bounty, bool penalty, bool enemy, float distance) =>
+        (penalty && enemy) || (bounty && float.IsFinite(distance) && distance > 1200);
 
     public static float PullSpeed(float distance, int kills) =>
         120f / (1 + Math.Max(0, distance) / 180f) * (1 + 0.20f * Math.Max(0, kills));

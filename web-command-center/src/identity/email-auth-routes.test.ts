@@ -32,7 +32,7 @@ async function fixture() {
     registerIdentityAuthRoutes(app, {
         service, playerCenterSessionStore: sessions, emailCodes: codes,
         getSession: () => matchSession as any,
-        desktopRoomActions: { publish() {}, start: () => false, changeMode() {} },
+        desktopRoomActions: { publish() {}, start: () => false, changeMode: () => ({ success: true }) },
         onPlayerCenterSessionsRevoked: (event) => { invalidations.push(event.identityId); },
         consumeGameLoginTicket: (raw) => {
             const key = String(raw || '');

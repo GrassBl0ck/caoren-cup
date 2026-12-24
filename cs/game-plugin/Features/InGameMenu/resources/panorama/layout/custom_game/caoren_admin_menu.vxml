@@ -61,7 +61,7 @@
                             <Button id="admin_ability_open" class="CaorenMenuButton CategoryTab Hidden"><Label text="异能" /></Button>
                         </Panel>
                         <Panel id="admin_random_open_host" class="CaorenButtonHost CategoryTabHost Hidden">
-                            <Button id="admin_random_open" class="CaorenMenuButton CategoryTab Hidden"><Label text="随机乱斗" /></Button>
+                            <Button id="admin_random_open" class="CaorenMenuButton CategoryTab Hidden"><Label text="{s:admin_entertainment_label}" /></Button>
                         </Panel>
                     </Panel>
                 </Panel>

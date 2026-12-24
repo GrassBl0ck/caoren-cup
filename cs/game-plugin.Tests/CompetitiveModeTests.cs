@@ -6,7 +6,7 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class CompetitiveModeTests
 {
     [Fact]
-    public void CompetitiveDoesNotInvokeMatchZyForFormalMode()
+    public void CompetitiveOnlyResetsGameplay()
     {
         Assert.Equal(
             ["css_reset_plu"],

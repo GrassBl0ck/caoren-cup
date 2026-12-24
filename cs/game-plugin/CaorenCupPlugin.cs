@@ -8,7 +8,7 @@ namespace CaorenCup;
 public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 {
     public override string ModuleName => "CaorenCup Fun Commands";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleVersion => "2.9.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     private ICaorenCupCoreApi Core => CaorenCupCoreAccess.TryGet()

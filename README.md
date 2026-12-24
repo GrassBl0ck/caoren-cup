@@ -4,13 +4,13 @@
 
 草台杯是一个面向自定义比赛和朋友间娱乐对局的社区项目，包含 **Counter-Strike 2（CS）** 与 **Minecraft Java（MC）** 两个板块。
 
-CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供经典起床战争、坐垫战争等自研玩法。官网提供 Windows 客户端下载、更新、使用指引和隐私说明。玩家和主持人都从客户端进入比赛。CS 官方正式房间常用竞技和异能；规则轮盘、随机乱斗和非对称竞技由服务器报告插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
+CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供经典起床战争、坐垫战争等自研玩法。官网提供 Windows 客户端下载、更新、使用指引和隐私说明。仅授权管理员可从客户端主持，普通玩家也可通过已开放网页参赛的同一大厅加入。CS 大厅支持竞技、异能和 RUSH；规则轮盘、随机乱斗、生化模式和非对称竞技在服务器确认插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.8.9/CaotaiCupClient-Setup-v2.8.9.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.8.9 发行说明](docs/releases/v2.8.9.md)
+[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.9.0/CaotaiCupClient-Setup-v2.9.0.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.9.0 发行说明](docs/releases/v2.9.0.md)
 
-[CS 板块](#草人杯-cs) · [MC 板块](#草人杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
+[CS 板块](#草台杯-cs) · [MC 板块](#草台杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
-## 草人杯 CS
+## 草台杯 CS
 
 ### 比赛与身份玩法
 
@@ -28,25 +28,29 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ### 游戏模式与娱乐功能
 
+客户端大厅由[授权管理员账号](docs/deployment/03-web.md#2-本机首次启动)主持。竞技和异能先准备、分队、选图、选边；大厅可选的娱乐模式直接开始热身。
+
 游戏内开赛时，管理员用 `/gm <模式>` 选择一次。准备期间换图、改参数或开赛检查未通过，处理好后直接用 `/gm start` 或 `/<模式名> start` 开始，例如 `/random start`。用 `/gm stop` 取消准备。
 
 | 内容 | 简介 |
 |---|---|
 | 竞技模式 | 切回默认竞技规则，统一管理模式状态与比赛配置。 |
-| 规则轮盘 | 默认每回合换组，普通组合计 7 点影响力。16 套完整玩法默认独占回合，可在开赛前改为搭配抽取。卡牌在双轨上分批揭晓，`/chaosinfo` 可查本组。主持人可在开赛前用 `/gamemode_cvar css_chaos_count 2-5` 限定条数。 |
+| 规则轮盘 | 42 套完整玩法决定胜负目标，每组再搭配 0～3 条小修改。冻结时揭晓，输入 `/chaosinfo` 回看。管理员可在开赛前选预设，或用 `/ca` 指定下一组。[轮盘说明](cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md) |
 | 非对称竞技 | 双方可以人数不同；技能点只在此模式启用时使用。 |
 | 单挑 | 管理员用 `/gm duel` 选择一次，换图、改回合后用 `/duel start` 或 `/gm start` 开始。玩家用 `/gm duel help` 查规则。客户端可查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
 | 异能模式 | 房间内的职业禁选、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
 | 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
-| 随机乱斗 | 每回合选择、购买和升级强化，卡池含 97 项强化，支持强化券、锁卡、重抽和主动技能；详见[玩法说明](docs/random-brawl/README.md)。 |
+| 随机乱斗 | 在 24 回合爆破中积累强化券，冻结时从 71 张强化中抽取候选，买牌或升级。每 4 回合可定向升级，换边保留构筑。[标准局与预设](docs/random-brawl/README.md) |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
 | 自由死斗与无限热身 | 开机进入不限时的真人自由死斗，用原生购买菜单选本阵营枪械，不买投掷物，备弹无限但仍需换弹。管理员可用 `/gm warmup` 切到无限热身，`/gm stop` 或正式赛结算后也回热身。 |
 | CS2 小游戏 | `/snake` 玩贪吃蛇，`/tetris` 玩俄罗斯方块；成绩和排行榜由同一组件维护。详见[组件说明](cs/mini-games-plugin/README.md)。 |
 
 规则轮盘、非对称竞技和随机乱斗的房间选项仅在服务器报告对应插件已加载后显示。轮盘没有配套画面资源时，仍可在聊天里看结果。
 
-随机乱斗的逐卡、多玩家联动和完整客户端游玩验收仍待完成；功能收录与已完成的验证范围见各模块说明和[版本记录](docs/releases/)。
+2.9 的两种玩法共用「娱乐图鉴」。进服前在客户端房间查看，进服后可用 `/cm` 或 `/atlas` 搜索名称和效果。首次参与每种模式时最多读 30 秒，读完或跳过后另算正常冻结时间。赛后用 `/results` 查看本场回合与荣誉。
+
+随机乱斗与规则轮盘的多人实机及完整客户端游玩仍待验收。各模块说明和[版本记录](docs/releases/)列出已验证范围。
 
 ### 菜单与玩家工具
 
@@ -58,10 +62,11 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 源码、组件划分与测试入口见 [CS README](cs/README.md)；功能与常用指令见[玩法说明](docs/gameplay.md)和[命令清单](docs/caoren-game-commands.csv)。
 
-## 草人杯 MC
+## 草台杯 MC
 
 | 玩法 | 简介 | 当前状态 |
 |---|---|---|
+| [经典起床战争](mc/bedwars/README.md) | 守床、收集资源并淘汰其他队伍。通过指南针或 Esc 开启菜单。 | 26.4.1 大厅默认玩法，六图扩展独立安装。 |
 | [坐垫战争 A：回合制](mc/cushion-wars/cushion-wars-a/README.md) | 围绕坐垫、行动点、战斗与缩圈展开的红蓝对抗；支持人数调整和地图模板编辑，玩法与棋盘由插件管理。 | 已有服务端运行记录，真人完整对局仍待验收。 |
 | [坐垫战争 B：即时制](mc/cushion-wars/cushion-wars-b/README.md) | 双方同时行动，使用个人行动点与限时缩圈规则，支持 1v1～8v8。 | 本地验证完成，真实服务端与玩家试玩待验收。 |
 | [灵空战锋](mc/spirit-sky/README.md) | 4v4 五职业对抗，包含基地、哨站、兵线与快乐恶魂载具，支持管理员少人数测试。 | 首版粗模，真实八人对局、长期性能与平衡待验收。 |
@@ -71,7 +76,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 服主可另启用灵空战锋、坐垫战争回合制和即时制。指南针首页列出已启用的玩法，玩家可进入当前玩法，管理员点选其他玩法并确认后带队切换。一次只运行一个游戏后端。26.3 独立入口和原存档保留，跨时代与小游戏合集未接入大厅。
 
-第三方游玩地图及其源码只在本地保留，不随仓库和发行包分发。MC 内容、辅助数据包与来源说明见 [MC README](mc/README.md)。
+经典起床六图按 AGPL-3.0-only 单独提供，含来源、修改脚本和许可。私人试玩地图不随仓库和发行包分发。MC 内容、辅助数据包与来源说明见 [MC README](mc/README.md)。
 
 生化的玩家玩法与主持入口见[玩法说明](docs/gameplay.md#生化模式待验收)；可用地图见玩法说明和房间提示。
 
@@ -115,7 +120,6 @@ CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端
 |---|---|
 | [CounterStrikeSharp](https://github.com/roflmuffin/CounterStrikeSharp) | CS2 插件框架。 |
 | [Metamod:Source](https://github.com/alliedmodders/metamod-source) | CS2 服务端插件基础组件。 |
-| [MatchZy](https://github.com/shobhit-pathak/MatchZy) | 旧比赛流程与 CSV 格式的来源；草台杯 `/gm` 正式比赛不要求安装 MatchZy。 |
 | [MultiAddonManager](https://github.com/Source2ZE/MultiAddonManager) | CS2 菜单、音频等工坊资源的加载与分发。 |
 | [Paper](https://github.com/PaperMC/Paper) | MC 自研插件使用的服务端 API 与运行环境。 |
 

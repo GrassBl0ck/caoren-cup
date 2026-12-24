@@ -2,12 +2,13 @@
   <styles>
     <include src="s2r://panorama/styles/csgostyles.vcss_c"/>
     <include src="s2r://panorama/styles/custom_game/caoren_chaos_reveal.vcss_c"/>
+    <include src="s2r://panorama/styles/custom_game/caoren_roulette_icons.vcss_c"/>
   </styles>
   <Panel class="Screen" hittest="false">
     <Panel id="dialog" class="Screen" hittest="false">
       <Panel id="chaos" class="Wheel" hittest="false">
         <Panel class="BrandRow"><Label class="Brand" text="CHAOS  /  规则轮盘"/></Panel>
-        <Label class="Heading" text="本轮修改"/>
+        <Label class="Heading" text="本回合玩法"/>
         <Panel class="Rail" hittest="false">
           <Panel class="Window">
             <Panel class="Track" hittest="false">
@@ -286,6 +287,43 @@
               <Label class="ResultTitle" text="{s:result1_title}"/>
               <Label class="Summary" text="{s:result1_summary}"/>
             </Panel>
+          </Panel>
+        </Panel>
+        <Panel class="Hero" hittest="false">
+          <Panel class="HeroMain" hittest="false">
+            <Panel class="HeroCopy" hittest="false">
+              <Label class="Intensity" text="{s:intensity}" hittest="false"/>
+              <Label class="HeroTitle" text="{s:result0_title}" hittest="false"/>
+              <Label class="HeroRule" text="{s:result0_summary}" hittest="false"/>
+            </Panel>
+            <Panel class="Viewport" hittest="false">
+              <Panel id="motion" class="Motion" hittest="false"/>
+            </Panel>
+          </Panel>
+          <Panel class="Rift" hittest="false"><Panel class="Shard Upper" hittest="false"/><Panel class="Shard Lower" hittest="false"/></Panel>
+          <Panel class="ExtraRow" hittest="false">
+            <Panel id="extra1" class="Extra Pick1" hittest="false">
+              <Panel class="ExtraHead" hittest="false">
+                <Panel id="icon1" class="RuleIcon" hittest="false"/>
+                <Label class="ExtraName" text="{s:extra1}" hittest="false"/>
+              </Panel>
+              <Label class="ExtraNote" text="{s:note1}" hittest="false"/>
+            </Panel>
+            <Panel id="extra2" class="Extra Pick2" hittest="false">
+              <Panel class="ExtraHead" hittest="false">
+                <Panel id="icon2" class="RuleIcon" hittest="false"/>
+                <Label class="ExtraName" text="{s:extra2}" hittest="false"/>
+              </Panel>
+              <Label class="ExtraNote" text="{s:note2}" hittest="false"/>
+            </Panel>
+            <Panel id="extra3" class="Extra Pick3" hittest="false">
+              <Panel class="ExtraHead" hittest="false">
+                <Panel id="icon3" class="RuleIcon" hittest="false"/>
+                <Label class="ExtraName" text="{s:extra3}" hittest="false"/>
+              </Panel>
+              <Label class="ExtraNote" text="{s:note3}" hittest="false"/>
+            </Panel>
+            <Label class="Vanilla" text="本回合无附加规则" hittest="false"/>
           </Panel>
         </Panel>
       </Panel>

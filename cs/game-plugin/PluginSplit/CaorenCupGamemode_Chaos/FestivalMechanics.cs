@@ -202,7 +202,13 @@ public sealed partial class ChaosPlugin
                 if (id == 3)
                 {
                     light = (light + 1) % 3;
-                    if (light == 0) ReleaseRedLocks();
+                    if (light == 0)
+                    {
+                        ReleaseRedLocks();
+                        if (live)
+                            foreach (var alive in players.Where(x => x.PawnIsAlive))
+                                Credits.Evidence.Add(alive, "lights");
+                    }
                     foreach (var viewer in players.Where(v => !v.IsBot && v.PawnIsAlive))
                         viewer.PrintToCenter(light switch { 0 => "绿灯 · 解冻通行", 1 => "黄灯 · 2 秒后停步停火", _ => "红灯 · 停步停火" });
                     CaorenCupAudioAccess.Play("menu.click");
@@ -235,7 +241,12 @@ public sealed partial class ChaosPlugin
                 if (id == 15 && m.Preview && Server.TickCount % 8 == 0)
                     Preview(p, m, previewBatch ??= new BoardExclusions(ReadBoardExclusions));
                 if (id == 14) Travel(p, m, now);
-                if (id == 16) Cloak(p, m, now, moving, buttons);
+                if (id == 16)
+                {
+                    Cloak(p, m, now, moving, buttons);
+                    if (outfits.TryGetValue(p.EntityHandle.Raw, out var outfit) && outfit.Active)
+                        Credits.Evidence.Add(p, "cloakTime", dt);
+                }
                 if (id == 5 && Tiny(p))
                 {
                     AdjustEye(pawn);
@@ -299,6 +310,7 @@ public sealed partial class ChaosPlugin
                         prints.Remove(hit);
                         m.Bounce = now + .5;
                         m.JumpAt = double.NegativeInfinity;
+                        if (hit.Team != p.TeamNum) Credits.Evidence.Add(p, "controlled");
                         Notice(p, hit.Team == p.TeamNum ? "借力成功 ↑" : "踩中敌方脚印 ↑", .7);
                         Ring(hit.Point + Vec.UnitZ * 2, 14, System.Drawing.Color.Cyan, .16);
                     }
@@ -446,6 +458,7 @@ public sealed partial class ChaosPlugin
             Lock(pawn, true);
             pawn.TakesDamage = true;
             state.Punished = true;
+            Credits.Evidence.Add(pawn.Controller.Value?.As<CCSPlayerController>(), "red");
             if (pawn.Controller.Value?.As<CCSPlayerController>() is { IsValid: true } player)
                 Notice(player, "红灯违规 · 已扣血，绿灯自动解冻", Math.Min(1, nextChange - Now));
         }

@@ -25,6 +25,13 @@ internal sealed class HudPaint
         _classes[key] = value;
     }
 
+    public void ClearStyles(IMenuHudSurface surface, CCSPlayerController player)
+    {
+        foreach (var (key, value) in _classes)
+            if (value.Length > 0) surface.SetClass(player, key.Panel, value, false);
+        _classes.Clear();
+    }
+
     public void Glyph(IMenuHudSurface surface, CCSPlayerController player, string panel, string icon, string quality)
     {
         Style(surface, player, panel, "icon", icon.Length > 0 ? "Icon_" + icon : "");

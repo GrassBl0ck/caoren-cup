@@ -77,7 +77,7 @@ public sealed class RandomEconomyTests
         Assert.Equal("机动", pearl.SecondaryCategory);
         Assert.Equal("个人", pearl.Scope);
 
-        var team = RandomCatalog.Find("队友倒下我站起")!.View(2);
+        var team = RandomCatalog.Find("继承遗志")!.View(2);
         Assert.Equal("防御/资源", team.CategoryLabel);
         Assert.Equal("团队", team.Scope);
         Assert.Equal("远攻/资源", RandomCatalog.Find("核弹")!.View(1).CategoryLabel);
@@ -86,27 +86,20 @@ public sealed class RandomEconomyTests
     [Fact]
     public void Approved_catalog_has_all_cards_and_levels_with_fixed_prices()
     {
-        Assert.Equal(97, RandomCatalog.Cards.Count);
-        Assert.Equal(181, RandomCatalog.Cards.Sum(card => card.MaxLevel));
-        Assert.Null(RandomCatalog.Find("S-20"));
-        Assert.Equal("补给券量", RandomCatalog.Find("A-30")!.Name);
-        Assert.Equal(-7, RandomCatalog.Find("A-30")!.Cost);
-        Assert.Equal(RandomCatalog.Cards.Count, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
-        Assert.Null(RandomCatalog.Find("D-5"));
-        Assert.Null(RandomCatalog.Find("D-6"));
-        Assert.Equal(4, RandomCatalog.Cards.Count(card => card.Quality == "D"));
-        Assert.Null(RandomCatalog.Find("S-8"));
-        Assert.Null(RandomCatalog.Find("C-8"));
-        Assert.Equal("软着陆", RandomCatalog.Find("C-9")!.Name);
-        Assert.Equal(2, RandomCatalog.Find("B-16")!.MaxLevel);
+        Assert.Equal(71, RandomCatalog.Cards.Count);
+        Assert.Equal(141, RandomCatalog.Cards.Sum(card => card.MaxLevel));
+        foreach (var id in new[] { "C-8", "D-5", "D-6", "S-8", "S-20", "A-30", "D-1", "D-2" })
+            Assert.Null(RandomCatalog.Find(id));
+        Assert.Equal(71, RandomCatalog.Cards.Select(card => card.Key).Distinct().Count());
+        Assert.Equal(71, RandomCatalog.Cards.Select(card => card.DisplayId).Distinct().Count());
+        Assert.Equal(18, RandomCatalog.Cards.Count(card => card.Quality == "B"));
+        Assert.Equal(29, RandomCatalog.Cards.Count(card => card.Quality == "A"));
+        Assert.Equal(24, RandomCatalog.Cards.Count(card => card.Quality == "S"));
+        Assert.Equal("高空坠物", RandomCatalog.Find("C-9")!.Name);
+        Assert.Equal(3, RandomCatalog.Find("B-16")!.MaxLevel);
         foreach (var card in RandomCatalog.Cards)
         {
-            var (minimum, maximum) = card.Quality switch
-            {
-                "D" => (0, 0), "C" => (1, 2), "B" => (3, 5), "A" => (6, 8), "S" => (9, 10),
-                _ => throw new InvalidOperationException(card.Quality)
-            };
-            if (card.Key != "supply_coupons") Assert.InRange(card.Cost, minimum, maximum);
+            Assert.Equal(card.Quality switch { "B" => 3, "A" => 5, "S" => 8, _ => -1 }, card.Cost);
             Assert.Contains(card.Category, RandomBuffCategories.All);
             if (card.SecondaryCategory is { } secondary)
             {
@@ -120,9 +113,9 @@ public sealed class RandomEconomyTests
                 Assert.False(string.IsNullOrWhiteSpace(card.View(level).DetailedDescription));
             }
         }
-        Assert.Equal(0, RandomCatalog.Find("幽灵快递")!.Cost);
-        Assert.Equal(10, RandomCatalog.Find("人形保险箱")!.Cost);
-        Assert.Equal("团队", RandomCatalog.Find("队友倒下我站起")!.Scope);
+        Assert.Equal(5, RandomCatalog.Find("死亡遗产大礼包")!.Cost);
+        Assert.Equal(8, RandomCatalog.Find("人形保险箱")!.Cost);
+        Assert.Equal("团队", RandomCatalog.Find("继承遗志")!.Scope);
     }
 
     [Fact]
@@ -174,14 +167,18 @@ public sealed class RandomEconomyTests
     }
 
     [Theory]
-    [InlineData(1, 12, 23, 50, 13, 2)]
-    [InlineData(8, 12, 23, 50, 13, 2)]
-    [InlineData(9, 7, 13, 47, 24, 9)]
-    [InlineData(16, 7, 13, 47, 24, 9)]
-    [InlineData(17, 4, 8, 40, 34, 14)]
-    [InlineData(24, 4, 8, 40, 34, 14)]
-    public void Quality_weights_follow_total_rounds(int round, int d, int c, int b, int a, int s) =>
-        Assert.Equal(new[] { d, c, b, a, s }, new[] { "D", "C", "B", "A", "S" }.Select(key => RandomMatch.QualityWeights(round)[key]));
+    [InlineData(1, 65, 30, 5)]
+    [InlineData(8, 65, 30, 5)]
+    [InlineData(9, 45, 40, 15)]
+    [InlineData(16, 45, 40, 15)]
+    [InlineData(17, 30, 45, 25)]
+    [InlineData(24, 30, 45, 25)]
+    public void Quality_weights_follow_total_rounds(int round, int b, int a, int s)
+    {
+        var weights = RandomMatch.QualityWeights(round);
+        Assert.Equal(3, weights.Count);
+        Assert.Equal(new[] { b, a, s }, new[] { "B", "A", "S" }.Select(key => weights[key]));
+    }
 
     [Fact]
     public void Paid_rerolls_preserve_a_lock_in_its_original_slot_and_restart_the_price_next_round()
@@ -285,31 +282,32 @@ public sealed class RandomEconomyTests
     public void Reservations_commit_only_success_release_on_failure_exception_cancel_and_end_round()
     {
         var match = Start(null, "p");
-        Assert.True(match.DebugChange(new("give", "p", "he_supply")).Success);
-        Assert.True(match.TryReserve("p", "he_supply", 1, 6, 0, out var first));
-        Assert.False(match.TryReserve("p", "he_supply", 1, 6, 0, out _));
+        Assert.True(match.DebugChange(new("give", "p", "grenade_refund")).Success);
+        Assert.True(match.TryReserve("p", "grenade_refund", 1, 6, 0, out var first));
+        Assert.False(match.TryReserve("p", "grenade_refund", 1, 6, 0, out _));
         Assert.False(match.Complete(first, () => false, 0));
-        Assert.Equal(0, match.Usage("p", "he_supply").Pending);
-        Assert.True(match.TryReserve("p", "he_supply", 1, 6, 0, out first));
+        Assert.Equal(0, match.Usage("p", "grenade_refund").Pending);
+        Assert.True(match.TryReserve("p", "grenade_refund", 1, 6, 0, out first));
         Assert.Throws<InvalidOperationException>(() => match.Complete(first, () => throw new InvalidOperationException(), 0));
-        Assert.True(match.TryReserve("p", "he_supply", 1, 6, 0, out first));
+        Assert.True(match.TryReserve("p", "grenade_refund", 1, 6, 0, out first));
         match.EndRound(1);
-        Assert.Equal(0, match.Usage("p", "he_supply").Pending);
+        Assert.Equal(0, match.Usage("p", "grenade_refund").Pending);
         Assert.False(match.Complete(first, () => throw new Exception("must not execute"), 0));
         match.BeginRound(2, ["p"]);
-        Assert.True(match.TryReserve("p", "he_supply", 3, 6, 0, out first));
+        Assert.True(match.TryReserve("p", "grenade_refund", 3, 6, 0, out first));
         Assert.True(match.Complete(first, () => true, 1));
-        Assert.Equal(1, match.Usage("p", "he_supply").Used);
-        Assert.False(match.TryReserve("p", "he_supply", 3, 6, 6, out _));
-        Assert.True(match.TryReserve("p", "he_supply", 3, 6, 7, out first));
+        Assert.Equal(1, match.Usage("p", "grenade_refund").Used);
+        Assert.False(match.TryReserve("p", "grenade_refund", 3, 6, 6, out _));
+        Assert.True(match.TryReserve("p", "grenade_refund", 3, 6, 7, out first));
         match.Cancel(first);
-        Assert.Equal(1, match.Usage("p", "he_supply").Used);
+        Assert.Equal(1, match.Usage("p", "grenade_refund").Used);
     }
 
     [Fact]
     public void Debug_edits_preserve_used_quota_and_explicit_reset_cancels_pending_tasks()
     {
-        var match = Start(null, "p");
+        var medkit = new BuffDefinition(RandomCatalog.Medkit, "D-2", "口袋急救包", "防御", "急救", "残血急救", 3);
+        var match = Start([medkit, RandomCatalog.Find("smoke_train")!], "p");
         Assert.True(match.DebugChange(new("give", "p", RandomCatalog.Medkit, 3)).Success);
         Assert.Equal(50, match.HealAfterDamage("p", 25, 100, true));
         Assert.True(match.DebugChange(new("set", "p", RandomCatalog.Medkit, 1)).Success);
@@ -344,7 +342,8 @@ public sealed class RandomEconomyTests
     [Fact]
     public void Shared_flash_quota_caps_both_cards_and_reset_restores_only_selected_consumption()
     {
-        var match = Start(null, "p");
+        var partner = new BuffDefinition("flash_partner", "A-7", "闪光股东", "资源", "闪光", "闪光补给", 1);
+        var match = Start([partner, RandomCatalog.Find("flash_chain")!], "p");
         match.DebugChange(new("give", "p", "flash_partner"));
         match.DebugChange(new("give", "p", "flash_chain"));
         Assert.True(match.TryUse("p", "flash_partner", 1, 0, 0));
@@ -362,12 +361,12 @@ public sealed class RandomEconomyTests
     public void Pending_cooldown_effect_cannot_reserve_another_effect_before_first_completes()
     {
         var match = Start(null, "p");
-        match.DebugChange(new("give", "p", "he_supply"));
-        Assert.True(match.TryReserve("p", "he_supply", 3, 6, 0, out var pending));
-        Assert.False(match.TryReserve("p", "he_supply", 3, 6, 0.1, out _));
+        match.DebugChange(new("give", "p", "grenade_refund"));
+        Assert.True(match.TryReserve("p", "grenade_refund", 3, 6, 0, out var pending));
+        Assert.False(match.TryReserve("p", "grenade_refund", 3, 6, 0.1, out _));
         Assert.True(match.Complete(pending, () => true, 1));
-        Assert.False(match.TryReserve("p", "he_supply", 3, 6, 6.9, out _));
-        Assert.True(match.TryReserve("p", "he_supply", 3, 6, 7, out _));
+        Assert.False(match.TryReserve("p", "grenade_refund", 3, 6, 6.9, out _));
+        Assert.True(match.TryReserve("p", "grenade_refund", 3, 6, 7, out _));
     }
 
     [Fact]
@@ -393,7 +392,7 @@ public sealed class RandomEconomyTests
         match.DebugChange(new("give", "p", RandomCatalog.Tank));
         for (var i = 0; i < 5; i++) Assert.True(match.AddGrowth("p", RandomCatalog.Tank));
         Assert.False(match.AddGrowth("p", RandomCatalog.Tank));
-        Assert.Equal(200, RandomAttributes.MaxHealth(100, true, match.Growth("p", RandomCatalog.Tank)));
+        Assert.Equal(250, RandomAttributes.MaxHealth(100, true, match.Growth("p", RandomCatalog.Tank)));
         Assert.Equal(150, RandomAttributes.MaxHealth(100, true, 0));
         Assert.Equal(100, RandomAttributes.MaxHealth(100, false, 5));
         match.DebugChange(new("remove", "p", RandomCatalog.Tank));
@@ -404,12 +403,12 @@ public sealed class RandomEconomyTests
     public void Movement_combines_flat_speed_and_base_percentages_before_the_walking_ceiling()
     {
         Assert.Equal(365, RandomAttributes.ApplyBaseModifiers(250, 40, 0.10f + 0.20f), 3);
-        Assert.Equal(290, RandomAttributes.Speed(250, false, false, 0, 0, false, 0, false, true, true), 3);
-        Assert.Equal(270, RandomAttributes.Speed(250, true, false, 0, 0, false, 0, false, true, true), 3);
-        Assert.Equal(432.5, RandomAttributes.Speed(250, false, true, 5, 2, true, 2, true, true, true), 3);
+        Assert.Equal(437.5f, RandomAttributes.Speed(250, false, false, 0, 0, false, 0, false, true, true), 3);
+        Assert.Equal(407.5f, RandomAttributes.Speed(250, true, false, 0, 0, false, 0, false, true, true), 3);
+        Assert.Equal(675, RandomAttributes.Speed(250, false, true, 5, 2, true, 2, true, true, true), 3);
         Assert.Equal(750, RandomAttributes.Speed(500, false, true, 5, 2, true, 2, true, true, true), 3);
         Assert.Equal(125, RandomAttributes.Speed(100, true, false, 0, 0, false, 0, false, false, true), 3);
-        Assert.Equal(92, RandomAttributes.Speed(100, true, false, 0, 0, false, 0, false, false, false), 3);
+        Assert.Equal(88, RandomAttributes.Speed(100, true, false, 0, 0, false, 0, false, false, false), 3);
     }
 
     [Theory]
@@ -422,8 +421,8 @@ public sealed class RandomEconomyTests
     }
 
     [Theory]
-    [InlineData(5, false, 0.16f, 89f)]
-    [InlineData(5, true, 0.16f, 79f)]
+    [InlineData(5, false, 0.16f, 94f)]
+    [InlineData(5, true, 0.16f, 84f)]
     [InlineData(0, true, 0.10f, 80f)]
     public void Attacker_and_defender_gun_modifiers_are_both_based_on_the_original_hit(
         int growth, bool light, float reduction, float expected)
@@ -444,14 +443,15 @@ public sealed class RandomEconomyTests
 
     [Theory]
     [InlineData(0, 40, 0)]
-    [InlineData(1, 4.99, 0)]
-    [InlineData(1, 5, 0.02)]
-    [InlineData(1, 40, 0.10)]
-    [InlineData(2, 3.99, 0)]
-    [InlineData(2, 4, 0.02)]
-    [InlineData(2, 28, 0.14)]
-    [InlineData(2, 32, 0.16)]
-    [InlineData(2, 40, 0.16)]
+    [InlineData(1, 9.99, 0)]
+    [InlineData(1, 10, 0.10)]
+    [InlineData(1, 60, 0.50)]
+    [InlineData(2, 7.99, 0)]
+    [InlineData(2, 8, 0.10)]
+    [InlineData(2, 80, 0.60)]
+    [InlineData(3, 6, 0.10)]
+    [InlineData(3, 42, 0.70)]
+    [InlineData(3, 48, 0.75)]
     public void Thick_skin_uses_its_level_timing_and_cap(int level, double seconds, float expected)
     {
         Assert.Equal(expected, RandomAttributes.TimeDamageReduction(level, seconds), 3);

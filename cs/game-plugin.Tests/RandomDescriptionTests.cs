@@ -21,19 +21,18 @@ public sealed class RandomDescriptionTests
             Assert.DoesNotContain("米", view.SimpleDescription + view.NumericDescription + view.DetailedDescription);
             Assert.Equal(view.NumericDescription, view.Description(default));
         }
-        var upgraded = RandomCatalog.Find("fast_switch")!.View(2);
-        Assert.Equal("快手切枪-2级", RandomMenuPresentation.CardTitle(upgraded));
-        Assert.Contains("25%", upgraded.Description(RandomDescriptionMode.Detailed));
-        Assert.DoesNotContain("15%", upgraded.Description(RandomDescriptionMode.Detailed));
-        Assert.DoesNotContain("25%", upgraded.Description(RandomDescriptionMode.Simple));
-        Assert.Contains("购买上限：总量12", RandomCatalog.Find("grenade_reserve")!.View(2).NumericDescription);
+        var upgraded = RandomCatalog.Find("fast_trigger")!.View(2);
+        Assert.Equal("扳机加速-2级", RandomMenuPresentation.CardTitle(upgraded));
+        Assert.Contains("50%", upgraded.Description(RandomDescriptionMode.Detailed));
+        Assert.DoesNotContain("25%", upgraded.Description(RandomDescriptionMode.Detailed));
+        Assert.DoesNotContain("50%", upgraded.Description(RandomDescriptionMode.Simple));
+        Assert.Contains("总量 14", RandomCatalog.Find("grenade_reserve")!.View(2).DetailedDescription);
         var conversion = RandomCatalog.Find("flash_to_he")!.View(1);
-        Assert.Contains("可突破购买上限", conversion.NumericDescription);
-        Assert.DoesNotContain("每回合", conversion.DetailedDescription);
-        Assert.DoesNotContain("50点", RandomCatalog.Find("pocket_medkit")!.View(1).SimpleDescription);
-        var tierThree = RandomCatalog.Find("reload_aftercare")!.View(3);
-        Assert.DoesNotContain("补满护甲", tierThree.Description(RandomDescriptionMode.Detailed));
-        Assert.Contains("补满护甲", tierThree.Description(RandomDescriptionMode.Complete));
+        Assert.Contains("最多共 2 颗", conversion.DetailedDescription);
+        Assert.DoesNotContain("上限", conversion.SimpleDescription);
+        var tierThree = RandomCatalog.Find("extra_jump")!.View(3);
+        Assert.DoesNotContain("火箭靴", tierThree.Description(RandomDescriptionMode.Detailed));
+        Assert.Contains("火箭靴", tierThree.Description(RandomDescriptionMode.Complete));
     }
 
     [Fact]

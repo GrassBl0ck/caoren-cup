@@ -55,7 +55,7 @@ export function uniqueRoomName(preferred: string, memberships: Record<string, Lo
 }
 
 export async function restoreRoomNames(room: GameSession, store: IdentityStore) {
-    if (room.phase !== GamePhase.Lobby || !room.desktopFormalRoom) return false;
+    if (room.phase !== GamePhase.Lobby) return false;
     const seats = Object.values(room.players).filter(p => p.identityId && p.steamId);
     const names = await Promise.all(seats.map(p => resolveRoomName(store.record('identities', p.identityId), p.steamId)));
     const updates = new Map<string, string>();

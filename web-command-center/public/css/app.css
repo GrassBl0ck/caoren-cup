@@ -202,8 +202,6 @@
         }
         .pregame-readiness-blocker span { color: var(--muted); font-size: 13px; }
         .pregame-readiness-ok { color: var(--success); font-weight: 700; }
-        .pregame-readiness-actions { margin-top: 8px; }
-        .pregame-readiness-actions button { padding: 7px 11px; }
         @media (max-width: 720px) {
             .pregame-readiness-heading { align-items:flex-start; flex-direction:column; gap:4px; }
             .pregame-readiness-blockers { grid-template-columns: 1fr; }
@@ -276,9 +274,6 @@
                 min-width: 0;
             }
 
-            #flow-audio-cue-btn {
-                grid-column: 1 / -1;
-            }
         }
 
         .lobby-announcement {
@@ -2484,108 +2479,6 @@
             font-size: 13px;
         }
         /* 第二阶段：CaorenCup 修改可视化面板 */
-        .caoren-mod-panel {
-            margin: 12px 0 16px;
-            padding: 14px 16px;
-            border: 1px solid #fed7aa;
-            border-radius: 12px;
-            background: #fff7ed;
-        }
-
-        .caoren-mod-panel h4 {
-            margin: 0 0 10px;
-            color: #9a3412;
-        }
-
-        .caoren-mod-status {
-            margin: 8px 0 12px;
-            padding: 8px 10px;
-            border-radius: 10px;
-            background: #ffedd5;
-            color: #7c2d12;
-            font-size: 13px;
-            line-height: 1.6;
-        }
-
-        body.caoren-modifiers-disabled .caoren-unified-mod-shell,
-        body.caoren-modifiers-disabled .caoren-batch2-wrapper,
-        body.caoren-modifiers-disabled #caoren-mod-panel .caoren-mod-grid {
-            display: none !important;
-        }
-
-
-        .caoren-mod-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-            gap: 10px;
-        }
-
-        .caoren-mod-card {
-            padding: 12px;
-            border: 1px solid #fdba74;
-            border-radius: 12px;
-            background: #fff;
-        }
-
-        .caoren-mod-card h5 {
-            margin: 0 0 8px;
-            color: #1f2937;
-            font-size: 15px;
-        }
-
-        .caoren-mod-card p {
-            margin: 0 0 8px;
-            color: #64748b;
-            font-size: 12px;
-            line-height: 1.5;
-        }
-
-        .caoren-mod-field {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            margin: 6px 0;
-            font-size: 13px;
-        }
-
-        .caoren-mod-field input,
-        .caoren-mod-field select {
-            max-width: 110px;
-        }
-
-        .caoren-mod-actions {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            margin-top: 10px;
-        }
-
-        .caoren-mod-actions button {
-            margin-left: 0;
-            border: 0;
-            color: #fff;
-            background: #ea580c;
-        }
-
-        .caoren-mod-actions button.secondary {
-            background: #64748b;
-        }
-
-        .caoren-mod-actions button.danger {
-            background: #dc2626;
-        }
-
-
-/* CAOREN_V1_3_2_HIDE_DISABLED_MOD_PANEL_PATCH: 未启用 CaorenCup 修改时，强制隐藏所有模块配置内容，只保留状态提示 */
-body.caoren-modifiers-disabled #caoren-mod-panel .caoren-mod-grid,
-body.caoren-modifiers-disabled #caoren-mod-panel .caoren-unified-mod-shell,
-body.caoren-modifiers-disabled #caoren-mod-panel .caoren-batch2-wrapper,
-body.caoren-modifiers-disabled .caoren-unified-mod-shell,
-body.caoren-modifiers-disabled .caoren-batch2-wrapper {
-    display: none !important;
-}
-
 /* Dark theme consolidation: keep old inline light blocks from breaking the page tone. */
 body[data-theme="dark"] {
     color-scheme: dark;
@@ -2613,8 +2506,6 @@ body[data-theme="dark"] .soft-block,
 body[data-theme="dark"] .login-steps,
 body[data-theme="dark"] .match-options-panel,
 body[data-theme="dark"] .match-options-row,
-body[data-theme="dark"] .caoren-mod-panel,
-body[data-theme="dark"] .caoren-mod-card,
 body[data-theme="dark"] .tpl-preview-area,
 body[data-theme="dark"] .tpl-form-area {
     background: var(--panel) !important;
@@ -3355,15 +3246,13 @@ body[data-theme="dark"] .theme-toggle {
 }
 
 body[data-theme="dark"] #timer-display,
-body[data-theme="dark"] .status-chip,
-body[data-theme="dark"] .caoren-mod-status {
+body[data-theme="dark"] .status-chip {
     background: rgba(96, 165, 250, 0.14) !important;
     border-color: rgba(96, 165, 250, 0.28) !important;
     color: #bfdbfe !important;
 }
 
-body[data-theme="dark"] .match-options-warning,
-body[data-theme="dark"] .caoren-mod-panel h4 {
+body[data-theme="dark"] .match-options-warning {
     color: #fbbf24 !important;
 }
 
@@ -4304,8 +4193,7 @@ body[data-theme="dark"] .admin-nav-btn.active {
 .stage-content,
 .identity-admin-panel,
 .player-list,
-.admin-view-panel > .match-options-panel,
-.admin-view-panel > .caoren-mod-panel {
+.admin-view-panel > .match-options-panel {
     padding: 20px;
     border: 1px solid var(--border-subtle);
     border-radius: var(--workspace-radius);
@@ -4337,7 +4225,7 @@ body[data-theme="dark"] .admin-nav-btn.active {
 
 .overview-metrics {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     border: 1px solid var(--border-subtle);
     border-radius: var(--workspace-radius);
     overflow: hidden;
@@ -4411,8 +4299,6 @@ body[data-theme="dark"] .admin-nav-btn.active {
 .match-options-panel,
 .match-options-row,
 .modal-content,
-.caoren-mod-panel,
-.caoren-mod-card,
 .task-grid,
 .task-cell,
 #phase-info,
@@ -4426,13 +4312,11 @@ body[data-theme="dark"] .admin-nav-btn.active {
 }
 
 .match-options-row,
-.caoren-mod-card,
 .task-cell {
     background-color: var(--surface-muted) !important;
 }
 
 .match-options-title,
-.caoren-mod-card h5,
 .task-cell strong,
 .modal-content h2,
 .modal-content h3,
@@ -4442,13 +4326,11 @@ body[data-theme="dark"] .admin-nav-btn.active {
 
 .match-options-desc,
 .match-options-status,
-.caoren-mod-card p,
 .task-desc {
     color: var(--text-muted) !important;
 }
 
-.match-options-status,
-.caoren-mod-status {
+.match-options-status {
     background: var(--surface-muted) !important;
     border-color: var(--border-subtle) !important;
     color: var(--text-muted) !important;

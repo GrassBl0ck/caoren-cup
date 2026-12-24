@@ -130,14 +130,22 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.equal((await get('/cs?desktopView=https://other.invalid', desktop)).headers.get('location'), '/?next=cs');
     const signedIn = { Cookie: 'caoren_player_center=fixture' };
     const originalAddress = process.env.MC_SERVER_ADDRESS;
+    const originalVersion = process.env.MC_SERVER_VERSION;
     try {
         delete process.env.MC_SERVER_ADDRESS;
         const unconfigured = await get('/api/mc/info', signedIn);
         assert.equal(unconfigured.status, 503);
         assert.equal((await unconfigured.json()).error, 'mc_address_unconfigured');
         process.env.MC_SERVER_ADDRESS = 'mc.example.org:25572';
-        assert.equal((await (await get('/api/mc/info', signedIn)).json()).serverAddress, 'mc.example.org:25572');
+        delete process.env.MC_SERVER_VERSION;
+        const info = await (await get('/api/mc/info', signedIn)).json();
+        assert.equal(info.serverAddress, 'mc.example.org:25572');
+        assert.equal(info.version, '26.4.1');
+        process.env.MC_SERVER_VERSION = '26.3';
+        assert.equal((await (await get('/api/mc/info', signedIn)).json()).version, '26.3');
     } finally {
+        if (originalVersion === undefined) delete process.env.MC_SERVER_VERSION;
+        else process.env.MC_SERVER_VERSION = originalVersion;
         if (originalAddress === undefined) delete process.env.MC_SERVER_ADDRESS;
         else process.env.MC_SERVER_ADDRESS = originalAddress;
     }
@@ -150,10 +158,11 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.equal((await get('/cs.html', signedIn)).headers.get('location'), '/room');
     assert.match(await (await get('/login?next=room')).text(), /id="login-form"/);
     assert.match(await (await get('/rules')).text(), /id="rules-join"/);
-    const admin = await (await get('/admin.html', desktop)).text();
-    assert.match(admin, /<body\b[^>]*data-page="admin"/);
-    assert.match(admin, /id="admin-login-password"/);
-    assert.doesNotMatch(admin, /id="player-center-login-name"/);
+    for (const path of ['/admin', '/admin.html']) {
+        const response = await get(path, desktop);
+        assert.equal(response.status, 303);
+        assert.equal(response.headers.get('location'), '/');
+    }
     assert.match(await (await get('/rules.html', desktop)).text(), /id="rules-join"/);
     assert.equal((await get('/mc', desktop)).headers.get('location'), '/');
     const download = await get('/downloads/caotai-cup-setup.msi');

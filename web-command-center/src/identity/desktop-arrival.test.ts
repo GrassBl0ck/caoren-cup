@@ -51,7 +51,7 @@ test('one click saves preferences; only a fresh matching game connection links p
     app.use((req, _res, next) => { req.headers.host = 'cup.example'; next(); });
     registerIdentityAuthRoutes(app, {
         service, playerCenterSessionStore: sessions, getSession: () => game,
-        desktopRoomActions: { publish() {}, start: () => false, changeMode() {} },
+        desktopRoomActions: { publish() {}, start: () => false, changeMode: () => ({ success: true }) },
     });
     const server = app.listen(0, '127.0.0.1');
     await once(server, 'listening');

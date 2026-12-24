@@ -35,6 +35,9 @@ public static class RandomBatchCombatRules
     internal static bool ReceivesHeBuffs(string weapon, bool generated, string? source) =>
         IsManualHighExplosive(weapon, generated && source != ReferenceBuffs.GrenadeSplit);
 
+    internal static bool ReceivesNuke(string weapon, bool generated, string? sourceCard) =>
+        ReceivesHeBuffs(weapon, generated && sourceCard != "kill_he", sourceCard);
+
     public static bool CanRoot(string weapon, bool generated, int actualHealthLost, string? source = null) =>
         actualHealthLost > 40 && ReceivesHeBuffs(weapon, generated, source);
 
@@ -124,43 +127,50 @@ public sealed partial class CaorenCupRandomPlugin
     private void SpawnFireFeast(CCSPlayerController owner, string weapon)
     {
         if (owner.PlayerPawn.Value is not { IsValid: true } pawn) return;
-        var itemIndex = weapon == "weapon_incgrenade" ? 48 : 46;
-        var down = new Vector(0, 0, -250);
-        var angles = new QAngle(0, 0, 0);
-        var spin = new Vector(0, 0, 0);
-        try
+        var round = _match.RoundId;
+        var id = Id(owner);
+        if (!_match.TryReserve(id, RandomCatalog.FireFeast, 2, 12, Server.CurrentTime, out var use)) return;
+        _match.Complete(use, () =>
         {
-            foreach (var enemy in Utilities.GetPlayers().Where(p => Participant(p) && p.PawnIsAlive && Enemy(owner, p)))
+            var targets = Utilities.GetPlayers().Where(p => Participant(p) && p.PawnIsAlive && Enemy(owner, p))
+                .Select(p => p.PlayerPawn.Value?.AbsOrigin).OfType<Vector>()
+                .Select(feet => new Vector(feet.X, feet.Y, feet.Z + 8)).ToArray();
+            if (targets.Length == 0) return false;
+            var source = new CHandle<CCSPlayerPawn>(pawn.EntityHandle.Raw);
+            var generation = _match.Usage(id, RandomCatalog.FireFeast).Generation;
+            foreach (var center in targets) WarnArea(center, 50, 1, System.Drawing.Color.Orange);
+            AddTimer(1, () =>
             {
-                if (enemy.PlayerPawn.Value?.AbsOrigin is not { } feet) continue;
-                var start = new Vector(feet.X, feet.Y, feet.Z + 8);
-                var fire = MolotovFactory.Value.Invoke(start.Handle, angles.Handle, down.Handle, spin.Handle, pawn.Handle, itemIndex);
-                if (fire is { IsValid: true }) MarkProjectile(fire, owner, RandomCatalog.FireFeast);
-            }
-        }
-        catch (Exception error)
-        {
-            Logger.LogError(error, "火焰盛宴生成投掷物失败");
-        }
+                if (_match.RoundId != round || !Participant(owner) || owner.PlayerPawn.Raw != source.Raw ||
+                    source.Value is not { IsValid: true } thrower ||
+                    !_match.StillOwnsRefund(id, RandomCatalog.FireFeast, generation)) return;
+                foreach (var center in targets)
+                    CreateReferenceFork(owner, thrower, center, new(0, 0, -250), weapon, 0, RandomCatalog.FireFeast);
+            }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+            return true;
+        }, Server.CurrentTime);
     }
+
+    private readonly Dictionary<uint, float> _nextRoot = [];
 
     private void RootEnemy(CCSPlayerPawn pawn)
     {
         var raw = pawn.EntityHandle.Raw;
+        if (pawn.MoveType == MoveType_t.MOVETYPE_NONE || _rootedPawns.ContainsKey(raw) ||
+            !RandomOrdnance.TryRoot(_nextRoot, raw, Server.CurrentTime)) return;
         var until = Server.CurrentTime + 0.5;
-        if (_rootedPawns.TryGetValue(raw, out var existing))
-        {
-            _rootedPawns[raw] = existing with { Until = until };
-        }
-        else
-        {
-            if (pawn.MoveType == MoveType_t.MOVETYPE_NONE) return;
-            _rootedPawns.Add(raw, new(new(raw), pawn.MoveType, pawn.ActualMoveType, until));
-            pawn.Teleport(null, null, new Vector(0, 0, 0));
-            SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
-        }
+        _rootedPawns.Add(raw, new(new(raw), pawn.MoveType, pawn.ActualMoveType, until));
+        pawn.Teleport(null, null, new Vector(0, 0, 0));
+        SetMoveType(pawn, MoveType_t.MOVETYPE_NONE, MoveType_t.MOVETYPE_NONE);
         if (Controller(pawn) is { } player)
+        {
+            if (Capturing && PlayingHuman(player) && _battleHits.TryGetValue(raw, out var hit) && hit.Tick == Server.TickCount)
+            {
+                _match.Combat(Id(player), "forcedRoot");
+                _match.Combat(hit.Owner, "controls", card: RandomCatalog.RootBomb);
+            }
             Status(VisualPlayer.From(player), RandomCatalog.RootBomb, "root", until, critical: true, world: true);
+        }
     }
 
     private static void SetMoveType(CCSPlayerPawn pawn, MoveType_t move, MoveType_t actual)
@@ -172,6 +182,7 @@ public sealed partial class CaorenCupRandomPlugin
 
     private void ReleaseRoots(bool all = false)
     {
+        if (all) _nextRoot.Clear();
         if (_rootedPawns.Count == 0) return;
         var now = Server.CurrentTime;
         foreach (var (raw, root) in _rootedPawns.Where(pair => all || pair.Value.Until <= now).ToArray())

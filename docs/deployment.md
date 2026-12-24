@@ -29,7 +29,7 @@ cp ecosystem.config.cjs.example ecosystem.config.cjs
 修改：
 
 ```text
-ADMIN_PASSWORD
+CAOREN_ROOM_ADMIN_CONFIG（客户端管理员邮箱名单的私有 JSON 文件路径）
 PLUGIN_TOKEN
 PORT
 TRUST_PROXY（HTTPS 反向代理与 Node 位于同机时设为 loopback）

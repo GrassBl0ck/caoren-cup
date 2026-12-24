@@ -325,8 +325,6 @@ public sealed class InGameMenuTests
         Assert.Equal("Gamemode 模式", nav.BuildRender(Sid, true)!.Title);
 
         nav.HandleClick(Sid, "nav_back", true);
-        Assert.False(nav.Open(Sid, "matchzy"));
-        Assert.False(nav.Open(Sid, "mz_ready"));
     }
 
     [Fact]

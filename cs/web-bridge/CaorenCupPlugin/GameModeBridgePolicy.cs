@@ -20,7 +20,7 @@ public static class GameModeBridgePolicy
     public static object? ToHeartbeatState(ActiveGameModeState? state) => state is null || !GameModeCommandPolicy.IsAllowedMode(state.ModeId) ? null : new
     {
         state.ModeId, Lifecycle = state.Lifecycle.ToString(), state.WarmupSeconds, state.Revision, state.Error,
-        CvarOverrides = state.CvarOverrides?.Where(pair => GameModeCommandPolicy.IsAllowedCvar(pair.Key, pair.Value))
+        CvarOverrides = state.CvarOverrides?.Where(pair => GameModeCommandPolicy.IsAllowedCvar(state.ModeId, pair.Key, pair.Value))
             .ToDictionary(pair => pair.Key, pair => pair.Value),
     };
     public static ServerActivityHeartbeat? ToServerActivity(ActiveGameModeState? coreState, string? waitingMode,
@@ -97,6 +97,13 @@ public static class GameModeBridgePolicy
             (!string.IsNullOrWhiteSpace(mapName) && !string.Equals(mapName, currentMap, StringComparison.OrdinalIgnoreCase))))
             return GameModeResult.Fail("生化只能在当前已启用的原版地图开赛，请先切图。");
         if (warmupSeconds is < 1 or > 300) return GameModeResult.Fail("热身秒数必须在1至300之间。");
+        if (modeId is "random" or "chaos")
+        {
+            if (runtime.State.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
+                return GameModeResult.Fail("热身或正式比赛开始后不能修改模式设置。");
+            if (overrides.Any(pair => !GameModeCommandPolicy.IsAllowedCvar(modeId, pair.Key, pair.Value)))
+                return GameModeResult.Fail("娱乐模式设置格式错误或超出范围。");
+        }
         var validation = GameModeCvarValidator.Validate(descriptor, overrides, webSource: true);
         if (!validation.Success) return validation;
         var state = runtime.State;

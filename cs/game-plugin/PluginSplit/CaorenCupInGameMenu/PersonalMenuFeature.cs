@@ -49,6 +49,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (FirstRoundGuideOwnsInput(player)) return;
         var sid = player.SteamID.ToString();
+        CloseAtlas(player);
         ForgetCombat(player);
         if (!preservePage) ClearPersonalPageState(sid);
         ClosePlayerMenu(player); CloseVotePage(player);
@@ -97,6 +98,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (id == "player_stats_open") { SetPersonalView(player, PersonalView.Stats); return; }
         if (id == "player_settings_open") { SetPersonalView(player, PersonalView.Settings); return; }
         if (id == "player_vote_open") { OpenVotePage(player, false, true); return; }
+        if (view == PersonalView.Home && id == "player_home_atlas") { OpenAtlas(player, "", true); return; }
         if (view == PersonalView.Home && HandlePersonalHomeClick(player, id)) return;
         if (view == PersonalView.HudEditor) { HandleEditorClick(player, id); return; }
         if (view == PersonalView.Settings && id == "hud_edit_open") { OpenHudEditor(player); return; }

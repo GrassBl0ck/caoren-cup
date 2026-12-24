@@ -51,7 +51,7 @@ async function fixture(t: TestContext) {
         onPlayerCenterMatchJoined: m => { attachMembershipToSession(room, m); },
         desktopRoomActions: {
             quickPlay: new QuickPlayAccess(path.join(folder, 'quick-play.json')),
-            publish() {}, start: () => false, changeMode() {},
+            publish() {}, start: () => false, changeMode: () => ({ success: true }),
         },
     });
     const server = app.listen(0, '127.0.0.1');
@@ -215,7 +215,6 @@ test('local declaration cannot log in, recover, reuse, open old archives or cros
     assert.equal(joined.membership.trustedSteamId, undefined);
     const seat = attachMembershipToSession(room, joined.membership);
     seat.rosterTeam = 'A';
-    room.desktopFormalRoom = true;
     room.matchId = 'match-A';
     room.formalServer = { matchId: room.matchId } as any;
     const ready = { seatId: seat.playerId, connected: true, onExpectedSide: false };
@@ -264,7 +263,6 @@ test('same-name seats are unique, stable on restart, independent of host privile
     const [left, right] = await Promise.all([join(a, second), join(b, third)]);
     left.lobbyReady = right.lobbyReady = 'self';
     room.players.host = { ...left, role: 'Admin', playerId: 'host', membershipId: undefined };
-    room.desktopFormalRoom = true;
     assert.equal((await join(a, second)).playerId, left.playerId);
     await restoreRoomNames(room, store);
     assert.equal(room.players.host.name, left.name);

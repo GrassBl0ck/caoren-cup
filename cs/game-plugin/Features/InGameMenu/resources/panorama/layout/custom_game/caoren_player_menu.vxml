@@ -87,6 +87,7 @@
                             <Label text="{s:player_current_mode}" class="SettingsSectionTitleLabel" />
                             <Button id="player_home_random" class="CaorenMenuButton PlayerHomeAction Hidden"><Label text="查看随机乱斗强化" /></Button>
                             <Button id="player_home_chaos" class="CaorenMenuButton PlayerHomeAction Hidden"><Label text="查看本轮规则轮盘效果" /></Button>
+                            <Button id="player_home_atlas" class="CaorenMenuButton PlayerHomeAction"><Label text="娱乐图鉴" /></Button>
                             <Button id="player_home_vote" class="CaorenMenuButton PlayerHomeAction"><Label text="打开投票" /></Button>
                             <Button id="player_home_minigames" class="CaorenMenuButton PlayerHomeAction"><Label text="查看小游戏" /></Button>
                         </Panel>
@@ -1082,6 +1083,7 @@
                             <Panel class="CaorenRandomHeader" hittest="false">
                                 <Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" hittest="false" />
                                 <Panel class="RbTicketBalance" hittest="false">
+                                    <Label class="RbWallet" text="{s:random_wallet}" hittest="false" />
                                     <Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" />
                                     <Label text="{s:random_balance}" hittest="false" />
                                 </Panel>
@@ -1093,8 +1095,8 @@
                                     <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看强化三选一" /></Panel>
                                 </Panel>
                                 <Panel id="random_owned_host" class="CaorenButtonHost CategoryTabHost">
-                                    <Button id="random_owned" class="CaorenMenuButton CategoryTab"><Label text="已拥有" /></Button>
-                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看已拥有" /></Panel>
+                                    <Button id="random_owned" class="CaorenMenuButton CategoryTab"><Label text="我的构筑" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看我的构筑" /></Panel>
                                 </Panel>
                                 <Panel id="random_overview_host" class="CaorenButtonHost CategoryTabHost">
                                     <Button id="random_overview" class="CaorenMenuButton CategoryTab"><Label text="概览" /></Button>
@@ -1356,9 +1358,9 @@
                             <Label id="random_empty" text="{s:random_empty}" class="CaorenGuidePage Hidden" />
                             <Panel id="random_list" class="CaorenRandomList">
                                 <Panel id="random_base_upgrades" class="RbBaseUpgrades RbOfferOnly">
-                                    <Button id="random_base_Speed" class="RbBaseTile"><Label class="RbBaseTitle" text="基础移速" /><Label class="RbBaseEffect" text="+5" /><Label class="RbBaseLevel" text="{s:random_base_level_Speed}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Speed}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
-                                    <Button id="random_base_Health" class="RbBaseTile"><Label class="RbBaseTitle" text="基础生命" /><Label class="RbBaseEffect" text="+12" /><Label class="RbBaseLevel" text="{s:random_base_level_Health}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Health}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
-                                    <Button id="random_base_Damage" class="RbBaseTile"><Label class="RbBaseTitle" text="基础伤害" /><Label class="RbBaseEffect" text="×1.03" /><Label class="RbBaseLevel" text="{s:random_base_level_Damage}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Damage}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                    <Button id="random_base_Speed" class="RbBaseTile"><Label class="RbBaseTitle" text="基础移速" /><Label class="RbBaseEffect" text="{s:random_base_preview_Speed}" hittest="false" /><Label class="RbBaseLevel" text="{s:random_base_level_Speed}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Speed}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                    <Button id="random_base_Health" class="RbBaseTile"><Label class="RbBaseTitle" text="基础生命" /><Label class="RbBaseEffect" text="{s:random_base_preview_Health}" hittest="false" /><Label class="RbBaseLevel" text="{s:random_base_level_Health}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Health}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
+                                    <Button id="random_base_Damage" class="RbBaseTile"><Label class="RbBaseTitle" text="基础伤害" /><Label class="RbBaseEffect" text="{s:random_base_preview_Damage}" hittest="false" /><Label class="RbBaseLevel" text="{s:random_base_level_Damage}" /><Panel class="RbBasePrice"><Label text="{s:random_base_cost_Damage}" /><Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" /></Panel></Button>
                                 </Panel>
                                 <Panel id="random_buy_0_host" class="CaorenButtonHost CaorenRandomCardHost">
                                     <Button id="random_buy_0" class="CaorenMenuButton CaorenMotionStage">
@@ -2060,6 +2062,24 @@
                             <Panel class="CaorenRandomPagination">
                                 <Label text="{s:random_page}" class="CaorenRandomPageLabel" />
                                 <Panel id="random_prev_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_prev" class="CaorenMenuButton CaorenRandomAction"><Label text="上一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看上一页" /></Panel></Panel><Panel id="random_next_host" class="CaorenButtonHost CaorenRandomActionHost"><Button id="random_next" class="CaorenMenuButton CaorenRandomAction"><Label text="下一页" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看下一页" /></Panel></Panel>
+                            </Panel>
+                            <Panel id="random_groups" class="RbGroups Hidden">
+                                <Panel id="random_group_0_host" class="CaorenButtonHost CategoryTabHost">
+                                    <Button id="random_group_0" class="CaorenMenuButton CategoryTab"><Label text="全部" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="显示全部构筑" /></Panel>
+                                </Panel>
+                                <Panel id="random_group_1_host" class="CaorenButtonHost CategoryTabHost">
+                                    <Button id="random_group_1" class="CaorenMenuButton CategoryTab"><Label text="主动" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看主动技能" /></Panel>
+                                </Panel>
+                                <Panel id="random_group_2_host" class="CaorenButtonHost CategoryTabHost">
+                                    <Button id="random_group_2" class="CaorenMenuButton CategoryTab"><Label text="被动" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看个人被动" /></Panel>
+                                </Panel>
+                                <Panel id="random_group_3_host" class="CaorenButtonHost CategoryTabHost">
+                                    <Button id="random_group_3" class="CaorenMenuButton CategoryTab"><Label text="团队" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看团队强化" /></Panel>
+                                </Panel>
                             </Panel>
                             <Panel id="random_owned_grid" class="RbOwnedGrid Hidden">
                                 <Panel class="RbOwnedRow">
@@ -7306,6 +7326,76 @@
                                     <Button id="random_offer_next_2" class="CaorenMenuButton RbOfferOnly RbPageStep RbPageNext Hidden"><Label text="›" hittest="false" /></Button>
                                 </Panel>
                             </Panel>
+                            <Panel id="random_upgrade_preview" class="RbStyledDescription RbUpgradePreview Hidden" hittest="false">
+                                <Panel id="random_upgrade_preview_0" class="RbUpgradeLine" hittest="false">
+                                    <Label id="random_upgrade_preview_0_0" text="{s:random_upgrade_preview_0_0}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_1" text="{s:random_upgrade_preview_0_1}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_2" text="{s:random_upgrade_preview_0_2}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_3" text="{s:random_upgrade_preview_0_3}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_4" text="{s:random_upgrade_preview_0_4}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_5" text="{s:random_upgrade_preview_0_5}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_6" text="{s:random_upgrade_preview_0_6}" hittest="false" />
+                                    <Label id="random_upgrade_preview_0_7" text="{s:random_upgrade_preview_0_7}" hittest="false" />
+                                </Panel>
+                                <Panel id="random_upgrade_preview_1" class="RbUpgradeLine" hittest="false">
+                                    <Label id="random_upgrade_preview_1_0" text="{s:random_upgrade_preview_1_0}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_1" text="{s:random_upgrade_preview_1_1}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_2" text="{s:random_upgrade_preview_1_2}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_3" text="{s:random_upgrade_preview_1_3}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_4" text="{s:random_upgrade_preview_1_4}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_5" text="{s:random_upgrade_preview_1_5}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_6" text="{s:random_upgrade_preview_1_6}" hittest="false" />
+                                    <Label id="random_upgrade_preview_1_7" text="{s:random_upgrade_preview_1_7}" hittest="false" />
+                                </Panel>
+                                <Panel id="random_upgrade_preview_2" class="RbUpgradeLine" hittest="false">
+                                    <Label id="random_upgrade_preview_2_0" text="{s:random_upgrade_preview_2_0}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_1" text="{s:random_upgrade_preview_2_1}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_2" text="{s:random_upgrade_preview_2_2}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_3" text="{s:random_upgrade_preview_2_3}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_4" text="{s:random_upgrade_preview_2_4}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_5" text="{s:random_upgrade_preview_2_5}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_6" text="{s:random_upgrade_preview_2_6}" hittest="false" />
+                                    <Label id="random_upgrade_preview_2_7" text="{s:random_upgrade_preview_2_7}" hittest="false" />
+                                </Panel>
+                                <Panel id="random_upgrade_preview_3" class="RbUpgradeLine" hittest="false">
+                                    <Label id="random_upgrade_preview_3_0" text="{s:random_upgrade_preview_3_0}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_1" text="{s:random_upgrade_preview_3_1}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_2" text="{s:random_upgrade_preview_3_2}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_3" text="{s:random_upgrade_preview_3_3}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_4" text="{s:random_upgrade_preview_3_4}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_5" text="{s:random_upgrade_preview_3_5}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_6" text="{s:random_upgrade_preview_3_6}" hittest="false" />
+                                    <Label id="random_upgrade_preview_3_7" text="{s:random_upgrade_preview_3_7}" hittest="false" />
+                                </Panel>
+                            </Panel>
+                            <Panel id="random_build_actions" class="RbBuildActions Hidden">
+                                <Panel id="random_pin_host" class="CaorenButtonHost RbBuildHost Hidden">
+                                    <Button id="random_pin" class="CaorenMenuButton RbBuildButton"><Label text="{s:random_pin_label}" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="选择左下角优先展示的被动强化" /></Panel>
+                                </Panel>
+                                <Panel id="random_upgrade_host" class="CaorenButtonHost RbBuildHost">
+                                    <Button id="random_upgrade" class="CaorenMenuButton RbBuildButton"><Label text="{s:random_upgrade_label}" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" hittest="false" text="升级这张已拥有的牌，使用一次定向机会和一次购买机会" /></Panel>
+                                </Panel>
+                                <Panel id="random_undo_host" class="CaorenButtonHost RbBuildHost">
+                                    <Button id="random_undo" class="CaorenMenuButton RbBuildButton"><Label text="撤销本轮购买" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" hittest="false" text="返还本次实付和购买机会，保留之后的手动刷新" /></Panel>
+                                </Panel>
+                            </Panel>
+                            <Panel id="random_slot_actions" class="RbBuildActions Hidden">
+                                <Panel id="random_slot_1_host" class="CaorenButtonHost RbBuildHost">
+                                    <Button id="random_slot_1" class="CaorenMenuButton RbBuildButton"><Label text="{s:random_slot_label1}" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" hittest="false" text="与主动槽一交换位置" /></Panel>
+                                </Panel>
+                                <Panel id="random_slot_2_host" class="CaorenButtonHost RbBuildHost">
+                                    <Button id="random_slot_2" class="CaorenMenuButton RbBuildButton"><Label text="{s:random_slot_label2}" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" hittest="false" text="与主动槽二交换位置" /></Panel>
+                                </Panel>
+                                <Panel id="random_slot_3_host" class="CaorenButtonHost RbBuildHost">
+                                    <Button id="random_slot_3" class="CaorenMenuButton RbBuildButton"><Label text="{s:random_slot_label3}" hittest="false" /></Button>
+                                    <Panel class="CaorenHoverHint" hittest="false"><Label class="CaorenHoverHintText" hittest="false" text="与主动槽三交换位置" /></Panel>
+                                </Panel>
+                            </Panel>
                             <Panel id="random_secondary_actions" class="CaorenAudioControls">
                                 <Panel id="random_unlock_host" class="CaorenButtonHost Hidden"><Button id="random_unlock" class="CaorenMenuButton CaorenRandomAction"><Label text="解除锁卡" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="解除当前锁定，让后续候选恢复三个自由槽位" /></Panel></Panel>
                                 <Panel id="random_skill_host" class="CaorenButtonHost Hidden"><Button id="random_skill" class="CaorenMenuButton CaorenRandomAction"><Label text="{s:random_skill_label}" /></Button><Panel class="CaorenHoverHint" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="冻结期可退个人牌；冻结结束后可发动主动技能" /></Panel></Panel>
@@ -7327,6 +7417,22 @@
                                             <Label text="{s:random_reroll_cost}" hittest="false" />
                                             <Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" />
                                         </Panel>
+                                    </Panel>
+                                </Panel>
+                                <Panel id="random_directed_group" class="CaorenRandomFooterGroup">
+                                    <Panel id="random_directed_host" class="CaorenButtonHost CaorenRandomActionHost">
+                                        <Button id="random_directed" class="CaorenMenuButton CaorenRandomAction RbTradeTile">
+                                        <Label class="RbTradeTitle" text="定向升级" hittest="false" />
+                                        <Label class="RbTradeSubtitle" text="{s:random_directed_state}" hittest="false" />
+                                    </Button>
+                                    </Panel>
+                                </Panel>
+                                <Panel id="random_undo_latest_group" class="CaorenRandomFooterGroup">
+                                    <Panel id="random_undo_latest_host" class="CaorenButtonHost CaorenRandomActionHost">
+                                        <Button id="random_undo_latest" class="CaorenMenuButton CaorenRandomAction RbTradeTile">
+                                        <Label class="RbTradeTitle" text="撤销上笔" hittest="false" />
+                                        <Label class="RbTradeSubtitle" text="{s:random_undo_name}" hittest="false" />
+                                    </Button>
                                     </Panel>
                                 </Panel>
                                 <Panel id="random_exchange_group" class="CaorenRandomFooterGroup CaorenRandomFooterLast">

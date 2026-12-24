@@ -49,7 +49,7 @@ npm run check
 
 使用 PM2 时，复制网页示例为 `ecosystem.config.cjs`，将 `cwd` 改为实际网页目录，并配置：
 
-- `ADMIN_PASSWORD`：网页管理员密码。
+- `CAOREN_ROOM_ADMIN_CONFIG`：客户端管理员邮箱名单的私有 JSON 文件路径，见[账号配置](deployment/03-web.md#2-本机首次启动)。
 - `PLUGIN_TOKEN`：桥接插件访问后端所用 Token。
 - `PORT`：网页端口。
 - 换肤数据库等其他项按示例和实际功能需要配置。
@@ -125,23 +125,14 @@ module-configs/*.json > 旧版 CaorenCup.json > 插件默认值
 
 ## 网页静态资源排错
 
-资源应位于网页目录内部：
-
-```text
-public/js/caoren-audio-controller.js
-public/assets/audio/manifest.json
-public/assets/audio/music/
-public/assets/audio/sfx/
-```
-
 若出现 404，先核对解压位置与进程工作目录。使用 PM2 时，通过 `pm2 describe caoren-cup-web` 检查 `exec cwd` 是否指向实际网页目录。
 
 ```bash
-curl -I http://127.0.0.1:3000/js/caoren-audio-controller.js
-curl -I http://127.0.0.1:3000/assets/audio/manifest.json
+curl -I http://127.0.0.1:3000/js/lobby-app.js
+curl -I http://127.0.0.1:3000/css/caoren-2026.css
 ```
 
-正常响应应为 HTTP 200。不要在 Express 静态资源处理中把所有文件强制设为 `text/html`：HTML 之外的 JS、JSON 与音频应保留正确类型，音频缓存可单独设置。
+正常响应应为 HTTP 200。JS、CSS、JSON 等资源应返回对应的内容类型。
 
 ## 本地文件边界
 

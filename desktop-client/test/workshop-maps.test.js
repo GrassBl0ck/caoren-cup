@@ -97,8 +97,8 @@ test('official join requests only the resource item and waits for the new local 
   const { crc32 } = require('node:zlib');
   const volume = Buffer.from('new-vpk');
   const rows = [
-    ['vxml_c', 'panorama/layout/custom_game', 'caoren_carnival', 'caoren_binding_hud', 'caoren_player_menu'],
-    ['vcss_c', 'panorama/styles/custom_game', 'caoren_carnival', 'caoren_player_menu'],
+    ['vxml_c', 'panorama/layout/custom_game', 'caoren_carnival', 'caoren_atlas', 'caoren_results', 'caoren_chaos_hud', 'caoren_chaos_reveal', 'caoren_binding_hud', 'caoren_player_menu'],
+    ['vcss_c', 'panorama/styles/custom_game', 'caoren_carnival', 'caoren_atlas', 'caoren_results', 'caoren_chaos_hud', 'caoren_chaos_reveal', 'caoren_player_menu'],
     ['vmdl_c', 'models/caoren/chaos', 'barricade_full', 'barricade_half'],
   ];
   const tree = [];
@@ -164,7 +164,7 @@ test('official join requests only the resource item and waits for the new local 
   await fs.writeFile(path.join(cache, item + '_000.vpk'), 'corrupt');
   assert.equal((await join(running)).reason, 'workshop_close_cs2');
   await fs.writeFile(path.join(cache, item + '_000.vpk'), volume);
-  for (const required of ['caoren_carnival', 'caoren_binding_hud', 'caoren_player_menu']) {
+  for (const required of ['caoren_carnival', 'caoren_atlas', 'caoren_results', 'caoren_chaos_hud', 'caoren_chaos_reveal', 'caoren_binding_hud', 'caoren_player_menu']) {
     const stale = Buffer.from(vpk);
     stale[stale.indexOf(required)] = 0x78;
     await fs.writeFile(path.join(cache, item + '_dir.vpk'), stale);

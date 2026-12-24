@@ -6,7 +6,7 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class RushFeatureTests
 {
     [Fact]
-    public void Start_commands_do_not_depend_on_matchzy_sleep()
+    public void Start_commands_reset_gameplay_and_switch_to_rush()
     {
         Assert.Equal(
             new[]
