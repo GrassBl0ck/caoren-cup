@@ -111,3 +111,42 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     assert.equal((await heartbeat(3, { serverActivity: { modeId: 'competitive', phase: 'waiting' } })).status, 200);
     assert.equal((await status()).serverActivity, null);
 });
+
+test('a restored competitive lobby allows ordinary direct play until match setup reserves the server', async t => {
+    process.env.GAME_SERVER_CONNECT_URL = 'steam://connect/play.example.org:27015';
+    const { GamePhase } = await import('./types.js');
+    const { createInitialSession, getSession } = await import('./session-manager.js');
+    const { serializeSessionSnapshot, deserializeSessionSnapshot } = await import('./session-persistence.js');
+    const { formalServerLifecycle } = await import('./formal-server-lifecycle.js');
+    const { registerGameCodeLogin } = await import('./v1333-game-login.js');
+    const room = getSession();
+    const original = { ...room };
+    t.after(() => { Object.assign(room, original); });
+    const restored = deserializeSessionSnapshot(serializeSessionSnapshot(createInitialSession()));
+    assert.ok(restored);
+    assert.equal(restored.matchOptions.matchRuntimeEnabled, true);
+    Object.assign(room, restored);
+    room.liveGameData = { ...room.liveGameData, pluginConnected: true, lastPluginHeartbeatAt: Date.now() };
+    // The Linux host has a configured formal match launcher, unlike a local dev server.
+    t.mock.method(formalServerLifecycle, 'isAvailableFor', () => true);
+    const folder = await mkdtemp(path.join(tmpdir(), 'quick-play-restore-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const quickPlay = new QuickPlayAccess(path.join(folder, 'quick-play.json'));
+    const app = express();
+    registerGameCodeLogin(app, { quickPlay });
+    const http = createServer(app).listen(0, '127.0.0.1');
+    await once(http, 'listening');
+    t.after(() => { http.close(); http.closeAllConnections(); });
+    const address = http.address();
+    assert.ok(address && typeof address !== 'string');
+    const status = async () => (await fetch('http://127.0.0.1:' + address.port + '/api/public/server-status')).json() as Promise<any>;
+    assert.equal((await status()).casualJoinAllowed, false);
+    assert.ok(quickPlay.update(true, 0));
+    assert.equal((await status()).casualJoinAllowed, true);
+    room.phase = GamePhase.PreGameSetup;
+    assert.equal((await status()).joinAllowed, false);
+    room.formalServer = { matchId: room.matchId, stage: 'ready', mapName: 'de_dust2' };
+    const reserved = await status();
+    assert.equal(reserved.joinAllowed, true);
+    assert.equal(reserved.casualJoinAllowed, false);
+});

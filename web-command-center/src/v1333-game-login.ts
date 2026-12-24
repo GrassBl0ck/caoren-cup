@@ -3,6 +3,7 @@ import { webPlayersEnabled } from './web-player-access';
 import type { QuickPlayAccess } from './quick-play';
 import express from 'express';
 import crypto from 'node:crypto';
+import { GamePhase } from './types';
 import { getSession } from './session-manager';
 import { currentServerActivity } from './server-activity';
 import { formalServerLifecycle } from './formal-server-lifecycle';
@@ -83,13 +84,16 @@ export function registerGameCodeLogin(app: express.Express, deps: { quickPlay?: 
         const heartbeatFresh = !!lastHeartbeatAt && now - Number(lastHeartbeatAt) < V1333_PLUGIN_ONLINE_TTL_MS;
         const pluginReady = live?.pluginConnected === true && heartbeatFresh;
         const serverActivity = currentServerActivity(live, now);
-        const joinAllowed = !!V1333_GAME_SERVER_CONNECT_URL && (!formalServerLifecycle.isAvailableFor(session)
+        // Restoring a competitive lobby enables match controls before any server is reserved.
+        const unreserved = !session.formalServer || session.formalServer.stage === 'closed';
+        const ordinaryLobby = session.phase === GamePhase.Lobby && !session.matchRuntime && unreserved;
+        const joinAllowed = !!V1333_GAME_SERVER_CONNECT_URL && (ordinaryLobby
+            || !formalServerLifecycle.isAvailableFor(session)
             || session.matchOptions?.matchRuntimeEnabled !== true
             || (pluginReady && session.formalServer?.matchId === session.matchId && session.formalServer.stage === 'ready'));
         // A ready match can reuse the ordinary server's address, but only its players should be directed there.
         const access = deps.quickPlay?.snapshot() ?? { quickPlayOpen: false, quickPlayRevision: 0 };
-        const casualJoinAllowed = access.quickPlayOpen && pluginReady && joinAllowed &&
-            (!session.formalServer || session.formalServer.stage === 'closed');
+        const casualJoinAllowed = access.quickPlayOpen && pluginReady && joinAllowed && unreserved;
         res.json({
             success: true,
             ...access,
