@@ -117,7 +117,8 @@ test('a restored competitive lobby allows ordinary direct play until match setup
     const { GamePhase } = await import('./types.js');
     const { createInitialSession, getSession } = await import('./session-manager.js');
     const { serializeSessionSnapshot, deserializeSessionSnapshot } = await import('./session-persistence.js');
-    const { formalServerLifecycle } = await import('./formal-server-lifecycle.js');
+    // Use the route's CommonJS singleton: tsx on Node 20 can create a second instance via import().
+    const { formalServerLifecycle } = require('./formal-server-lifecycle') as typeof import('./formal-server-lifecycle');
     const { registerGameCodeLogin } = await import('./v1333-game-login.js');
     const room = getSession();
     const original = { ...room };
