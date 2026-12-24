@@ -5,7 +5,7 @@ import org.bukkit.*;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.plugin.java.JavaPlugin;
 
-public final class CushionWarsProbePlugin extends JavaPlugin {
+public class CushionWarsProbePlugin extends JavaPlugin {
     private ProbeConfig probeConfig;
     private ProbeLog probeLog;
     private ProbeState state;
@@ -16,6 +16,7 @@ public final class CushionWarsProbePlugin extends JavaPlugin {
     private LobbyController lobby;
     private final TitleController titles=new TitleController();
     private boolean active;
+    public boolean switching() { return false; }
     @Override public void onEnable(){
         saveDefaultConfig();probeConfig=ProbeConfig.load(getConfig());probeLog=new ProbeLog(this,probeConfig.logToFile());state=new ProbeState(probeConfig);
         game=new GameManager(this);arena=new ArenaManager(this);recovery=new PlayerRecovery(this);projectiles=new MatchProjectiles(this);
@@ -28,7 +29,12 @@ public final class CushionWarsProbePlugin extends JavaPlugin {
         var manager=getServer().getPluginManager();
         manager.registerEvents(new GateListener(this),this);manager.registerEvents(new SeatListener(this),this);
         manager.registerEvents(new CombatListener(this),this);manager.registerEvents(new GameListener(this),this);manager.registerEvents(projectiles,this);
-        ProbeCommand probe=new ProbeCommand(this);getCommand("cwprobe").setExecutor(probe);getCommand("cwprobe").setTabCompleter(probe);
+        PluginCommand diagnostic = getCommand("cwprobe");
+        if (diagnostic != null) {
+            ProbeCommand probe = new ProbeCommand(this);
+            diagnostic.setExecutor(probe);
+            diagnostic.setTabCompleter(probe);
+        }
         CwCommand cw=new CwCommand(this);getCommand("cw").setExecutor(cw);getCommand("cw").setTabCompleter(cw);
         getServer().getScheduler().runTask(this,()->{
             try{

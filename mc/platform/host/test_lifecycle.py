@@ -127,6 +127,26 @@ class LifecycleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 stack.directory('minigames')
 
+    def test_network_game_needs_current_waiting_marker_before_idle_stop(self):
+        with TemporaryDirectory() as folder:
+            stack = Stack(Path(folder))
+            stack.control.mkdir()
+            registration = stack.control / 'modes.toml'
+            registration.write_text('[games]\nspiritsky="灵空战锋"\ncushion_a="坐垫战争 回合制"\ncushion_b="坐垫战争 即时制"', encoding='utf8')
+            stack.profiles()
+            stack.publish('game.ready', '70')
+            for mode in ('spiritsky', 'cushion_a', 'cushion_b'):
+                self.assertIn(mode, stack.games)
+                stack.mode = mode
+                for marker in ('other waiting:1', stack.epoch, stack.epoch + ' running:2'):
+                    stack.publish('game.round', marker)
+                    self.assertTrue(stack.game_busy())
+                stack.publish('game.round', stack.epoch + ' waiting:2')
+                self.assertFalse(stack.game_busy())
+            registration.write_text('[games]\ncushion_b="灵空战锋"', encoding='utf8')
+            with self.assertRaises(ValueError):
+                stack.profiles()
+
     def test_switch_requires_current_epoch_approval_and_empty_source(self):
         with TemporaryDirectory() as folder:
             stack = Stack(Path(folder))

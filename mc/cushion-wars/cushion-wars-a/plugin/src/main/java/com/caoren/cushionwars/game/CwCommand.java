@@ -10,9 +10,13 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
     private final CushionWarsProbePlugin plugin;
     private static final List<String> KEYS=List.of("personal-ap","red-shared-ap","blue-shared-ap","initial-health","max-health","action-seconds");
     public CwCommand(CushionWarsProbePlugin plugin){this.plugin=plugin;}
+    private boolean manager(CommandSender sender) {
+        return sender.isOp() || sender.hasPermission("cushionwars.match");
+    }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
         String sub=args.length==0?"help":args[0].toLowerCase(Locale.ROOT);
-        if(!List.of("help","join","leave","status").contains(sub)&&!sender.isOp()){say(sender,"只有管理员可以执行此操作。");return true;}
+        if(!List.of("help","join","leave","status").contains(sub)&&!sender.isOp()
+                && !(manager(sender) && List.of("start","stop","skip","size","n").contains(sub))){say(sender,"只有管理员可以执行此操作。");return true;}
         try{
             switch(sub){
                 case "help"->help(sender);
@@ -54,6 +58,7 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
     }
     private void help(CommandSender sender){
         say(sender,"/cw join red|blue · /cw leave · /cw status");
+        if (manager(sender) && !sender.isOp()) say(sender,"/cw size <1-8> · /cw start · /cw stop · /cw skip");
         if(sender.isOp()){say(sender,"/cw size <1-8>（切换人数并恢复地图） · /cw build [1-8]（重新恢复模板） · /cw start · /cw stop · /cw skip");
             say(sender,"/cw config show | set <参数> <数值>（下一局生效）");
             say(sender,"/cw edit begin <1-8> | save | exit（exit 放弃未保存棋盘修改）");}
@@ -62,12 +67,16 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
     private void say(CommandSender sender,String text){sender.sendMessage(ProbeText.prefix(text));}
     @Override public List<String> onTabComplete(CommandSender sender,Command command,String alias,String[] args){
         List<String> options=new ArrayList<>();
-        if(args.length==1){options.addAll(List.of("help","join","leave","status"));if(sender.isOp())options.addAll(List.of("size","build","start","stop","skip","config","edit"));}
+        if (args.length == 1) {
+            options.addAll(List.of("help","join","leave","status"));
+            if (manager(sender)) options.addAll(List.of("size","start","stop","skip"));
+            if (sender.isOp()) options.addAll(List.of("build","config","edit"));
+        }
         else if(args.length==2){
             if(args[0].equals("join"))options=List.of("red","blue");
             else if(sender.isOp()&&args[0].equals("config"))options=List.of("show","set");
             else if(sender.isOp()&&args[0].equals("edit"))options=List.of("begin","save","exit");
-            else if(sender.isOp()&&List.of("size","build").contains(args[0]))options=List.of("1","2","3","4","5","6","7","8");
+            else if(manager(sender)&&args[0].equals("size") || sender.isOp()&&args[0].equals("build"))options=List.of("1","2","3","4","5","6","7","8");
         }else if(sender.isOp()&&args.length==3){
             if(args[0].equals("config")&&args[1].equals("set"))options=KEYS;
             if(args[0].equals("edit")&&args[1].equals("begin"))options=List.of("1","2","3","4","5","6","7","8");

@@ -253,7 +253,8 @@ final class Events implements Listener {
         if(e.getWhoClicked() instanceof Player p&&(locked(p)||e.getInventory().getHolder() instanceof Menus.Holder))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void open(InventoryOpenEvent e){
-        if(e.getPlayer() instanceof Player p&&locked(p)&&!(e.getInventory().getHolder() instanceof Menus.Holder))e.setCancelled(true);
+        if(e.getPlayer() instanceof Player p&&locked(p)&&!(e.getInventory().getHolder() instanceof Menus.Holder)
+                && !g.plugin.platformMenu(e.getInventory().getHolder()))e.setCancelled(true);
     }
     @EventHandler(priority=EventPriority.HIGHEST) public void drop(PlayerDropItemEvent e){
         if(locked(e.getPlayer()))e.setCancelled(true);

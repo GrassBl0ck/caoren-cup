@@ -50,6 +50,14 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
     private static final java.util.Map<Integer, String> LEGACY = java.util.Map.of(
             29, "灵空战锋", 30, "坐垫战争", 32, "跨时代", 33, "小游戏合集");
 
+    private boolean adapted(int slot) {
+        return switch (slot) {
+            case 29 -> menu.supports("spiritsky");
+            case 30 -> menu.supports("cushion_a") || menu.supports("cushion_b");
+            default -> false;
+        };
+    }
+
     private static final class Games implements InventoryHolder {
         private final String label;
         Games(String label) { this.label = label; }
@@ -138,11 +146,19 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         var games = new Games(menu.currentGame());
         boolean ready = java.nio.file.Files.isRegularFile(java.nio.file.Path.of(
                 System.getProperty("caotaicup.control", getDataFolder().getPath()), "game.ready"));
-        games.inventory.setItem(22, icon(Material.RED_BED, games.label + (ready ? "" : " · 启动并进入")));
+        Material icon = switch (games.label) {
+            case "灵空战锋" -> Material.ELYTRA;
+            case "坐垫战争 回合制" -> Material.RED_CARPET;
+            case "坐垫战争 即时制" -> Material.BLUE_CARPET;
+            default -> Material.RED_BED;
+        };
+        games.inventory.setItem(22, icon(icon, games.label + (ready ? "" : " · 启动并进入")));
         if (player.hasPermission("caotaicup.manage.kick")) {
             games.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "大厅管理"));
         }
-        LEGACY.forEach((slot, name) -> games.inventory.setItem(slot, icon(Material.GRAY_DYE, name + " · 未适配")));
+        LEGACY.forEach((slot, name) -> {
+            if (!adapted(slot)) games.inventory.setItem(slot, icon(Material.GRAY_DYE, name + " · 未适配"));
+        });
         var settings = icon(Material.COMPARATOR, "个人设置");
         settings.editMeta(meta -> meta.lore(java.util.List.of(Component.text("可选增强： Noxesium", NamedTextColor.GRAY))));
         games.inventory.setItem(49, settings);
@@ -212,7 +228,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         }
         if (!(holder instanceof Games page)) return;
         String legacy = LEGACY.get(slot);
-        if (legacy != null) {
+        if (legacy != null && !adapted(slot)) {
             player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, legacy + "未适配"));
             return;
         }

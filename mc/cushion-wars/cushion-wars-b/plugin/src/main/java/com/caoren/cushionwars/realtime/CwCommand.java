@@ -74,9 +74,11 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         Messages.personal(sender, "/cwb help、status — 帮助与公共战况");
         Messages.personal(sender, "/cwb join red|blue、leave — 加入/离开队伍");
         Messages.personal(sender, "/cwb spawn <1-N>、spawn clear — 选择/取消己方出生点");
-        if (sender.hasPermission(PERM_ADMIN)) {
+        if (manager(sender)) {
             Messages.personal(sender, "/cwb start、stop — 管理员开局/中止");
             Messages.personal(sender, "/cwb size <1-8> — 候场设置人数并恢复模板");
+        }
+        if (sender.hasPermission(PERM_ADMIN)) {
             Messages.personal(sender, "/cwb build [1-8] — 恢复已保存模板");
             Messages.personal(sender, "/cwb edit begin <1-8>、edit save、edit exit — 地图编辑");
         }
@@ -183,7 +185,8 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
     }
 
     private void start(CommandSender sender) {
-        if (!admin(sender)) {
+        if (!manager(sender)) {
+            Messages.error(sender, "只有对局管理员可以执行此操作。");
             return;
         }
         Player player = sender instanceof Player p ? p : null;
@@ -196,7 +199,8 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
     }
 
     private void stop(CommandSender sender) {
-        if (!admin(sender)) {
+        if (!manager(sender)) {
+            Messages.error(sender, "只有对局管理员可以执行此操作。");
             return;
         }
         Player player = sender instanceof Player p ? p : null;
@@ -209,7 +213,8 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
     }
 
     private void size(CommandSender sender, String[] args) {
-        if (!admin(sender)) {
+        if (!manager(sender)) {
+            Messages.error(sender, "只有对局管理员可以执行此操作。");
             return;
         }
         if (args.length < 2) {
@@ -320,6 +325,10 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         return null;
     }
 
+    private boolean manager(CommandSender sender) {
+        return sender.hasPermission(PERM_ADMIN) || sender.hasPermission("cushionwarsb.match");
+    }
+
     private boolean admin(CommandSender sender) {
         if (!sender.hasPermission(PERM_ADMIN)) {
             Messages.error(sender, "需要权限 " + PERM_ADMIN + "。");
@@ -335,8 +344,9 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         if (!sender.hasPermission(PERM_PLAY) && !sender.hasPermission(PERM_ADMIN)) return List.of();
         if (args.length > 1) {
             String sub = args[0].toLowerCase(Locale.ROOT);
-            if (List.of("start", "stop", "size", "build", "edit").contains(sub)
+            if (List.of("build", "edit").contains(sub)
                     && !sender.hasPermission(PERM_ADMIN)) return List.of();
+            if (List.of("start", "stop", "size").contains(sub) && !manager(sender)) return List.of();
             if (List.of("join", "leave", "spawn").contains(sub)
                     && !sender.hasPermission(PERM_PLAY)) return List.of();
         }
@@ -344,8 +354,9 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         if (args.length == 1) {
             List<String> base = new ArrayList<>(List.of("help", "status", "config"));
             if (sender.hasPermission(PERM_PLAY)) base.addAll(List.of("join", "leave", "spawn"));
+            if (manager(sender)) base.addAll(List.of("start", "stop", "size"));
             if (sender.hasPermission(PERM_ADMIN)) {
-                base.addAll(List.of("start", "stop", "size", "build", "edit"));
+                base.addAll(List.of("build", "edit"));
             }
             return filter(base, args[0]);
         }

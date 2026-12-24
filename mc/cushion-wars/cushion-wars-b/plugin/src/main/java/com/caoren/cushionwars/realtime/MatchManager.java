@@ -376,7 +376,7 @@ public final class MatchManager {
         Messages.send(player, line);
     }
 
-    private String spawnOwner(Side side, int index) {
+    String spawnOwner(Side side, int index) {
         for (PlayerState other : engine.sidePlayers(side)) {
             if (engine.spawnIndex(other.id()) == index) {
                 return other.name();
@@ -385,7 +385,20 @@ public final class MatchManager {
         return null;
     }
 
+    public boolean canSwitch() {
+        return !editing() && blockedReason.isEmpty() && blockedRecoveries.isEmpty();
+    }
+
+    public int preparationDeadline() { return prepEndServerTick; }
+
+    private java.util.function.BooleanSupplier switching = () -> false;
+
+    void switching(java.util.function.BooleanSupplier check) {
+        switching = check;
+    }
+
     public String start(Player admin) {
+        if (switching.getAsBoolean()) return "正在切换玩法。";
         if (editing()) {
             return "地图编辑中，不能开局。";
         }
@@ -563,7 +576,7 @@ public final class MatchManager {
                 restoreCaptured(player);
             }
         }
-        Messages.broadcast(arena.world(), summary + "。本局结果已保留，下一局由管理员 /cwb start 启动。");
+        Messages.broadcast(arena.world(), summary + "。本局结果已保留，下一局由管理员开始。");
         for (Player player : arena.world().getPlayers()) {
             if (aborted) {
                 Messages.title(player, "对局中止", "本局无胜负", 60);
@@ -1255,7 +1268,7 @@ public final class MatchManager {
         }
         hud.clearAll();
         Messages.broadcast(arena.world(), "人数已改为 " + newSize + "v" + newSize
-                + "；已清空队伍与出生点，请重新 /cwb join。");
+                + "；已清空队伍与出生点，请重新选队。");
         return null;
     }
 

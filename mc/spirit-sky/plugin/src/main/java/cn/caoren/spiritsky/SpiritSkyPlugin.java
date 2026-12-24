@@ -11,6 +11,8 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
     Game game;
     Events events;
     Snapshots snapshots;
+    boolean switching() { return false; }
+    boolean platformMenu(org.bukkit.inventory.InventoryHolder holder) { return false; }
     @Override public void onEnable(){
         saveDefaultConfig();
         Objects.requireNonNull(getCommand("sss")).setExecutor(this);
@@ -19,7 +21,7 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
             // mapctl reuses the Bukkit world name across different world containers.
             // Never attach gameplay or restore this map's snapshots into another map.
             if(!acceptsMap(System.getProperty("cw.map"))){
-                getLogger().info("[草人杯] 当前外层地图不是 spirit-sky，灵空战锋保持关闭。");
+                getLogger().info("[草台杯] 当前外层地图不是 spirit-sky，灵空战锋保持关闭。");
                 return;
             }
             snapshots=new Snapshots(getDataFolder().toPath().resolve("player-snapshots"));
@@ -27,11 +29,11 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
             String worldName=getConfig().getString("world","");
             World world=Bukkit.getWorld(worldName);
             if(worldName.isBlank()||world==null){
-                getLogger().warning("[草人杯] 请在 config.yml 指定已载入的地图世界；玩法未启用。");
+                getLogger().warning("[草台杯] 请在 config.yml 指定已载入的地图世界；玩法未启用。");
                 registerRecovery();
                 return;
             }
-            if(Bukkit.getServer().getPauseWhenEmptyTime()>0)throw new IllegalStateException("[草人杯] 需要 pause-when-empty-seconds=0，保证全员离线后对局继续；请停服配置后重启。");
+            if(Bukkit.getServer().getPauseWhenEmptyTime()>0)throw new IllegalStateException("[草台杯] 需要 pause-when-empty-seconds=0，保证全员离线后对局继续；请停服配置后重启。");
             Path root=getDataFolder().toPath().toAbsolutePath().normalize(),points=root.resolve(getConfig().getString("map-points","map-points.json")).normalize();
             if(!points.startsWith(root))throw new IllegalArgumentException("map points outside plugin folder");
             if(!Files.exists(points)&&points.equals(root.resolve("map-points.json")))saveResource("map-points.json",false);
@@ -44,10 +46,10 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
                 if(game.tick%200==0)events.prune();
             }
             ,1,1);
-            getLogger().info("[草人杯] 灵空战锋已就绪；世界="+world.getName()+"；单局 4v4；未自动开局。");
+            getLogger().info("[草台杯] 灵空战锋已就绪；世界="+world.getName()+"；单局 4v4；未自动开局。");
         }
         catch(Exception e){
-            getLogger().log(java.util.logging.Level.SEVERE,"[草人杯] 初始化失败，玩法保持关闭，恢复文件保留",e);
+            getLogger().log(java.util.logging.Level.SEVERE,"[草台杯] 初始化失败，玩法保持关闭，恢复文件保留",e);
             registerRecovery();
         }
     }
@@ -76,8 +78,8 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
                     if(snapshots!=null)snapshots.restore(e.getPlayer());
                 }
                 catch(Exception ex){
-                    getLogger().log(java.util.logging.Level.SEVERE,"[草人杯] 恢复失败，保留快照",ex);
-                    e.getPlayer().kick(Component.text("[草人杯] 玩家状态恢复失败，请联系管理员。"));
+                    getLogger().log(java.util.logging.Level.SEVERE,"[草台杯] 恢复失败，保留快照",ex);
+                    e.getPlayer().kick(Component.text("[草台杯] 玩家状态恢复失败，请联系管理员。"));
                 }
             }
         }
@@ -86,14 +88,14 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
             if(snapshots!=null)snapshots.restore(p);
         }
         catch(Exception e){
-            p.kick(Component.text("[草人杯] 玩家状态恢复失败，请联系管理员。"));
+            p.kick(Component.text("[草台杯] 玩家状态恢复失败，请联系管理员。"));
         }
     }
     @Override public void onDisable(){
         if(game!=null)game.shutdown();
     }
     void reply(CommandSender s,String text){
-        s.sendMessage(Component.text("[草人杯] "+text,NamedTextColor.GREEN));
+        s.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(!sender.hasPermission("caoren.spiritsky.play")){

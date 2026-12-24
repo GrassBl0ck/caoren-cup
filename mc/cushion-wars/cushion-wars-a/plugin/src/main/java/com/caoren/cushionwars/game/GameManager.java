@@ -70,12 +70,12 @@ public final class GameManager {
         if(!plugin.arena().inWorld(p.getLocation()))return "请先回到坐垫战争地图。";
         long count=plugin.state().sides().entrySet().stream().filter(e->e.getValue()==side&&!e.getKey().equals(p.getUniqueId())).count();
         if(count>=plugin.state().teamSize())return side.lower()+" 队已满。";
-        plugin.state().setSide(p.getUniqueId(),side); p.sendMessage(prefix("已加入"+name(side)+"。"));
+        plugin.state().setSide(p.getUniqueId(),side); p.sendMessage(ProbeText.prefix("已加入"+name(side)+"。"));
         plugin.lobby().updateTeams();return null;
     }
     public String leave(Player p){
         if(running())return "本局已开始，不能退出队伍。";
-        plugin.state().clearSide(p.getUniqueId());plugin.lobby().updateTeams();p.sendMessage(prefix("已离开队伍。"));return null;
+        plugin.state().clearSide(p.getUniqueId());plugin.lobby().updateTeams();p.sendMessage(ProbeText.prefix("已离开队伍。"));return null;
     }
     public String build(int n){
         if(running()||editing())return "请先停止比赛或退出编辑，再重建棋盘。";
@@ -86,7 +86,11 @@ public final class GameManager {
             return null;
         }catch(RuntimeException ex){return "重建失败："+ex.getMessage();}
     }
+    private long matchId;
+    public long matchId() { return matchId; }
+
     public String start(){
+        if (plugin.switching()) return "正在切换玩法。";
         if(running()||editing())return "已有比赛或管理员正在编辑地图。";
         int n=plugin.state().teamSize();
         for(Side side:Side.values())if(aliveCount(side)!=n)return "需要红蓝各 "+n+" 人，当前红 "+aliveCount(Side.RED)+" / 蓝 "+aliveCount(Side.BLUE)+"。";
@@ -104,6 +108,7 @@ public final class GameManager {
             for(UUID id:plugin.state().sides().keySet()){Player p=Bukkit.getPlayer(id);if(p!=null&&plugin.recovery().pending(p))plugin.recovery().restore(p);}
             return "开局取消："+ex.getMessage();
         }
+        matchId++;
         eliminated.clear();confirmed.clear();slots.clear();result="none";reason="";round=1;
         firstSide=new Random().nextBoolean()?Side.RED:Side.BLUE;
         for(Side side:Side.values()){
@@ -116,7 +121,7 @@ public final class GameManager {
             p.setGameMode(GameMode.SPECTATOR);
         }
         ticker=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
-        broadcast("赛前介绍开始，管理员可用 /cw skip 跳过。");return null;
+        broadcast("赛前介绍开始，管理员可在游戏菜单跳过介绍。");return null;
     }
     private void setPhase(GamePhase next,int ticks){phase=next;phaseTicks=ticks;phaseEndTick=Bukkit.getCurrentTick()+ticks;}
     private void tick(){
@@ -286,8 +291,8 @@ public final class GameManager {
     }
     public void confirm(Player p){
         if(!participant(p)||phase!=GamePhase.ACTION||plugin.state().sideOf(p.getUniqueId())!=activeSide||eliminated(p.getUniqueId()))return;
-        if(!confirmed.add(p.getUniqueId())){confirmed.remove(p.getUniqueId());p.getInventory().setItem(7,clock(false));p.sendMessage(prefix("已取消确认。"));return;}
-        p.getInventory().setItem(7,clock(true));p.sendMessage(prefix("已确认结束，右键可取消。"));
+        if(!confirmed.add(p.getUniqueId())){confirmed.remove(p.getUniqueId());p.getInventory().setItem(7,clock(false));p.sendMessage(ProbeText.prefix("已取消确认。"));return;}
+        p.getInventory().setItem(7,clock(true));p.sendMessage(ProbeText.prefix("已确认结束，右键可取消。"));
         for(UUID id:slots.keySet())if(plugin.state().sideOf(id)==activeSide&&!eliminated(id)&&!confirmed.contains(id))return;
         phaseEndTick=Bukkit.getCurrentTick();
     }
@@ -315,8 +320,11 @@ public final class GameManager {
         plugin.lobby().updateTeams();
     }
     public void shutdown(){if(running())stop("插件关闭");if(editor!=null){Player p=Bukkit.getPlayer(editor);editor=null;if(p!=null)plugin.recovery().restore(p);}}
-    public void broadcast(String text){for(Player p:Bukkit.getOnlinePlayers())if(plugin.arena().inWorld(p.getLocation()))p.sendMessage(prefix(text));plugin.getLogger().info(prefix(text));}
-    private String prefix(String s){return "[坐垫战争] "+s;}
+    public void broadcast(String text) {
+        var message = Component.text("[草台杯] " + text, NamedTextColor.RED);
+        for (Player player : plugin.arena().world().getPlayers()) player.sendMessage(message);
+        plugin.getLogger().info("[草台杯] " + text);
+    }
     private void log(String type,String detail){plugin.log().event(type,Map.of("round",round,"detail",detail));}
     public static String name(Side s){return s==Side.RED?"红队":"蓝队";}
     private static Side other(Side s){return s==Side.RED?Side.BLUE:Side.RED;}

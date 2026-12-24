@@ -32,6 +32,10 @@ final class GameSwitch implements Listener {
     private String processed = "";
     private boolean holding;
 
+    static boolean owns(InventoryHolder holder) { return holder instanceof Page; }
+
+    boolean supports(String id) { return board.modes().containsKey(id); }
+
     boolean holding() { return holding; }
 
     private static final class Page implements InventoryHolder {

@@ -24,6 +24,10 @@ public final class LobbyController {
         ItemStack item=new ItemStack(type);var meta=item.getItemMeta();meta.displayName(Component.text(text,NamedTextColor.YELLOW));
         meta.getPersistentDataContainer().set(key,PersistentDataType.STRING,action);item.setItemMeta(meta);return item;
     }
+    public ItemStack markMenu(ItemStack compass) {
+        compass.editMeta(meta -> meta.getPersistentDataContainer().set(key, PersistentDataType.STRING, "menu"));
+        return compass;
+    }
     public void removeItems(Player p){for(int i=0;i<p.getInventory().getSize();i++)if(action(p.getInventory().getItem(i))!=null)p.getInventory().setItem(i,null);}
     public boolean hasPersonalItems(Player p){for(ItemStack item:p.getInventory().getContents())if(item!=null&&!item.getType().isAir()&&action(item)==null)return true;return false;}
     public void give(Player p){

@@ -40,7 +40,7 @@ final class Game {
         combat=new Combat(this);
         fleet=new Fleet(this);
         menus=new Menus(this);
-        for(Rules.Side side:Rules.Side.values())bars.put(side,Bukkit.createBossBar("[草人杯] "+label(side)+"基地",side==Rules.Side.RED?BarColor.RED:BarColor.BLUE,BarStyle.SOLID));
+        for(Rules.Side side:Rules.Side.values())bars.put(side,Bukkit.createBossBar("[草台杯] "+label(side)+"基地",side==Rules.Side.RED?BarColor.RED:BarColor.BLUE,BarStyle.SOLID));
         cleanupOwned();
         // Offline matches must keep ticking, even when no player supplies chunk tickets.
         for(int x=Math.floorDiv((int)map.bounds[0],16);x<=Math.floorDiv((int)map.bounds[1]-1,16);x++)
@@ -51,17 +51,17 @@ final class Game {
         return side==Rules.Side.RED?"红队":"蓝队";
     }
     void tell(org.bukkit.command.CommandSender p,String text){
-        p.sendMessage(Component.text("[草人杯] "+text,NamedTextColor.GREEN));
+        p.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
     }
     void announce(String text){
         for(Member m:members.values()){
             Player p=m.player();
-            if(p!=null)p.sendMessage(Component.text("[草人杯] "+text,NamedTextColor.RED));
+            if(p!=null)p.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.RED));
         }
-        plugin.getLogger().info("[草人杯] "+text);
+        plugin.getLogger().info("[草台杯] "+text);
     }
     void team(Rules.Side side,String text){
-        for(Member m:members.values())if(m.side==side&&m.player()!=null)m.player().sendMessage(Component.text("[草人杯] "+text,NamedTextColor.YELLOW));
+        for(Member m:members.values())if(m.side==side&&m.player()!=null)m.player().sendMessage(Component.text("[草台杯] "+text,NamedTextColor.YELLOW));
     }
     boolean running(){
         return state==Rules.State.RUNNING;
@@ -226,8 +226,8 @@ final class Game {
     void lock(Player p,Exception e){
         recoveryLocks.put(p.getUniqueId(),tick);
         p.closeInventory();
-        plugin.getLogger().log(java.util.logging.Level.SEVERE,"[草人杯] snapshot recovery "+p.getUniqueId(),e);
-        p.kick(Component.text("[草人杯] 原状态恢复暂未完成，恢复文件已保留，请联系管理员。"));
+        plugin.getLogger().log(java.util.logging.Level.SEVERE,"[草台杯] snapshot recovery "+p.getUniqueId(),e);
+        p.kick(Component.text("[草台杯] 原状态恢复暂未完成，恢复文件已保留，请联系管理员。"));
     }
     void selectTeam(Player p,Rules.Side side){
         Member m=members.get(p.getUniqueId());
@@ -259,6 +259,7 @@ final class Game {
         menus.open(p);
     }
     void ready(Player p){
+        if (plugin.switching()) return;
         Member m=members.get(p.getUniqueId());
         if(m==null||m.role==null||m.observer||running()||state==Rules.State.ENDING)return;
         m.ready=!m.ready;
@@ -337,7 +338,7 @@ final class Game {
         m.supplyAt=-1;
         fleet.directorDied(m);
         ghost(m);
-        tell(m.player(),"阵亡，等待复活。可自由观战，/sss 打开菜单。");
+        tell(m.player(),"阵亡，等待复活。可自由观战，打开游戏菜单可管理载具。");
     }
     void respawn(Member m){
         Player p=m.player();
@@ -433,7 +434,7 @@ final class Game {
             if(tick%10==0)ui();
         }
         catch(Exception e){
-            plugin.getLogger().log(java.util.logging.Level.SEVERE,"[草人杯] 对局异常，保留恢复记录并中止",e);
+            plugin.getLogger().log(java.util.logging.Level.SEVERE,"[草台杯] 对局异常，保留恢复记录并中止",e);
             end("对局异常中止，无胜方。");
             state=Rules.State.FAULT;
         }
@@ -447,7 +448,7 @@ final class Game {
         for(Rules.Side side:Rules.Side.values()){
             Combat.Building b=combat.base(side);
             BossBar bar=bars.get(side);
-            bar.setTitle("[草人杯] "+(testMode?"【测试】 ":"")+label(side)+"基地 "+(int)Math.ceil(b.hp)+" / "+Rules.Param.BASE_HP.v());
+            bar.setTitle("[草台杯] "+(testMode?"【测试】 ":"")+label(side)+"基地 "+(int)Math.ceil(b.hp)+" / "+Rules.Param.BASE_HP.v());
             bar.setProgress(Math.clamp(b.hp/Rules.Param.BASE_HP.v(),0,1));
         }
         for(Member m:members.values()){
@@ -460,7 +461,7 @@ final class Game {
                 if(hp==null)hp=fleet.healthText(hit.getHitEntity());
                 if(hp!=null)text+=" | "+hp;
             }
-            p.sendActionBar(Component.text("[草人杯] "+text,NamedTextColor.GREEN));
+            p.sendActionBar(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
         }
     }
     void shutdown(){

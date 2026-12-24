@@ -11,11 +11,11 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 /**
- * B 的局部统一消息出口：[草人杯] 前缀；只有本人可见为绿色，只有己方可见为黄色，
+ * B 的局部统一消息出口：[草台杯] 前缀；只有本人可见为绿色，只有己方可见为黄色，
  * 所有人可见为红色。所有插件输出必须走这里，避免出现无前缀或错色消息。
  */
 public final class Messages {
-    public static final String PREFIX = "[草人杯] ";
+    public static final String PREFIX = "[草台杯] ";
     public static final NamedTextColor PERSONAL = NamedTextColor.GREEN;
     public static final NamedTextColor TEAM = NamedTextColor.YELLOW;
     public static final NamedTextColor PUBLIC = NamedTextColor.RED;

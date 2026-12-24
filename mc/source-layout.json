@@ -73,6 +73,30 @@
     "cushion-wars-a/docs/17-第二轮高原上线记录.md": {
       "sha256": "ee38ba326bb7fb3d833659d7e26849c3b8e2c070dc867f0bd38b2f42fe6bde40",
       "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/CwCommand.java": {
+      "sha256": "33f842d0fff10df6145bd9a44ebd18e1e625ef93235c12e169ded642b30d4a11",
+      "reason": "2.9 / 26.4.1: Allow delegated match controls without granting operator or map edit rights."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameManager.java": {
+      "sha256": "6edf1877667d31ea8a25eaec7284eaeaa3d5928f4239e90066ebf7aa34450225",
+      "reason": "2.9 / 26.4.1: Publish the round generation, block starts while switching and use the shared chat prefix. Direct the host to the menu for skipping the intro."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/probe/CushionWarsProbePlugin.java": {
+      "sha256": "269b967542a373afbb17df692ceb6f8619a4e6232f85a74d075ceca86252f910",
+      "reason": "2.9 / 26.4.1: Enable the network entrypoint without standalone travel or probe commands."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/probe/ProbeText.java": {
+      "sha256": "7784e67d696bf6371573f5048ae01138b36a1f3c406f29817f90c8beb50b2748",
+      "reason": "2.9 / 26.4.1: Use the shared private response prefix and channel color."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/LobbyController.java": {
+      "sha256": "f4a935d419014ae2a94c439118f51b8b14a8c6a6e1c372eca822f366fb20223f",
+      "reason": "26.4.1: recognize the network compass as a lobby item, not a team selection or a personal item."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameListener.java": {
+      "sha256": "b7b872f4874d792132ca0fe18ba9db61a83622a2bdc8e131bfd6a327fc381e0c",
+      "reason": "26.4.1: recognize the network compass as a lobby item, not a team selection or a personal item."
     }
   },
   "excludedPrefixes": {

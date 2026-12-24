@@ -140,9 +140,9 @@ def main() -> int:
                   if ".sendMessage(" in path.read_text(encoding="utf-8")]
     record("J15", "聊天消息统一走 Messages 出口",
            send_paths == ["Messages.java"], f"直接 sendMessage 的文件：{send_paths}")
-    record("J16", "统一 [草人杯] 前缀且无旧简称",
-           'PREFIX = "[草人杯] "' in source_text and "[FV]" not in source_text,
-           "Messages.PREFIX = [草人杯] ")
+    record("J16", "统一 [草台杯] 前缀且无旧简称",
+           'PREFIX = "[草台杯] "' in source_text and "[FV]" not in source_text,
+           "Messages.PREFIX = [草台杯] ")
 
     command_registration = 'getCommand("cwb")' in source_text
     no_conflict = 'getCommand("cw")' not in source_text and 'getCommand("maps")' not in source_text

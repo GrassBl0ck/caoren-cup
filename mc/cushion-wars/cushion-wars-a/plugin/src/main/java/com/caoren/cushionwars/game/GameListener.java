@@ -45,6 +45,7 @@ public final class GameListener implements Listener {
         if(e.getHand()!=EquipmentSlot.HAND||!plugin.arena().inWorld(e.getPlayer().getLocation()))return;
         if(e.getAction()!=Action.RIGHT_CLICK_AIR&&e.getAction()!=Action.RIGHT_CLICK_BLOCK)return;
         String action=plugin.lobby().action(e.getItem());
+        if ("menu".equals(action)) return; // The network adapter handles the compass.
         if(action!=null){
             e.setCancelled(true);
             String error=action.equals("leave")?plugin.game().leave(e.getPlayer()):plugin.game().join(e.getPlayer(),Side.parse(action));

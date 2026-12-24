@@ -22,7 +22,7 @@ final class Kits {
     ItemStack named(Material mat,String name,String type){
         ItemStack i=new ItemStack(mat);
         ItemMeta m=i.getItemMeta();
-        m.displayName(Component.text("[草人杯] "+name,NamedTextColor.GREEN));
+        m.displayName(Component.text("[草台杯] "+name,NamedTextColor.GREEN));
         m.setUnbreakable(true);
         m.getPersistentDataContainer().set(key,PersistentDataType.STRING,type);
         i.setItemMeta(m);

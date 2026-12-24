@@ -41,6 +41,10 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
         this.back = back;
     }
 
+    public boolean supports(String id) { return switches.supports(id); }
+
+    public boolean switchPage(org.bukkit.inventory.InventoryHolder holder) { return GameSwitch.owns(holder); }
+
     public boolean hasAlternatives() { return switches.enabled(); }
 
     public String currentGame() { return switches.label(); }

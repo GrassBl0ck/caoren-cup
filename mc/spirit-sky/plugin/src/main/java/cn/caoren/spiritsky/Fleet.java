@@ -99,7 +99,7 @@ final class Fleet {
         s.respawnAt=g.tick+Rules.shipRespawn(g.elapsed());
         s.recalling=false;
         s.route=List.of();
-        g.team(s.side,"快乐恶魂被击毁，Director 可在 /sss 菜单选择重生点。");
+        g.team(s.side,"快乐恶魂被击毁，Director 可在 职业与载具菜单选择重生点。");
     }
     void hurt(Entity e){
         Ship s=ship(e);
@@ -178,7 +178,7 @@ final class Fleet {
         if(s!=null&&authorized(m)){
             s.recalling=false;
             s.route=List.of();
-            g.team(m.side,"Director 已离线，队友可以在 /sss 菜单自愿接任。");
+            g.team(m.side,"Director 已离线，队友可以在 职业与载具菜单自愿接任。");
         }
     }
     void directorDied(Member m){

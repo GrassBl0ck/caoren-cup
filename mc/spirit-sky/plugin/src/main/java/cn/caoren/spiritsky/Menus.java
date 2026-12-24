@@ -25,7 +25,7 @@ final class Menus {
     void button(Holder h,int slot,Material type,String title,String action,String... lore){
         ItemStack i=new ItemStack(type);
         ItemMeta meta=i.getItemMeta();
-        meta.displayName(Component.text("[草人杯] "+title,NamedTextColor.GREEN));
+        meta.displayName(Component.text("[草台杯] "+title,NamedTextColor.GREEN));
         meta.lore(Arrays.stream(lore).map(s->Component.text(s,NamedTextColor.GRAY)).toList());
         i.setItemMeta(meta);
         h.inventory.setItem(slot,i);
@@ -33,7 +33,7 @@ final class Menus {
     }
     void open(Player p){
         Holder h=new Holder(p.getUniqueId());
-        h.inventory=Bukkit.createInventory(h,54,Component.text("[草人杯] 灵空战锋"+(g.testMode?" · 测试":""),NamedTextColor.GREEN));
+        h.inventory=Bukkit.createInventory(h,54,Component.text("[草台杯] 灵空战锋"+(g.testMode?" · 测试":""),NamedTextColor.GREEN));
         Member m=g.members.get(p.getUniqueId());
         if(m==null||m.away){
             button(h,11,Material.IRON_SWORD,"加入准备区","join");
@@ -102,12 +102,12 @@ final class Menus {
                     if(a.length>1)g.fleet.selectRespawn(m,a[1].toUpperCase(Locale.ROOT));
                     p.closeInventory();
                 }
-                case "help"->g.tell(p,g.plugin.message("help","4v4 摧毁基地获胜；职业物品自动补充。/sss 打开菜单。恶魂用 WASD、视角和空格驾驶，潜行下乘；哨站对准槽位使用道具。无兵时玩家拆建筑伤害大幅降低。"));
+                case "help"->g.tell(p,g.plugin.message("help","4v4 摧毁基地获胜；职业物品自动补充。恶魂用 WASD、视角和空格驾驶，潜行下乘；哨站对准槽位使用道具。无兵时玩家拆建筑伤害大幅降低。"));
                 default->open(p);
             }
         }
         catch(IllegalArgumentException ex){
-            g.tell(p,"参数无效，请使用 /sss 菜单选择。");
+            g.tell(p,"参数无效，请在游戏菜单中选择。");
         }
     }
 }

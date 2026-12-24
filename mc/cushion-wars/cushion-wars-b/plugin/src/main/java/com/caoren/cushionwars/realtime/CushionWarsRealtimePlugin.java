@@ -10,7 +10,7 @@ import org.bukkit.plugin.java.JavaPlugin;
  * <p>仅当启动参数 {@code -Dcw.map=cushion-wars-b} 时启用玩法、监听器与棋盘；
  * 其他地图只保留一条明确拒绝的 /cwb 入口，不注册 /cw、/maps，也不改动世界。</p>
  */
-public final class CushionWarsRealtimePlugin extends JavaPlugin {
+public class CushionWarsRealtimePlugin extends JavaPlugin {
     public static final String MAP_ID = "cushion-wars-b";
 
     private CwConfig config;
@@ -33,7 +33,7 @@ public final class CushionWarsRealtimePlugin extends JavaPlugin {
             command.setTabCompleter(executor);
         }
 
-        String map = System.getProperty("cw.map", "");
+        String map = mapId();
         if (!MAP_ID.equals(map)) {
             active = false;
             getLogger().info(Messages.PREFIX + "当前 cw.map=" + (map.isEmpty() ? "<未设置>" : map)
@@ -74,6 +74,10 @@ public final class CushionWarsRealtimePlugin extends JavaPlugin {
             manager.shutdown();
         }
         active = false;
+    }
+
+    protected String mapId() {
+        return System.getProperty("cw.map", "");
     }
 
     public boolean active() {

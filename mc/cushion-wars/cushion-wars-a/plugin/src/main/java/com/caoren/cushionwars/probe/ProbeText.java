@@ -10,17 +10,17 @@ public final class ProbeText {
     }
 
     public static Component prefix(String text) {
-        return Component.text("[CW探针] ", NamedTextColor.AQUA)
-                .append(Component.text(text, NamedTextColor.WHITE));
+        return Component.text("[草台杯] ", NamedTextColor.GREEN)
+                .append(Component.text(text, NamedTextColor.GREEN));
     }
 
     public static Component info(String text) {
-        return Component.text("[CW探针] ", NamedTextColor.AQUA)
+        return Component.text("[草台杯] ", NamedTextColor.GREEN)
                 .append(Component.text(text, NamedTextColor.GRAY));
     }
 
     public static Component warn(String text) {
-        return Component.text("[CW探针] ", NamedTextColor.AQUA)
-                .append(Component.text(text, NamedTextColor.RED));
+        return Component.text("[草台杯] ", NamedTextColor.GREEN)
+                .append(Component.text(text, NamedTextColor.GREEN));
     }
 }

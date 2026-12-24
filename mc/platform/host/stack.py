@@ -13,6 +13,13 @@ from pack_server import PACK_URL, serve_pack
 from lifecycle import Action, IdlePolicy, Presence, exclusive_slot
 
 
+NETWORK_GAMES = {
+    "spiritsky": "灵空战锋",
+    "cushion_a": "坐垫战争 回合制",
+    "cushion_b": "坐垫战争 即时制",
+}
+
+
 class Stack:
     def __init__(self, root: Path):
         self.root = root.resolve(strict=True)
@@ -32,8 +39,13 @@ class Stack:
         modes = tomllib.loads(path.read_text(encoding="utf8")).get("games")
         if not isinstance(modes, dict) or len(modes) > 35:
             raise ValueError("玩法列表无效")
-        reserved = {"灵空战锋", "坐垫战争", "跨时代", "小游戏合集", "经典起床战争"}
+        reserved = {"坐垫战争", "跨时代", "小游戏合集", "经典起床战争", *NETWORK_GAMES.values()}
         for key, label in modes.items():
+            if key in NETWORK_GAMES:
+                if label != NETWORK_GAMES[key]:
+                    raise ValueError("内置玩法名称与目录不符：" + key)
+                self.games[key] = label
+                continue
             if (not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", key)
                     or key in {"bedwars", "lobby", "spirit_sky", "cushion_wars", "cross_era", "minigames"}
                     or not isinstance(label, str) or not re.fullmatch(r"[\w一-龥 -]{1,24}", label)
@@ -288,6 +300,17 @@ class Stack:
             self.publish("switch.result", nonce + " failed")
         return True
 
+    def game_busy(self):
+        if not self.signal("game").exists():
+            return True
+        if self.mode not in NETWORK_GAMES:
+            return False
+        try:
+            fields = (self.control / "game.round").read_text(encoding="ascii").split()
+        except (OSError, UnicodeError):
+            return True
+        return len(fields) != 2 or fields[0] != self.epoch or not fields[1].startswith("waiting:")
+
     def tick(self):
         if any(self.processes[name].poll() is not None for name in ("lobby", "proxy")):
             raise RuntimeError("入口或大厅意外停止")
@@ -300,7 +323,7 @@ class Stack:
             self.policy.check(now, presence, "game" in self.processes, busy=True)
             return True
         running = "game" in self.processes
-        busy = running and not self.signal("game").exists()
+        busy = running and self.game_busy()
         action = self.policy.check(now, presence, running, busy)
         if action == Action.START and now >= self.retry_after:
             try:
