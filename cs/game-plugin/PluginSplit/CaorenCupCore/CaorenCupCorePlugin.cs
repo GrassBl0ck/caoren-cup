@@ -12,7 +12,7 @@ namespace CaorenCup.Core;
 public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
     public override string ModuleName => "CaorenCup Core";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
     private CaorenCupConfigStore _configStore = null!;
@@ -74,6 +74,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         // Read back after the startup commands; never force values over an admin edit.
         runtime.Layers.AfterCommands = action => AddTimer(.25f, action, TimerFlags.STOP_ON_MAPCHANGE);
         RegisterListener<Listeners.OnMapEnd>(runtime.OnMapEnd);
+        AddTimer(.03f, () => runtime.PrepareNext(FormalMatch), TimerFlags.REPEAT);
         CaorenCupCoreAccess.Publish(this);
         _preferences = new PlayerPreferenceStore(Path.Combine(ModuleDirectory, "data", "player-preferences.json"));
         CaorenCupPreferencesAccess.Publish(_preferences);

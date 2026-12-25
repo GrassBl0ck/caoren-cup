@@ -22,6 +22,7 @@ internal sealed class ChaosRules
     public required Dictionary<string, int[]> Presets { get; init; }
 
     private readonly Dictionary<string, Modifier> _byId = new(StringComparer.Ordinal);
+    public string Fingerprint { get; private set; } = "";
     public static ChaosRules Current { get; } = Load();
 
     private static ChaosRules Load()
@@ -30,6 +31,8 @@ internal sealed class ChaosRules
             ?? throw new InvalidDataException("缺少轮盘规则表。");
         var rules = JsonSerializer.Deserialize<ChaosRules>(stream, JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("轮盘规则为空。");
+        stream.Position = 0;
+        rules.Fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
         rules.Validate();
         return rules;
     }

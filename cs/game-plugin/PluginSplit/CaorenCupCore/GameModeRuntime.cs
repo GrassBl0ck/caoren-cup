@@ -7,7 +7,7 @@ namespace CaorenCup.Core;
 /// 统一管理模式选择、CVar 托管、Warmup 和 Live 生命周期。
 /// 具体玩法由已注册的 Gamemode provider 提供。
 /// </summary>
-public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
+public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
 {
     private const int DefaultWarmupSeconds = GameModeDefaults.WarmupSeconds;
     private const int RoundRestoreTimeoutSeconds = 12;
@@ -327,6 +327,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
         }
 
         _warmupMap = provider.Descriptor.RequiredMap ?? request.MapName;
+        _warmupStartedAt = Environment.TickCount64;
         _preparingWarmup = true;
         _state = _state with
         {
@@ -597,6 +598,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _waiting.Stop();
         if (!OwnsMatch) return;
         try
@@ -617,6 +619,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
 
     internal void OnMapEnd()
     {
+        _changingMap = true;
         // A required-map launch (RUSH) may change level before its own writes have drained.
         if (OwnsMatch && _state.Lifecycle == GameModeLifecycleState.Warmup && _warmupMap != _getCurrentMap()) return;
         Layers.CaptureMapEnd();
@@ -625,6 +628,7 @@ public sealed class GameModeRuntime : ICaorenCupGameModeRuntime, IDisposable
 
     internal void OnMapStart()
     {
+        _changingMap = false;
         if (!OwnsMatch)
         {
             ReapplyWaitingModeAfterMapChange();

@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Memory;
@@ -25,6 +26,8 @@ internal sealed class InfectionEquipmentCssHooks(BasePlugin plugin, Func<Infecti
             foreach (var name in new[] { "buy", "buymenu", "autobuy", "rebuy", "buyammo1", "buyammo2", "sellback" })
                 plugin.AddCommandListener(name, OnBuy, HookMode.Pre);
             plugin.AddCommandListener("drop", OnDrop, HookMode.Pre);
+            new WarmupPlan([], typeof(InfectionEquipmentCssHooks))
+                .LimitTo(typeof(InfectionEquipmentCssHooks), nameof(OnDamage)).PrepareImmediately();
             plugin.RegisterListener<Listeners.OnEntityTakeDamagePre>(OnDamage);
             plugin.RegisterListener<Listeners.OnEntityDeleted>(e => guard(() => equipment()?.Deleted(e)));
             plugin.RegisterListener<Listeners.OnPlayerButtonsChanged>((p, pressed, _) =>

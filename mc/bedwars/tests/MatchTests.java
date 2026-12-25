@@ -398,7 +398,59 @@ public final class MatchTests {
         check(game.result().reason() == TIME_LIMIT, "force through natural timer");
     }
 
+    private static void retro() {
+        var match = new BedWarsMatch(List.of("Red", "Green", "Blue", "Yellow"), () -> time, () -> time, true);
+        match.join(A, false);
+        match.join(B, false);
+        match.choose(A, "Red");
+        match.choose(B, "Blue");
+        check(match.startNow(), "retro four bases two players");
+        var timeline = match.timeline();
+        check(timeline.remaining() == 1200 && !timeline.jump(960), "no diamond or emerald phases");
+        match.disconnect(B);
+        match.join(B, false);
+        check(match.secondsRemaining(B) == 10, "retro reconnect");
+        advance(match, 13000);
+        check(match.die(B), "retro ordinary death");
+        match.breakBed(A, "Blue");
+        advance(match, 2999);
+        check(match.participant(B).state() == RESPAWNING, "retro still waiting");
+        advance(match, 1);
+        check(match.participant(B).state() == ALIVE && match.protectedFromDamage(B), "retro pending revive after bed loss");
+        timeline.resetStage();
+        check(timeline.remaining() == 1200, "reset starts at zero");
+        check(timeline.jump(1200) && timeline.drain().equals(List.of(1200)), "retro only bed event");
+        check(timeline.jump(1500) && timeline.drain().equals(List.of(1500)), "retro erosion");
+        advance(match, 300000);
+        check(match.phase() == ENDED, "retro timeout");
+        var economy = new RetroEconomy();
+        String team = "Red";
+        var generator = new RetroEconomy.Generator();
+        for (var resource : RetroEconomy.Resource.values()) {
+            int interval = economy.interval(resource);
+            int total = 0;
+            for (int i = 1; i < interval; i++) total += generator.advance(interval, 0);
+            check(total == 0 && generator.advance(interval, 0) == 1, "first output " + resource);
+        }
+        check(!economy.upgrade(team, 0, cost -> false) && economy.level(team) == 0, "no silver");
+        for (int i = 0; i < 3; i++) {
+            int cost = 4 << i;
+            check(economy.upgrade(team, i, payment -> payment == cost), "silver upgrade " + cost);
+            check(!economy.upgrade(team, i, payment -> true), "stale quote");
+        }
+        check(!economy.upgrade(team, 3, cost -> true) && RetroEconomy.capacity(3) == 320, "forge cap");
+        int interval = economy.adjust(RetroEconomy.Resource.COPPER, -10);
+        int amount = 0;
+        for (int tick = 0; tick < 20; tick++) amount += generator.advance(interval, economy.level(team));
+        check(amount == 8, "accelerated copper");
+        economy.clearRound();
+        check(economy.level(team) == 0 && economy.interval(RetroEconomy.Resource.COPPER) == 10, "reset only upgrades");
+        check(BlastRules.retroTnt("CHEST") && BlastRules.retroTnt("SMOOTH_SANDSTONE")
+                && BlastRules.retroTnt("COBWEB") && !BlastRules.retroTnt("ENDER_CHEST"), "retro blast whitelist");
+    }
+
     public static void main(String[] args) {
+        retro();
         check(BlastRules.breaks(BlastRules.Kind.FIREBALL, "BLUE_WOOL"), "wool breaks");
         check(!BlastRules.breaks(BlastRules.Kind.FIREBALL, "BLUE_CONCRETE"), "concrete fireball");
         check(BlastRules.breaks(BlastRules.Kind.TNT, "BLUE_CONCRETE"), "concrete TNT");

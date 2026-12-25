@@ -16,23 +16,23 @@ public sealed partial class CaorenCupRandomPlugin
     private void TickReferenceWeapons(CCSPlayerController[] players)
     {
         // Track first actual holders even before anyone selects Scavenger.
-        var invalid = _referenceWeapons.Where(pair => pair.Value.Handle.Value is not { IsValid: true })
-            .Select(pair => pair.Key).ToArray();
-        foreach (var raw in invalid) _referenceWeapons.Remove(raw);
+        foreach (var (raw, source) in _referenceWeapons)
+            if (source.Handle.Value is not { IsValid: true }) _referenceWeapons.Remove(raw);
         foreach (var player in players)
         {
             if (player.PlayerPawn.Value?.WeaponServices is not { } weapons) continue;
             foreach (var handle in weapons.MyWeapons)
             {
+                var raw = handle.Raw;
+                if (_referenceWeapons.ContainsKey(raw)) continue;
                 if (handle.Value is not { IsValid: true } w || !CaorenCupDamageSources.IsGun(w.DesignerName)) continue;
-                var id = Id(player);
-                _referenceWeapons.TryAdd(handle.Raw, new(new(handle.Raw), id,
+                _referenceWeapons.Add(raw, new(new(raw), Id(player),
                     RandomReferenceRules.LogicalWeaponTeam(player.TeamNum, _match.Round)));
             }
         }
 
         if (_referenceReserves.Count == 0) return;
-        foreach (var (raw, grant) in _referenceReserves.ToArray())
+        foreach (var (raw, grant) in _referenceReserves)
         {
             if (grant.Handle.Value is not { IsValid: true } weapon)
             {

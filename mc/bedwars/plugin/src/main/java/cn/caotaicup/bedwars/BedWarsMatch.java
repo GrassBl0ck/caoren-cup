@@ -67,6 +67,7 @@ public final class BedWarsMatch {
     private Phase phase = Phase.WAITING;
     private long countdownEnd;
     private final Timeline timeline;
+    private final long respawnDelay;
     private long offlineEnd = Long.MAX_VALUE;
     private boolean adminChangedRoster;
     private Result result;
@@ -76,10 +77,15 @@ public final class BedWarsMatch {
     }
 
     BedWarsMatch(List<String> teams, LongSupplier clock, LongSupplier offlineClock) {
+        this(teams, clock, offlineClock, false);
+    }
+
+    BedWarsMatch(List<String> teams, LongSupplier clock, LongSupplier offlineClock, boolean retro) {
+        respawnDelay = retro ? 3000 : RESPAWN;
         this.offlineClock = Objects.requireNonNull(offlineClock);
         this.teams = List.copyOf(teams);
         this.clock = Objects.requireNonNull(clock);
-        timeline = new Timeline(clock);
+        timeline = new Timeline(clock, retro);
         if (!Set.of(2, 4, 8).contains(teams.size()) || Set.copyOf(teams).size() != teams.size()
                 || teams.stream().anyMatch(String::isBlank)) {
             throw new IllegalArgumentException("地图必须包含 2、4 或 8 个不同的阵营");
@@ -383,7 +389,7 @@ public final class BedWarsMatch {
         tick();
         Player player = players.get(playerId);
         if (phase != Phase.PLAYING || player == null || !player.online || player.state != State.ALIVE) return false;
-        registerDeath(player, RESPAWN);
+        registerDeath(player, respawnDelay);
         Player source = players.get(killer);
         if (source != null && source.team != null && !source.team.equals(player.team)) {
             creditKill(killer, player.state == State.ELIMINATED);

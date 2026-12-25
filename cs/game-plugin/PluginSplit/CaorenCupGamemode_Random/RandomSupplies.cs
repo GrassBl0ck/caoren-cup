@@ -272,7 +272,15 @@ public sealed partial class CaorenCupRandomPlugin
                 if (Capturing) _match.Combat(id, "returns", actual, "ammo_coupon");
             }
             if (current.Clip1 == 0 && _match.StillOwnsRefund(id, "magazine_repeat", refund.MagazineRepeat))
-                Effect(id, "magazine_repeat", 1, 0, () => CaorenCupWeaponAmmo.AddClip(current, CaorenCupWeaponAmmo.Capacity(current)) > 0);
+            {
+                int added = 0;
+                if (Effect(id, "magazine_repeat", 1, 0, () =>
+                {
+                    added = CaorenCupWeaponAmmo.AddClip(current, CaorenCupWeaponAmmo.Capacity(current));
+                    return added > 0;
+                }))
+                    RecordCardFact(id, "magazine_repeat", "refillBullets", added);
+            }
         });
     }
 

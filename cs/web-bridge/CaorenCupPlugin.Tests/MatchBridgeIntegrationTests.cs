@@ -145,6 +145,28 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Equal(saved.LastEventSequence + 1, Assert.Single(recovered.Events).Sequence);
     }
 
+    [Fact]
+    public void Only_the_original_warmup_window_can_prepare_after_recovery()
+    {
+        var clock = new AdjustableTimeProvider();
+        var original = new FormalMatchRuntime(new FakeMatchRuntimeHost(), clock);
+        Assert.True(original.ApplyWebCommand(LoadPayload(), true, "caoren").Ok);
+        Assert.Null(original.PreparationWindow);
+        Assert.True(ApplyPayload(original, "begin_warmup", new { warmupSeconds = 20 }).Ok);
+        var window = original.PreparationWindow;
+        Assert.Equal("competitive", window?.ModeId);
+        var saved = original.HeartbeatSnapshot;
+        clock.Now = clock.Now.AddSeconds(17);
+        var restored = new FormalMatchRuntime(new FakeMatchRuntimeHost(), clock);
+        Assert.True(restored.RecoverFromWeb(LoadPayload(), saved).Ok);
+        Assert.Equal(window, restored.PreparationWindow);
+        clock.Now = clock.Now.AddSeconds(2);
+        Assert.Null(restored.PreparationWindow);
+        clock.Now = clock.Now.AddSeconds(1);
+        Assert.True(restored.TryFinishWarmup());
+        Assert.Null(restored.PreparationWindow);
+    }
+
     private sealed class AdjustableTimeProvider : TimeProvider
     {
         public DateTimeOffset Now { get; set; } = DateTimeOffset.Parse("2026-11-20T08:00:00Z");

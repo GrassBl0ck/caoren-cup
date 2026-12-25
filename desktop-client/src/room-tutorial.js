@@ -161,8 +161,8 @@
       target: 'skins', launcher: 'account-toggle', label: '打开换肤中心', login: true,
     },
     history: {
-      title: '战绩与录像', description: '选一场比赛看比分。打开详情可以下载录像。',
-      target: 'history', launcher: 'more', label: '打开战绩与录像', login: true,
+      title: '战绩中心', description: '在顶栏查看比赛、回合和个人数据，也可以下载录像或定位已下载文件。',
+      target: 'records-open', label: '打开战绩中心', login: true,
     },
     modes: {
       title: '这局怎么玩？', description: '进房后打开指引，会直接跳到本场玩法。',

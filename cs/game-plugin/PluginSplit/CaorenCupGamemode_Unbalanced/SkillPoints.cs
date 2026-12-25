@@ -12,7 +12,7 @@ using System.Collections.Generic;
 
 namespace CaorenCup.Gamemodes.Unbalanced;
 
-internal sealed class SkillPoints
+internal sealed class SkillPoints(Random? random = null)
 {
     private bool _modeActive;
     private bool _enabled;
@@ -43,7 +43,7 @@ internal sealed class SkillPoints
     private RoundSpendMode _roundModeT = RoundSpendMode.None;
     private RoundSpendMode _roundModeCT = RoundSpendMode.None;
 
-    private readonly Random _rng = new();
+    private readonly Random _rng = random ?? new();
 
     public void Init(BasePlugin plugin)
     {
@@ -131,6 +131,7 @@ internal sealed class SkillPoints
         if (arg1 == "0" || arg1 == "off" || arg1 == "false")
         {
             SetEnabled(false);
+            MatchJournal.Adjust("unbalanced", "技能点系统关闭，双方余额清零");
             CaorenCupChat.PrintToChatAll($"\u0002已禁用\u0001 技能点系统，当前点数已清空。");
             return;
         }
@@ -138,6 +139,7 @@ internal sealed class SkillPoints
         if (arg1 == "1" || arg1 == "on" || arg1 == "true")
         {
             SetEnabled(true);
+            MatchJournal.Adjust("unbalanced", "技能点系统开启");
             CaorenCupChat.PrintToChatAll($"\u0004已启用\u0001 技能点系统。");
             return;
         }
@@ -145,6 +147,7 @@ internal sealed class SkillPoints
         if (arg1 == "swap")
         {
             (_pointsT, _pointsCT) = (_pointsCT, _pointsT);
+            MatchJournal.Adjust("unbalanced", $"交换余额：T {_pointsT}，CT {_pointsCT}");
             _spentRoundT = 0;
             _spentRoundCT = 0;
             _roundModeT = RoundSpendMode.None;
@@ -178,6 +181,7 @@ internal sealed class SkillPoints
             if (arg1 == "ct" || arg1 == "all")
                 _pointsCT = (int)Math.Clamp(isRelative ? (long)_pointsCT + val : val, 0, int.MaxValue);
 
+            MatchJournal.Adjust("unbalanced", $"调整技能点后：T {_pointsT}，CT {_pointsCT}");
             string actionStr = isRelative ? $"变化为" : "设置为";
             CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 已将 \u0004{arg1.ToUpper()}\u0001 方点数{actionStr} -> \u0007T: {_pointsT} \u0001| \u000CCT: {_pointsCT}");
         }
@@ -284,15 +288,23 @@ internal sealed class SkillPoints
         if (teamNum == (int)CsTeam.Terrorist) { _pointsT -= cost; _spentRoundT += cost; _roundModeT = isRandom ? RoundSpendMode.Random : RoundSpendMode.Fixed; }
         else { _pointsCT -= cost; _spentRoundCT += cost; _roundModeCT = isRandom ? RoundSpendMode.Random : RoundSpendMode.Fixed; }
 
+        var spend = new PointTransaction(player.SteamID.ToString(), teamNum,
+            isRandom ? "随机消耗" : "定额消耗", cost, curPoints, curPoints - cost);
         string typeStr = isRandom ? "随机" : cost.ToString();
         CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 {teamName}方 \u0004{player.PlayerName}\u0001 消耗 \u0002{typeStr}\u0001 点技能！(实扣:{cost})");
         CaorenCupChat.PrintToChatAll($"\u0001该阵营剩余: \u0004{(teamNum == 2 ? _pointsT : _pointsCT)}\u0001 | 本回合已用: \u0004{(teamNum == 2 ? _spentRoundT : _spentRoundCT)}\u0001/5");
 
         var pauseCommand = CaorenCupCoreAccess.TryGet()?.Config.SkillPoints.AutoPauseCommand;
-        if (!string.IsNullOrEmpty(pauseCommand))
+        try
         {
-            Server.ExecuteCommand(pauseCommand);
+            if (!string.IsNullOrEmpty(pauseCommand))
+            {
+                Server.ExecuteCommand(pauseCommand);
+                if (pauseCommand.Trim().Equals("mp_pause_match", StringComparison.OrdinalIgnoreCase))
+                    spend = spend with { PauseRequested = true };
+            }
         }
+        finally { MatchJournal.Points(spend); }
     }
 
     private void HandleBuyCommand(CCSPlayerController player)
@@ -320,7 +332,8 @@ internal sealed class SkillPoints
         }
 
         int price = PointPrice(teammates, opponents);
-        if (!TryPurchase(player.SteamID, price, money.Account, balance => money.Account = balance))
+        int before = money.Account;
+        if (!TryPurchase(player.SteamID, price, before, balance => money.Account = balance))
         {
             CaorenCupChat.Reply(player, _purchases.GetValueOrDefault(player.SteamID) >= 2
                 ? "本回合已买满 2 点。" : $"余额不足，本次购买需要 ${price}。");
@@ -328,6 +341,8 @@ internal sealed class SkillPoints
         }
         points++;
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
+        MatchJournal.Points(new(player.SteamID.ToString(), player.TeamNum, "购点", price,
+            points - 1, points, before, money.Account));
         CaorenCupChat.PrintToChatAll($"{ChatColors.Green}[技能点]{ChatColors.Default} {player.PlayerName} 花 ${price} 为 {(isT ? "T" : "CT")} 方购买 1 点，当前余额 {points} 点。");
     }
 }

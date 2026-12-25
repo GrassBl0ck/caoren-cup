@@ -65,7 +65,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     }
 
     public override string ModuleName => "CaorenCup 死斗";
-    public override string ModuleVersion => "2.8.6";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;
@@ -106,8 +106,21 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     private static GameModeCvarDefinition Fixed(string name, string value) =>
         new(name, GameModeCvarType.Integer, value, value, value, WebEditable: false, GameEditable: false);
 
+    internal static void RehearseSpawn()
+    {
+        var points = Enumerable.Range(0, 64).Select(i => new Vector3(400 + 20 * i, 0, 0)).ToArray();
+        DeathmatchSpawns.Choose(points, 4, [new(Vector3.Zero, 64)], Vector3.UnitX,
+            point => new(point, 0), (_, _) => true, new Random(291));
+        var purchases = new PurchasedLoadouts();
+        purchases.Remember(1, CsTeam.Terrorist, "weapon_ak47");
+        PlanSpawnLoadout(purchases.ForSpawn(1, CsTeam.Terrorist), []);
+    }
+
     public override void Load(bool hotReload)
     {
+        // Waiting modes have no countdown. Finish before registering the first spawn.
+        var setup = new WarmupPlan([RehearseSpawn], typeof(DeathmatchPlugin), typeof(DeathmatchSpawns));
+        setup.PrepareImmediately();
         CaorenCupGameModeRegistry.Register(this);
         RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
         RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);

@@ -7,6 +7,7 @@
     "docs/deployment/01-before-you-start.md",
     "docs/deployment/02-environment.md",
     "docs/deployment/03-web.md",
+    "docs/deployment/cs-records.md",
     "docs/deployment/04-cs.md",
     "docs/deployment/05-mc.md",
     "docs/deployment/06-integration.md",

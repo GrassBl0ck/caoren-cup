@@ -1,4 +1,5 @@
 using CaorenCup.Contracts;
+using MatchRuntime = CaorenCup.Contracts.MatchRuntime;
 using CounterStrikeSharp.API.Core;
 
 namespace CaorenCup.Gamemodes.Competitive;
@@ -8,7 +9,7 @@ public sealed class CaorenCupCompetitivePlugin : BasePlugin
     private readonly CompetitiveGameModeProvider _provider = new();
 
     public override string ModuleName => "CaorenCup Competitive";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)
@@ -34,8 +35,27 @@ public sealed class CaorenCupCompetitivePlugin : BasePlugin
 
 }
 
-public sealed class CompetitiveGameModeProvider : ICaorenCupGameModeProvider
+public sealed class CompetitiveGameModeProvider : ICaorenCupGameModeProvider, IWarmupParticipant
 {
+    public WarmupPlan Preparation { get; } = new([PrepareCompetition],
+        typeof(CompetitiveGameModeProvider), typeof(MatchRuntime.FormalMatchRuntime),
+        typeof(MatchRuntime.CompetitiveMatchRuntime), typeof(MatchRuntime.ReadyCoordinator));
+
+    internal static void PrepareCompetition()
+    {
+        // A private controller has its own roster, score, timeline and event list.
+        var controller = new MatchRuntime.CompetitiveMatchRuntime();
+        var seats = Enumerable.Range(0, 10).Select(i => new MatchRuntime.MatchSeat($"s{i}",
+            i < 5 ? MatchRuntime.RosterSide.A : MatchRuntime.RosterSide.B, $"warmup-{i}", $"seat-{i}", i % 5 == 0));
+        controller.Load(new("warmup", 1, "de_dust2", "A", "B", MatchRuntime.EngineSide.Terrorist, seats.ToArray()));
+        controller.BeginWarmup();
+        controller.BeginReadyCheck();
+        controller.BeginGoingLive();
+        controller.ConfirmLive();
+        var round = controller.OpenRound();
+        controller.CompleteRound(round.RoundKey!, MatchRuntime.RosterSide.A);
+    }
+
     public GameModeDescriptor Descriptor { get; } = new(
         "competitive",
         "Competitive",

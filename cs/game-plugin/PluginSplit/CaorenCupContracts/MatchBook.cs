@@ -6,6 +6,9 @@ public sealed record TicketSummary(int Balance, int Performance, int Limit, int 
 public sealed record BuildCard(string Key, string Name, string Quality, int Level, string State,
     string Contribution, bool Core = false)
 {
+    public IReadOnlyDictionary<string, long>? Evidence { get; init; }
+    public int Growth { get; init; }
+    public int MaxLevel { get; init; }
     public string Description { get; init; } = "";
 }
 public sealed record MatchLine(string Id, string Name, int Team, int Kills, int Deaths, int Assists, int Damage,
@@ -13,6 +16,12 @@ public sealed record MatchLine(string Id, string Name, int Team, int Kills, int 
 {
     public TicketSummary? Tickets { get; init; }
     public IReadOnlyList<BuildCard> Cards { get; init; } = [];
+    public IReadOnlyDictionary<string, long>? Metrics { get; init; }
+    public IReadOnlyDictionary<string, int>? Levels { get; init; }
+    public string?[] Slots { get; init; } = [];
+    public string[] Trades { get; init; } = [];
+    public IReadOnlyDictionary<string, int[]>? OpeningBuild { get; init; }
+    public string?[]? OpeningSlots { get; init; }
     public string Economy { get; init; } = "";
 }
 
@@ -25,6 +34,10 @@ public sealed record HonorOffer(int Number, string Title, int Category, string A
 public sealed record RoundReport(int Number, int Winner, string GameId, string Title, string Objective,
     string Star, string StarReason, IReadOnlyList<MatchLine> Players, IReadOnlyList<Moment> Moments)
 {
+    public string? RuleVersion { get; init; }
+    public IReadOnlyDictionary<string,string>? Rules { get; init; }
+    public string[]? ModifierIds { get; init; }
+    public int Group { get; init; }
     public string Modifiers { get; init; } = "";
     public bool Swapped { get; init; }
     public int WinningTeam => Winner is 2 or 3 ? Swapped ? 5 - Winner : Winner : 0;
@@ -93,7 +106,21 @@ public sealed class MatchBook
     }
 
     // Replayed callbacks do not draw a new moment, change the score or reevaluate awards.
-    public bool Submit(RoundReport report, Func<int, IEnumerable<HonorOffer>> awards)
+    public bool Submit(RoundReport report, Func<int, IEnumerable<HonorOffer>> awards) =>
+        SubmitCore(report, awards, publish: true);
+
+    public static MatchReview? Preview(RoundReport report, Func<int, IEnumerable<HonorOffer>> awards)
+    {
+        var scratch = new MatchBook(new Random(291))
+        {
+            Match = new Guid(1, 0, 0, new byte[8]),
+            _mode = report.GameId == "random" ? "random" : "chaos"
+        };
+        scratch.SubmitCore(report, awards, publish: false);
+        return scratch.Review;
+    }
+
+    private bool SubmitCore(RoundReport report, Func<int, IEnumerable<HonorOffer>> awards, bool publish)
     {
         if (Match == Guid.Empty || report.Number <= (_rounds.LastOrDefault()?.Report.Number ?? 0) ||
             (_mode == "random") != (report.GameId == "random")) return false;
@@ -119,6 +146,7 @@ public sealed class MatchBook
             var eligible = awards(_a == _b ? 0 : _a > _b ? 2 : 3).Where(o => participants.Contains(o.Actor));
             var earned = Winners(eligible);
             Review = new(Match, _mode, _a, _b, _rounds.ToArray(), earned, Seats(_mode, earned)) { Kind = Kind };
+            if (publish) MatchJournal.Publish(Review);
             return true;
         }
         catch

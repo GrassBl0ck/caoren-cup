@@ -13,7 +13,7 @@ public sealed class CaorenCupRushPlugin : BasePlugin
     private bool _loaded;
 
     public override string ModuleName => "CaorenCup RUSH";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)
@@ -54,8 +54,21 @@ public sealed class CaorenCupRushPlugin : BasePlugin
 
 }
 
-public sealed class RushGameModeProvider : ICaorenCupGameModeProvider
+public sealed class RushGameModeProvider : ICaorenCupGameModeProvider, IWarmupParticipant
 {
+    public WarmupPlan Preparation { get; } = new([RehearseRoundLimit],
+        typeof(CaorenCupRushPlugin), typeof(RushGameModeProvider));
+
+    internal static void RehearseRoundLimit()
+    {
+        var draft = new RushGameModeProvider();
+        var state = new ActiveGameModeState("rush", GameModeLifecycleState.Live, 20, 1)
+        {
+            CvarOverrides = new Dictionary<string, string> { ["mp_maxrounds"] = "15" }
+        };
+        _ = RushModePlan.RoundLimitCommand(draft.RoundLimit(state));
+    }
+
     public GameModeDescriptor Descriptor { get; } = new(
         "rush",
         "RUSH",

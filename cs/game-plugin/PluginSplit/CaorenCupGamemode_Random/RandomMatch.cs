@@ -33,6 +33,9 @@ public sealed partial class RandomMatch
 
     private sealed class Player
     {
+        public Dictionary<string,int[]>? OpeningBuild;
+        public string?[]? OpeningSlots;
+        public List<string> Journal { get; } = [];
         public string Id = "";
         public int Coupons, Round, PurchaseLimit;
         public long Revision;
@@ -120,6 +123,16 @@ public sealed partial class RandomMatch
             CancelActiveChoices();
             foreach (var player in _players.Values)
             {
+                if (MatchJournal.Enabled && player.Round == Round)
+                {
+                    player.OpeningBuild = new(StringComparer.Ordinal);
+                    foreach (var card in _cards)
+                    {
+                        int level = Level(player, card);
+                        if (level > 0) player.OpeningBuild[card.Key] = [level, player.Growth.GetValueOrDefault(card.Key)];
+                    }
+                    player.OpeningSlots = player.ActiveSlots.ToArray();
+                }
                 player.Receipts.Clear();
                 player.Refills.Clear();
                 player.Revision = ++_revision;
@@ -280,6 +293,9 @@ public sealed partial class RandomMatch
         if (p.Round == Round) return;
         p.Round = Round; p.Rerolls = p.Exchanges = 0; p.Used.Clear();
         p.RoundStats.Clear();
+        p.Journal.Clear();
+        p.OpeningBuild = null;
+        p.OpeningSlots = null;
         p.Draws.Clear();
         p.OpeningBalance = p.Coupons;
         p.Spent = p.Refunded = p.Grant = 0;
@@ -382,6 +398,7 @@ public sealed partial class RandomMatch
             p.PageStart = p.Offers = p.Offers.Select(key => key == p.Locked ? key : fresh[next++]).ToArray();
             RecordTrade(p, RoundEventKind.Reroll, price, "coupons");
             Tally(p.Id, "rerollCost", price);
+            p.Journal.Add($"刷新 -{price}");
             p.Spent += price;
             p.Coupons -= price; p.Rerolls++; p.Revision = ++_revision;
             return GameModeResult.Ok(price == 0 ? "已免费重抽。" : $"已花费{price}张强化券重抽。");
@@ -400,6 +417,7 @@ public sealed partial class RandomMatch
             if (!debit(price)) return GameModeResult.Fail($"金钱不足：兑换需要 ${price}，未扣款。");
             RecordTrade(p, RoundEventKind.Exchange, price, "money");
             Tally(p.Id, "exchangeMoney", price);
+            p.Journal.Add("兑换 +1");
             ChangeCoupons(p, 1); p.Exchanges++; p.Revision = ++_revision;
             return GameModeResult.Ok($"已花费${price}兑换1张强化券。");
         }
@@ -430,6 +448,7 @@ public sealed partial class RandomMatch
             RecordTrade(player, RoundEventKind.BaseUpgrade, price, stat.ToString());
             Tally(id, "baseUpgrade");
             Tally(id, "baseCost", price);
+            player.Journal.Add($"基础强化 {stat switch { RandomBaseStat.Speed => "移速", RandomBaseStat.Health => "生命", _ => "伤害" }} -{price}");
             player.Spent += price;
             player.Coupons -= price;
             player.Revision = ++_revision;

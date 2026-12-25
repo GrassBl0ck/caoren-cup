@@ -33,6 +33,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private SnapshotStore snapshots;
     private ArenaMap map;
     private MapRotation rotation;
+    final RetroEconomy economy = new RetroEconomy();
     private final Map<String, ArenaMap> maps = new java.util.LinkedHashMap<>();
     private final Map<String, Path> folders = new HashMap<>();
     private Location waiting;
@@ -70,13 +71,16 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                     for (Path folder : entries.sorted().toList()) {
                         if (!java.nio.file.Files.isRegularFile(folder.resolve("arena.yml"))) continue;
                         var extra = new YamlConfiguration();
-                        extra.load(folder.resolve("arena.yml").toFile());
-                        if (extra.getBoolean("enabled")) registerMap(ArenaMap.load(extra), folder);
+                        try {
+                            extra.load(folder.resolve("arena.yml").toFile());
+                            if (extra.getBoolean("enabled")) registerMap(ArenaMap.load(extra), folder);
+                        } catch (Exception error) {
+                            getLogger().warning("跳过无效可选地图 " + folder.getFileName() + "：" + error.getMessage());
+                        }
                     }
                 }
             }
-            rotation = new MapRotation(maps.values().stream()
-                    .map(entry -> new MapRotation.Entry(entry.id(), entry.bases().size())).toList());
+            resetRotation();
             World lobby = Bukkit.getWorlds().getFirst();
             if (!lobby.getName().equals(config.getString("waiting-world"))) {
                 throw new IOException("等待世界不匹配");
@@ -118,15 +122,26 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     }
 
     private void registerMap(ArenaMap candidate, Path folder) throws IOException {
-        if (maps.putIfAbsent(candidate.id(), candidate) != null
-                || !java.nio.file.Files.isDirectory(folder.resolve("template/region"))) {
+        if (!java.nio.file.Files.isDirectory(folder.resolve("template/region"))
+                || maps.putIfAbsent(candidate.id(), candidate) != null) {
             throw new IOException("重复地图或模板缺失：" + candidate.id());
         }
         folders.put(candidate.id(), folder);
     }
 
     java.util.List<ArenaMap> maps() {
-        return java.util.List.copyOf(maps.values());
+        return maps.values().stream().filter(entry -> entry.retro() == retro()).toList();
+    }
+
+    boolean retro() { return map.retro(); }
+
+    java.util.Optional<ArenaMap> alternative() {
+        return maps.values().stream().filter(entry -> entry.retro() != retro()).findFirst();
+    }
+
+    private void resetRotation() {
+        rotation = new MapRotation(maps().stream()
+                .map(entry -> new MapRotation.Entry(entry.id(), entry.bases().size())).toList());
     }
 
     void select(Player actor, ArenaMap next) {
@@ -145,6 +160,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             transition = arena.retire();
             arena = null;
             map = next;
+            resetRotation();
             lastCountdown = 0;
             announce("选队和准备已重置 · " + map.id() + " · " + map.bases().size() + " 队");
         } catch (IOException error) {
@@ -152,10 +168,27 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         }
     }
 
+    // Optional maps are never allowed to strand an otherwise healthy classic server.
+    // Only recover during preparation, before anyone is admitted to the new world.
+    private void rejectRetro(Exception failure) throws IOException {
+        var fallback = maps.values().stream().filter(candidate -> !candidate.retro()).findFirst();
+        if (!retro() || fallback.isEmpty()) throw new IOException("地图无法加载", failure);
+        getLogger().log(java.util.logging.Level.WARNING, "复古地图校验失败，停用 " + map.id(), failure);
+        maps.remove(map.id());
+        folders.remove(map.id());
+        loadingSelection = false;
+        map = fallback.get();
+        resetRotation();
+        announce("复古地图不可用，返回经典起床等待区");
+        transition = arena != null && arena.world() != null
+                ? arena.retire() : java.util.concurrent.CompletableFuture.completedFuture(null);
+        arena = null;
+    }
+
     private void prepare() throws IOException {
         if (!loadingSelection) {
             match = new BedWarsMatch(map.bases().stream().map(ArenaMap.Base::team).toList(),
-                    this::gameMillis, () -> System.nanoTime() / 1_000_000);
+                    this::gameMillis, () -> System.nanoTime() / 1_000_000, retro());
         }
         arena = new ArenaWorld(this, waiting.getWorld(), match.id(), folders.get(map.id()));
         transition = arena.prepare();
@@ -339,12 +372,23 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             if (advancing) gameMillis += 50;
             if (transition != null) {
                 if (!transition.isDone()) return;
-                transition.join();
+                // A failed unload is fatal; don't start another world on top of it.
                 if (arena == null) {
-                    prepare();
+                    transition.join();
+                    try {
+                        prepare();
+                    } catch (Exception error) {
+                        rejectRetro(error);
+                    }
                     return;
                 }
-                arena.load(map);
+                try {
+                    transition.join();
+                    arena.load(map);
+                } catch (Exception error) {
+                    rejectRetro(error);
+                    return;
+                }
                 transition = null;
                 getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(true);
                 if (loadingSelection) {
@@ -418,7 +462,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             teamChat.clear();
             events.stopCombat();
             compass.clear();
-            history.settle(match.history(map.id(), System.currentTimeMillis()));
+            history.settle(match.history(retro() ? "复古 · " + map.id() : map.id(), System.currentTimeMillis()));
             getLogger().info("[草台杯] " + result);
             boolean normal = result.reason() == Reason.LAST_TEAM || result.reason() == Reason.TIME_LIMIT
                     || result.reason() == Reason.FORCED_WIN || result.reason() == Reason.FORCED_DRAW;

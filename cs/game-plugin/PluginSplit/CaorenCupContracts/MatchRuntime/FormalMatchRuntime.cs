@@ -63,6 +63,19 @@ public sealed class FormalMatchRuntime
 
     public MatchRuntimeSnapshot Snapshot => _runtime.Snapshot;
     public string? ModeId => _definition?.ModeId;
+    // Use the controller's actual deadline (including restored and overridden
+    // warmups), not the configured duration or a new timer on web reconnect.
+    public MatchWarmup? PreparationWindow
+    {
+        get
+        {
+            if (_warmupEndsAt is not { } end || end - _time.GetUtcNow() <= TimeSpan.FromSeconds(1.5))
+                return null;
+            return Snapshot is { Stage: MatchStage.Warmup, CompletedRounds: 0, MatchId: { Length: > 0 } id }
+                && ModeId is "competitive" or "undercover" ? new(id, ModeId) : null;
+        }
+    }
+
     public int ConfiguredWarmupSeconds => _definition?.WarmupSeconds ?? GameModeDefaults.WarmupSeconds;
     public MatchRuntimeSnapshot HeartbeatSnapshot => Snapshot with
     {

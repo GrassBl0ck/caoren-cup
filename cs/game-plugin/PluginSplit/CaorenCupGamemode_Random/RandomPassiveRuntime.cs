@@ -266,6 +266,8 @@ public sealed partial class CaorenCupRandomPlugin
                 state.InSmoke = origin is not null && CaorenCupSmokeCoverage.Contains(new(origin.X, origin.Y, origin.Z + 36));
                 if (state.InSmoke)
                 {
+                    if (MatchJournal.Enabled && !wasInSmoke && combat && _match.Level(id, "smoke_haste") > 0)
+                        RecordCardFact(id, "smoke_haste", "hasteEntries");
                     if (state.NextSmokeHeal == 0) state.NextSmokeHeal = now + 1;
                     if (combat && now >= state.NextSmokeHeal)
                     {

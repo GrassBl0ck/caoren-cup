@@ -1,12 +1,14 @@
 {
   "name": "caoren-cup-web",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "private": true,
   "type": "commonjs",
   "scripts": {
     "start": "tsx src/server.ts",
     "dev": "tsx src/server.ts",
-    "check": "npm run typecheck && npm run test:game-mode && npm run test:caoren-modules && npm run test:postmatch-fun-stats && npm run test:plugin-telemetry && npm run test:modern-dialog-ui && npm run test:undercover-logic && npm run test:undercover-task-ui && npm run test:match-command-policy && npm run test:duel-runtime && npm run test:duel-admin-only && npm run test:player-center-ui && npm run test:legacy-login-removed && npm run test:lobby-identity && npm run test:weaponpaints && npm run test:rules-content && npm run test:rules-pdf && npm run test:rules-guide && npm run test:update-announcements && npm run test:update-announcement-ui && npm run test:flow-undo && npm run test:flow-undo-ui && npm run test:game-inactivity && npm run test:ability && npm run test:match-runtime",
+    "check": "npm run typecheck && npm run test:game-mode && npm run test:caoren-modules && npm run test:postmatch-fun-stats && npm run test:plugin-telemetry && npm run test:modern-dialog-ui && npm run test:undercover-logic && npm run test:undercover-task-ui && npm run test:match-command-policy && npm run test:duel-runtime && npm run test:duel-admin-only && npm run test:player-center-ui && npm run test:legacy-login-removed && npm run test:lobby-identity && npm run test:weaponpaints && npm run test:rules-content && npm run test:rules-pdf && npm run test:rules-guide && npm run test:update-announcements && npm run test:update-announcement-ui && npm run test:flow-undo && npm run test:flow-undo-ui && npm run test:game-inactivity && npm run test:ability && npm run test:match-runtime && npm run test:records",
+    "test:records": "tsx --test src/records/records.test.ts src/records/http.test.ts src/records/extensions.test.ts",
+    "records:migrate": "tsx src/records/migrate.ts",
     "typecheck": "tsc --noEmit",
     "test:caoren-modules": "node scripts/check-caoren-modules.cjs",
     "test:postmatch-fun-stats": "node scripts/check-postmatch-fun-stats.cjs",

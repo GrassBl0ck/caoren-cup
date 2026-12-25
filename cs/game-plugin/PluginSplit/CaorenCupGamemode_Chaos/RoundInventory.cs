@@ -13,6 +13,7 @@ internal sealed class RoundInventory
 {
     private readonly Dictionary<string,State> _states=[];
     private readonly Dictionary<uint,(int Primary,int Secondary)> _locked=[];
+    private readonly HashSet<uint> _blockedThisTick = [];
     internal readonly HashSet<uint> Frozen = [];
     private float _nextLoadoutCheck;
     private readonly Dictionary<(uint Life,string Type),float> _waiting=[];
@@ -522,7 +523,8 @@ internal sealed class RoundInventory
         _states.TryGetValue("refund",out var refund);
         bool unlimited=refund?.Value==100;
         if(restriction==null && !unlimited && _locked.Count==0 && _waiting.Count==0 && Frozen.Count==0)return;
-        var blocked=new HashSet<uint>();
+        var blocked = _blockedThisTick;
+        blocked.Clear();
         if(restriction!=null || unlimited || Frozen.Count!=0){
             bool supply = restriction != null && Server.CurrentTime >= _nextLoadoutCheck;
             if (supply) _nextLoadoutCheck = Server.CurrentTime + .2f;
@@ -534,7 +536,9 @@ internal sealed class RoundInventory
                 if (supply && pl.TeamNum is 2 or 3) EnforceLoadout(restriction!, pl, pawn);
                 bool frozen = Frozen.Contains(pl.EntityHandle.Raw);
                 int mode = restriction?.Value ?? 0;
-                foreach(var w in Weapons(pawn)){
+                if (pawn.WeaponServices is not { } weapons) continue;
+                foreach (var handle in weapons.MyWeapons) {
+                    if (handle.Value is not { IsValid: true } w) continue;
                     int def = Definition(w);
                     if(!frozen && !Banned(mode,def) && !(unlimited && (def==45 && _smokes>=4 || def is 46 or 48 && _fires>=4 || _waiting.ContainsKey((pawn.EntityHandle.Raw,w.DesignerName)))))continue;
                     uint id=w.EntityHandle.Raw;blocked.Add(id);
@@ -546,7 +550,8 @@ internal sealed class RoundInventory
                 }
             }
         }
-        ReconcileLocks(blocked);
+        // Every blocked handle was just added to _locked. Only snapshot when a lock must be restored.
+        if (_locked.Count != blocked.Count) ReconcileLocks(blocked);
         if(refund==null || _waiting.Count==0 || Server.CurrentTime<_nextCheck)return;
         _nextCheck=Server.CurrentTime+.2f;
         foreach(var (key,ready) in _waiting.ToArray()){

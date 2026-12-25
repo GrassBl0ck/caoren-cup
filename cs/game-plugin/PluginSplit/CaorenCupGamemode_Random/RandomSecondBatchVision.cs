@@ -50,7 +50,11 @@ public sealed partial class CaorenCupRandomPlugin
                 Distance(at, viewer.PlayerPawn.Value?.AbsOrigin) > 800) continue;
             var key = (viewer.PlayerPawn.Raw, actor.PlayerPawn.Raw);
             if (_hearing.GetValueOrDefault(key) > now) continue;
-            if (CreateEcho(actor, viewer.TeamNum, viewer.PlayerPawn.Raw, .6f)) _hearing[key] = now + 1.5f;
+            if (CreateEcho(actor, viewer.TeamNum, viewer.PlayerPawn.Raw, .6f))
+            {
+                _hearing[key] = now + 1.5f;
+                RecordCardFact(Id(viewer), RandomCatalog.BlindMonk, "soundEchoes");
+            }
         }
     }
 

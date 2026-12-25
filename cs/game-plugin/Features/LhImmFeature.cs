@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -62,6 +63,8 @@ public partial class LhImmFeature : ICaorenFeature
          * 改用 OnEntityTakeDamagePre，再判断 entity 是否为 player。
          * 这个钩子对 CS2 伤害修改更稳。
          */
+        new WarmupPlan([], typeof(LhImmFeature)).LimitTo(typeof(LhImmFeature),
+            nameof(OnEntityTakeDamagePre), nameof(OnEntityTakeDamagePreCore), nameof(OnPlayerHurt)).PrepareImmediately();
         plugin.RegisterListener<Listeners.OnEntityTakeDamagePre>(OnEntityTakeDamagePre);
 
         plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post);

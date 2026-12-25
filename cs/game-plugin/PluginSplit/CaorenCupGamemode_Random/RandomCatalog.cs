@@ -54,6 +54,7 @@ public static class RandomCatalog
     public const string HalfLife = "half_life";
     public const string Tiga = "tiga";
     public const string EnderPearl = "ender_pearl";
+    public static string RuleVersion { get; private set; } = "";
     internal static RandomEconomySettings Economy { get; private set; } = null!;
     public static IReadOnlyList<BuffDefinition> Cards { get; } = Load();
 
@@ -65,7 +66,10 @@ public static class RandomCatalog
     {
         using var stream = typeof(RandomCatalog).Assembly.GetManifestResourceStream("CaorenCup.Random.Catalog")
             ?? throw new InvalidOperationException("随机乱斗卡牌目录缺失。");
+        var fingerprint = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stream));
+        stream.Position = 0;
         using var document = JsonDocument.Parse(stream);
+        RuleVersion = $"{document.RootElement.GetProperty("version").GetString()} / {document.RootElement.GetProperty("masterVersion").GetString()} / {fingerprint}";
         Economy = document.RootElement.GetProperty("economy").Deserialize<RandomEconomySettings>(JsonSerializerOptions.Web)
             ?? throw new InvalidDataException("缺少随机乱斗经济设置。");
         if (Economy.Weights.Length == 0 || Economy.Weights[^1].Through != 24 ||

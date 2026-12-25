@@ -69,7 +69,7 @@ final class Cosmetics implements Listener {
     }
 
     private boolean selected(Player player, Style style) {
-        return player != null && (player.getPersistentDataContainer().getOrDefault(key,
+        return !plugin.retro() && player != null && (player.getPersistentDataContainer().getOrDefault(key,
                 PersistentDataType.INTEGER, 0) & (1 << style.ordinal())) != 0;
     }
 

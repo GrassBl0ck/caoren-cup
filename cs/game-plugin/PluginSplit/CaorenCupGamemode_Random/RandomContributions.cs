@@ -11,6 +11,7 @@ internal sealed class CardEvidence
         values[metric] = peak ? Math.Max(old, value) : old + value;
     }
 
+    public IReadOnlyDictionary<string, long> Snapshot() => new Dictionary<string,long>(values);
     public long Total(string key) => values.GetValueOrDefault(key);
 
     public (string Text, double Weight) Summary()
@@ -56,6 +57,17 @@ internal sealed class CardEvidence
         Show("topDamage", "单次伤害峰值 ");
         Show("casts", "发动 ", " 次");
         Show("triggers", "触发 ", " 次");
+        // Observed effects belong only in history; none enter the core-card ranking below.
+        Show("redirects", "反弹改向 ", " 次");
+        Show("expandedOpenings", "开战已下发扩容 ", " 轮");
+        Show("hasteEntries", "持牌进烟 ", " 次");
+        Show("smallOpenings", "缩身开战 ", " 轮");
+        Show("healthHalvings", "生命上限减半 ", " 次");
+        Show("refillBullets", "空匣补弹 ", " 发");
+        Show("soundEchoes", "生成声音残影 ", " 次");
+        Show("duelRestored", "对决实际回血 ", " 点");
+        Show("returnFlashes", "生成返闪 ", " 颗");
+        Show("knifeBoosts", "空挥加速生效 ", " 次");
         Show("rounds", "持有 ", " 轮");
         // This is only a selection weight for the build's highlighted card, never a damage total.
         double weight = Total("casts") + Total("triggers") +
@@ -71,6 +83,12 @@ internal sealed class CardEvidence
 public sealed partial class RandomMatch
 {
     private readonly Dictionary<(string Player, string Card), CardEvidence> _cardProof = [];
+
+    internal void RecordObservedFact(string id, string card, string metric, int amount)
+    {
+        if (amount <= 0 || Level(id, card) == 0) return;
+        AddEvidence(id, metric, amount, card, false);
+    }
 
     internal void Combat(string id, string key, int value = 1, string card = "") =>
         AddEvidence(id, key, value, card, false);

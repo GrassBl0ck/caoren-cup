@@ -8,7 +8,7 @@ namespace CaorenCup.Effects;
 public sealed class CaorenCupEffectsPlugin : BasePlugin
 {
     public override string ModuleName => "CaorenCup Effects";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     private readonly ParticleWorld _world = new();

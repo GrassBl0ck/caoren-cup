@@ -98,6 +98,7 @@ public sealed partial class RandomMatch
         if (delta == 0 || (long)player.Coupons + delta is < 0 or > int.MaxValue)
             return GameModeResult.Fail("券数未改变、余额不足或超过上限。");
         ChangeCoupons(player, delta);
+        player.Journal.Add($"管理调整 {delta:+0;-0;0}");
         Tally(player.Id, "adminCoupons", delta);
         player.Revision = ++_revision;
         return GameModeResult.Ok($"强化券 {delta:+0;-0} 张，现有 {player.Coupons} 张。");

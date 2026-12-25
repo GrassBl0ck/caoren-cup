@@ -7,10 +7,10 @@ using CounterStrikeSharp.API.Modules.Commands;
 
 namespace CaorenCup.Gamemodes.Chaos;
 
-public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider
+public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider, IWarmupParticipant
 {
     public override string ModuleName => "CaorenCup 规则轮盘";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public GameModeDescriptor Descriptor => Mode;
     private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
@@ -51,6 +51,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     private bool _live;
     private bool _warmingUp;
     private int _interval = 1;
+    private IReadOnlyDictionary<string,string>? _historyRules;
     private readonly ChaosRotation _rotation=new();
     private readonly CompletedRounds _rounds=new();
     private readonly List<Action> _undo=[];
@@ -247,6 +248,12 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
                 try { CaorenCupNativeEngine.Initialize(Path.Combine(ModuleDirectory, "..", "CaorenCupGamemode_Random")); }
                 catch (Exception error) { Logger.LogWarning(error, "轮盘原生接口不可用，将排除依赖项。"); }
             }
+            _historyRules = new Dictionary<string,string>
+            {
+                ["轮换设置"] = new ChaosOptions(_settings, _interval).Summary(),
+                ["开局玩法池"] = string.Join("、", _pool.Rules.Where(r => r.Id.StartsWith('F')).Select(r=>r.Id)),
+                ["开局修改池"] = string.Join("、", _pool.Rules.Where(r => !r.Id.StartsWith('F')).Select(r=>r.Id))
+            };
             return GameModeResult.Ok("轮盘规则已加载。");
         }
         catch (Exception error) { return GameModeResult.Fail($"规则轮盘无法启动：{error.Message}"); }

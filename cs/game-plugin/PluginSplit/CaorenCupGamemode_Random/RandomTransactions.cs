@@ -48,6 +48,7 @@ public sealed partial class RandomMatch
             RecordTrade(player, RoundEventKind.Sale, replaced.Refund, old);
             RemoveSoldCard(player, old);
             player.ActiveSlots[slot] = card.Key;
+            player.Journal.Add($"出售返还 +{replaced.Refund}");
             player.Refunded += replaced.Refund;
         }
         ChangeCoupons(player, (long)(replaced?.Refund ?? 0) - price);
@@ -107,6 +108,7 @@ public sealed partial class RandomMatch
                 if (old.Growth > 0) p.Growth[oldKey] = old.Growth;
                 if (old.Payments != null) p.PaidByLevel[oldKey] = old.Payments;
                 if (old.EarlierPurchase != null) p.Receipts[oldKey] = old.EarlierPurchase;
+                p.Journal.Add($"撤销出售 -{old.Refund}");
                 p.Refunded -= old.Refund;
             }
             // A refresh supersedes the original page, but never the refund or purchase allowance.

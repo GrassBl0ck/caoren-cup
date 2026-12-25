@@ -11,12 +11,16 @@ public static class MatchRuntimeTelemetry
     public static bool IsCombatEvent(string type) => type is
         "player_death" or "player_blind" or "player_hurt" or "weapon_fire" or "player_jump" or "player_crouch_sample";
 
-    public static JsonElement AttachRoundIdentity(object payload, MatchRuntimeSnapshot snapshot, JsonSerializerOptions options)
+    public static JsonElement AttachRoundIdentity(object payload, MatchRuntimeSnapshot snapshot, JsonSerializerOptions options) =>
+        AttachRoundIdentity(payload, snapshot, options, ref _eventSequence);
+
+    internal static JsonElement AttachRoundIdentity(object payload, MatchRuntimeSnapshot snapshot,
+        JsonSerializerOptions options, ref long sequence)
     {
         var fields = JsonSerializer.SerializeToElement(payload, options).EnumerateObject()
             .ToDictionary(property => property.Name, property => property.Value.Clone(), StringComparer.Ordinal);
         fields["eventId"] = JsonSerializer.SerializeToElement(Guid.NewGuid().ToString("N"));
-        fields["eventSequence"] = JsonSerializer.SerializeToElement(Interlocked.Increment(ref _eventSequence));
+        fields["eventSequence"] = JsonSerializer.SerializeToElement(Interlocked.Increment(ref sequence));
         fields["matchId"] = JsonSerializer.SerializeToElement(snapshot.MatchId);
         fields["revision"] = JsonSerializer.SerializeToElement(snapshot.Revision);
         fields["runtimeEpoch"] = JsonSerializer.SerializeToElement(snapshot.RuntimeEpoch);

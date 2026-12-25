@@ -22,8 +22,29 @@ public sealed class InfectionConfig : BasePluginConfig
     internal InfectionTuning Tuning => new(GuardPercent, RespawnSeconds, InfectedHealth);
 }
 
-public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvider, IPluginConfig<InfectionConfig>
+public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvider, IPluginConfig<InfectionConfig>, IWarmupParticipant
 {
+    private readonly InfectionMapPreparation _mapPreparation = new();
+    private WarmupPlan? _preparation;
+    public WarmupPlan Preparation => _preparation ??= new([InfectionRehearsal.Round, InfectionRehearsal.Hud, PrepareTerritory],
+        typeof(InfectionPlugin), typeof(InfectionRuntime), typeof(InfectionEquipmentCss),
+        typeof(InfectionNative), typeof(InfectionTerritoryEngine), typeof(InfectionHudSession),
+        typeof(InfectionNativeC4), typeof(InfectionEventDirector), typeof(InfectionEquipmentRules),
+        typeof(InfectionEventRuntime), typeof(InfectionEventSites), typeof(InfectionSettings),
+        typeof(InfectionMapPreparation), typeof(InfectionTerritoryMap), typeof(InfectionNavigationFile),
+        typeof(InfectionSpawnTrace), typeof(InfectionLiveNavigation), typeof(InfectionTerritorySession));
+
+    private void PrepareTerritory()
+    {
+        if (_unloading || !CanRunGameplay || _context?.GetCurrentMap() is not { } map) return;
+        // Prime the managed graph and the real read-only topology checks. Never retain
+        // a native area or trust the preview in place of the launch / spawn gates.
+        var (graph, _) = _mapPreparation.Bind(ModuleDirectory, map);
+        var rehearsal = new InfectionTerritorySession(graph, Config.TerritoryTuning, 0, new Random(291));
+        rehearsal.Observe(20, () => new Dictionary<string, InfectionTerritoryPresence>(),
+            _ => true, (_, _, _) => { }, _ => { });
+    }
+
     private readonly InfectionRifleSelector _rifleSelector = new();
     private sealed record LoanFrame(GameModeRuntimeContext Owner, long Epoch);
     private LoanFrame? _loanFrame;
@@ -37,6 +58,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     private readonly InfectionSettings _settings = new(InfectionNative.BindCvar);
     private InfectionHud? _hud;
     private InfectionRoundId? _hudRound;
+    private readonly List<InfectionHudPlayer> _hudPlayers = [];
     private sealed record HudPreview(InfectionHudRecipient Recipient, InfectionTerritorySide Territory,
         double StartedAt, InfectionTerritorySide? CaptureTarget)
     {
@@ -78,7 +100,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     private readonly InfectionC4Map _c4Map = new();
 
     public override string ModuleName => "CaorenCup 生化（领地首测）";
-    public override string ModuleVersion => "2.8.4";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
     public InfectionConfig Config { get; set; } = new();
     public void OnConfigParsed(InfectionConfig config) => Config = config;
@@ -87,8 +109,13 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
 
     public override void Load(bool hotReload)
     {
+        // The registered death and damage fences also run in other modes.
+        // Compile their wrappers without invoking a single equipment operation.
+        new WarmupPlan([], typeof(InfectionPlugin))
+            .LimitTo(typeof(InfectionPlugin), nameof(Load), nameof(OnDamage)).PrepareImmediately();
         _hud = CreateHud();
-        RegisterListener<Listeners.OnTick>(() => GuardGameplay(Tick));
+        Action gameplayTick = Tick;
+        RegisterListener<Listeners.OnTick>(() => GuardGameplay(gameplayTick));
         RegisterListener<Listeners.OnClientConnect>((slot, _, _) => GuardGameplay(() => HudOnly(() => _hud?.ForgetSlot(slot, Server.EngineTime))));
         RegisterListener<Listeners.OnServerPreWorldUpdate>(BeforeWorldUpdate);
         _reload = new(raw => _equipment?.OwnsReloadTransferWeapon(raw) == true, InfectionReloadCss.IsolatedTrace());
@@ -122,6 +149,8 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
         RegisterListener<Listeners.OnMapEnd>(() =>
         {
             _world.MapEnded();
+            _mapPreparation.Clear();
+            _preparation = null;
             _c4Map.Clear();
             _hudPreview = null;
             _wallPreview.ForgetMap();
@@ -225,7 +254,8 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
         var result = InfectionModePolicy.Validate(request, context.GetCurrentMap(), Config.Tuning);
         if (!result.Success) return result;
         if (!Config.TerritoryTuning.IsValid || !Config.AddonsValid) return GameModeResult.Fail("生化领地或补给配置无效。");
-        InfectionEquipmentCss.VerifyAmmoMode();
+        // Core checks readiness before stopping the waiting mode. Deathmatch still owns reserve ammo here.
+        InfectionEquipmentCss.VerifyAmmoMode(CaorenCupCoreAccess.TryGet()?.GameModes.RunningWaitingMode?.Id);
         _settings.Validate();
         InfectionNative.CheckSpawns();
         return result;
@@ -236,6 +266,8 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
         // Core has applied the common and Infection presets. The provider still verifies
         // its required gameplay invariants before the first live round.
         if (!CanRunGameplay) return GameModeResult.Fail("当前地图尚未模拟，不能启动生化热身。");
+        // The waiting mode has now stopped. Reject any remaining override before applying infection settings.
+        InfectionEquipmentCss.VerifyAmmoMode();
         _context = context;
         _c4Map.EnsurePrepared(context.GetCurrentMap(), Server.GameDirectory, ModuleDirectory, OperatingSystem.IsLinux());
         _settings.Apply();
@@ -259,12 +291,12 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
         var tuning = Config.Tuning;
         _native = new(tuning);
         _territory = new(ModuleDirectory, Config.TerritoryTuning,
-            (message, ex) => Logger.LogWarning(ex, "{Tag} {InfectionTerritory}", CaorenCupChat.Tag, message));
+            (message, ex) => Logger.LogWarning(ex, "{Tag} {InfectionTerritory}", CaorenCupChat.Tag, message), _mapPreparation);
         _events?.RequireClean();
         var events = _events = new(LiveSide, _c4Map, Logger);
         try
         {
-            InfectionTerritoryEngine.VerifyMap(ModuleDirectory, map);
+            _mapPreparation.Bind(ModuleDirectory, map);
             events.VerifyMapSites();
         }
         catch (Exception ex)
@@ -306,7 +338,20 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
                 _reload?.PlayerExited(raw);
                 equipment.Policy.Leave(raw);
             },
-            EffectiveKill = equipment.Policy.EffectiveKill
+            Assigned = () => CaorenCup.Contracts.MatchJournal.Record("infection", "", "分队完成", 0),
+            Converted = (victim, killer) =>
+            {
+                if (InfectionNative.Controller(victim) is { } target)
+                    CaorenCup.Contracts.MatchJournal.Record("infection", target.SteamID.ToString(), "被感染", 1);
+                if (killer is uint raw && InfectionNative.Controller(raw) is { } actor)
+                    CaorenCup.Contracts.MatchJournal.Record("infection", actor.SteamID.ToString(), "感染", 1);
+            },
+            EffectiveKill = raw =>
+            {
+                equipment.Policy.EffectiveKill(raw);
+                if (InfectionNative.Controller(raw) is { } player)
+                    CaorenCup.Contracts.MatchJournal.Record("infection", player.SteamID.ToString(), "有效击杀", 1);
+            }
         };
         _runtime.Start();
         return GameModeResult.Ok("生化领地首测已就绪，至少 3 名真人选队后显示首回合指引。");
@@ -445,10 +490,12 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     {
         if (_unloading || _inStopWork) return;
         double now = Server.EngineTime;
-        HudOnly(() => _wallPreview.Expire(now, _context is null));
+        try { _wallPreview.Expire(now, _context is null); }
+        catch (Exception ex) { ReportHudFailure(ex); }
         if (_runtime is not { Active: true } runtime)
         {
-            HudOnly(() => RefreshIdleHud(now));
+            try { RefreshIdleHud(now); }
+            catch (Exception ex) { ReportHudFailure(ex); }
             return;
         }
         if (_checkC4)
@@ -463,7 +510,8 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
             _equipment?.Pulse();
         }
         _events?.AfterPulse(runtime.Round, now);
-        HudOnly(() => RefreshHud(runtime, now));
+        try { RefreshHud(runtime, now); }
+        catch (Exception ex) { ReportHudFailure(ex); }
     }
 
     private void PulsePendingStop(PendingStop pending, double now)
@@ -509,7 +557,8 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
             hud.StartRound(now);
             _hudRound = round.Value.Identity;
         }
-        var players = new List<InfectionHudPlayer>();
+        var players = _hudPlayers;
+        players.Clear();
         foreach (var player in Utilities.GetPlayers())
         {
             if (!InfectionNative.IsHuman(player) || player.Connected != PlayerConnectedState.Connected) continue;
@@ -665,12 +714,14 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     private void HudOnly(Action update)
     {
         try { update(); }
-        catch (Exception ex)
-        {
-            if (_warnedHudRead) return;
-            _warnedHudRead = true;
-            Logger.LogWarning(ex, "{Tag} 生化 HUD 状态读取或更新失败", CaorenCupChat.Tag);
-        }
+        catch (Exception ex) { ReportHudFailure(ex); }
+    }
+
+    private void ReportHudFailure(Exception ex)
+    {
+        if (_warnedHudRead) return;
+        _warnedHudRead = true;
+        Logger.LogWarning(ex, "{Tag} 生化 HUD 状态读取或更新失败", CaorenCupChat.Tag);
     }
 
     private void CheckProtectionInput(CCSPlayerController? player, PlayerButtons input)

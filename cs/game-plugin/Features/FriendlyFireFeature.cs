@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -25,6 +26,8 @@ public class FriendlyFireFeature : ICaorenFeature
         plugin.AddCommand("css_ffire", "设置友伤: css_ffire <t/ct/all/0> <倍率> <1/0是否允许击杀>", OnCommandFfire);
 
         // 核心伤害拦截钩子
+        new WarmupPlan([], typeof(FriendlyFireFeature)).LimitTo(typeof(FriendlyFireFeature),
+            nameof(OnTakeDamagePre), nameof(OnTakeDamagePreCore)).PrepareImmediately();
         plugin.RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnTakeDamagePre);
     }
 

@@ -24,7 +24,7 @@ namespace CaorenCupPlugin;
 public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchAdministration
 {
     public override string ModuleName => "CaorenCup Command Center Bridge";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
 
@@ -158,12 +158,14 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         AddCommand("css_ccsnapshot", "手动向草人杯指挥台推送一次战绩快照", OnSnapshotCommand);
         AddCommand("css_notice", "向草人杯玩家发送醒目提示。用法：/notice all|undercover|und|detective|det|task|nor [内容]", OnNoticeCommand);
         AddCommand("css_lobbyreminder", "控制大厅验证提醒。用法：/lobbyreminder 0|1|2", OnLobbyReminderCommand);
+        LoadJournal();
         RegisterEventHandler<EventRoundStart>(CaptureLocalMatchAtRoundStart, HookMode.Pre);
         RegisterListener<Listeners.OnTick>(OnTick);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         RegisterListener<Listeners.OnMapEnd>(StopDemoRecordingIfNeeded);
         RegisterEventHandler<EventCsWinPanelMatch>((_, _) =>
         {
+            if (_journal!=null) Observe(()=>EndHistory(true));
             StopDemoRecordingIfNeeded();
             return HookResult.Continue;
         });
@@ -213,6 +215,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             var mode = CaorenCupCoreAccess.TryGet()?.GameModes.State;
             if (_demoRecording && (mode?.Lifecycle != GameModeLifecycleState.Live || mode.MatchId != _demoAttemptedMatchId))
                 StopDemoRecording();
+            if (_journal!=null) Observe(()=>WatchHistory(mode));
             ShowLobbyEntryReminders();
             TickBindingAdmission();
         }, TimerFlags.REPEAT));
@@ -236,6 +239,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     public override void Unload(bool hotReload)
     {
+        UnloadJournal();
         SkinAccountDirectory.Clear(ReadSkinAccount);
         RandomSkillKeyDirectory.Clear(this);
         _skinAccounts = null;
@@ -630,6 +634,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        if (_journal!=null) Observe(StartHistory);
         var startedDuringLocalMatch = _roundStartedDuringLocalMatch;
         _roundStartedDuringLocalMatch = false;
         if (!ShouldPublishMatchTelemetry() || startedDuringLocalMatch) return HookResult.Continue;
@@ -651,7 +656,10 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
-        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        bool carnival = InChaosCarnival();
+        if (_game != null) Observe(() => HistoryDeath(@event, carnival));
+        if (carnival) return HookResult.Continue;
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         var assister = @event.Assister;
@@ -777,7 +785,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
     {
-        if (InChaosCarnival() || !ShouldPublishMatchTelemetry()) return HookResult.Continue;
+        if (InChaosCarnival()) return HookResult.Continue;
+        if (_game != null) Observe(() => HistoryDamage(@event));
+        if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var victim = @event.Userid;
         var attacker = @event.Attacker;
         if (!IsRealPlayer(victim) || !IsRealPlayer(attacker)) return HookResult.Continue;
@@ -848,6 +858,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     [GameEventHandler]
     public HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
+        if (_game!=null) Observe(()=>CloseHistoryRound(@event));
         if (!ShouldPublishMatchTelemetry()) return HookResult.Continue;
         var winner = TeamName(@event.Winner);
         if (ObserveAuthoritativeRoundEnd(winner)) return HookResult.Continue;
@@ -1163,6 +1174,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _demoAttemptedTimeline = mode.RoundTimeline;
         if (ConVar<bool>.Find("tv_enable")?.Value != true)
         {
+            if (_game != null) _game.Recording = "none";
             Logger.LogWarning("Cannot start the Gamemode demo: GOTV must be enabled before loading the map (tv_enable 1).");
             return;
         }
@@ -1173,7 +1185,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     {
         var safeMode = new string(modeId.Where(char.IsLetterOrDigit).ToArray());
         if (safeMode.Length == 0) safeMode = "unknown";
-        var matchPart = new string(matchId.Where(char.IsAsciiLetterOrDigit).Take(16).ToArray());
+        var matchPart = _journal != null && Guid.TryParse(matchId,out var journalId)
+            ? journalId.ToString("D")
+            : new string(matchId.Where(char.IsAsciiLetterOrDigit).Take(16).ToArray());
         var fileName = $"caorencup_{DateTime.Now:yyyyMMdd_HHmmss}_{safeMode}_{matchPart}_part{part:D2}";
         try
         {
@@ -1181,12 +1195,14 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            if (_game != null) _game.Recording = "failed";
             Logger.LogError(ex, "Cannot create the Gamemode demo directory.");
             return;
         }
         var recordName = $"demos/caorencup/{fileName}";
         Server.ExecuteCommand($"tv_record {recordName}");
         _demoRecording = true;
+        if (_game != null) _game.Recording = "recording";
         _demoRecordingName = recordName;
         Logger.LogInformation("Requested GOTV demo recording: {DemoName}", recordName);
     }

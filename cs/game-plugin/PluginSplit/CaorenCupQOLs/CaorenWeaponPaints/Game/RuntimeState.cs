@@ -3,7 +3,6 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using CounterStrikeSharp.API.Modules.Utils;
-using Newtonsoft.Json.Linq;
 
 namespace CaorenCup.WeaponPaints;
 
@@ -18,7 +17,6 @@ public partial class CaorenWeaponPaintsPlugin
     internal static readonly ConcurrentDictionary<int, ConcurrentDictionary<CsTeam, ushort>> GPlayersPin = new();
     internal static readonly ConcurrentDictionary<int, (string? CT, string? T)> GPlayersAgent = new();
     internal static readonly ConcurrentDictionary<int, ConcurrentDictionary<CsTeam, ConcurrentDictionary<int, WeaponInfo>>> GPlayerWeaponsInfo = new();
-    internal static List<JObject> SkinsList { get; private set; } = [];
 
     private static MemoryFunctionVoid<nint, string, float>? _attributeSetter;
     private static MemoryFunctionVoid<nint, string, float> CAttributeListSetOrAddAttributeValueByName =>
@@ -55,11 +53,6 @@ public partial class CaorenWeaponPaintsPlugin
     {
         Instance = instance;
         _config = config;
-    }
-
-    internal static void SetSkinMetadata(List<JObject> skins)
-    {
-        SkinsList = skins;
     }
 
     internal static void ClearRuntimeState()

@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -24,6 +25,10 @@ public class DamageFeature : ICaorenFeature
 
         // 注册整合型指令
         plugin.AddCommand("css_dmg", "伤害控制: css_dmg <t/ct/all/0> <倍率/-> <上限Cap> <时间窗口秒>", OnCommandDmg);
+
+        // The damage listener and its generated delegate run even with the feature disabled.
+        new WarmupPlan([], typeof(DamageFeature)).LimitTo(typeof(DamageFeature),
+            nameof(OnPlayerTakeDamagePre), nameof(OnPlayerTakeDamagePreCore), nameof(OnPlayerHurt)).PrepareImmediately();
 
         // 拦截基础伤害 (处理易伤与防猝死)
         plugin.RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnPlayerTakeDamagePre);

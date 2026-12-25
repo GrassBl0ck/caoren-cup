@@ -18,17 +18,40 @@ public sealed class LocalCatalogSnapshot
 
     private readonly IReadOnlyDictionary<CatalogCategory, IReadOnlyList<CatalogItem>> _items;
 
+    private readonly Dictionary<(int Weapon, int Paint), bool> _legacyModels = new();
+    private readonly Dictionary<int, List<int>> _paintsByWeapon = new();
+
     private LocalCatalogSnapshot(
         IReadOnlyDictionary<CatalogCategory, IReadOnlyList<CatalogItem>> items,
         IReadOnlyList<JObject> legacySkinMetadata)
     {
         _items = items;
         LegacySkinMetadata = legacySkinMetadata;
+        foreach (var skin in legacySkinMetadata)
+        {
+            if (!int.TryParse(skin["weapon_defindex"]?.ToString(), out var weapon)) continue;
+            var validPaint = int.TryParse(skin["paint"]?.ToString(), out var paint);
+            if (!_paintsByWeapon.TryGetValue(weapon, out var paints))
+            {
+                paints = [];
+                _paintsByWeapon.Add(weapon, paints);
+            }
+            // Random selection keeps duplicate rows; model lookup uses the first match.
+            paints.Add(paint);
+            if (validPaint)
+                _legacyModels.TryAdd((weapon, paint), skin.Value<bool>("legacy_model"));
+        }
     }
 
     public IReadOnlyList<CatalogItem> this[CatalogCategory category] => _items[category];
     public IEnumerable<CatalogItem> AllItems => _items.Values.SelectMany(items => items);
     public IReadOnlyList<JObject> LegacySkinMetadata { get; }
+
+    public bool IsLegacyModel(int weapon, int paint) =>
+        _legacyModels.GetValueOrDefault((weapon, paint), true);
+
+    public int RandomPaint(int weapon) =>
+        _paintsByWeapon.TryGetValue(weapon, out var paints) ? paints[Random.Shared.Next(paints.Count)] : 0;
 
     public static LocalCatalogSnapshot Load(string dataRoot)
     {

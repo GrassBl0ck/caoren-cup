@@ -6,6 +6,18 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class InfectionModeTests
 {
+    [Theory]
+    [InlineData("deathmatch", 2, true)]
+    [InlineData("deathmatch", 1, false)]
+    [InlineData("deathmatch", null, false)]
+    [InlineData("warmup", 2, false)]
+    [InlineData(null, 2, false)]
+    [InlineData(null, 0, true)]
+    public void Reserve_ammo_is_allowed_only_during_deathmatch_preflight(string? waitingMode, int? ammo, bool allowed)
+    {
+        Assert.Equal(allowed, InfectionEquipmentCss.AmmoModeAllowed(ammo, waitingMode));
+    }
+
     [Fact]
     public void Five_minute_deadline_is_measured_from_round_start_not_mode_start()
     {

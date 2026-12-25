@@ -109,7 +109,7 @@ public sealed class DuelPluginSourceStructureTests
         Assert.DoesNotContain("weapon.Remove()", source);
         Assert.Contains("QueuePreferredDuelWeapon(player, plan.Rule, callback)", source);
         Assert.Contains("AddTimer(0.2f", source);
-        Assert.Contains("FindDuelPlayer(plan.SteamId)", source);
+        Assert.Contains("Utilities.GetPlayerFromSlot(callback.Slot)", source);
         Assert.Contains("new DuelPreferredWeaponSelection()", source);
         Assert.Contains("CanApplyDuelLoadoutContinuation(player, callback)", source);
         Assert.DoesNotContain("AddTimer(0.1f", source);
@@ -418,6 +418,19 @@ public sealed class DuelPluginSourceStructureTests
             modifiers: null);
         Assert.NotNull(constructor);
         return Assert.IsType<DuelServerCvarScope>(constructor!.Invoke([read, execute]));
+    }
+
+    [Fact]
+    public void Connectivity_is_refreshed_before_resume_not_by_the_recurring_team_check()
+    {
+        var source = ReadPluginSource();
+        var timer = SliceSource(source, "private void StartDuelSafetyTimer(", "private void RegisterDuelWeaponCommands(");
+        Assert.DoesNotContain("EvaluateGameManagedConnectivity()", timer);
+        Assert.Contains("EnforceTeamAssignments()", timer);
+        var resume = SliceSource(source, "private void ResumeGameManagedDuel(", "private void EvaluateGameManagedConnectivity(");
+        Assert.Contains("EvaluateGameManagedConnectivity();", resume);
+        Assert.True(resume.IndexOf("EvaluateGameManagedConnectivity();", StringComparison.Ordinal)
+            < resume.IndexOf("_duelSession.TryResume(", StringComparison.Ordinal));
     }
 
     private static string ReadPluginSource()

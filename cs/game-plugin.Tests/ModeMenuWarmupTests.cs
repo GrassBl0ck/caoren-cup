@@ -111,7 +111,8 @@ public sealed class ModeMenuWarmupTests
 
     [Theory]
     [InlineData("ability", "formal", 6)]
-    [InlineData("random", "formal", 6)]
+    [InlineData("random", "formal", 7)]
+    [InlineData("chaos", "formal", 6)]
     [InlineData("rush", "formal", 4)]
     [InlineData("competitive", "formal", 4)]
     [InlineData("duel", "formal", 4)]

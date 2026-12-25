@@ -169,7 +169,8 @@ final class RoundEvents implements Listener {
         player.setCompassTarget(base.spawn(plugin.world()));
         var gear = supplies.equipment(player);
         gear.applyDeaths(plugin.match().deaths(player.getUniqueId()));
-        gear.equip(inv, supplies.wool(player));
+        if (plugin.retro()) gear.equipArmor(inv, supplies.wool(player));
+        else gear.equip(inv, supplies.wool(player));
         upgrades.applyEquipment(player);
         visibility.attach(player);
         inv.setHeldItemSlot(slot == 0 ? 1 : 0);
@@ -244,7 +245,7 @@ final class RoundEvents implements Listener {
         lastWarning = -1;
         erosion.reset();
         visibility.start();
-        upgrades.start();
+        if (!plugin.retro()) upgrades.start();
         supplies.start();
         syncBeds();
         for (Player player : players) {
@@ -291,7 +292,7 @@ final class RoundEvents implements Listener {
         if (plugin.match().phase() != PLAYING) return;
         erosion.tick(timeline.progressTicks());
         supplies.tick();
-        upgrades.tick();
+        if (!plugin.retro()) upgrades.tick();
         utilities.tick();
         visibility.update();
         plugin.cosmetics().update();
@@ -300,7 +301,7 @@ final class RoundEvents implements Listener {
             UUID id = player.getUniqueId();
             var member = plugin.match().participant(id);
             if (member.state() == ALIVE && countdowns.containsKey(id)) spawn(player);
-            if (member.state() == ALIVE && player.getItemOnCursor().isEmpty()) {
+            if (!plugin.retro() && member.state() == ALIVE && player.getItemOnCursor().isEmpty()) {
                 Loadout.ensureSword(player.getInventory());
             }
             if (member.state() == RESPAWNING) {
@@ -344,9 +345,17 @@ final class RoundEvents implements Listener {
         return !protectedSite(block);
     }
 
+    boolean canRescue(Block block) {
+        return block.getWorld() == plugin.world() && erosion.buildable(block.getLocation())
+                && block.getY() >= plugin.map().buildMin() - 1 && block.getY() <= plugin.map().buildMax()
+                && !protectedSite(block);
+    }
+
     private boolean protectedSite(Block block) {
         for (var base : plugin.map().bases()) {
-            if (base.shop().covers(block) || base.upgrade().covers(block) || base.forge().covers(block)) return true;
+            if (base.shop().covers(block) || (!plugin.retro() && base.upgrade().covers(block)) || base.forge().covers(block)) return true;
+            if (plugin.retro() && (base.forge().covers(block.getRelative(0, 1, 0))
+                    || base.shop().covers(block.getRelative(0, 1, 0)))) return true;
             Location spawn = base.spawn(plugin.world());
             if (Math.abs(block.getX() - spawn.getBlockX()) <= 2 && Math.abs(block.getZ() - spawn.getBlockZ()) <= 2
                     && block.getY() >= spawn.getBlockY() - 1 && block.getY() <= spawn.getBlockY() + 2) return true;
@@ -396,6 +405,14 @@ final class RoundEvents implements Listener {
         victim.setItemOnCursor(null);
         for (var stack : stacks) {
             if (stack == null || stack.isEmpty()) continue;
+            if (plugin.retro()) {
+                Material type = stack.getType();
+                if (victim.getY() >= plugin.map().buildMin() && (type == Material.COPPER_INGOT
+                        || type == Material.IRON_INGOT || type == Material.GOLD_INGOT)) {
+                    victim.getWorld().dropItemNaturally(victim.getLocation(), stack.clone());
+                }
+                continue;
+            }
             switch (stack.getType()) {
                 case IRON_INGOT, GOLD_INGOT, DIAMOND, EMERALD -> {
                     if (killer == null || !plugin.active(killer) || killer.getWorld() != victim.getWorld()
@@ -524,19 +541,21 @@ final class RoundEvents implements Listener {
         if (!plugin.active(player)) return;
         Block block = event.getBlock();
         if (alive(player) && placed.remove(block)) {
+            if (plugin.retro() && block.getType() == Material.COBWEB) event.setDropItems(false);
             plugin.match().add(player.getUniqueId(), BedWarsMatch.Metric.MINE, 1);
             return;
         }
         event.setCancelled(true);
         if (!alive(player)) return;
         if (!(block.getBlockData() instanceof Bed)) {
-            if (escapeRoute(player, block)) {
+            if (!utilities.temporary(block) && escapeRoute(player, block)) {
                 event.setDropItems(false);
                 event.setExpToDrop(0);
                 block.setType(Material.AIR, false);
             }
             return;
         }
+        if (plugin.retro() && boxOccludes(player, block)) return;
         for (var base : plugin.map().bases()) {
             if (base.owns(block) && plugin.match().breakBed(player.getUniqueId(), base.team())) {
                 syncBeds();
@@ -546,6 +565,25 @@ final class RoundEvents implements Listener {
                 return;
             }
         }
+    }
+
+    // A chest has a smaller selection box than a full cube. Only bed breaking
+    // uses full voxels; arrows, pearls and opening the chest remain vanilla.
+    private boolean boxOccludes(Player player, Block bed) {
+        Location eye = player.getEyeLocation();
+        Vector start = eye.toVector();
+        Vector ray = eye.getDirection();
+        var hit = org.bukkit.util.BoundingBox.of(bed).rayTrace(start, ray, 8);
+        if (hit == null) return true;
+        double distance = hit.getHitPosition().distance(start);
+        var blocks = new org.bukkit.util.BlockIterator(player, (int) Math.ceil(distance) + 1);
+        while (blocks.hasNext()) {
+            Block block = blocks.next();
+            if (block.equals(bed)) break;
+            if ((block.getType() == Material.CHEST || block.getType() == Material.ENDER_CHEST)
+                    && org.bukkit.util.BoundingBox.of(block).rayTrace(start, ray, distance) != null) return true;
+        }
+        return false;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -571,6 +609,7 @@ final class RoundEvents implements Listener {
         }
         if (!event.getAction().isRightClick()) return;
         Block block = event.getClickedBlock();
+        if (plugin.retro() && (block.getType() == Material.CHEST || block.getType() == Material.ENDER_CHEST)) return;
         // Deny vanilla container, bed and workstation actions without blocking
         // right-click item use (including placing wool against protected terrain).
         if (block.getType().isInteractable() || block.getBlockData() instanceof Bed) {

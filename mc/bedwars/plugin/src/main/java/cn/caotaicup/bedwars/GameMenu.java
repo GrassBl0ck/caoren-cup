@@ -38,7 +38,7 @@ final class GameMenu implements Listener {
     private static final int CONFIRM = 49;
     private static final int LEAVE = 45;
     private static final int CONFIRM_LEAVE = 50;
-    private enum View { GAME, TEAMS, STOP_MATCH, LEAVE_MATCH, MAPS, VOTE, TIME }
+    private enum View { GAME, TEAMS, STOP_MATCH, LEAVE_MATCH, MAPS, VOTE, TIME, RATES }
     private final BedWarsPlugin plugin;
 
     private static final class Page implements InventoryHolder {
@@ -56,6 +56,7 @@ final class GameMenu implements Listener {
                 case TEAMS -> "选择队伍";
                 case MAPS -> "选择地图与队数";
                 case VOTE -> "地图投票 · 可改票";
+                case RATES -> "资源间隔 · 每个资源所需秒数";
                 case TIME -> "阶段时间与跳转";
                 case STOP_MATCH -> "确认中止本局？";
                 case LEAVE_MATCH -> "返回大厅将失去本局资格";
@@ -149,7 +150,23 @@ final class GameMenu implements Listener {
         var game = plugin.match();
         var page = new Page(game, view);
         var member = game.participant(player.getUniqueId());
-        if (view == View.TIME && player.hasPermission(ADMIN)) {
+        if (view == View.RATES && plugin.retro() && player.hasPermission(ADMIN)) {
+            for (var resource : RetroEconomy.Resource.values()) {
+                int start = 9 + resource.ordinal() * 9;
+                double seconds = plugin.economy.interval(resource) / 20.0;
+                page.inventory.setItem(start, icon(switch (resource) {
+                    case COPPER -> Material.COPPER_INGOT;
+                    case SILVER -> Material.IRON_INGOT;
+                    case GOLD -> Material.GOLD_INGOT;
+                }, resource.label + " · " + seconds + " 秒 / 个"));
+                for (int i = 0; i < RATE_STEPS.length; i++) {
+                    int delta = RATE_STEPS[i];
+                    page.inventory.setItem(start + 2 + i, icon(delta == 0 ? Material.CLOCK :
+                            delta < 0 ? Material.LIME_DYE : Material.RED_DYE,
+                            delta == 0 ? "恢复默认" : "间隔 " + (delta > 0 ? "+" : "") + delta / 20.0 + " 秒"));
+                }
+            }
+        } else if (view == View.TIME && player.hasPermission(ADMIN)) {
             var clock = game.timeline();
             for (int i = clock.stage(); i < Timeline.ENDS.size(); i++) {
                 int end = Timeline.ENDS.get(i);
@@ -159,6 +176,9 @@ final class GameMenu implements Listener {
             page.inventory.setItem(31, icon(Material.SUNFLOWER, "重置当前阶段 · 剩余 " + clock.remaining() + " 秒"));
             page.inventory.setItem(33, icon(Material.LIME_DYE, "剩余时间 +10 秒"));
         } else if (view == View.MAPS && player.hasPermission(ADMIN)) {
+            plugin.alternative().ifPresent(other -> page.inventory.setItem(51,
+                    icon(other.retro() ? Material.COPPER_BLOCK : Material.DIAMOND_BLOCK,
+                            "切换到" + (other.retro() ? "复古" : "经典") + " · " + other.id() + " · 重置选队和准备")));
             var maps = plugin.maps();
             PRESETS.forEach((slot, count) -> {
                 var options = plugin.rotation().compatible(count);
@@ -206,7 +226,7 @@ final class GameMenu implements Listener {
             }
             if (player.hasPermission(ADMIN)) {
                 page.inventory.setItem(START, icon(Material.CLOCK, "直接开始"));
-                page.inventory.setItem(52, icon(Material.MAP, "地图与队数预设 · " + plugin.map().id()));
+                page.inventory.setItem(52, icon(Material.MAP, "模式、地图与队数预设 · " + plugin.map().id()));
             }
         } else if (game.phase() == PLAYING) {
             page.inventory.setItem(22, icon(Material.COMPASS,
@@ -219,8 +239,10 @@ final class GameMenu implements Listener {
             page.inventory.setItem(STOP, icon(Material.CLOCK, "提前结束结算"));
         }
         if (view == View.GAME) {
+            if (plugin.retro() && player.hasPermission(ADMIN) && game.phase() != ENDED)
+                page.inventory.setItem(42, icon(Material.COPPER_INGOT, "调整铜银金基础产速"));
             page.inventory.setItem(LEAVE, icon(Material.OAK_DOOR, "返回大厅"));
-            page.inventory.setItem(51, icon(Material.FIREWORK_STAR, "装扮"));
+            if (!plugin.retro()) page.inventory.setItem(51, icon(Material.FIREWORK_STAR, "装扮"));
             page.inventory.setItem(50, icon(Material.BOOK, "战绩与排行"));
             page.inventory.setItem(47, icon(Material.PAPER, plugin.teamChannel(player) ? "聊天 · 团队" : "聊天 · 全局"));
             if (player.hasPermission(ADMIN)) page.inventory.setItem(53, icon(Material.COMMAND_BLOCK, "对局管理"));
@@ -278,6 +300,7 @@ final class GameMenu implements Listener {
         if (!(event.getWhoClicked() instanceof Player player) || !plugin.active(player)
                 || !event.isLeftClick() || event.getCurrentItem() == null || !plugin.ready()) return;
         int slot = event.getRawSlot();
+        if (slot < 0 || slot >= page.inventory.getSize()) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!plugin.active(player) || !plugin.ready() || player.getOpenInventory().getTopInventory() != page.inventory
                     || !page.match.equals(plugin.match().id()) || page.phase != plugin.match().phase()) return;
@@ -285,9 +308,24 @@ final class GameMenu implements Listener {
         });
     }
 
+    private static final int[] RATE_STEPS = {-200, -20, -1, 0, 1, 20, 200};
+
     private void handle(Player player, int slot, Page page) {
         var game = plugin.match();
         player.closeInventory();
+        if (plugin.retro() && player.hasPermission(ADMIN) && game.phase() != ENDED
+                && (page.view == View.RATES || page.view == View.GAME && slot == 42)) {
+            if (page.view == View.RATES && slot >= 9 && slot < 36 && slot % 9 >= 2) {
+                var resource = RetroEconomy.Resource.values()[slot / 9 - 1];
+                int before = plugin.economy.interval(resource);
+                int after = plugin.economy.adjust(resource, RATE_STEPS[slot % 9 - 2]);
+                if (after != before) plugin.announce(resource.label + "基础间隔 " + before / 20.0
+                        + " → " + after / 20.0 + " 秒 / 个，立即生效");
+                else Messages.tell(player, "间隔未变化");
+            }
+            open(player, View.RATES);
+            return;
+        }
         if (page.view == View.TIME) {
             if (!player.hasPermission(ADMIN) || game.phase() != PLAYING) return;
             Timeline timeline = game.timeline();
@@ -308,6 +346,10 @@ final class GameMenu implements Listener {
         }
         if (page.view == View.MAPS) {
             if (!player.hasPermission(ADMIN)) return;
+            if (slot == 51) {
+                plugin.alternative().ifPresent(next -> plugin.select(player, next));
+                return;
+            }
             Integer count = PRESETS.get(slot);
             if (count != null) {
                 if (plugin.map().bases().size() == count) {

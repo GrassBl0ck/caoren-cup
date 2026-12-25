@@ -152,7 +152,9 @@ public sealed partial class CaorenCupRandomPlugin
                 _match.Level(Id(player), RandomCatalog.KnifeAccel) == 0) return;
             var prior = _knifeBoost.GetValueOrDefault(handle);
             var now = Server.CurrentTime;
-            _knifeBoost[handle] = (now + 3, now < prior.Until ? Math.Min(5, prior.Stacks + 1) : 1);
+            var updated = (now + 3, now < prior.Until ? Math.Min(5, prior.Stacks + 1) : 1);
+            _knifeBoost[handle] = updated;
+            if (prior != updated) RecordCardFact(Id(player), RandomCatalog.KnifeAccel, "knifeBoosts");
         });
     }
 

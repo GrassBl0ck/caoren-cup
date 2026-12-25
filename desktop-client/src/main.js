@@ -52,6 +52,7 @@ const roomEndpoints = new Map([
   ['setQuickPlay', ['/api/player-center/desktop-room/quick-play', 'POST']],
   ['announcement', ['/api/lobby-announcement', 'GET']],
   ['history', ['/api/player-center/match/archive', 'GET']],
+  ['records', ['/api/player-center/match/records', 'POST']],
   ['installer', ['/api/public/desktop-installer', 'GET']],
 ]);
 const archiveIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -109,6 +110,7 @@ function requireTrustedIpc(event) {
 function registerDesktopIpc() {
   const demoDownloads = new DemoDownloads({
     reveal: saved => shell.showItemInFolder(saved),
+    library: path.join(app.getPath('userData'), 'recording-library.json'),
     isFile: saved => fs.statSync(saved, { throwIfNoEntry: false })?.isFile() === true,
   });
   const attention = new MatchAttention(
@@ -269,6 +271,13 @@ function registerDesktopIpc() {
       ? ['/api/player-center/match/archive/' + payload.matchId, 'GET'] : roomEndpoints.get(name);
     if (!route) throw new Error('ROOM_OPERATION_NOT_ALLOWED');
     const result = await roomRequest(event.sender.session, route, payload);
+    if (name === 'records' && result.body?.success) {
+      const {items,match,me,video} = result.body;
+      for (const item of items || [{id:match?.id,me,video}]) {
+        if (item.me && item.video && archiveIdPattern.test(item.id))
+          item.video.local = demoDownloads.localFiles(commandCenterUrl,item.id);
+      }
+    }
     if (name === 'setQuickPlay') void watching.get(event.sender)?.();
     return result;
   });

@@ -205,7 +205,14 @@ function seatCard(player, self, warmup) {
   seat.className = 'seat';
   seat.classList.toggle('seat-self', self);
   const currentSeat = self && steam?.ok && room.selectedSteamId === steam.steamId;
-  seat.append(playerAvatar(currentSeat ? avatarSource(room.profile, steam.avatarSrc) : avatarSource(player)));
+  const portrait = playerAvatar(currentSeat ? avatarSource(room.profile, steam.avatarSrc) : avatarSource(player));
+  if (player.playerId && account) {
+    portrait.tabIndex = 0;
+    portrait.title = '查看个人统计';
+    portrait.onclick = () => window.CupRecords?.profile(player.playerId);
+    portrait.onkeydown = e => { if (e.key === 'Enter') portrait.click(); };
+  }
+  seat.append(portrait);
   const identity = textElement('div', '', 'seat-name');
   const displayName = textElement('strong', name);
   displayName.title = name;
@@ -400,6 +407,7 @@ function render() {
   setVisible('skins', !!account);
   byId('account').textContent = account ? '账户资料' : '登录或注册';
   setVisible('history', !!account);
+  window.CupRecords?.session(account?.identityId, steam?.steamId, waiting || !inRoom);
   setVisible('join-player', entryRole !== 'host' && !!waiting && !me && activeSteamBound);
   setVisible('join-host', room?.canHost && !room?.hosting && activeSteamBound);
   setVisible('host-view', room?.canHost);
@@ -1124,6 +1132,7 @@ const demoTransfers = new Map();
 let historyRequest = 0;
 byId('history-close').onclick = () => byId('history-dialog').close();
 function clearHistoryView() {
+  window.CupRecords?.session();
   historyRequest++;
   demoTransfers.clear();
   historyMatches.replaceChildren();

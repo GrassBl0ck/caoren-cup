@@ -1,13 +1,24 @@
 const path = require('node:path');
+const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
 
 class DemoDownloads {
-  constructor({ reveal, isFile, startTimeoutMs = 30_000 }) {
+  constructor({ reveal, isFile, library, startTimeoutMs = 30_000 }) {
     this.reveal = reveal;
     this.isFile = isFile;
     this.startTimeoutMs = startTimeoutMs;
     this.active = new WeakMap();
     this.completed = new Map();
+    this.library = library;
+    if (library && fs.existsSync(library)) {
+      try {
+        const entries = JSON.parse(fs.readFileSync(library, 'utf8'));
+        for (const entry of entries.slice(-100)) {
+          if (typeof entry.url === 'string' && path.isAbsolute(entry.saved) && /\.dem$/i.test(entry.saved))
+            this.completed.set(randomUUID(), entry);
+        }
+      } catch { /* Invalid local metadata never blocks the lobby. */ }
+    }
   }
 
   download(contents, url, filename) {
@@ -47,8 +58,11 @@ class DemoDownloads {
             return;
           }
           const id = randomUUID();
-          this.completed.set(id, saved);
+          for (const [oldId, entry] of this.completed)
+            if (entry.url === url || entry.saved === saved) this.completed.delete(oldId);
+          this.completed.set(id, { url, saved });
           if (this.completed.size > 100) this.completed.delete(this.completed.keys().next().value);
+          this.persist();
           resolve({ status: 'completed', id, filename: path.basename(saved) });
         });
       };
@@ -59,8 +73,28 @@ class DemoDownloads {
     });
   }
 
+  persist() {
+    if (!this.library) return;
+    try {
+      fs.writeFileSync(this.library + '.tmp', JSON.stringify([...this.completed.values()]), {mode:0o600});
+      fs.renameSync(this.library + '.tmp', this.library);
+    } catch { /* A completed download is still available for this session. */ }
+  }
+
+  localFiles(base, matchId) {
+    const prefix = new URL('/api/player-center/match/archive/' + matchId + '/demo/', base).href;
+    const matches = [];
+    for (const [id, { url, saved }] of this.completed) {
+      if (!url.startsWith(prefix)) continue;
+      try {
+        if (this.isFile(saved)) matches.push({id, filename:path.basename(saved), file:decodeURIComponent(url.slice(prefix.length))});
+      } catch { /* Missing drive or unavailable file. */ }
+    }
+    return matches;
+  }
+
   showInFolder(id) {
-    const saved = this.completed.get(id);
+    const saved = this.completed.get(id)?.saved;
     if (!saved || !this.isFile(saved)) return false;
     this.reveal(saved);
     return true;

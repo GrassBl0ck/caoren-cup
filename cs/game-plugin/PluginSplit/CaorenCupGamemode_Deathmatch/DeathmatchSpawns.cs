@@ -1,3 +1,4 @@
+using System.Buffers;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -42,14 +43,31 @@ internal static class DeathmatchSpawns
     }
 
     internal static Landing? Choose(Vector3[] points, int population, List<Occupant> others, Vector3? previous,
-        Func<Vector3, Landing?> validate, Func<Occupant, Vector3, bool> covered)
+        Func<Vector3, Landing?> validate, Func<Occupant, Vector3, bool> covered, Random? random = null)
+    {
+        if (points.Length == 0) return null;
+        var pool = ArrayPool<(float Cost, Vector3 Point)>.Shared;
+        var buffer = pool.Rent(points.Length);
+        try
+        {
+            return ChooseFrom(points, population, others, previous, validate, covered, buffer, random ?? Random.Shared);
+        }
+        finally
+        {
+            pool.Return(buffer);
+        }
+    }
+
+    private static Landing? ChooseFrom(Vector3[] points, int population, List<Occupant> others, Vector3? previous,
+        Func<Vector3, Landing?> validate, Func<Occupant, Vector3, bool> covered,
+        Span<(float Cost, Vector3 Point)> ranked, Random random)
     {
         // With few people, concentrate around a live participant. With eight or more
         // allow the whole map and favor a wider gap to the nearest participant.
         var spread = Math.Clamp(population - 3, 0, 5);
         var near = 600 + spread * 100;
         var far = spread == 5 ? float.PositiveInfinity : 1200 + spread * 500;
-        var ranked = new List<(float Cost, Vector3 Point)>(points.Length);
+        int count = 0;
         foreach (var point in points)
         {
             var closest = float.PositiveInfinity;
@@ -57,25 +75,27 @@ internal static class DeathmatchSpawns
                 closest = Math.Min(closest, Vector3.DistanceSquared(point, other.Position));
             if (closest < MinimumDistance * MinimumDistance) continue;
             var distance = MathF.Sqrt(closest);
-            var cost = Random.Shared.NextSingle() * 360;
+            var cost = random.NextSingle() * 360;
             if (others.Count != 0)
                 cost += 2 * Math.Max(near - distance, 0) + Math.Max(distance - far, 0);
             if (previous is { } last && Vector3.DistanceSquared(point, last) < 240 * 240)
                 cost += 2400;
-            ranked.Add((cost, point));
+            ranked[count++] = (cost, point);
         }
 
+        // The rest of the rented buffer can contain points from another map.
+        ranked = ranked[..count];
         ranked.Sort(static (a, b) => a.Cost.CompareTo(b.Cost));
         // Reserve a few probes outside the preferred band for open yards and blocked corridors.
-        if (ranked.Count > ProbeLimit)
+        if (ranked.Length > ProbeLimit)
             for (var i = ProbeLimit - 6; i < ProbeLimit; i++)
             {
-                var j = Random.Shared.Next(i, ranked.Count);
+                var j = random.Next(i, ranked.Length);
                 (ranked[i], ranked[j]) = (ranked[j], ranked[i]);
             }
 
         Landing? exposed = null;
-        for (var i = 0; i < Math.Min(ProbeLimit, ranked.Count); i++)
+        for (var i = 0; i < Math.Min(ProbeLimit, ranked.Length); i++)
         {
             if (validate(ranked[i].Point) is not { } landing) continue;
             var hidden = true;
@@ -83,9 +103,15 @@ internal static class DeathmatchSpawns
             foreach (var other in others)
             {
                 closest = Math.Min(closest, Vector3.DistanceSquared(landing.Position, other.Position));
-                if (hidden && !covered(other, landing.Position)) hidden = false;
+                if (closest < MinimumDistance * MinimumDistance) break;
             }
             if (closest < MinimumDistance * MinimumDistance) continue;
+            foreach (var other in others)
+            {
+                if (covered(other, landing.Position)) continue;
+                hidden = false;
+                break;
+            }
             if (hidden) return landing;
             if (closest >= 600 * 600) exposed ??= landing;
         }

@@ -93,14 +93,18 @@ public sealed class DuelWeaponStartRegressionTests
     public void Initial_loadout_captures_identity_before_delay_and_validates_before_removing_weapons()
     {
         var source = ReadSource();
-        var start = source.IndexOf("private void ApplyDuelLoadoutsForRound()", StringComparison.Ordinal);
+        var start = source.IndexOf("private void ApplyDuelLoadoutsForRound(", StringComparison.Ordinal);
         var end = source.IndexOf("private void ApplyDuelLoadout(", start, StringComparison.Ordinal);
         var schedule = source[start..end];
         Assert.True(schedule.IndexOf("new DuelLoadoutCallback(", StringComparison.Ordinal) <
                     schedule.IndexOf("AddTimer(0.2f", StringComparison.Ordinal));
         Assert.Contains("player.PlayerPawn.Raw", schedule);
         Assert.Contains("player.EntityHandle.Raw", schedule);
-        var apply = source[end..source.IndexOf("private CCSPlayerController? FindDuelPlayer(", end, StringComparison.Ordinal)];
+        var apply = source[end..source.IndexOf("private void LogAppliedDuelLoadout(", end, StringComparison.Ordinal)];
+        Assert.Contains("Utilities.GetPlayerFromSlot(callback.Slot)", apply);
+        Assert.Contains("CanApplyDuelLoadoutContinuation(player, callback)", apply);
+        Assert.DoesNotContain("Utilities.GetPlayers()", apply);
+        Assert.Contains("Logger.IsEnabled(LogLevel.Debug)", apply);
         Assert.True(apply.IndexOf("CanApplyDuelLoadoutContinuation(player, callback)", StringComparison.Ordinal) <
                     apply.IndexOf("player.RemoveWeapons()", StringComparison.Ordinal));
         var roundEnd = source[source.IndexOf("public HookResult OnRoundEnd(", StringComparison.Ordinal)..];

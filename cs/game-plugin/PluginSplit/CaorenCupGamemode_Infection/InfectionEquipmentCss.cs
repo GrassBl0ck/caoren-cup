@@ -91,9 +91,12 @@ internal sealed partial class InfectionEquipmentCss : IInfectionEquipmentHost
 
     // Never toggle or restore sv_infinite_ammo. A conflicting outside owner prevents play,
     // rather than allowing that setting to refill a T pistol or the loan AK.
-    internal static void VerifyAmmoMode()
+    internal static bool AmmoModeAllowed(int? value, string? waitingModeId) =>
+        value == 0 || (waitingModeId == "deathmatch" && value == 2);
+
+    internal static void VerifyAmmoMode(string? waitingModeId = null)
     {
-        if (ConVar<int>.Find("sv_infinite_ammo")?.Value != 0)
+        if (!AmmoModeAllowed(ConVar<int>.Find("sv_infinite_ammo")?.Value, waitingModeId))
             throw new InvalidOperationException("限弹装备要求服务器原有 sv_infinite_ammo 为 0。");
     }
 

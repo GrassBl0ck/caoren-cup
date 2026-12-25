@@ -72,6 +72,13 @@ public sealed partial class CaorenCupRandomPlugin
         _fireProof.Clear();
     }
 
+    // The effect has already succeeded. These facts must never pay coupons or award kills.
+    private void RecordCardFact(string id, string card, string metric, int amount = 1)
+    {
+        if (!MatchJournal.Enabled || !Capturing || _manualCasts.Contains((id, card))) return;
+        _match.RecordObservedFact(id, card, metric, amount);
+    }
+
     private void StartBattleEvidence()
     {
         _battleStart = Server.CurrentTime;
@@ -79,8 +86,23 @@ public sealed partial class CaorenCupRandomPlugin
         foreach (var player in Utilities.GetPlayers().Where(PlayingHuman))
         {
             ObserveCombatant(player, _battleStart);
-            foreach (var card in _match.Owned(Id(player)))
-                _match.Combat(Id(player), "rounds", card: card.Key);
+            var id = Id(player);
+            foreach (var card in _match.Owned(id))
+            {
+                _match.Combat(id, "rounds", card: card.Key);
+                if (!MatchJournal.Enabled) continue;
+                if (card.Key == RandomCatalog.GrenadeReserve &&
+                    _sentGrenadeLimits.TryGetValue(player.EntityHandle.Raw, out var sent) &&
+                    sent.Total == RandomGrenadeCapacity.ClientLimits(card.Level, 0).Total &&
+                    sent.Total > RandomGrenadeCapacity.DefaultTotal)
+                    RecordCardFact(id, card.Key, "expandedOpenings");
+                if (card.Key == RandomCatalog.Ant && _passives.TryGetValue(id, out var state) &&
+                    state.Pawn == player.PlayerPawn.Raw && state.OriginalSize is float original &&
+                    state.AppliedSize == RandomAttributes.BodyScale(original, 0, ant: true) &&
+                    player.PlayerPawn.Value is { IsValid: true } pawn &&
+                    pawn.CBodyComponent?.SceneNode?.GetSkeletonInstance().Scale == state.AppliedSize)
+                    RecordCardFact(id, card.Key, "smallOpenings");
+            }
         }
         Clutch();
     }

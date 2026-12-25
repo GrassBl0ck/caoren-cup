@@ -10,6 +10,7 @@ public sealed partial class ChaosPlugin
 {
     private readonly MatchBook _book = new();
     private ChaosAwards _awards = new();
+    private int _journalGroup;
 
     private void SubmitChaos(ChaosContext context, int winner)
     {
@@ -42,11 +43,16 @@ public sealed partial class ChaosPlugin
             var lines = round.Players.Values.Select(player => new MatchLine(player.Id, player.Name,
                 ChaosAwards.Logical(player.Team, context.Swapped), player.Kills, player.Deaths,
                 player.Assists, player.Damage, player.Detail(round.Win))).ToArray();
+            if (_rotation.LastRound == 1 || _newGroup && !_swapReveal) _journalGroup = _rotation.LastRound;
             var report = new RoundReport(_rotation.LastRound, winner, $"F{round.Game:00}", context.Pick.Game.Name,
                 round.Objective, starId, star == null ? "" : context.Honor.Reason(star), lines, moments)
             {
+                Group = _journalGroup,
+                RuleVersion = ChaosRules.Current.Version + " / " + ChaosRules.Current.Fingerprint,
+                ModifierIds = context.Pick.Items.ToArray(),
+                Rules = _historyRules,
                 Modifiers = $"{context.Pick.Label} · 影响力 {context.Pick.Total}  " +
-                    string.Join(" · ", _active.Skip(1).Select(x => x.Name)),
+                    string.Join(" · ", _active.Select(x => x.Name + "：" + x.Description)),
                 Swapped = context.Swapped
             };
             int behind = _book.Score(2).CompareTo(_book.Score(3)) switch { -1 => 2, 1 => 3, _ => 0 };

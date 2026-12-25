@@ -213,7 +213,7 @@ final class Catalog {
         return new Offer("slow", Section.RANGED, "缓慢箭 I · 5 秒", arrows, EMERALD, 1);
     }
 
-    private static Offer potion(String id, String name, PotionEffectType effect, int level, int seconds, int cost) {
+    static Offer potion(String id, String name, PotionEffectType effect, int level, int seconds, int cost) {
         ItemStack item = new ItemStack(POTION);
         item.editMeta(PotionMeta.class, meta -> {
             meta.setBasePotionType(PotionType.WATER);

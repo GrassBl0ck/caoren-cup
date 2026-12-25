@@ -46,6 +46,9 @@ final class UtilityItems implements Listener {
     private final RoundEvents events;
     private final BaseSupplies supplies;
     private final TeamUpgrades upgrades;
+    private final RetroUtilities retro;
+
+    boolean temporary(Block block) { return retro.temporary(block); }
     private final Blasts blasts;
     private final Summons summons;
     private final Map<UUID, Bridge> bridges = new HashMap<>();
@@ -59,6 +62,8 @@ final class UtilityItems implements Listener {
         this.events = events;
         this.supplies = supplies;
         this.upgrades = upgrades;
+        retro = new RetroUtilities(plugin, events);
+        plugin.getServer().getPluginManager().registerEvents(retro, plugin);
         blasts = new Blasts(plugin, events, chunks);
         summons = new Summons(plugin, events);
         Bukkit.getPluginManager().registerEvents(this, plugin);
@@ -70,6 +75,11 @@ final class UtilityItems implements Listener {
 
     void leave(UUID id) {
         healing.remove(id);
+        if (plugin.retro()) tridents.removeIf(trident -> {
+            if (!(trident.getShooter() instanceof Player owner) || !id.equals(owner.getUniqueId())) return false;
+            trident.remove();
+            return true;
+        });
         pearls.values().removeIf(pearl -> {
             if (!(pearl.getShooter() instanceof Player player) || !id.equals(player.getUniqueId())) return false;
             pearl.remove();
@@ -78,6 +88,7 @@ final class UtilityItems implements Listener {
     }
 
     void clear() {
+        retro.clear();
         blasts.clear();
         summons.clear();
         bridges.clear();
@@ -88,6 +99,7 @@ final class UtilityItems implements Listener {
     }
 
     void tick() {
+        if (plugin.retro()) retro.tick();
         blasts.tick();
         summons.tick();
         pearls.values().removeIf(pearl -> !pearl.isValid());
@@ -153,6 +165,7 @@ final class UtilityItems implements Listener {
                 event.setReplacement(new ItemStack(Material.AIR));
             }
             case GOLDEN_APPLE -> {
+                if (plugin.retro()) return;
                 UUID match = plugin.match().id();
                 int deaths = plugin.match().deaths(player.getUniqueId());
                 Bukkit.getScheduler().runTask(plugin, () -> {
@@ -173,7 +186,8 @@ final class UtilityItems implements Listener {
         if (!events.alive(player) || !event.getAction().isRightClick() || event.getHand() == null
                 || ShopWindow.isOpen(player)) return;
         Material type = event.getMaterial();
-        if (event.getClickedBlock() != null && (event.getClickedBlock().getType() == Material.CHEST
+        if (plugin.retro() && type != Material.TNT) return;
+        if ((!plugin.retro() || !player.isSneaking()) && event.getClickedBlock() != null && (event.getClickedBlock().getType() == Material.CHEST
                 || event.getClickedBlock().getType() == Material.ENDER_CHEST)) return;
         boolean fire = Catalog.isFireball(event.getItem());
         if (!fire && type != Material.TNT && type != Material.WIND_CHARGE
@@ -344,12 +358,14 @@ final class UtilityItems implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void fill(org.bukkit.event.player.PlayerBucketFillEvent event) {
-        if (plugin.active(event.getPlayer())) event.setCancelled(true);
+        if (plugin.active(event.getPlayer()) && (!plugin.retro() || !events.alive(event.getPlayer())
+                || !retro.canCollect(event.getBlock()))) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true) public void empty(PlayerBucketEmptyEvent event) {
         if (!plugin.active(event.getPlayer())) return;
         if (!events.alive(event.getPlayer()) || !events.canBuild(event.getBlock())) event.setCancelled(true);
+        else if (plugin.retro()) retro.water(event.getBlock());
         else event.setItemStack(new ItemStack(Material.AIR));
     }
 

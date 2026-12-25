@@ -63,7 +63,7 @@ final class TeamVisibility {
                 teams.put(base.team(), team);
             }
             sidebar = board.registerNewObjective("bw", Criteria.DUMMY,
-                    Component.text("起床战争", NamedTextColor.YELLOW, TextDecoration.BOLD));
+                    Component.text(map.retro() ? "复古起床" : "起床战争", NamedTextColor.YELLOW, TextDecoration.BOLD));
             sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
             sidebar.numberFormat(NumberFormat.blank());
             health = board.registerNewObjective("health", Criteria.DUMMY, Component.text("♥", NamedTextColor.RED));
@@ -125,7 +125,7 @@ final class TeamVisibility {
         display.line(1, Component.text("地图  ", NamedTextColor.WHITE)
                 .append(Component.text(mapLabel(), NamedTextColor.GREEN)));
         display.line(2, Component.text("模式  ", NamedTextColor.WHITE)
-                .append(Component.text("经典 · " + plugin.map().bases().size() + " 队", NamedTextColor.AQUA)));
+                .append(Component.text((plugin.retro() ? "复古 · " : "经典 · ") + plugin.map().bases().size() + " 队", NamedTextColor.AQUA)));
         display.line(3, Component.empty());
         display.line(4, watching ? state : Component.text("队伍  ", NamedTextColor.WHITE).append(team));
         display.line(5, watching ? Component.empty() : Component.text("状态  ", NamedTextColor.WHITE).append(state));
@@ -272,9 +272,9 @@ final class TeamVisibility {
         };
         display.line(line++, life);
         var stats = match.combatStats(id);
-        display.line(line++, KILLS.append(Component.text(stats.kills(), NamedTextColor.GREEN)));
-        display.line(line++, FINALS.append(Component.text(stats.finalKills(), NamedTextColor.GREEN)));
-        display.line(line++, BEDS.append(Component.text(match.brokenBeds(id), NamedTextColor.GREEN)));
+        display.line(line++, (plugin.retro() ? Component.text("击杀：") : KILLS).append(Component.text(stats.kills(), NamedTextColor.GREEN)));
+        display.line(line++, (plugin.retro() ? Component.text("终杀：") : FINALS).append(Component.text(stats.finalKills(), NamedTextColor.GREEN)));
+        display.line(line++, (plugin.retro() ? Component.text("拆床：") : BEDS).append(Component.text(match.brokenBeds(id), NamedTextColor.GREEN)));
         if (!compact) display.line(line++, Component.empty());
         display.line(line, FOOTER);
         boolean eroding = stage == 6 && seconds < 1770;

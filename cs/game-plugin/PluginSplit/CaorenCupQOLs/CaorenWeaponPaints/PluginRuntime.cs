@@ -39,6 +39,7 @@ public partial class CaorenWeaponPaintsPlugin
     private int _lifecycleGeneration;
     private readonly Dictionary<int, int> _lifeGenerations = [];
     private int _lifeSequence;
+    private readonly PickupRefreshBatch _pickupRefreshes = new();
 
     private void StartRuntime(bool hotReload)
     {
@@ -59,7 +60,6 @@ public partial class CaorenWeaponPaintsPlugin
         try
         {
             _catalog = LocalCatalogSnapshot.Load(Path.Combine(ModuleDirectory, "data"));
-            SetSkinMetadata(_catalog.LegacySkinMetadata.ToList());
             _catalogReady = true;
         }
         catch (Exception exception)
@@ -474,6 +474,8 @@ public partial class CaorenWeaponPaintsPlugin
         if (WeaponPaintsUtility.IsPlayerValid(player) && player is not null)
         {
             var identity = CaptureRefreshIdentity(player);
+            // Same-tick pickups inspect the same active weapon after the delay.
+            if (!_pickupRefreshes.TrySchedule(Server.TickCount, identity)) return HookResult.Continue;
             AddTimer(0.05f, () =>
             {
                 if (!CanRefreshPlayer(player, identity))

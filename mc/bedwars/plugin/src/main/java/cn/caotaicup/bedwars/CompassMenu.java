@@ -93,6 +93,12 @@ final class CompassMenu implements Listener {
                 || other.team().equals(game.participant(viewer.getUniqueId()).team()));
     }
 
+    private static final int TRACKING_COST = 2;
+
+    private Material trackingCurrency() {
+        return plugin.retro() ? Material.GOLD_INGOT : Material.EMERALD;
+    }
+
     private boolean canTrack(Player player) {
         var game = plugin.match();
         var member = game.participant(player.getUniqueId());
@@ -130,7 +136,7 @@ final class CompassMenu implements Listener {
                 Component label = Component.text(plugin.menu().label(team), TeamVisibility.color(team));
                 page.icon(slot++, Material.COMPASS, label.append(paid
                         ? Component.text(" · 追踪", NamedTextColor.WHITE)
-                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(Material.EMERALD, 2))));
+                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(trackingCurrency(), TRACKING_COST))));
             }
         }
         viewer.openInventory(page.inventory);
@@ -155,7 +161,7 @@ final class CompassMenu implements Listener {
                 UUID id = player.getUniqueId();
                 if (!plugin.match().contending(team) || team.equals(plugin.match().participant(id).team())) return;
                 Set<String> bought = purchased.computeIfAbsent(id, key -> new HashSet<>());
-                if (!bought.contains(team) && !Purchase.charge(player.getInventory(), Material.EMERALD, 2)) {
+                if (!bought.contains(team) && !Purchase.charge(player.getInventory(), trackingCurrency(), TRACKING_COST)) {
                     Messages.insufficient(plugin, player);
                     return;
                 }

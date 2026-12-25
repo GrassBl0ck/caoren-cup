@@ -4,6 +4,22 @@ namespace CaorenCup.WeaponPaints.Core;
 public readonly record struct WeaponRefreshIdentity(
     ulong SteamId, uint Controller, uint Pawn, int Team, int Generation, int LifeGeneration = 0);
 
+public sealed class PickupRefreshBatch
+{
+    private readonly HashSet<WeaponRefreshIdentity> _scheduled = [];
+    private int _tick;
+
+    public bool TrySchedule(int tick, WeaponRefreshIdentity identity)
+    {
+        if (_tick != tick)
+        {
+            _scheduled.Clear();
+            _tick = tick;
+        }
+        return _scheduled.Add(identity);
+    }
+}
+
 public static class WeaponRefreshWorkflow
 {
     public static bool CanApply(WeaponRefreshIdentity scheduled, WeaponRefreshIdentity current) =>

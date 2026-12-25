@@ -13,6 +13,15 @@ public sealed class PracticeRuntime
 {
     private readonly MatchServerCvarScope _cvars;
     private readonly Action<string> _execute;
+    private readonly CaorenCup.Contracts.WarmupPlan _preparation =
+        new([PrepareCommands], typeof(PracticeRuntime), typeof(PracticeLineupStore));
+
+    private static void PrepareCommands()
+    {
+        _ = PracticeCommandParser.Parse("/rethrow");
+        _ = PracticeCommandParser.Parse("/savenade preview");
+        _ = PracticeCommandParser.Parse("/loadnade preview");
+    }
 
     public PracticeRuntime() : this(ReadCurrentValue, Server.ExecuteCommand) {}
 
@@ -40,6 +49,7 @@ public sealed class PracticeRuntime
         if (Stage != PracticeStage.Inactive) return new(false, "PRACTICE_BUSY");
         if (!IsSafeMap(mapName)) return new(false, "INVALID_MAP", "练习地图名无效。");
 
+        _preparation.PrepareImmediately();
         Stage = PracticeStage.Starting;
         try
         {

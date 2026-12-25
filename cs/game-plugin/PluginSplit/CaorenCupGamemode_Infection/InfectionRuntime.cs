@@ -69,6 +69,8 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
     internal Action<InfectionRoundState>? RoundOpened { get; init; }
     internal Action? RoundClosing { get; init; }
     internal Action<uint>? PlayerExited { get; init; }
+    internal Action? Assigned { get; init; }
+    internal Action<uint,uint?>? Converted { get; init; }
     internal Action<uint>? EffectiveKill { get; init; }
     internal InfectionRoundState? Round => _round is { } r ? new(r.Identity, _closing || !r.Rules.CanRespawn,
         r.InitialGuards, r.Rules.LivingGuards, r.Rules.Kills) : null;
@@ -130,7 +132,11 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         if (!round.Rules.Death(victim, attacker, cause)) return;
         round.Equipment.Remove(victim);
         effects?.PlayerLeft(victim);
-        if (wasGuard) round.Conversions.Add(victim);
+        if (wasGuard)
+        {
+            round.Conversions.Add(victim);
+            Converted?.Invoke(victim, cause == InfectionKillCause.Combat ? attacker : null);
+        }
         round.Respawns[victim] = now + tuning.RespawnSeconds;
         PlayerExited?.Invoke(victim);
         if (round.Rules.Kills > previousKills && attacker is uint killer) EffectiveKill?.Invoke(killer);
@@ -298,6 +304,7 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
             foreach (var player in live) effects.Spawned(player, repeat: false, now, Live);
             effects.Pulse(now, live);
         }
+        Assigned?.Invoke();
         host.Announce($"生化首测：{guardCount} 名 CT 守卫对 {order.Length - guardCount} 名 T 感染者；初始 5 分钟，每次有效击杀减 0.5 秒，倒计时结束时仍有守卫存活即获胜。");
     }
 }

@@ -41,7 +41,8 @@ internal sealed record DuelLoadoutCallback(
     ulong SteamId,
     uint PawnHandle,
     int Team,
-    uint ControllerHandle);
+    uint ControllerHandle,
+    int Slot);
 
 internal readonly record struct DuelLoadoutCallbackContext(
     int ScheduledGeneration,

@@ -6,7 +6,7 @@ namespace CaorenCup.Gamemodes.Warmup;
 public sealed class WarmupPlugin : BasePlugin, ICaorenCupWaitingModeProvider
 {
     public override string ModuleName => "CaorenCup 无限热身";
-    public override string ModuleVersion => "2.8.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;
@@ -20,7 +20,13 @@ public sealed class WarmupPlugin : BasePlugin, ICaorenCupWaitingModeProvider
             new("bot_quota", GameModeCvarType.Integer, "0", WebEditable: false, GameEditable: false),
         ], ConfigFileName: "default_warmup.cfg") { WaitingOnly = true };
 
-    public override void Load(bool hotReload) => CaorenCupGameModeRegistry.Register(this);
+    public override void Load(bool hotReload)
+    {
+        // No countdown, players or match state: only compile the two mode callbacks.
+        var setup = new WarmupPlan([], typeof(WarmupPlugin));
+        setup.PrepareImmediately();
+        CaorenCupGameModeRegistry.Register(this);
+    }
     public override void Unload(bool hotReload) => CaorenCupGameModeRegistry.Unregister(this);
 
     public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) =>

@@ -253,11 +253,22 @@ final class Blasts implements Listener {
     }
 
     private void breakPlaced(Block block, Kind kind, Location center) {
-        if (!events.placed(block) || !BlastRules.breaks(kind, block.getType().name())) return;
+        if (!events.placed(block)) return;
+        String type = block.getType().name();
+        if (plugin.retro() ? kind != Kind.TNT || !BlastRules.retroTnt(type) : !BlastRules.breaks(kind, type)) return;
         Location point = block.getLocation().toCenterLocation();
         if (screened(center, point)) return;
         Material material = block.getType();
         events.removePlaced(block);
+        if (material == Material.CHEST && block.getState() instanceof org.bukkit.block.Chest chest) {
+            // Only drain the broken half of a double chest, before vanilla physics.
+            var inventory = chest.getBlockInventory();
+            var contents = inventory.getContents();
+            inventory.clear();
+            for (var stack : contents) {
+                if (stack != null) block.getWorld().dropItemNaturally(point, stack);
+            }
+        }
         // Physics, not a second manual drop, handles detached ladders and scaffolding.
         block.setType(Material.AIR, true);
         block.getWorld().dropItemNaturally(point, new ItemStack(material));

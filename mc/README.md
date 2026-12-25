@@ -7,7 +7,7 @@ MC 与 CS 使用同一个草人杯网站账户。网站的介绍、玩法和入�
 用户已确认：MC 正式源码统一在本仓库 `mc/` 开发。2.9 起，Velocity 正版入口连接常驻大厅和至多一个按需游戏服；大厅不计作游戏房间。仅已接入玩法支持免重连，不引入多房间或并行游戏服。旧入口按原路径保留。第三方游玩地图仅本地使用；优先插件，逐玩法确认。
 
 - [MC 开发说明](DEVELOPMENT.md)：已确认的开发边界，以及职责、启停恢复、来源版本与验收建议；明确区分已确认内容和待审阅建议。
-- 2.9：[代理与公共大厅](platform/README.md) · [经典起床战争](bedwars/README.md)。默认起床，可选灵空战锋、坐垫战争回合制和即时制。后端按需切换，旧版独立入口与存档保留。
+- 2.9：[代理与公共大厅](platform/README.md) · [起床战争：经典与复古](bedwars/README.md)。默认起床，可选灵空战锋、坐垫战争回合制和即时制。后端按需切换，旧版独立入口与存档保留。
 - [新增系统 / 玩法接入模板](templates/module-proposal.md)：填写归属、规则、权限、依赖、异常处理和验收方式。
 
 分层说明用于确认后续模块归属，不自动拆分现有插件、创建公共核心或更换服务器环境。原导入来源清单继续保留，持续开发的校验边界见下方说明。
@@ -22,6 +22,7 @@ MC 层保留共用规范、工具和资料，单玩法专属文件归对应玩�
 |---|---|---|
 | 大厅与公共组件 | [platform](platform/README.md) | Velocity 正版入口、常驻大厅和单个按需后端；本机回环联测 |
 | 经典起床战争 | [bedwars](bedwars/README.md) | 26.4.1 自研核心；经典六图扩展单独提供，两队、四队、八队各两张；主包不带世界 |
+| 复古起床战争 | [模式与玩法说明](bedwars/README.md) | 2.9.1 起与经典共用一个后端。装好复古图后，管理员在等待区用指南针切换。没有复古图时仍可正常玩已安装的经典图 |
 | 坐垫战争 A | [cushion-wars-a](cushion-wars/cushion-wars-a/) | Paper 插件负责玩法和地图；数据包仅保留世界规则、地图菜单与独立探针，旧地图层已归档；真人试玩验收仍待完成 |
 | 坐垫战争共用资料 | [shared](cushion-wars/shared/) | A/B 共用设计参考；专属设计位于各自 references 目录 |
 | 坐垫战争 B | [即时制 B](cushion-wars/cushion-wars-b/) | 本地候验实现，待真人验收 |
@@ -45,10 +46,10 @@ MC 层保留共用规范、工具和资料，单玩法专属文件归对应玩�
 在干净、已提交的源码根目录执行。JDK 25 和 Python 3.11+，输入为已初始化的 26.4.1 依赖目录和原版代理程序。以下命令以坐垫战争 B 的 plugin/lib 编译依赖（Paper 26.3 build 223）重建独立版灵空与两种坐垫。只有源码和资源与固定 v2.7.2 MC ZIP 一致的两个跨时代插件会复用。也可省略 --legacy-bundle 和 --paper-libraries，使用已按当前源码构建的本地独立版产物。输出目录下的 release-output 不覆盖同名文件。
 
 ```text
-python -B scripts/package-caoren-mc.py --version v2.9.0 --purpur-libraries <libraries目录> --velocity <velocity.jar> --checker-qual <checker-qual-4.2.3.jar> --legacy-bundle <v2.7.2的MC包> --paper-libraries <26.3编译依赖目录> --output-root <新的构建目录>
+python -B scripts/package-caoren-mc.py --version v2.9.1 --purpur-libraries <libraries目录> --velocity <velocity.jar> --checker-qual <checker-qual-4.2.3.jar> --legacy-bundle <v2.7.2的MC包> --paper-libraries <26.3编译依赖目录> --output-root <新的构建目录>
 ```
 
-整体版本是打包目标；新组件内部版本为 2.9.0-dev。核对清单中的源码提交、组件哈希及新旧运行版本。源码下的测试及诊断入口不自动安装。
+整体版本是打包目标；起床插件版本为 2.9.1，代理、大厅和公共插件沿用 2.9.0-dev。核对清单中的源码提交、组件哈希及新旧运行版本。源码下的测试及诊断入口不自动安装。
 
 ## 本地检查
 

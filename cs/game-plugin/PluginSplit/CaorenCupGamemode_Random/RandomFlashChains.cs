@@ -62,13 +62,19 @@ public sealed partial class CaorenCupRandomPlugin
         if (retaliation > 0 && owner.PlayerPawn.Value?.AbsOrigin is { } feet)
         {
             var position = new Vector(feet.X, feet.Y, feet.Z + 8);
-            if (Effect(targetId, "flash_retaliation", 2, 0, () => ReturnFlash(victim, pawn, position, retaliation)))
+            int created = 0;
+            if (Effect(targetId, "flash_retaliation", 2, 0, () =>
+            {
+                created = ReturnFlash(victim, pawn, position, retaliation);
+                return created > 0;
+            }))
             {
                 var scaled = e.BlindDuration * RandomOrdnance.FlashScale(retaliation);
                 e.BlindDuration = scaled;
                 pawn.FlashDuration = scaled;
                 pawn.BlindUntilTime = Server.CurrentTime + scaled;
                 Utilities.SetStateChanged(pawn, "CCSPlayerPawnBase", "m_flFlashDuration");
+                RecordCardFact(targetId, "flash_retaliation", "returnFlashes", created);
             }
         }
 
@@ -87,13 +93,14 @@ public sealed partial class CaorenCupRandomPlugin
         return HookResult.Continue;
     }
 
-    private bool ReturnFlash(CCSPlayerController player, CCSPlayerPawn pawn, Vector position, int count)
+    private int ReturnFlash(CCSPlayerController player, CCSPlayerPawn pawn, Vector position, int count)
     {
-        var any = false;
+        int created = 0;
         for (int i = 0; i < count; i++)
-            any |= CreateReferenceFork(player, pawn, position, new(0, 0, 0), "weapon_flashbang",
-                Server.CurrentTime + .6f + i * .8f, "flash_retaliation");
-        return any;
+            if (CreateReferenceFork(player, pawn, position, new(0, 0, 0), "weapon_flashbang",
+                Server.CurrentTime + .6f + i * .8f, "flash_retaliation"))
+                created++;
+        return created;
     }
 
     private void ResolveFlash(FlashExplosion explosion, CCSPlayerController owner)

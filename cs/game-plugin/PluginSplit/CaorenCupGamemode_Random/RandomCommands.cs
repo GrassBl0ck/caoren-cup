@@ -70,6 +70,7 @@ public sealed partial class CaorenCupRandomPlugin
     private void AnnounceIntervention(string text)
     {
         _book.MarkIntervention();
+        MatchJournal.Adjust("random", text);
         EntertainmentNotice.Global(text);
     }
 

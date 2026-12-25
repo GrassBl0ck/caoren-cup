@@ -101,6 +101,11 @@
     title.append(node('h3', row.name), node('p', describe(row)));
     head.append(icon(row), title);
     entry.append(head);
+    if (section === 'cards' && window.CupRecords?.available()) {
+      const usage = node('button', '使用记录与收藏');
+      usage.onclick = () => { dialog.close(); window.CupRecords.card(row); };
+      entry.append(usage);
+    }
     if (row.levels) {
       const levels = node('div', '', 'atlas-levels');
       row.levels.forEach((level, index) => {
@@ -184,5 +189,10 @@
     el('bind-tip').hidden = true;
     document.getElementById('keybinds-open').click();
   };
-  window.CaorenAtlas = { checkBindings };
+  window.CaorenAtlas = { checkBindings, showCard(key) {
+    const row = library.cards.find(item => item.key === key);
+    if (!row) return;
+    switchSection('cards', row.id);
+    if (!dialog.open) dialog.showModal();
+  } };
 })();

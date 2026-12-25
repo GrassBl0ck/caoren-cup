@@ -84,6 +84,9 @@ const createEmptyLiveGameData = (): LiveGameData => ({
     killMatrix: {}, openingKillMatrix: {}, awpKillMatrix: {}, firstKillRounds: {},
 });
 
+import { records } from './records/store';
+import { checkPacket } from './records/model';
+
 const requirePluginAuth = (req: any, res: any, next: any) => {
     if (!hasPluginHeader(req)) return res.status(401).json({ success: false, error: '插件认证失败' });
     next();
@@ -97,6 +100,19 @@ export function registerPluginRoutes(app: express.Express, deps: {
 }) {
     const { broadcastState, requestStateBroadcast, flushStateBroadcast, notifyMessage } = deps;
     const heartbeatOrder = new PluginHeartbeatOrder();
+    void records()?.prepare().catch(() => console.warn('战绩索引初始化失败，请离线校验或修复索引。'));
+
+    app.post('/api/plugin/records', requirePluginAuth, async (req,res) => {
+        const store = records();
+        if (!store) return res.sendStatus(503);
+        if (!checkPacket(req.body)) return res.sendStatus(400);
+        try {
+            await store.ingest(req.body);
+            return res.json({success:true,id:req.body.id});
+        } catch (error) {
+            return res.sendStatus(['collision','packet','checkpoint'].includes(error.message)?409:503);
+        }
+    });
 
     app.get('/api/plugin/state', requirePluginAuth, (req, res) => {
         const session = getSession();

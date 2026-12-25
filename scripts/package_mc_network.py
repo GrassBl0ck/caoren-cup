@@ -24,6 +24,7 @@ ROLES = {
     "game": (*COMMON, "CaotaiCupGamemode_BedWars"),
 }
 PLUGIN_VERSION = "2.9.0-dev"
+BEDWARS_VERSION = "2.9.1"
 OPTIONAL_GAMES = {
     "spiritsky": ("CaorenSpiritSky", "SkyNetwork"),
     "cushion_a": ("CushionWarsProbe", "TurnNetwork"),
@@ -160,7 +161,8 @@ def stage_network(mc, work, stage, args, *, validate_plugin, pack_datapack, copy
                 if role == "proxy":
                     validate_proxy(jar)
                 else:
-                    validate_plugin(jar, name, PLUGIN_VERSION)
+                    version = BEDWARS_VERSION if name == "CaotaiCupGamemode_BedWars" else PLUGIN_VERSION
+                    validate_plugin(jar, name, version)
                 plugins[name] = file_hash(jar)
             copy(jar, root / role / "plugins" / jar.name)
     menu = root / "lobby/world/datapacks/caotaicup-menu.zip"
@@ -175,7 +177,8 @@ def stage_network(mc, work, stage, args, *, validate_plugin, pack_datapack, copy
         if archive.testzip() or "pack.mcmeta" not in archive.namelist():
             raise ValueError("Invalid public resource pack")
     return {
-        "pluginVersion": PLUGIN_VERSION, "minecraft": "26.4.1", "purpurBuild": 2668,
+        "pluginVersion": PLUGIN_VERSION, "bedWarsVersion": BEDWARS_VERSION,
+        "minecraft": "26.4.1", "purpurBuild": 2668,
         "velocity": "4.4.1 build 1", "velocitySha256": file_hash(args.velocity),
         "purpurSha256": "2c5b990c0524a3d28fc93987fc6880c65f06d44568416aeb71a317497fd3e886",
         "plugins": plugins, "menuSha256": file_hash(menu),

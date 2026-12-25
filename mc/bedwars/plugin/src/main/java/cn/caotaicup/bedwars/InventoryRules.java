@@ -95,7 +95,7 @@ final class InventoryRules implements Listener {
     }
 
     @EventHandler public void chest(PlayerInteractEvent event) {
-        if (!events.alive(event.getPlayer()) || event.getClickedBlock() == null || ShopWindow.isOpen(event.getPlayer())) return;
+        if (plugin.retro() || !events.alive(event.getPlayer()) || event.getClickedBlock() == null || ShopWindow.isOpen(event.getPlayer())) return;
         var block = event.getClickedBlock();
         if (block.getType() != Material.CHEST && block.getType() != Material.ENDER_CHEST) return;
         event.setCancelled(true);
@@ -137,12 +137,17 @@ final class InventoryRules implements Listener {
         }
     }
 
+    private boolean storage(Inventory inventory) {
+        return inventory.getType() == InventoryType.ENDER_CHEST || inventory.getHolder() instanceof Chest
+                || (plugin.retro() && inventory.getHolder() instanceof org.bukkit.block.DoubleChest);
+    }
+
     @EventHandler public void click(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player) || !plugin.active(player)) return;
         var top = event.getView().getTopInventory();
         boolean personal = top.getType() == InventoryType.CRAFTING;
-        boolean storage = top.getHolder() instanceof Chest || top.getType() == InventoryType.ENDER_CHEST;
-        if (!events.alive(player) || !personal && !storage || event.getSlotType() == InventoryType.SlotType.ARMOR
+        boolean storage = storage(top);
+        if (!events.alive(player) || !personal && !storage || event.getSlotType() == InventoryType.SlotType.ARMOR && !(plugin.retro() && event.getSlot() == 38)
                 || event.getSlotType() == InventoryType.SlotType.CRAFTING
                 || event.getSlotType() == InventoryType.SlotType.RESULT) {
             event.setCancelled(true);
@@ -195,7 +200,7 @@ final class InventoryRules implements Listener {
             return;
         }
         for (int raw : event.getRawSlots()) {
-            if (raw < top.getSize() && (!(top.getHolder() instanceof Chest || top.getType() == InventoryType.ENDER_CHEST)
+            if (raw < top.getSize() && (!storage(top)
                     || Loadout.locked(event.getOldCursor()))) {
                 event.setCancelled(true);
                 return;

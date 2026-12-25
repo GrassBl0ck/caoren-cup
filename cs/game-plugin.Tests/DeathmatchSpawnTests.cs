@@ -67,6 +67,29 @@ public sealed class DeathmatchSpawnTests
     }
 
     [Fact]
+    public void Reused_buffer_never_exposes_old_or_rejected_points()
+    {
+        var points = new Vector3[8192];
+        Array.Fill(points, new Vector3(900, 0, 0));
+        Assert.Throws<InvalidOperationException>(() => DeathmatchSpawns.Choose(points, 2, [], null,
+            _ => throw new InvalidOperationException(), (_, _) => true));
+        Array.Clear(points);
+        List<DeathmatchSpawns.Occupant> others = [new(Vector3.Zero, 64)];
+        Assert.Null(DeathmatchSpawns.Choose(points, 2, others, null,
+            _ => throw new Exception("No point survived the distance check."), (_, _) => true));
+        points[^1] = new(800, 0, 0);
+        Assert.Equal(points[^1], DeathmatchSpawns.Choose(points, 2, others, null, Clear, (_, _) => true)?.Position);
+    }
+
+    [Fact]
+    public void Crowded_adjusted_landing_is_rejected_before_native_sight_traces()
+    {
+        List<DeathmatchSpawns.Occupant> others = [new(new(3000, 0, 0), 64), new(Vector3.Zero, 64)];
+        Assert.Null(DeathmatchSpawns.Choose([new(900, 0, 0)], 2, others, null,
+            _ => new(Vector3.Zero, 0), (_, _) => throw new Exception("Unnecessary sight trace.")));
+    }
+
+    [Fact]
     public void Restore_only_replaces_the_purchased_slots_and_keeps_native_spawn_gear()
     {
         DeathmatchPlugin.SpawnWeapon[] native =

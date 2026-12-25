@@ -59,11 +59,12 @@ public sealed partial class CaorenCupRandomPlugin
             var direction = new Vector(position.X - origin.X, position.Y - origin.Y, position.Z + 36 - origin.Z);
             var length = MathF.Sqrt(direction.X * direction.X + direction.Y * direction.Y + direction.Z * direction.Z);
             if (speed < 1 || length < 1) continue;
-            Effect(item.Owner, "bounce_missile", 2, 0, () =>
+            if (Effect(item.Owner, "bounce_missile", 2, 0, () =>
             {
                 he.Teleport(null, null, new Vector(direction.X / length * speed, direction.Y / length * speed, direction.Z / length * speed));
                 return true;
-            });
+            }))
+                RecordCardFact(item.Owner, "bounce_missile", "redirects");
         }
     }
 

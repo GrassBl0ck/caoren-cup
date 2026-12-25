@@ -39,8 +39,31 @@ internal readonly record struct Permission(VisualPlayer? Owner, int Team, bool P
 
 internal sealed class EffectsDispatcher(
     Func<float> clock, Func<int, Participant?> lookup, IEffectsWorld world,
-    Action<int> notify) : ICaorenCupVisualEffects
+    Action<int> notify) : ICaorenCupVisualEffects, IWarmupParticipant
 {
+    public WarmupPlan Preparation { get; } = new([Rehearse], typeof(EffectsDispatcher), typeof(ParticleWorld), typeof(CaorenCupEffectsPlugin));
+
+    internal static void Rehearse()
+    {
+        var actor = new VisualPlayer(1, 11, 21);
+        // Do not call BeginRound: its serial is shared by all dispatchers.
+        var preview = new EffectsDispatcher(() => 1, _ => new Participant(actor, 2, true),
+            new PreviewWorld(), _ => { }) { _mode = "random", _round = 1 };
+        var effect = new VisualEffect("random", 1, "primary", "shield", "preview",
+            VisualPhase.Start, VisualAudience.Self, 5, actor);
+        preview.Emit(effect);
+        preview.Tick();
+        preview.Snapshot(actor);
+        preview.Emit(effect with { Phase = VisualPhase.End });
+    }
+
+    private sealed class PreviewWorld : IEffectsWorld
+    {
+        public uint Create(VisualEffect effect, string asset) => 0;
+        public bool Update(uint handle, VisualEffect effect) => false;
+        public void Remove(uint handle) { }
+    }
+
     internal const int Budget = 64;
     internal const float MergeWindow = 0.1f;
     private static long _nextRound = DateTime.UtcNow.Ticks;

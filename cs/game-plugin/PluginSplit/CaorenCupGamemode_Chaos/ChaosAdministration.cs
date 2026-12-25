@@ -156,6 +156,7 @@ public sealed partial class ChaosPlugin : IChaosAdminSource
         if (!result.Success) return result;
         _adminRevision++;
         _book.MarkCustom();
+        MatchJournal.Adjust("chaos", result.Message);
         EntertainmentNotice.Global(result.Message);
         return GameModeResult.Ok("");
     }

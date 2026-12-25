@@ -34,17 +34,20 @@ final class BaseSupplies implements Listener {
     private final java.util.Set<UUID> merchants = new java.util.HashSet<>();
     private final Map<UUID, Loadout> equipment = new HashMap<>();
     private final ItemShop shopMenu;
+    private final RetroShop retroShop;
     private final Map<UUID, Item> resources = new HashMap<>();
     private final List<Forge> forges = new ArrayList<>();
     private final Map<String, Material> wool = new HashMap<>();
     private long nextSecond;
     private int seconds;
+    private long firstTick;
 
     private static final class Forge {
         final Location location;
         final List<Item> items = new ArrayList<>();
         final Material rare;
         final String team;
+        final RetroEconomy.Generator generator = new RetroEconomy.Generator();
         int ironCredit;
         int goldCredit;
         int emeraldCredit;
@@ -60,15 +63,34 @@ final class BaseSupplies implements Listener {
         this.upgrades = upgrades;
         this.plugin = plugin;
         this.events = events;
+        retroShop = new RetroShop(plugin, events, this);
+        plugin.getServer().getPluginManager().registerEvents(retroShop, plugin);
         shopMenu = new ItemShop(plugin, events, this);
         plugin.getServer().getPluginManager().registerEvents(shopMenu, plugin);
     }
 
     void start() {
         seconds = 0;
+        firstTick = plugin.gameMillis();
         nextSecond = plugin.gameMillis() + 1_000;
         for (var base : plugin.map().bases()) {
             wool.put(base.team(), base.wool(plugin.world()));
+            if (plugin.retro()) {
+                var villager = plugin.world().spawn(base.shop().at(plugin.world()), org.bukkit.entity.Villager.class, npc -> {
+                    npc.setAI(false);
+                    npc.setInvulnerable(true);
+                    npc.setSilent(true);
+                    npc.setCollidable(false);
+                    npc.setPersistent(false);
+                    npc.customName(Component.text("商店", NamedTextColor.YELLOW));
+                    npc.setCustomNameVisible(true);
+                });
+                merchants.add(villager.getUniqueId());
+                var copper = new Forge(base.forge().at(plugin.world()), Material.COPPER_INGOT, base.team());
+                forges.add(copper);
+                drop(copper, Material.COPPER_INGOT, 10, RetroEconomy.capacity(0));
+                continue;
+            }
             var shop = plugin.world().spawn(base.shop().at(plugin.world()), Mannequin.class, npc -> {
                 npc.setImmovable(true);
                 npc.setInvulnerable(true);
@@ -84,14 +106,15 @@ final class BaseSupplies implements Listener {
             drop(forge, Material.IRON_INGOT, 4, 48);
             drop(forge, Material.GOLD_INGOT, 1, 8);
         }
-        for (var point : plugin.map().diamonds()) forges.add(new Forge(point.at(plugin.world()), Material.DIAMOND, null));
-        for (var point : plugin.map().emeralds()) forges.add(new Forge(point.at(plugin.world()), Material.EMERALD, null));
+        for (var point : plugin.map().diamonds()) forges.add(new Forge(point.at(plugin.world()), plugin.retro() ? Material.IRON_INGOT : Material.DIAMOND, null));
+        for (var point : plugin.map().emeralds()) forges.add(new Forge(point.at(plugin.world()), plugin.retro() ? Material.GOLD_INGOT : Material.EMERALD, null));
         for (var forge : forges) {
             plugin.world().addPluginChunkTicket(forge.location.getBlockX() >> 4, forge.location.getBlockZ() >> 4, plugin);
         }
     }
 
     void clear() {
+        plugin.economy.clearRound();
         merchants.clear();
         equipment.clear();
         resources.clear();
@@ -100,9 +123,12 @@ final class BaseSupplies implements Listener {
     }
 
     void tick() {
-        if (plugin.gameMillis() < nextSecond) return;
-        nextSecond += 1_000;
-        seconds++;
+        if (plugin.gameMillis() == firstTick) return;
+        if (!plugin.retro()) {
+            if (plugin.gameMillis() < nextSecond) return;
+            nextSecond += 1_000;
+            seconds++;
+        }
         for (var forge : forges) {
             if (!events.inside(forge.location)) continue;
             forge.items.removeIf(item -> {
@@ -110,6 +136,22 @@ final class BaseSupplies implements Listener {
                 resources.remove(item.getUniqueId());
                 return true;
             });
+            if (plugin.retro()) {
+                var resource = switch (forge.rare) {
+                    case COPPER_INGOT -> RetroEconomy.Resource.COPPER;
+                    case IRON_INGOT -> RetroEconomy.Resource.SILVER;
+                    default -> RetroEconomy.Resource.GOLD;
+                };
+                int level = forge.team == null ? 0 : plugin.economy.level(forge.team);
+                int amount = forge.generator.advance(plugin.economy.interval(resource), level);
+                int cap = switch (resource) {
+                    case COPPER -> RetroEconomy.capacity(level);
+                    case SILVER -> 32;
+                    case GOLD -> 16;
+                };
+                if (amount > 0) drop(forge, forge.rare, amount, cap);
+                continue;
+            }
             if (forge.rare != null) {
                 boolean diamond = forge.rare == Material.DIAMOND;
                 int progress = plugin.match().timeline().progress();
@@ -193,7 +235,7 @@ final class BaseSupplies implements Listener {
             item.setItemStack(new ItemStack(offered.getType(), remaining));
         }
 
-        if (offered.getType() != Material.IRON_INGOT && offered.getType() != Material.GOLD_INGOT) return;
+        if (plugin.retro() ? offered.getType() != Material.COPPER_INGOT : offered.getType() != Material.IRON_INGOT && offered.getType() != Material.GOLD_INGOT) return;
         var match = plugin.match();
         String team = match.participant(collector.getUniqueId()).team();
         Location point = collector.getLocation();
@@ -222,7 +264,10 @@ final class BaseSupplies implements Listener {
         }
     }
 
-    void preview(Player player) { shopMenu.preview(player); }
+    void preview(Player player) {
+        if (plugin.retro()) retroShop.open(player, true);
+        else shopMenu.preview(player);
+    }
 
     void refreshEquipment(Player player) { upgrades.applyEquipment(player); }
 
@@ -236,6 +281,8 @@ final class BaseSupplies implements Listener {
 
     @EventHandler public void open(PlayerInteractEntityEvent event) {
         if (!merchants.contains(event.getRightClicked().getUniqueId())) return;
-        if (ShopWindow.begin(event, events, plugin)) shopMenu.open(event.getPlayer());
+        if (!ShopWindow.begin(event, events, plugin)) return;
+        if (plugin.retro()) retroShop.open(event.getPlayer(), false);
+        else shopMenu.open(event.getPlayer());
     }
 }

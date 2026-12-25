@@ -9,7 +9,7 @@ public sealed class UnbalancedPlugin : BasePlugin
     private UnbalancedModeProvider _provider = null!;
 
     public override string ModuleName => "CaorenCup Unbalanced";
-    public override string ModuleVersion => "2.6.4";
+    public override string ModuleVersion => "2.9.1";
 
     public override void Load(bool hotReload)
     {
@@ -30,8 +30,18 @@ public sealed class UnbalancedPlugin : BasePlugin
     }
 }
 
-public sealed class UnbalancedModeProvider(Action enterMode, Action beginLive, Action exitMode) : ICaorenCupGameModeProvider
+public sealed class UnbalancedModeProvider(Action enterMode, Action beginLive, Action exitMode) : ICaorenCupGameModeProvider, IWarmupParticipant
 {
+    public WarmupPlan Preparation { get; } = new([RehearsePurchase], typeof(SkillPoints));
+
+    internal static void RehearsePurchase()
+    {
+        var points = new SkillPoints(new Random(291));
+        int balance = 5000;
+        for (int i = 0; i < 3; i++)
+            points.TryPurchase(1, SkillPoints.PointPrice(3, 5), balance, value => balance = value);
+    }
+
     private Func<GameModeResult>? _requestStop;
     public GameModeDescriptor Descriptor { get; } = new(
         "unbalanced", "非对称竞技", "CaorenCupGamemode_Unbalanced", [], null, GameModeDefaults.WarmupSeconds,

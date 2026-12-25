@@ -13,7 +13,9 @@
   <script defer src="atlas-images.js"></script>
   <script defer src="atlas.js"></script>
   <script defer src="entertainment-settings.js"></script>
+  <link rel="stylesheet" href="records.css">
   <script defer src="room.js"></script>
+  <script defer src="records.js"></script>
   <script defer src="room-keybinds.js"></script>
   <script defer src="room-resources.js"></script>
   <script defer src="room-tutorial.js"></script>
@@ -65,6 +67,7 @@
       <button id="quick-switch" type="button" role="switch" aria-checked="false" hidden disabled>
         开放直连<span class="switch-track" aria-hidden="true"></span>
       </button>
+      <button type="button" class="guide-link" id="records-open" hidden>战绩中心</button>
       <button id="atlas-open" type="button" class="guide-link">娱乐图鉴</button>
       <button id="resources-open" class="guide-link icon-text" data-room-icon="resources" type="button">地图资源</button>
       <button id="rules" class="guide-link icon-text" data-room-icon="guide" type="button">使用指引</button>
@@ -130,7 +133,7 @@
           <button type="button" data-tutorial-topic="keys">游戏键位</button>
           <button type="button" data-tutorial-topic="modes">模式玩法</button>
           <button type="button" data-tutorial-topic="skins">换肤</button>
-          <button type="button" data-tutorial-topic="history">战绩与录像</button>
+          <button type="button" data-tutorial-topic="history">战绩中心</button>
         </div>
         <button type="button" id="tutorial-close">结束教程</button>
       </div>
@@ -306,6 +309,12 @@
       <button id="profile-verify" type="button" hidden>绑定此账号</button>
     </div>
     <div class="dialog-actions"><button id="profile-cancel" type="button">取消</button><button id="profile-save" class="primary" type="button">保存</button></div>
+  </dialog>
+  <aside id="records-toast" aria-live="polite" hidden></aside>
+  <dialog id="records" aria-label="战绩中心">
+    <header><h2>战绩中心</h2><nav id="records-tabs"></nav><button type="button" id="records-close">关闭</button></header>
+    <p id="records-status" role="status"></p>
+    <section id="records-page"></section>
   </dialog>
   <dialog id="history-dialog" aria-labelledby="history-title">
     <header class="sheet-heading sheet-heading-actions">

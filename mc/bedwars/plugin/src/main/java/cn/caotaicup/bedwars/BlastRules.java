@@ -23,6 +23,13 @@ final class BlastRules {
         return kind == Kind.TNT && (type.endsWith("_CONCRETE") || type.equals("END_STONE_BRICKS"));
     }
 
+    static boolean retroTnt(String type) {
+        return type.endsWith("_CONCRETE") || switch (type) {
+            case "SMOOTH_SANDSTONE", "OAK_PLANKS", "CHEST", "COBWEB" -> true;
+            default -> false;
+        };
+    }
+
     static double maceDamage(double fallDistance, boolean critical) {
         double raw = 4 + (fallDistance >= 2 ? fallDistance * 0.8 : 0);
         return Math.min(14, raw * (critical ? 1.5 : 1));

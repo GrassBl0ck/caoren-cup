@@ -8,7 +8,7 @@ namespace CaorenCup;
 public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 {
     public override string ModuleName => "CaorenCup Fun Commands";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     private ICaorenCupCoreApi Core => CaorenCupCoreAccess.TryGet()
@@ -51,6 +51,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
         });
 
         // Keep the personal effect in its existing order among hurt hooks, without a public module.
+        new WarmupPlan([], typeof(PersonalTaggingEffects)).PrepareImmediately();
         RegisterEventHandler<EventPlayerHurt>(PersonalTaggingEffects.OnPlayerHurt, HookMode.Post);
 
         InitFeatures(new ICaorenFeature[]

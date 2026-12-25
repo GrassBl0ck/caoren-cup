@@ -11,7 +11,7 @@ import org.bukkit.configuration.ConfigurationSection;
 
 /** Static map metadata only. Each round resolves coordinates against its own world. */
 public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, List<Point> diamonds,
-                       List<Point> emeralds, List<Point> unusedBeds) {
+                       List<Point> emeralds, List<Point> unusedBeds, boolean retro) {
     public record Point(double x, double y, double z) {
         static Point read(ConfigurationSection team, String path) {
             return new Point(team.getDouble(path + ".x", Double.NaN), team.getDouble(path + ".y", Double.NaN),
@@ -25,6 +25,15 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
         }
 
         Location at(World world) { return new Location(world, x, y, z); }
+
+        void validatePad(World world, Material pad) {
+            Block feet = at(world).getBlock();
+            Material floor = feet.getRelative(0, -1, 0).getType();
+            if (!floor.isSolid() || (pad != null && floor != pad)
+                    || !feet.isPassable() || !feet.getRelative(0, 1, 0).isPassable()) {
+                throw new IllegalStateException("复古点位不安全：" + this);
+            }
+        }
 
         boolean covers(Block block) {
             return Math.floor(x) == block.getX() && Math.floor(z) == block.getZ()
@@ -73,7 +82,7 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
                     && point.getY() <= max.y && min.z <= point.getZ() && point.getZ() <= max.z;
         }
 
-        private void validate(World world) {
+        private void validate(World world, boolean retro) {
             Location point = spawn(world);
             Block feet = point.getBlock();
             Block floor = feet.getRelative(0, -1, 0);
@@ -101,6 +110,11 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
                 replacement.setFacing(previous.getFacing());
                 half.setBlockData(replacement, false);
             }
+            if (retro) {
+                forge.validatePad(world, Material.COPPER_BLOCK);
+                shop.validatePad(world, null);
+                return;
+            }
             chest.at(world).getBlock().setType(Material.CHEST, false);
             ender.at(world).getBlock().setType(Material.ENDER_CHEST, false);
         }
@@ -111,6 +125,10 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
         diamonds = List.copyOf(diamonds);
         emeralds = List.copyOf(emeralds);
         unusedBeds = List.copyOf(unusedBeds);
+        if (retro && (diamonds.isEmpty() || emeralds.isEmpty()
+                || bases.stream().anyMatch(base -> base.bedY() - 40 != buildMin || base.bedY() + 50 != buildMax))) {
+            throw new IllegalArgumentException("复古地图缺少银金点或高度不符");
+        }
         if (buildMin >= buildMax) throw new IllegalArgumentException("建造上下限无效");
         if (id == null || id.isBlank() || !List.of(2, 4, 8).contains(bases.size())
                 || bases.stream().map(Base::team).distinct().count() != bases.size()) {
@@ -132,9 +150,13 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
                     optional(team, "upgrade", 3, 2), optional(team, "chest", 2, 1),
                     optional(team, "ender", -2, 1), optionalBound(team, "min", -1), optionalBound(team, "max", 1));
         }).toList();
+        String mode = config.getString("mode", "classic");
+        if (!List.of("classic", "retro").contains(mode)) throw new IllegalArgumentException("未知起床模式");
+        boolean retro = mode.equals("retro");
         return new ArenaMap(config.getString("id"), bases, config.getInt("build-min", -64),
-                config.getInt("build-max", 319), points(config, "diamonds"), points(config, "emeralds"),
-                points(config, "unused-beds"));
+                config.getInt("build-max", 319), points(config, retro ? "silver" : "diamonds"),
+                points(config, retro ? "gold" : "emeralds"),
+                points(config, "unused-beds"), retro);
     }
 
     private static List<Point> points(ConfigurationSection config, String key) {
@@ -164,7 +186,11 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
             Location spawn = base.spawn(world);
             world.getChunkAt(spawn.getBlockX() >> 4, spawn.getBlockZ() >> 4);
             world.getChunkAt(base.bedX() >> 4, base.bedZ() >> 4);
-            base.validate(world);
+            base.validate(world, retro);
+        }
+        if (retro) {
+            diamonds.forEach(point -> point.validatePad(world, Material.IRON_BLOCK));
+            emeralds.forEach(point -> point.validatePad(world, Material.GOLD_BLOCK));
         }
         for (Point unused : unusedBeds) {
             Block block = unused.at(world).getBlock();

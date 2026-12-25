@@ -14,7 +14,7 @@ namespace CaorenCup.QOL.SimpleHP;
 public sealed class CaorenCupSimpleHpPlugin : BasePlugin
 {
     public override string ModuleName => "CaorenCup Simple HP";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
     private const string FeatureName = "Simple HP (伤害查询)";
 
@@ -40,6 +40,8 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         AddCommand("css_crhp", "查询本回合造成的伤害", OnCommandHpQuery);
 
         // 事件监听
+        new WarmupPlan([], typeof(CaorenCupSimpleHpPlugin))
+            .LimitTo(typeof(CaorenCupSimpleHpPlugin), nameof(OnPlayerHurt)).PrepareImmediately();
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
         RegisterEventHandler<EventRoundStart>(OnRoundStart);
         RegisterEventHandler<EventPlayerChat>(OnPlayerChat); // 用于兼容 .hp

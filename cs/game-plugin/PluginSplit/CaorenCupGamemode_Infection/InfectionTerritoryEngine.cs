@@ -7,7 +7,7 @@ using CounterStrikeSharp.API.Modules.Utils;
 namespace CaorenCup.Gamemodes.Infection;
 
 internal sealed class InfectionTerritoryEngine(string moduleDirectory, InfectionTerritoryTuning tuning,
-    Action<string, Exception?> log) : IInfectionRoundEffects
+    Action<string, Exception?> log, InfectionMapPreparation preparation) : IInfectionRoundEffects
 {
     private const float MinimumGuardDistance = 224;
     private const PlayerButtons MoveOrAttack = PlayerButtons.Forward | PlayerButtons.Back | PlayerButtons.Moveleft |
@@ -26,36 +26,12 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
         _open = true;
         try
         {
-            var (map, nav) = Bind(moduleDirectory, Server.MapName);
+            var (map, nav) = preparation.Bind(moduleDirectory, Server.MapName);
             _session = new(map, tuning, now, Random.Shared);
             _map = map;
             _nav = nav;
         }
         catch (Exception ex) { DisableDynamic(ex); }
-    }
-
-    internal static void VerifyMap(string moduleDirectory, string map) => Bind(moduleDirectory, map);
-
-    private static (InfectionTerritoryMap Map, InfectionLiveNavigation Navigation) Bind(string moduleDirectory, string mapName)
-    {
-        var file = InfectionStockMaps.ReadTerritoryPath(moduleDirectory, mapName);
-        using var config = File.OpenRead(file);
-        var map = InfectionTerritoryMap.LoadOfflineCandidate(config);
-        config.Position = 0;
-        using var doc = System.Text.Json.JsonDocument.Parse(config);
-        var root = doc.RootElement;
-        int areaCount = root.GetProperty("partition").GetProperty("playerAreas").GetInt32();
-        var buffer = root.GetProperty("tHomeBuffer");
-        var home = new InfectionHomeRules(buffer.GetProperty("territoryId").GetString() ?? "",
-            buffer.GetProperty("fullDepthUnits").GetSingle(), buffer.GetProperty("protectionRangeUnits").GetSingle());
-        if (!map.ById.TryGetValue(home.Territory, out var homeZone) || homeZone.PermanentSide != InfectionTerritorySide.T ||
-            homeZone.Neighbors.Count == 0 || !(home.BufferDepth is >= 32 and <= 512 && home.ProtectionRange is >= 32 and <= 512))
-            throw new InvalidDataException("T 家缓冲带配置无效。");
-        var navHash = InfectionNavigationFile.ReadHash(Server.GameDirectory, mapName);
-        var fileAreas = InfectionNavigationCompatibility.Bind(map, mapName, navHash, areaCount,
-            InfectionSpawnTrace.ReadCurrentMap, areas => InfectionLiveNavigation.Matches(map, areas))
-            ?? throw new InvalidDataException($"{mapName} 的导航文件指纹或引擎拓扑与领地配置不符。");
-        return (map, new InfectionLiveNavigation(map, home, fileAreas));
     }
 
     public void Pulse(double now, IReadOnlyList<InfectionPlayer> live)
@@ -253,5 +229,50 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
     {
         var pawn = new CHandle<CCSPlayerPawn>(id).Value;
         _speed.Release(id, pawn is { IsValid: true } ? pawn.VelocityModifier : float.NaN, value => SetSpeed(pawn!, value));
+    }
+}
+
+// Cache only the validated, immutable managed graph. The source bytes are
+// compared on every use. Live navigation handles belong to the current round.
+internal sealed class InfectionMapPreparation
+{
+    private sealed record Profile(byte[] Source, InfectionTerritoryMap Map, InfectionHomeRules Home, int AreaCount);
+    private Profile? _profile;
+
+    internal void Clear() => _profile = null;
+
+    private static Profile Parse(byte[] source)
+    {
+        using var config = new MemoryStream(source, writable: false);
+        var map = InfectionTerritoryMap.LoadOfflineCandidate(config);
+        config.Position = 0;
+        using var doc = System.Text.Json.JsonDocument.Parse(config);
+        var root = doc.RootElement;
+        int areaCount = root.GetProperty("partition").GetProperty("playerAreas").GetInt32();
+        var buffer = root.GetProperty("tHomeBuffer");
+        var home = new InfectionHomeRules(buffer.GetProperty("territoryId").GetString() ?? "",
+            buffer.GetProperty("fullDepthUnits").GetSingle(), buffer.GetProperty("protectionRangeUnits").GetSingle());
+        if (!map.ById.TryGetValue(home.Territory, out var homeZone) || homeZone.PermanentSide != InfectionTerritorySide.T ||
+            homeZone.Neighbors.Count == 0 || !(home.BufferDepth is >= 32 and <= 512 && home.ProtectionRange is >= 32 and <= 512))
+            throw new InvalidDataException("T 家缓冲带配置无效。");
+        return new(source, map, home, areaCount);
+    }
+
+    internal (InfectionTerritoryMap Map, InfectionHomeRules Home, int AreaCount) ReadProfile(byte[] source)
+    {
+        if (_profile == null || !source.AsSpan().SequenceEqual(_profile.Source))
+            _profile = Parse(source);
+        return (_profile.Map, _profile.Home, _profile.AreaCount);
+    }
+
+    internal (InfectionTerritoryMap Map, InfectionLiveNavigation Navigation) Bind(string moduleDirectory, string mapName)
+    {
+        var file = InfectionStockMaps.ReadTerritoryPath(moduleDirectory, mapName);
+        var (map, home, areaCount) = ReadProfile(File.ReadAllBytes(file));
+        var navHash = InfectionNavigationFile.ReadHash(Server.GameDirectory, mapName);
+        var fileAreas = InfectionNavigationCompatibility.Bind(map, mapName, navHash, areaCount,
+            InfectionSpawnTrace.ReadCurrentMap, areas => InfectionLiveNavigation.Matches(map, areas))
+            ?? throw new InvalidDataException($"{mapName} 的导航文件指纹或引擎拓扑与领地配置不符。");
+        return (map, new InfectionLiveNavigation(map, home, fileAreas));
     }
 }

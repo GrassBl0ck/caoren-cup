@@ -1,4 +1,5 @@
 import { type ArchiveKey, keysForMatch } from './identity/desktop-play';
+import { records, own } from './records/store';
 import { publicMatchStats } from './match-stat-fields';
 import { settlesPersonalStats } from './game-mode';
 import { execFile } from 'node:child_process';
@@ -132,6 +133,7 @@ export class FormalServerLifecycle {
         void this.finalize(session, state, changed);
     }
 
+    private readonly recorded = new Set<string>();
     private async finalize(session: GameSession, state: FormalServerState, changed: () => void): Promise<void> {
         const actions = this.actions!;
         try {
@@ -140,7 +142,18 @@ export class FormalServerLifecycle {
                 state.message = settlesPersonalStats(session.matchOptions) ? '正在确认战绩和 Demo。' : '正在确认比分和 Demo。';
                 changed();
             }
+            // A delayed or missing GOTV file must not delay the scoreboard.
+            const store = records();
+            if (store && !this.recorded.has(state.matchId)) {
+                this.recorded.add(state.matchId);
+                const manifest = {...formalMatchResult(session, []), archivedAt:Date.now()};
+                void store.import(manifest).catch(()=>{
+                    this.recorded.delete(state.matchId);
+                    console.warn('战绩等待重新归档', state.matchId);
+                });
+            }
             if (!await actions.archive(session)) return;
+            this.recorded.delete(state.matchId);
             state.stage = 'stopping';
             delete state.message;
             changed();
@@ -148,6 +161,11 @@ export class FormalServerLifecycle {
             state.stage = 'closed';
             changed();
         } catch (error) {
+            if (state.stage==='archiving') {
+                const store=records();
+                if(store) void store.import({...formalMatchResult(session,[]),archivedAt:Date.now(),recording:'failed'})
+                  .catch(()=>console.warn('录像失败状态等待同步',state.matchId));
+            }
             console.warn('[草人杯] 正式局归档或关服失败:', error);
             state.stage = 'error';
             state.message = '归档或关服待处理，网页将自动重试。';
@@ -258,7 +276,10 @@ const createActions = (): FormalServerActions | undefined => {
             }
             if (result !== settlement()) return false;
             const archivedAt = Date.now();
-            await writeAtomic(manifest(matchId), JSON.stringify({ ...JSON.parse(result), archivedAt, ...archiveRetentionDeadlines(archivedAt) }));
+            const data = { ...JSON.parse(result), archivedAt, ...archiveRetentionDeadlines(archivedAt) };
+            await writeAtomic(manifest(matchId), JSON.stringify(data));
+            const store = records();
+            if (store) void store.import(data).catch(() => console.warn('战绩归档待补录', matchId));
             candidates.delete(matchId);
             return true;
         },
@@ -274,15 +295,30 @@ export function formalMatchResult(session: GameSession, demos: string[]) {
     const personalStatsEnabled = settlesPersonalStats(session.matchOptions);
     return {
         matchId: session.matchId, mapName: session.formalServer?.mapName,
+        ...(records() && { mode: session.matchOptions.undercoverModeEnabled ? 'undercover' : session.matchOptions.gameModeId || 'competitive' }),
         scoreA: session.matchRuntime?.scoreA, scoreB: session.matchRuntime?.scoreB,
         winnerTeam: session.liveGameData?.winnerTeam,
         personalStatsEnabled, demos,
+        ...(records() && {
+            recording: demos.length ? 'ready' : session.liveGameData?.demoSegments?.length ? 'processing' : 'none',
+            rules: { ...session.matchOptions.gameModeCvarOverrides, ...(session.matchOptions.gameModeWarmupSeconds != null &&
+              { '热身秒数':String(session.matchOptions.gameModeWarmupSeconds) }) },
+        }),
         players: Object.values(session.players)
             .filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B')
             .map(player => ({
                 steamId: player.steamId, name: player.name, team: player.rosterTeam,
                 ...(personalStatsEnabled && {
                     stats: player.stats, finalScore: player.finalScore, scoreBreakdown: player.scoreBreakdown,
+                    ...(records() && session.matchOptions.undercoverModeEnabled && session.phase === GamePhase.Scoreboard && {
+                        revealed: {role:player.gameRole,
+                            vote:Object.values(session.accusations?.[player.playerId] || {}).map(id=>session.players[id]?.name).filter(Boolean).join('、'),
+                            votes:Object.values(session.accusations?.[player.playerId] || {}).filter(Boolean).length,
+                            correct:Object.values(session.accusations?.[player.playerId] || {}).filter(id=>session.players[id]?.gameRole==='Undercover').length,
+                            tasksDone:Object.values(player.taskGrid || {}).filter(t=>t.status==='Complete').length,
+                            question:[session.currentQuestion,session.questionAnswer].filter(Boolean).join(' · '),
+                            tasks:Object.values(player.taskGrid || {}).map(t=>t.description+' · '+t.status)}
+                    }),
                 }),
             })),
     };
@@ -339,6 +375,28 @@ export const readFormalArchive = async (matchId: unknown, steamIds: string | rea
         return undefined;
     }
 };
+
+// Local gamemodes do not own a formal-server manifest. Only expose files with
+// the full match UUID from an explicitly configured, already managed demo root.
+export const recordDemoDirectory=()=>existingArchiveRoot(process.env.CAOREN_RECORDS_DEMO_ROOT);
+export const localDemoName=(name:string,matchId:string)=>fileNamePattern.test(name) &&
+    name.includes('_'+matchId+'_') && name.startsWith('caorencup_');
+export async function readRecordDemo(matchId:string,keys:readonly ArchiveKey[]) {
+    const store=records();
+    if(!store || !isFormalMatchId(matchId))return;
+    try {
+        const root=await recordDemoDirectory();
+        if(!root)return;
+        const m=await store.get(matchId);
+        if(!m || m.state==='playing' || m.formal || !own(m,[...keys]))return;
+        const {serverExpiresAt}=archiveRetentionDeadlines(m.end);
+        if(Date.now()>=serverExpiresAt)return;
+        const demos=(await fs.readdir(root,{withFileTypes:true})).filter(f=>f.isFile() &&
+            localDemoName(f.name,matchId))
+            .map(f=>f.name).sort();
+        return {directory:root,result:{matchId,demos,serverExpiresAt,mapName:m.map,scoreA:m.a,scoreB:m.b,players:[]}};
+    } catch { return; }
+}
 
 export async function isRegularArchiveDemo(directory: string, name: string): Promise<boolean> {
     if (!fileNamePattern.test(name)) return false;
@@ -419,6 +477,12 @@ async function pruneExpiredArchiveRoot(root: string, tier: ArchiveTier, now: num
         const demos = archiveDemos(record.demos, matchId);
         if (!demos || entries.some(entry => !entry.isFile() || (entry.name !== 'match.json' && !demos.includes(entry.name)))) continue;
 
+        // Expiring a demo must never remove the last structured result.
+        const store = records();
+        if (store && !(await store.get(matchId))?.formal) {
+            try { await store.import(record); }
+            catch { continue; }
+        }
         for (const name of demos) {
             for (const storage of new Set([directory, sourceRoot].filter((storage): storage is string => !!storage))) {
                 const file = path.join(storage, name);

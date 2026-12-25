@@ -10,6 +10,17 @@ public sealed partial class ChaosPlugin
 {
     private Dictionary<ulong, int>? _decorations;
     private bool _invalidDecorationFile;
+    private static Dictionary<ulong, int> ReadDecorations(string path) =>
+        JsonSerializer.Deserialize<Dictionary<ulong, int>>(File.ReadAllText(path)) ?? [];
+
+    private void PrepareDecorations()
+    {
+        if (_invalidDecorationFile || _decorations != null) return;
+        var path = Path.Combine(ModuleDirectory, "chaos-decorations.json");
+        // Do not mark the live cache invalid on a transient read failure.
+        if (File.Exists(path)) _decorations = ReadDecorations(path);
+    }
+
     private int Decoration(ulong steamId, int level)
     {
         if (_invalidDecorationFile) return level < 0 ? 1 : -1;
@@ -17,7 +28,7 @@ public sealed partial class ChaosPlugin
         var path = Path.Combine(ModuleDirectory, "chaos-decorations.json");
         try
         {
-            _decorations ??= File.Exists(path) ? JsonSerializer.Deserialize<Dictionary<ulong, int>>(File.ReadAllText(path)) ?? [] : [];
+            _decorations ??= File.Exists(path) ? ReadDecorations(path) : [];
             if (level is >= 0 and <= 3 && steamId != 0)
             {
                 var updated = new Dictionary<ulong, int>(_decorations) { [steamId] = level };

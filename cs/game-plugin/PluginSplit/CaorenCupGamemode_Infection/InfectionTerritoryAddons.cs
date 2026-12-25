@@ -17,7 +17,8 @@ internal sealed class InfectionTerritoryAddons : IInfectionRoundEffects
     private InfectionTerritorySession? _session;
     private readonly Dictionary<int, (uint Pawn, double NextSample, string? Zone)> _hudLocations = [];
 
-    internal InfectionTerritoryAddons(string moduleDirectory, InfectionTerritoryTuning tuning, Action<string, Exception?> log)
+    internal InfectionTerritoryAddons(string moduleDirectory, InfectionTerritoryTuning tuning, Action<string, Exception?> log,
+        InfectionMapPreparation preparation)
     {
         _tuning = tuning;
         _log = log;
@@ -26,7 +27,7 @@ internal sealed class InfectionTerritoryAddons : IInfectionRoundEffects
         try
         {
             _captureProtection = value => protection = value;
-            _engine = new(moduleDirectory, tuning, log);
+            _engine = new(moduleDirectory, tuning, log, preparation);
         }
         finally { _captureProtection = previous; }
         _protection = protection ?? throw new InvalidOperationException("没有接到领地出生保护状态。");

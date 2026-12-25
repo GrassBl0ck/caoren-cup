@@ -13,7 +13,14 @@ final class Timeline {
     private int highWaterTicks;
     private int delivered;
 
-    Timeline(LongSupplier clock) { this.clock = clock; }
+    private final int firstStage;
+
+    Timeline(LongSupplier clock) { this(clock, false); }
+
+    Timeline(LongSupplier clock, boolean retro) {
+        this.clock = clock;
+        firstStage = retro ? 4 : 0;
+    }
 
     void start() {
         origin = clock.getAsLong();
@@ -39,7 +46,7 @@ final class Timeline {
 
     int stage() {
         int elapsed = seconds();
-        int stage = 0;
+        int stage = firstStage;
         while (stage < ENDS.size() && elapsed >= ENDS.get(stage)) stage++;
         return stage;
     }
@@ -52,7 +59,7 @@ final class Timeline {
     boolean setRemaining(int seconds) {
         int index = stage();
         if (index == ENDS.size() || seconds < 0) return false;
-        int start = index == 0 ? 0 : ENDS.get(index - 1);
+        int start = index == firstStage ? 0 : ENDS.get(index - 1);
         int end = ENDS.get(index);
         if (seconds > end - start) return false;
         progress();
@@ -62,11 +69,11 @@ final class Timeline {
 
     void resetStage() {
         int index = stage();
-        if (index < ENDS.size()) setRemaining(ENDS.get(index) - (index == 0 ? 0 : ENDS.get(index - 1)));
+        if (index < ENDS.size()) setRemaining(ENDS.get(index) - (index == firstStage ? 0 : ENDS.get(index - 1)));
     }
 
     boolean jump(int target) {
-        if (!ENDS.contains(target) || target <= seconds()) return false;
+        if (ENDS.indexOf(target) < firstStage || target <= seconds()) return false;
         origin = clock.getAsLong() - target * 1000L;
         return true;
     }
@@ -76,7 +83,7 @@ final class Timeline {
         if (now <= delivered) return List.of();
         List<Integer> events = new ArrayList<>();
         for (int end : ENDS) {
-            if (end > delivered && end <= now) events.add(end);
+            if (end >= ENDS.get(firstStage) && end > delivered && end <= now) events.add(end);
         }
         // A delayed tick can skip an exact second. Never replay expired
         // warnings after a jump, or flood the player with several at once.

@@ -38,9 +38,12 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
     internal const double RefreshInterval = .125;
     internal const double RetryInterval = 2;
 
+    private readonly record struct TextKey(int Seconds, int Guards, int Kills, string Event, int EventSeconds, int Spawn);
+
     private sealed record View(InfectionHudRole Role, string Clock, string Guards, string Kills,
         string Event, string EventClock, string Spawn, InfectionTerritorySide? Territory = null, int CaptureBlend = 0)
     {
+        internal TextKey Text { get; init; }
         internal static readonly View Off = new(InfectionHudRole.Observer, "", "", "", "", "", "");
         internal bool Visible => Role != InfectionHudRole.Observer;
         internal bool ShowEvent => Event.Length != 0;
@@ -86,7 +89,11 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
         try
         {
             _roster.Clear();
-            foreach (var player in players) _roster.Add(player.Recipient.Slot, player);
+            for (int i = 0; i < players.Count; i++)
+            {
+                var player = players[i];
+                _roster.Add(player.Recipient.Slot, player);
+            }
             foreach (var (slot, old) in _sent)
             {
                 if (_roster.TryGetValue(slot, out var current) && current.Recipient == old.Recipient) continue;
@@ -106,8 +113,11 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
             int eventSeconds = data.Event is { } ev && !string.IsNullOrWhiteSpace(ev.Title)
                 ? WholeSeconds(ev.RemainingSeconds) : 0;
             string? clock = null, guards = null, kills = null, eventClock = null;
-            foreach (var player in players)
+            int seconds = WholeSeconds(data.RemainingSeconds);
+            string title = eventSeconds > 0 ? data.Event!.Value.Title! : "";
+            for (int i = 0; i < players.Count; i++)
             {
+                var player = players[i];
                 var recipient = player.Recipient;
                 var role = player.Role is InfectionHudRole.Guard or InfectionHudRole.Infected
                     ? player.Role : InfectionHudRole.Observer;
@@ -117,17 +127,22 @@ internal sealed class InfectionHudSession(IInfectionHudSurface surface, Action<s
 
                 int spawnSeconds = WholeSeconds(player.SpawnProtectionSeconds.GetValueOrDefault());
                 // Color changes and visibility changes are not delayed by the text throttle.
-                if (!sample && before?.Role == role && before.Territory == player.Territory &&
-                    before.CaptureBlend == player.CaptureBlend && before.ShowEvent == (eventSeconds > 0) &&
-                    before.ShowSpawn == (spawnSeconds > 0)) continue;
+                var text = new TextKey(seconds, data.GuardsRemaining, data.GuardKills, title, eventSeconds, spawnSeconds);
+                if (before?.Role == role && before.Territory == player.Territory &&
+                    before.CaptureBlend == player.CaptureBlend)
+                {
+                    if (role == InfectionHudRole.Observer || before.Text == text) continue;
+                    if (!sample && before.ShowEvent == (eventSeconds > 0) && before.ShowSpawn == (spawnSeconds > 0))
+                        continue;
+                }
 
                 var next = role == InfectionHudRole.Observer ? View.Off with { Territory = player.Territory, CaptureBlend = player.CaptureBlend } : new View(role,
-                    clock ??= Clock(WholeSeconds(data.RemainingSeconds)),
+                    clock ??= Clock(seconds),
                     guards ??= FormattableString.Invariant($"守卫剩 {Math.Max(0, data.GuardsRemaining)} 人"),
                     kills ??= FormattableString.Invariant($"有效击杀 {Math.Max(0, data.GuardKills)} · 减时 {Math.Max(0, data.GuardKills) * 0.5:0.#} 秒"),
-                    eventSeconds > 0 ? data.Event!.Value.Title! : "",
+                    title,
                     eventSeconds > 0 ? eventClock ??= Clock(eventSeconds) : "",
-                    spawnSeconds > 0 ? FormattableString.Invariant($"出生保护 {spawnSeconds} 秒；移动或攻击解除") : "", player.Territory, player.CaptureBlend);
+                    spawnSeconds > 0 ? FormattableString.Invariant($"出生保护 {spawnSeconds} 秒；移动或攻击解除") : "", player.Territory, player.CaptureBlend) { Text = text };
                 if (next == before) continue;
                 if (!_ownsLayout)
                 {

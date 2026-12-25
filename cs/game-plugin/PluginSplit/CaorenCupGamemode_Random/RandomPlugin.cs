@@ -11,7 +11,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandomApi, ICaorenCupPlayerEffectsSource
 {
     public override string ModuleName => "CaorenCup Random";
-    public override string ModuleVersion => "2.9.0";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "Graslock + AI";
     private readonly RandomMatch _match = new();
     private readonly MatchBook _book = new();
@@ -277,7 +277,20 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
     private static bool OnlineHuman(CCSPlayerController? p) => Human(p) && p!.Connected == PlayerConnectedState.Connected;
     private static bool Actor(CCSPlayerController? p) => p is { IsValid: true, IsHLTV: false } && (p.IsBot || p.SteamID != 0);
     private static bool Participant(CCSPlayerController? p) => Actor(p) && p!.TeamNum is 2 or 3;
-    private static string Id(CCSPlayerController p) => p.IsBot ? $"bot:{p.EntityHandle.Raw}" : p.SteamID.ToString();
+    private static string Id(CCSPlayerController p) =>
+        p.IsBot ? ActorId(p.EntityHandle.Raw, true) : ActorId(p.SteamID, false);
+
+    // Cache only formatted values, never native objects. Collisions replace, not alias, an entry.
+    [ThreadStatic] private static (ulong Key, bool Bot, string? Text)[]? _actorIds;
+
+    internal static string ActorId(ulong key, bool bot)
+    {
+        _actorIds ??= new (ulong, bool, string?)[256];
+        ref var entry = ref _actorIds[key & 255];
+        if (entry.Text is null || entry.Key != key || entry.Bot != bot)
+            entry = (key, bot, bot ? $"bot:{key}" : key.ToString());
+        return entry.Text;
+    }
     private static RandomPlayerIdentity Identity(CCSPlayerController p) => new(Id(p), p.PlayerName, p.TeamNum, p.IsBot);
     private void TrackIdentity(CCSPlayerController p) => _match.ObservePlayer(Identity(p));
     private bool GuideActive => _match.Round == 1 &&
@@ -652,8 +665,14 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
 }
 
 public sealed class RandomGameModeProvider(Func<GameModeResult> validateMap, Action start, Action stop)
-    : ICaorenCupGameModeProvider, IEntertainmentOptions
+    : ICaorenCupGameModeProvider, IEntertainmentOptions, IWarmupParticipant
 {
+    public WarmupPlan Preparation { get; } = new(
+        [RandomMatch.RehearseStore, RandomMatch.RehearseDamageLedger, RandomMatch.RehearseRound],
+        typeof(RandomMatch), typeof(RandomHonorLedger), typeof(RandomMoments), typeof(RandomEconomySettings),
+        typeof(RandomRoundCash), typeof(RandomBatchCombatRules), typeof(RandomAttributes), typeof(RandomOrdnance),
+        typeof(RandomReferenceRules), typeof(RandomThirdRules), typeof(RandomVisualSession),
+        typeof(BountyRound), typeof(DuelWindow), typeof(OverdriveWindow), typeof(CaorenCupRandomPlugin));
     internal RandomCustomRules Configuration { get; private set; } = RandomCustomRules.Standard;
     internal Action<string>? Announce { get; init; }
 

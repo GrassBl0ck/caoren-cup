@@ -58,6 +58,7 @@ public sealed partial class RandomMatch
 
             var change = ChangeCoupons(player, delta);
             RecordTrade(player, RoundEventKind.Sale, change, key);
+            player.Journal.Add($"出售 {card.Name} {change:+0;-0;0}");
             player.Refunded += change;
             RemoveSoldCard(player, key);
             player.Revision = ++_revision;

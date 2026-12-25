@@ -143,7 +143,7 @@ final class Loadout {
         inventory.setArmorContents(armor);
     }
 
-    private void equipArmor(PlayerInventory inventory, Material wool) {
+    void equipArmor(PlayerInventory inventory, Material wool) {
         var color = DyeColor.valueOf(wool.name().replace("_WOOL", "")).getColor();
         String tier = ARMOR_TYPES[armor];
         ItemStack[] pieces = {Catalog.durable(Material.valueOf(tier + "_BOOTS")),

@@ -69,9 +69,13 @@ public sealed partial class RandomMatch
     {
         p.Invested[card.Key] = p.Invested.GetValueOrDefault(card.Key) + sign * (long)paid;
         string action = directed ? "directed" : level > 1 ? "upgrade" : "purchase";
+        var label = sign < 0 ? "撤销" : directed ? "定向升级" : level > 1 ? "升级" : "购买";
+        p.Journal.Add($"{label} {card.Name} Lv.{level} {-sign * paid:+0;-0;0}");
         Tally(p.Id, action, sign);
         Tally(p.Id, action + "Cost", sign * (long)paid);
         if (card.Quality == "S") Tally(p.Id, "goldBuy", sign);
+        else if (card.Quality == "A") Tally(p.Id, "purpleBuy", sign);
+        else if (card.Quality == "B") Tally(p.Id, "blueBuy", sign);
     }
 
     private void Archive(Player p, string key, string state)
@@ -131,6 +135,8 @@ public sealed partial class RandomMatch
             if (!string.IsNullOrWhiteSpace(text)) facts.Add(text);
             result.Add(new(card.Key, card.Name, card.Quality, level, state, string.Join(" · ", facts))
             {
+                Evidence = MatchJournal.Enabled ? _cardProof.GetValueOrDefault((p.Id, card.Key))?.Snapshot() : null,
+                Growth = growth, MaxLevel = card.MaxLevel,
                 Description = card.View(level).DetailedDescription
             });
         }
@@ -212,12 +218,35 @@ public sealed partial class RandomMatch
                 $"安包 {Count("plant")} · 拆包 {Count("defuse")} · 有效治疗 {Count("healTeam")}")
             {
                 Tickets = Tickets(p), Cards = cards,
+                OpeningBuild = p.OpeningBuild, OpeningSlots = p.OpeningSlots,
+                Slots = MatchJournal.Enabled ? p.ActiveSlots.ToArray() : [],
+                Trades = MatchJournal.Enabled ? p.Journal.ToArray() : [],
+                Levels = !MatchJournal.Enabled ? null : new Dictionary<string, int> { ["生命"] = p.BaseLevels.Health, ["移速"] = p.BaseLevels.Speed, ["伤害"] = p.BaseLevels.Damage },
+                Metrics = !MatchJournal.Enabled ? null : new Dictionary<string, long>(stats)
+                {
+                    ["opening"] = p.OpeningBalance, ["grant"] = p.Grant, ["closing"] = p.Coupons
+                },
                 Economy = p.Honors.Economy(p.Coupons, p.BaseLevels)
             });
         }
         LastReport = new(Round, winningSide, "random", "随机乱斗",
             winner == 0 ? "回合平局" : winningSide == 2 ? "T 方获胜" : "CT 方获胜",
-            "", "", lines.ToArray(), []) { Swapped = Round > 12 };
+            "", "", lines.ToArray(), [])
+        {
+            Swapped = Round > 12,
+            RuleVersion = RandomCatalog.RuleVersion,
+            Rules = new Dictionary<string,string>
+            {
+                ["每回合发券"] = RoundIncome.ToString(),
+                ["表现券上限"] = Settings.PerformanceCap.ToString(),
+                ["购买次数"] = Settings.PurchaseLimit.ToString(),
+                ["免费刷新"] = Settings.FreeRerolls.ToString(),
+                ["兑换上限"] = Settings.ExchangeLimit.ToString(),
+                ["定向升级间隔"] = Settings.DirectedInterval.ToString(),
+                ["冻结秒数"] = Settings.FreezeDuration(Round).ToString(),
+                ["禁用卡牌"] = string.Join("、", _disabled.Order(StringComparer.Ordinal))
+            }
+        };
     }
 
     internal IReadOnlyList<HonorOffer> HonorCandidates()

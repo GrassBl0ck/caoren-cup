@@ -15,7 +15,7 @@ namespace CaorenDuel;
 public sealed class CaorenDuelPlugin : BasePlugin
 {
     public override string ModuleName => "CaorenCupGamemode_Duel";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleVersion => "2.9.1";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Standalone game-managed duel mode for the CaorenCup community servers.";
 
@@ -110,6 +110,9 @@ public sealed class CaorenDuelPlugin : BasePlugin
         RegisterDuelWeaponCommands();
         _gameModeProvider = new(ValidateDuelRoster, StartDuelWarmup, StartGameManagedDuel, StopGameManagedDuel, OnDuelAdminCommand);
         CaorenCupGameModeRegistry.Register(_gameModeProvider);
+        // This listener receives damage even when another mode owns the match.
+        new WarmupPlan([], typeof(CaorenDuelPlugin))
+            .LimitTo(typeof(CaorenDuelPlugin), nameof(OnPlayerTakeDamagePre)).PrepareImmediately();
         RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnPlayerTakeDamagePre);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
         AddCommandListener("jointeam", OnJoinTeamCommand, HookMode.Pre);
@@ -166,7 +169,6 @@ public sealed class CaorenDuelPlugin : BasePlugin
         {
             if (_isUnloading) return;
             RetryPendingGameManagedDuelCvarsAtSafePoint();
-            EvaluateGameManagedConnectivity();
             EnforceTeamAssignments();
         }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE);
         _timers.Add(_duelSafetyTimer);
@@ -626,8 +628,16 @@ public sealed class CaorenDuelPlugin : BasePlugin
         }
         if (_duelModeEnabled) _duelFormalRound = Math.Max(1, _duelSession.ScoreCt + _duelSession.ScoreT + 1);
         StartDuelRoundProtection();
-        EnforceTeamAssignments();
-        ApplyDuelLoadoutsForRound();
+        if (_duelModeEnabled)
+        {
+            var players = Utilities.GetPlayers();
+            EnforceTeamAssignments(players);
+            ApplyDuelLoadoutsForRound(players);
+        }
+        else
+        {
+            EnforceTeamAssignments();
+        }
         AnnounceDuelRound();
         return HookResult.Continue;
     }
@@ -668,6 +678,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
     private void FinishGameManagedDuel(DuelRoundResult result)
     {
+        CaorenCup.Contracts.MatchJournal.Finish("duel");
         var outcome = result.ScoreT > result.ScoreCt
             ? "T 获胜"
             : result.ScoreCt > result.ScoreT
@@ -879,15 +890,20 @@ public sealed class CaorenDuelPlugin : BasePlugin
         Server.ExecuteCommand("mp_restartgame 1");
     }
 
-    private void EnforceTeamAssignments()
+    private void EnforceTeamAssignments() => EnforceTeamAssignments(null);
+
+    private void EnforceTeamAssignments(IEnumerable<CCSPlayerController>? players)
     {
         if (!_teamLockEnabled || _teamAssignments.Count == 0) return;
         if (_duelSession.ControlMode != DuelControlMode.GameManaged) return;
 
-        foreach (var player in Utilities.GetPlayers().Where(IsRealPlayer))
+        var assignments = _teamAssignments.GetAlternateLookup<ReadOnlySpan<char>>();
+        Span<char> idBuffer = stackalloc char[20]; // Maximum decimal length of a UInt64.
+        foreach (var player in players ?? Utilities.GetPlayers())
         {
-            var steamId = player.SteamID.ToString();
-            var isParticipant = _teamAssignments.TryGetValue(steamId, out var targetTeam);
+            if (!IsRealPlayer(player)) continue;
+            if (!player.SteamID.TryFormat(idBuffer, out var length)) continue;
+            var isParticipant = assignments.TryGetValue(idBuffer[..length], out var targetTeam);
             if (!isParticipant)
             {
                 if (player.Team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist)) continue;
@@ -896,6 +912,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
             if (player.Team == targetTeam || player.TeamNum == (int)targetTeam) continue;
 
+            var steamId = new string(idBuffer[..length]);
             try
             {
                 _teamAssignmentBypass.Add(steamId);
@@ -944,7 +961,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
     private HookResult OnDuelDropCommand(CCSPlayerController? player, CommandInfo command)
     {
         if (!_duelModeEnabled || !IsRealPlayer(player)) return HookResult.Continue;
-        if (!DuelRuntimePolicy.ShouldBlockDrop(PlayerEquipment(player).ActiveWeapon))
+        if (!DuelRuntimePolicy.ShouldBlockDrop(ActiveWeaponName(player)))
         {
             return HookResult.Continue;
         }
@@ -1115,18 +1132,18 @@ public sealed class CaorenDuelPlugin : BasePlugin
         PrintToAllPlayers($"{SafePlayerName(player)} 申请下回合使用 AWP，对方所有玩家输入 /agree_awp 同意。");
     }
 
-    private void ApplyDuelLoadoutsForRound()
+    private void ApplyDuelLoadoutsForRound(IEnumerable<CCSPlayerController> controllers)
     {
         if (!_duelModeEnabled) return;
         var stage = GetDuelStage();
-        var players = Utilities.GetPlayers()
+        var players = controllers
             .Where(IsRealPlayer)
             .Where(player => player.Team == CsTeam.Terrorist || player.Team == CsTeam.CounterTerrorist)
             .ToList();
         var generation = ++_duelLoadoutGeneration;
         var round = _duelRoundSequence;
         var callbacks = players.ToDictionary(player => player.SteamID.ToString(), player => new DuelLoadoutCallback(
-            generation, round, player.SteamID, player.PlayerPawn.Raw, (int)player.Team, player.EntityHandle.Raw));
+            generation, round, player.SteamID, player.PlayerPawn.Raw, (int)player.Team, player.EntityHandle.Raw, player.Slot));
         var inputs = players.Select(player =>
             {
                 var steamId = player.SteamID.ToString();
@@ -1163,7 +1180,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         DuelStage stage,
         DuelLoadoutCallback callback)
     {
-        var player = FindDuelPlayer(plan.SteamId);
+        var player = Utilities.GetPlayerFromSlot(callback.Slot);
         if (player == null || !CanApplyDuelLoadoutContinuation(player, callback)) return;
 
         try
@@ -1176,7 +1193,10 @@ public sealed class CaorenDuelPlugin : BasePlugin
             else player.GiveNamedItem("item_assaultsuit");
             GiveDuelUtilities(player);
             QueuePreferredDuelWeapon(player, plan.Rule, callback);
-            AddTimer(0.05f, () => LogAppliedDuelLoadout(plan, callback), TimerFlags.STOP_ON_MAPCHANGE);
+            if (Logger.IsEnabled(LogLevel.Debug))
+            {
+                AddTimer(0.05f, () => LogAppliedDuelLoadout(plan, callback), TimerFlags.STOP_ON_MAPCHANGE);
+            }
         }
         catch (Exception ex)
         {
@@ -1184,22 +1204,16 @@ public sealed class CaorenDuelPlugin : BasePlugin
         }
     }
 
-    private CCSPlayerController? FindDuelPlayer(string steamId) => Utilities.GetPlayers()
-        .Where(IsRealPlayer)
-        .FirstOrDefault(player =>
-            player.SteamID.ToString() == steamId
-            && (player.Team == CsTeam.Terrorist || player.Team == CsTeam.CounterTerrorist));
-
     private void LogAppliedDuelLoadout(DuelSteamBoundLoadoutPlan plan, DuelLoadoutCallback callback)
     {
-        var player = FindDuelPlayer(plan.SteamId);
+        var player = Utilities.GetPlayerFromSlot(callback.Slot);
         if (player == null || !CanApplyDuelLoadoutContinuation(player, callback)) return;
         Logger.LogDebug(
             "Duel loadout bound by SteamID {SteamId}: expected primary={Primary} secondary={Secondary}; actual={Actual}",
             plan.SteamId,
             plan.Primary,
             plan.Secondary,
-            string.Join(",", PlayerEquipment(player).Weapons));
+            string.Join(",", WeaponNames(player)));
     }
 
     private void QueuePreferredDuelWeapon(
@@ -1211,7 +1225,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         Server.NextFrame(() =>
         {
             if (!CanApplyDuelLoadoutContinuation(player, callback)) return;
-            if (!selection.TryIssue(PlayerEquipment(player).ActiveWeapon, rule)) return;
+            if (!selection.TryIssue(ActiveWeaponName(player), rule)) return;
             var slotCommand = rule.PreferredSlot == DuelPreferredWeaponSlot.Primary ? "slot1" : "slot2";
             player.ExecuteClientCommand(slotCommand);
         });

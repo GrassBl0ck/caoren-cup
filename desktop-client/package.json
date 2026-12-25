@@ -1,6 +1,6 @@
 {
   "name": "caoren-cup-desktop-client",
-  "version": "2.9.0",
+  "version": "2.9.1",
   "private": true,
   "description": "Caotai Cup player-center Windows desktop client.",
   "main": "src/main.js",
@@ -9,7 +9,7 @@
     "package:win": "electron-builder --win portable",
     "package:installer": "node scripts/build-installer.js",
     "package:full": "electron-builder --win portable -c.afterAllArtifactBuild=./scripts/prepare-images.js",
-    "check": "node scripts/check-config.js && node --check src/auto-update.js && node --check src/page-bar.js && node --check src/page-stack.js && node --check src/popup-windows.js && node --check src/main.js && node --check src/room.js && node --check src/room-keybinds.js && node --check src/room-welcome.js && node --check src/room-tutorial.js && node --check src/room-hints.js && node --check src/preload.js && node --check src/device-credentials.js && node --check src/desktop-auth-client.js && node --check src/client-config.js && node --check scripts/check-config.js",
+    "check": "node scripts/check-config.js && node --check src/auto-update.js && node --check src/page-bar.js && node --check src/page-stack.js && node --check src/popup-windows.js && node --check src/main.js && node --check src/room.js && node --check src/records.js && node --check src/room-keybinds.js && node --check src/room-welcome.js && node --check src/room-tutorial.js && node --check src/room-hints.js && node --check src/preload.js && node --check src/device-credentials.js && node --check src/desktop-auth-client.js && node --check src/client-config.js && node --check scripts/check-config.js",
     "test": "node --test test/*.test.js"
   },
   "author": "草台杯",
@@ -73,6 +73,8 @@
       "src/entertainment-settings.js",
       "src/room.html",
       "src/room.js",
+      "src/records.js",
+      "src/records.css",
       "src/steam-avatar.js",
       "src/windows-steam.js",
       "src/workshop-maps.js",

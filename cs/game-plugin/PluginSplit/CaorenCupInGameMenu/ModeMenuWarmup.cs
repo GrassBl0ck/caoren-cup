@@ -141,9 +141,24 @@ public sealed partial class CaorenCupInGameMenuPlugin
         ];
         if (session.MatchId is not null && FirstRoundGuideCopy.ContainsKey(session.ModeId))
             steps.Add(PrepareFirstRoundGuide);
+        if (session.ModeId is "random" or "chaos")
+            steps.Add(() => PrepareGuide(session.ModeId));
         if (session.ModeId == "random") steps.Add(PrepareRandomCallbacks);
         if (session.ModeId == "ability") steps.Add(PrepareAbilityCallbacks);
         return steps;
+    }
+
+    private static void PrepareGuide(string mode)
+    {
+        var guide = new FieldGuide(mode == "random" ? "cards" : "games");
+        guide.Navigate("mods");
+        var session = new PlayerStatsMatchSession();
+        session.Observe(new(mode, GameModeLifecycleState.Live, 20, 1), "preview", DateTimeOffset.UnixEpoch);
+        var tracker = session.Tracker;
+        tracker.BeginRound([new("a", "A", 2), new("b", "B", 3)]);
+        tracker.RecordShot("a", "ak47");
+        tracker.RecordDamage("b", 50, "ak47", "a", 3, 2);
+        tracker.Snapshot();
     }
 
     private static void PrepareCommandHelp(CommandHelpCatalog catalog, string mode)
@@ -158,7 +173,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         nameof(OnPersonalMenuCommand), nameof(OpenPersonalMenu), nameof(SetPersonalView),
         nameof(RenderPersonalView), nameof(RenderPersonalHome), nameof(OnMenuCommand), nameof(OpenMenu),
         nameof(RenderPlayer), nameof(OnHudClicked), nameof(HandlePersonalClick),
-        nameof(RenderCommandHelp), nameof(RenderHelpRows));
+        nameof(RenderCommandHelp), nameof(RenderHelpRows),
+        nameof(OnPlayerStatsPlayerHurt), nameof(OnRandomMenuPlayerDeath));
 
     private static void PrepareHudSurface() => PrepareMethods(typeof(CustomHudMenuSurface),
         nameof(CustomHudMenuSurface.EnsureEntity), nameof(CustomHudMenuSurface.SetVariable),
@@ -168,7 +184,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         PrepareMethods(typeof(CaorenCupInGameMenuPlugin), nameof(RefreshFirstGuides), nameof(HandleFirstGuideClick));
 
     private static void PrepareRandomCallbacks() => PrepareMethods(typeof(CaorenCupInGameMenuPlugin),
-        nameof(OnRandomMenuCommand), nameof(OpenRandomMenu), nameof(HandleRandomClick), nameof(RenderRandomMenu));
+        nameof(OnRandomMenuCommand), nameof(OpenRandomMenu), nameof(HandleRandomClick), nameof(RenderRandomMenu),
+        nameof(OpenRoundRandomMenus), nameof(RefreshOpenPlayerStatsMenus));
 
     private static void PrepareAbilityCallbacks()
     {

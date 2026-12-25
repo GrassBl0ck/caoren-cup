@@ -49,6 +49,9 @@ public static class CaorenCupMatchAdministration
 {
     private static ICaorenCupHostedMatchAdministration? _hosted;
 
+    public static WarmupPlan? BridgePreparation =>
+        (Volatile.Read(ref _hosted) as IWarmupParticipant)?.Preparation;
+
     public static ICaorenCupMatchAdministration? Current => CaorenCupCoreAccess.TryGet() as ICaorenCupMatchAdministration;
     public static ICaorenCupHostedMatchAdministration? Hosted =>
         Volatile.Read(ref _hosted) is { ControlsMatch: true } owner ? owner : null;

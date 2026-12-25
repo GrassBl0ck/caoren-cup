@@ -27,7 +27,9 @@ import { LobbyMembershipRecord, verifiedSteamIds } from './identity-types';
 import { desktopRoomAdmins } from '../desktop-formal-room';
 import { EmailAuthError, EmailCodeService, EmailCodePurpose } from './email-codes';
 import { normalizeEmail } from './email-address';
-import { isRegularArchiveDemo, listFormalArchives, readFormalArchive } from '../formal-server-lifecycle';
+import { records } from '../records/store';
+import { query as queryRecords } from '../records/query';
+import { isRegularArchiveDemo, listFormalArchives, readFormalArchive, readRecordDemo } from '../formal-server-lifecycle';
 import { registerSteamBindingRoutes } from './steam-binding-routes';
 import { registerDesktopRoomRoutes, type DesktopRoomDependencies } from './desktop-room-routes';
 import { desktopVersion, webPlayersEnabled } from '../web-player-access';
@@ -469,6 +471,34 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
         }
     });
 
+    app.post('/api/player-center/match/records', sameOrigin, async (req,res) => {
+        const session=await requirePlayerCenterSession(req,res);
+        if (!session) return;
+        const store=records();
+        if (!store) return res.status(503).json({success:false,error:'records_disabled'});
+        try {
+            const admin=!session.playerOnly && desktopRoomAdmins.allows(session.identityId,service)
+                && verifiedSteamIds(service.getIdentity(session.identityId)).length>0 ? session.identityId : undefined;
+            const request = req.body;
+            if (request.action==='seat') {
+                const room = getActiveSession();
+                const target = room.players[request.seatId];
+                if (!target?.steamId || !Object.values(room.players).some(p=>p.identityId===session.identityId))
+                    return res.status(404).json({success:false});
+                const keys = archiveSteamIds(session.identityId);
+                const matches = await store.list();
+                const shared = matches.some(m=>m.players.some(p=>p.id===target.steamId) &&
+                    m.players.some(p=>p.id===request.owner && keys.includes(p.id)));
+                return res.json(shared ? {success:true,player:target.steamId} : {success:false,error:'no_shared_match'});
+            }
+            const data=await queryRecords(store,{keys:archiveSteamIds(session.identityId),admin},request);
+            return res.json({success:true,...data});
+        } catch(error) {
+            const reason=['name','limit','bookmark','audit'].includes(error.message)?error.message:'unavailable';
+            return res.status(400).json({success:false,error:reason});
+        }
+    });
+
     app.get('/api/player-center/match/archive', async (req, res) => {
         const session = await requirePlayerCenterSession(req, res);
         if (!session) return;
@@ -483,7 +513,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
     app.get('/api/player-center/match/archive/:matchId', async (req, res) => {
         const session = await requirePlayerCenterSession(req, res);
         if (!session) return;
-        const archive = await readFormalArchive(req.params.matchId, archiveSteamIds(session.identityId));
+        const keys=archiveSteamIds(session.identityId);
+        const archive = await readFormalArchive(req.params.matchId, keys) ?? await readRecordDemo(req.params.matchId,keys);
         if (!archive) return res.status(404).json({ success: false, error: 'match_archive_unavailable' });
         return res.json({ success: true, ...archive.result });
     });
@@ -491,7 +522,8 @@ export const registerIdentityAuthRoutes = (app: express.Express, dependencies: I
     app.get('/api/player-center/match/archive/:matchId/demo/:file', async (req, res) => {
         const session = await requirePlayerCenterSession(req, res);
         if (!session) return;
-        const archive = await readFormalArchive(req.params.matchId, archiveSteamIds(session.identityId));
+        const keys=archiveSteamIds(session.identityId);
+        const archive = await readFormalArchive(req.params.matchId, keys) ?? await readRecordDemo(req.params.matchId,keys);
         const requestedFile = req.params.file;
         if (!archive || !archive.result.demos.includes(requestedFile) || !await isRegularArchiveDemo(archive.directory, requestedFile))
             return res.status(404).json({ success: false, error: 'match_archive_unavailable' });
