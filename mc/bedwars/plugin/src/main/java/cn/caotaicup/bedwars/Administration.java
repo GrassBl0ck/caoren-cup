@@ -154,10 +154,13 @@ final class Administration implements Listener {
             Messages.tell(actor, "无法移出该玩家");
             return;
         }
+        // withdraw() advances the match clock; cancel readiness before it can start a round.
+        plugin.menu().cancelReadyForDeparture(target);
         plugin.withdraw(target, true);
         if (kick) route.eject(target);
         else route.travel(target, true);
-        plugin.announce(target.getName() + (kick ? " 已被断开连接" : " 已被移回大厅"));
+        plugin.announce(kick ? "已发起断开 " + target.getName() + " 连接的请求"
+                : "已发起将 " + target.getName() + " 移回大厅的请求");
     }
 
     private void intervene(Player actor, Player target, Change action, String team) {

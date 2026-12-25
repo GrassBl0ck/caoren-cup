@@ -174,7 +174,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         nameof(RenderPersonalView), nameof(RenderPersonalHome), nameof(OnMenuCommand), nameof(OpenMenu),
         nameof(RenderPlayer), nameof(OnHudClicked), nameof(HandlePersonalClick),
         nameof(RenderCommandHelp), nameof(RenderHelpRows),
-        nameof(OnPlayerStatsPlayerHurt), nameof(OnRandomMenuPlayerDeath));
+        nameof(OnPlayerStatsWeaponFire), nameof(OnPlayerStatsPlayerHurt), nameof(OnRandomMenuPlayerDeath));
 
     private static void PrepareHudSurface() => PrepareMethods(typeof(CustomHudMenuSurface),
         nameof(CustomHudMenuSurface.EnsureEntity), nameof(CustomHudMenuSurface.SetVariable),

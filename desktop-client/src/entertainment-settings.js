@@ -222,17 +222,22 @@
     return result;
   }
 
-  function sync(root, mode, raw, save, sessionId) {
+  function sync(root, mode, raw, save, sessionId, sharedVersion, recovery = false) {
     if (!root) return;
     const enabled = mode === 'random' || mode === 'chaos';
     const values = enabled && read(mode, raw);
-    const signature = JSON.stringify([sessionId, mode, values]);
+    const signature = JSON.stringify([sessionId, mode, values, sharedVersion, recovery]);
     root.hidden = !enabled;
     if (root.dataset.signature === signature) return;
     root.dataset.signature = signature;
     root.querySelector('dialog[open]')?.close();
     root.replaceChildren();
     if (!enabled) return;
+    if (recovery) {
+      root.append(node('p', '本服已保存的设置损坏或包含失效项目，恢复前无法开赛。', 'es-note'));
+      addReset();
+      return;
+    }
     const catalog = window.CaorenCatalog;
     if (!catalog || types[mode].some(([, , key]) => !catalog[key]?.length)) {
       root.textContent = '未载入玩法图鉴，请刷新后再设置。';
@@ -280,6 +285,29 @@
       if (note) root.append(node('p', note, 'es-note'));
     }
     root.append(button('高级设置　›', () => edit('高级设置')));
+    if (sharedVersion) addReset();
+    function addReset() {
+      const name = mode === 'random' ? '随机乱斗' : '规则轮盘';
+      root.append(node('p', '本服所有管理员共用，修改后跨局保留。', 'es-note'));
+      root.append(button('恢复服主配置', () => {
+        if (root.querySelector('dialog[open]')) return;
+        const dialog = node('dialog', '', 'es-dialog');
+        dialog.setAttribute('aria-label', '恢复服主配置');
+        const body = node('div', '', 'es-body');
+        const action = recovery ? '保留损坏文件的备份，再将' : '将';
+        body.append(node('p', action + '本服「' + name + '」恢复到服主原配置，未配置的项目使用插件默认值。不会删除我的预设。'));
+        const actions = node('div', '', 'es-tools');
+        actions.append(button('取消', () => dialog.close()), button('确认恢复', () => {
+          if (!dialog.open || root.dataset.signature !== signature) return;
+          dialog.close();
+          save(undefined, true);
+        }, 'primary primary-btn'));
+        dialog.append(node('h2', '恢复服主配置'), body, actions);
+        dialog.onclose = () => dialog.remove();
+        root.append(dialog);
+        dialog.showModal();
+      }));
+    }
   }
 
   window.CaorenSettings = { sync, read, presetName, presetValues, poolMessage };

@@ -24,7 +24,7 @@ namespace CaorenCupPlugin;
 public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchAdministration
 {
     public override string ModuleName => "CaorenCup Command Center Bridge";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
 
@@ -988,6 +988,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 demoSegments = formalMatch?.DemoSegments.ToArray(),
                 matchRestorePoints = formalMatch?.RestorePoints.ToArray(),
                 gameMode = GameModeBridgePolicy.ToHeartbeatState(gameModes?.State),
+                entertainment = (gameModes as ISharedEntertainmentSettings)?.ReadEntertainment(),
                 serverActivity = GameModeBridgePolicy.ToServerActivity(gameModes?.State, waitingMode,
                     formalMatch?.ModeId ?? (formalMatch is null ? null : _runtimeModeId),
                     formalMatch?.RequiresAuthority == true ? formalMatch.Snapshot.Stage : null),
@@ -1927,7 +1928,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         else if (command.Type?.StartsWith("GAME_MODE_", StringComparison.OrdinalIgnoreCase) == true)
         {
-            command.ModeResult = ApplyGameModeCommand(command, readCurrentMap);
+            return CompleteModeCommandAsync(command, ApplyGameModeCommand(command, readCurrentMap));
         }
         else
         {
@@ -1935,6 +1936,12 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
 
         return Task.FromResult(true);
+    }
+
+    internal static async Task<bool> CompleteModeCommandAsync(PluginCommand command, GameModeResult result)
+    {
+        command.ModeResult = result.Completion is { } save ? await save.ConfigureAwait(false) : result;
+        return true;
     }
 
     private GameModeResult ApplyGameModeCommand(PluginCommand command, Func<string> readCurrentMap)
@@ -1965,10 +1972,12 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         var mapName = command.Payload.TryGetProperty("mapName", out var map) && map.ValueKind == JsonValueKind.String
             ? map.GetString() : null;
+        var settingsVersion = command.Payload.TryGetProperty("settingsVersion", out var version) &&
+            version.ValueKind == JsonValueKind.String ? version.GetString() : null;
         var result = GameModeBridgePolicy.Apply(CaorenCupCoreAccess.TryGet()?.GameModes,
             command.Type?.ToUpperInvariant() ?? string.Empty, modeId, overrides, ref _webStartedInfectionMatchId,
-            warmupSeconds, mapName, readCurrentMap());
-        if (!result.Success) Logger.LogWarning("Rejected game mode command: {Reason}", result.Message);
+            warmupSeconds, mapName, readCurrentMap(), settingsVersion);
+        if (!result.Success && !result.Pending) Logger.LogWarning("Rejected game mode command: {Reason}", result.Message);
         return result;
     }
 

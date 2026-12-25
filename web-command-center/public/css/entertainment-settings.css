@@ -13,6 +13,7 @@
 #entertainment-settings > button { width: 100%; text-align: left; padding: 8px 12px; }
 #entertainment-settings > label select { width: 100%; }
 #entertainment-settings .es-note { margin: 0; font-size: 13px; color: var(--es-muted); }
+#entertainment-settings .es-note:empty { display: none; }
 #entertainment-settings .es-dialog {
   width: min(860px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
   padding: 0; background: var(--es-panel); border: 1px solid var(--es-line); color: inherit;
@@ -48,3 +49,30 @@
 #entertainment-settings .es-dialog input[type=number] { width: 78px; margin-left: auto; }
 #entertainment-settings .es-dialog input:invalid { border-color: var(--es-accent); }
 #entertainment-settings .es-dialog input[type=search] { flex: 1; min-width: min(170px, 100%); }
+#entertainment-settings .es-presets {
+  width: min(680px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
+}
+#entertainment-settings .es-presets :is(input, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px;
+  color: inherit;
+  background: transparent;
+  border: 1px solid var(--es-line);
+}
+#entertainment-settings .es-presets textarea { min-height: 120px; resize: vertical; }
+#entertainment-settings .es-presets [role=status] { flex: 1 1 150px; }
+#entertainment-settings .es-presets [role=status]:empty { flex: 1 0 0; }
+#entertainment-settings .es-preset-row {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  border-top: 1px solid var(--es-line); padding-top: 12px; margin-top: 12px;
+}
+#entertainment-settings .es-preset-row strong { flex: 1 1 150px; }
+#entertainment-settings .es-preset-row button { width: auto; padding: 7px 10px; }
+#entertainment-settings .es-summary {
+  display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  margin-bottom: 0; line-height: 1.5;
+}
+#entertainment-settings .es-summary :is(dt, dd) { border-top: 1px solid var(--es-line); padding: 7px 0; margin: 0; }
+#entertainment-settings .es-summary dt { color: var(--es-muted); padding-right: 12px; }

@@ -1,4 +1,4 @@
-# 草人杯 CS 玩法说明
+# 草台杯 CS 玩法说明
 
 本页介绍网页比赛与服务器娱乐功能；具体比赛判定和分值见[完整规则](rules/caoren-cup-full-rules.md)。
 
@@ -49,7 +49,9 @@ Lobby → CaptainSelection → Roll → PlayerDraft → MapBan → SidePick
 | `/gm random`、`/gm start` | 选择并启动随机乱斗。每人用自己的强化券在冻结期买牌、升级 |
 | `/gm`、`/<模式名>` | 前者显示当前模式与状态；后者显示本模式的指令，例如 `/chaos` 或 `/duel` |
 | `/gm comp`、`/gm unb`、`/gm dm` | 分别是竞技、非对称竞技和自由死斗的简写 |
+| `/random css_random_income 8` | 管理员先用 `/gm random` 选模式，再把每人每回合基础券调到 8 张 |
 | `/chaos interval 2`、`/chaos preset 疯狂轮盘` | 管理员开赛前设置每组回合数、抽取预设；两条命令可分别使用 |
+| `/random reset`、`/chaos reset` | 管理员赛前恢复所选玩法的服主配置；不删除本机预设 |
 | `/chaosinfo` | 揭晓后查看本组规则、数值和效果 |
 | `/chaosnext F32 H01 H05` | 管理员指定下一组玩法和小修改；也可用 `/ca` 查看、重抽、取消或临时禁用 |
 | `/randombuffs`、`/rbkeys` | 查看商店与构筑，或核对自己的三个主动强化键 |
@@ -67,6 +69,9 @@ RUSH 的决胜局中立塔和击杀后 14 秒抢塔规则需要匹配的资源�
 
 ### 随机乱斗与规则轮盘
 
+**主持示例**：输入 `/gm chaos` 选轮盘，`/chaos interval 2` 设为每两回合一组，等保存成功后用 `/gm start` 开赛。下次从客户端开轮盘也沿用这个间隔。要恢复原配置，在热身前选好轮盘，输入 `/chaos reset`。轮盘与乱斗分开保存，`/gm stop` 不清除参数。
+
+- 本服所有管理员共用保存成功的赛前设置，换图、换人主持和重启后仍保留。要跨服复用，使用桌面客户端的[我的预设](../desktop-client/README.md#我的预设)。局内 `/ca` 的临时干预不写入下局。
 - 首次参与每种模式时最多阅读 30 秒，所有需阅读的在线参赛者看完或跳过后，直接进入正常冻结。用 `/cchelp reset` 重置自己的当前模式阅读记录，下场参与时再看。
 - [随机乱斗](random-brawl/README.md)：标准局共 24 回合，常规冻结 25 秒，每 4 回合另给 10 秒用于定向升级。解冻后可以查看构筑、使用技能，强化交易关闭；买枪照常。
 - [规则轮盘](../cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)：先看上方目标，分清爆破、团队击杀、团队净积分或冻结救援。小修改在左下角，开打后按住 HUD 查看详情。「注意脚底」打完两回合才换组。

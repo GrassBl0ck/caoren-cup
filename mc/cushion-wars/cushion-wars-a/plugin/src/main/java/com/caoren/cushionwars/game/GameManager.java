@@ -70,11 +70,13 @@ public final class GameManager {
         if(!plugin.arena().inWorld(p.getLocation()))return "请先回到坐垫战争地图。";
         long count=plugin.state().sides().entrySet().stream().filter(e->e.getValue()==side&&!e.getKey().equals(p.getUniqueId())).count();
         if(count>=plugin.state().teamSize())return side.lower()+" 队已满。";
+        if (plugin.state().sideOf(p.getUniqueId()) != side) plugin.rosterChanged(p);
         plugin.state().setSide(p.getUniqueId(),side); p.sendMessage(ProbeText.prefix("已加入"+name(side)+"。"));
         plugin.lobby().updateTeams();return null;
     }
     public String leave(Player p){
         if(running())return "本局已开始，不能退出队伍。";
+        plugin.rosterChanged(p);
         plugin.state().clearSide(p.getUniqueId());plugin.lobby().updateTeams();p.sendMessage(ProbeText.prefix("已离开队伍。"));return null;
     }
     public String build(int n){
@@ -82,6 +84,7 @@ public final class GameManager {
         try{
             plugin.arena().restore(n);plugin.state().setTeamSize(n);
             plugin.getConfig().set("rules.team-size",n);plugin.saveConfig();
+            plugin.resized();
             for(Player p:plugin.arena().world().getPlayers())if(!p.isDead()){p.teleport(plugin.arena().lobby());plugin.lobby().give(p);}
             return null;
         }catch(RuntimeException ex){return "重建失败："+ex.getMessage();}
@@ -121,6 +124,7 @@ public final class GameManager {
             p.setGameMode(GameMode.SPECTATOR);
         }
         ticker=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
+        plugin.matchStarted();
         broadcast("赛前介绍开始，管理员可在游戏菜单跳过介绍。");return null;
     }
     private void setPhase(GamePhase next,int ticks){phase=next;phaseTicks=ticks;phaseEndTick=Bukkit.getCurrentTick()+ticks;}
@@ -133,6 +137,15 @@ public final class GameManager {
             if(phase==GamePhase.INTRO)introTick();
             if(Bukkit.getCurrentTick()>=phaseEndTick){
                 if(phase==GamePhase.INTRO)prepare();else beginAction(firstSide);
+            }
+            return;
+        }
+        if (phase == GamePhase.PAUSED) {
+            if (checkWin()) return;
+            if (!plugin.pauseRequested() || Bukkit.getCurrentTick() >= phaseEndTick) {
+                plugin.clearPause();
+                broadcast("回合间暂停结束，继续比赛。");
+                nextRound();
             }
             return;
         }
@@ -187,6 +200,11 @@ public final class GameManager {
             p.getInventory().clear();giveKit(p,side);
             for(Entity entity:plugin.arena().world().getNearbyEntities(target,.4,1,.4))if(entity instanceof Cushion c)c.addPassenger(p);
         }
+        if (plugin.networked()) {
+            log("game-start", firstSide.lower());
+            beginAction(firstSide);
+            return;
+        }
         announce("准备开始",name(firstSide)+"先手 · 5 秒后行动",80,90);broadcast("5 秒后开始，"+name(firstSide)+"先手。");log("game-start",firstSide.lower());
     }
     private void giveKit(Player p,Side side){
@@ -213,6 +231,18 @@ public final class GameManager {
         plugin.projectiles().clear();if(checkWin())return;
         int winner=claim.finish(plugin.arena().holder());if(winner!=0){finish(winner==1?"red":"blue","中央占领");return;}
         if(activeSide==firstSide){beginAction(other(activeSide));return;}
+        if (plugin.pauseRequested()) {
+            for (UUID id : slots.keySet()) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null) player.clearActiveItem();
+            }
+            setPhase(GamePhase.PAUSED, 60 * 20);
+            broadcast("回合间暂停开始，最多 60 秒。申请者全部取消或离线后立即继续。");
+            return;
+        }
+        nextRound();
+    }
+    private void nextRound(){
         round++;int oldRadius=plugin.arena().radius();plugin.arena().shrink(round);if(checkWin())return;
         if(plugin.arena().radius()<oldRadius)announce("危险圈收缩","有效棋盘 "+(plugin.arena().radius()*2+1)+"×"+(plugin.arena().radius()*2+1),50,80);
         else if(round==6)announce("缩圈预警","第 7 回合开始缩圈，请向中央推进",50,80);
@@ -255,11 +285,13 @@ public final class GameManager {
         String summary=title+" · "+why+" · 第 "+round+" 回合 · 用时 "+Math.max(0,(Bukkit.getCurrentTick()-startTick)/20)+" 秒";
         broadcast(summary);
         for(UUID id:slots.keySet()){Player p=Bukkit.getPlayer(id);if(p!=null)plugin.titles().notice(p,Component.text(title,NamedTextColor.GOLD),Component.text(summary),100,100);}
-        log("game-end",summary);cleanup();
+        log("game-end",summary);
+        plugin.matchEnded(winner.toUpperCase(Locale.ROOT));
+        cleanup();
     }
     public void stop(String why){
         if(!running()){for(Player p:plugin.arena().world().getPlayers())recoverWaiting(p);if(!result.equals("none"))broadcast("保留上局结果："+result+"（"+reason+"）");else broadcast("已检查待机恢复并返回候场，未清理无法确认归属的私人物品。");return;}
-        result="aborted";reason=why;phase=GamePhase.ENDED;announce("对局已中止",why+" · 本局无胜负",80,100);broadcast("管理员中止："+why+"，本局无胜负。");log("game-stop",why);cleanup();
+        result="aborted";reason=why;phase=GamePhase.ENDED;announce("对局已中止",why+" · 本局无胜负",80,100);broadcast("管理员中止："+why+"，本局无胜负。");log("game-stop",why);plugin.matchEnded(null);cleanup();
     }
     public void safeLobby(Player p){
         if(p.isDead())return;
@@ -284,6 +316,16 @@ public final class GameManager {
         if(ticker!=null){ticker.cancel();ticker=null;}
         for(UUID id:new ArrayList<>(slots.keySet())){
             Player p=Bukkit.getPlayer(id);if(p!=null&&!p.isDead())try{plugin.recovery().restore(p);}catch(RuntimeException ex){plugin.getLogger().severe("恢复 "+p.getName()+" 失败："+ex.getMessage());}
+        }
+        if (plugin.networked()) {
+            for (Player viewer : plugin.arena().world().getPlayers()) {
+                if (slots.containsKey(viewer.getUniqueId()) || viewer.isDead() || !plugin.recovery().pending(viewer)) continue;
+                try {
+                    plugin.recovery().restore(viewer);
+                } catch (RuntimeException error) {
+                    plugin.getLogger().severe("旁观恢复失败，保留记录：" + error.getMessage());
+                }
+            }
         }
         plugin.state().reset();eliminated.clear();confirmed.clear();slots.clear();phase=GamePhase.WAITING;
         plugin.lobby().clearHud();plugin.lobby().updateTeams();
@@ -321,7 +363,9 @@ public final class GameManager {
     }
     public void shutdown(){if(running())stop("插件关闭");if(editor!=null){Player p=Bukkit.getPlayer(editor);editor=null;if(p!=null)plugin.recovery().restore(p);}}
     public void broadcast(String text) {
-        var message = Component.text("[草台杯] " + text, NamedTextColor.RED);
+        var message = plugin.networked()
+                ? Component.text("[草台杯] ", NamedTextColor.RED).append(Component.text(text, NamedTextColor.WHITE))
+                : Component.text("[草台杯] " + text, NamedTextColor.RED);
         for (Player player : plugin.arena().world().getPlayers()) player.sendMessage(message);
         plugin.getLogger().info("[草台杯] " + text);
     }

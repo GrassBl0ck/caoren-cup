@@ -65,7 +65,7 @@ final class Menus {
                     }
                 }
             }
-            button(h,49,Material.OAK_DOOR,"离开并恢复原物品","leave",g.running()?"参赛者离开按掉线规则等待复活":"返回加入前的位置和状态");
+            button(h,49,Material.OAK_DOOR,"离开并恢复原物品","leave",g.running() ? (g.plugin.networked() ? "确认退出将失去本局资格" : "参赛者离开按掉线规则等待复活") : "返回加入前的位置和状态");
         }
         p.openInventory(h.inventory);
     }
@@ -82,7 +82,7 @@ final class Menus {
             switch(command){
                 case "join"->g.join(p,false);
                 case "spectate"->g.join(p,true);
-                case "leave"->g.leave(p);
+                case "leave"->g.plugin.leave(p);
                 case "team"->{
                     if(a.length>1)g.selectTeam(p,Rules.Side.valueOf(a[1].toUpperCase(Locale.ROOT)));
                 }

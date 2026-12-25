@@ -51,17 +51,21 @@ final class Game {
         return side==Rules.Side.RED?"红队":"蓝队";
     }
     void tell(org.bukkit.command.CommandSender p,String text){
-        p.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
+        p.sendMessage(plugin.notice(text, NamedTextColor.GREEN));
     }
     void announce(String text){
-        for(Member m:members.values()){
-            Player p=m.player();
-            if(p!=null)p.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.RED));
+        if (plugin.networked()) {
+            for (Player player : map.world.getPlayers()) player.sendMessage(plugin.notice(text, NamedTextColor.RED));
+        } else {
+            for(Member m:members.values()){
+                Player p=m.player();
+                if(p!=null)p.sendMessage(plugin.notice(text, NamedTextColor.RED));
+            }
         }
         plugin.getLogger().info("[草台杯] "+text);
     }
     void team(Rules.Side side,String text){
-        for(Member m:members.values())if(m.side==side&&m.player()!=null)m.player().sendMessage(Component.text("[草台杯] "+text,NamedTextColor.YELLOW));
+        for(Member m:members.values())if(m.side==side&&m.player()!=null)m.player().sendMessage(plugin.notice(text, NamedTextColor.YELLOW));
     }
     boolean running(){
         return state==Rules.State.RUNNING;
@@ -122,6 +126,7 @@ final class Game {
         Member m=old==null?new Member(p.getUniqueId()):old;
         if(old==null)m.observer=observer;
         members.put(m.id,m);
+        if (plugin.networked() && state==Rules.State.COUNTDOWN && !m.observer) cancelCountdown();
         m.away=false;
         p.closeInventory();
         p.getActivePotionEffects().forEach(e->p.removePotionEffect(e.getType()));
@@ -170,7 +175,10 @@ final class Game {
             disconnect(m);
             m.away=true;
         }
-        else members.remove(m.id);
+        else {
+            members.remove(m.id);
+            plugin.rosterChanged(p);
+        }
         bars.values().forEach(b->b.removePlayer(p));
         p.closeInventory();
         try{
@@ -185,7 +193,13 @@ final class Game {
     void disconnected(Player p){
         Member m=members.get(p.getUniqueId());
         if(m==null)return;
-        if(running()&&!m.observer)disconnect(m);
+        if (plugin.networked() && !running() && state != Rules.State.ENDING) {
+            members.remove(m.id);
+            if (state == Rules.State.COUNTDOWN && !m.observer) {
+                state = Rules.State.LOBBY;
+                announce("参赛者离线，开局倒计时已取消。");
+            }
+        } else if(running()&&!m.observer)disconnect(m);
         else{
             m.ready=false;
         }
@@ -212,7 +226,10 @@ final class Game {
             }
             else lobby(m);
         }
-        else recover(p);
+        else {
+            recover(p);
+            if (plugin.networked() && running() && m == null && !recoveryLocks.containsKey(p.getUniqueId())) join(p,true);
+        }
     }
     void recover(Player p){
         try{
@@ -236,6 +253,7 @@ final class Game {
             tell(p,"这队已经满员。");
             return;
         }
+        plugin.rosterChanged(p);
         m.side=side;
         m.role=null;
         m.ready=false;
@@ -261,20 +279,29 @@ final class Game {
     void ready(Player p){
         if (plugin.switching()) return;
         Member m=members.get(p.getUniqueId());
+        if (plugin.networked() && (m == null || m.observer || m.away || m.role == null)) {
+            tell(p,"请先加入准备区、选择队伍和职业。");
+            menus.open(p);
+            return;
+        }
         if(m==null||m.role==null||m.observer||running()||state==Rules.State.ENDING)return;
         m.ready=!m.ready;
         cancelCountdown();
         if(validRoster()){
             state=Rules.State.COUNTDOWN;
-            countdownAt=tick+Rules.Param.COUNTDOWN_TICKS.i();
-            announce("全员准备完成，"+String.format(Locale.ROOT,"%.1f",Rules.Param.COUNTDOWN_TICKS.i()/20d)+" 秒后开始。");
+            int delay = plugin.networked() ? 100 : Rules.Param.COUNTDOWN_TICKS.i();
+            countdownAt=tick+delay;
+            announce("全员准备完成，"+String.format(Locale.ROOT,"%.1f",delay/20d)+" 秒后开始。");
         }
         menus.open(p);
     }
-    boolean validRoster(){
+    boolean validRoster(){ return validRoster(true); }
+    boolean validRoster(boolean requireReady){
+        if (plugin.networked() && members.values().stream().anyMatch(m ->
+                !m.observer && !m.away && m.player()!=null && (m.side==null || m.role==null))) return false;
         if(testMode){
             List<Member> players=members.values().stream().filter(m->!m.observer&&!m.away).toList();
-            if(players.isEmpty()||players.stream().anyMatch(m->m.side==null||m.role==null||!m.ready||m.player()==null||!m.player().isOnline()))return false;
+            if(players.isEmpty()||players.stream().anyMatch(m->m.side==null||m.role==null||(requireReady&&!m.ready)||m.player()==null||!m.player().isOnline()))return false;
             for(Rules.Side side:Rules.Side.values()){
                 List<Member> team=players.stream().filter(m->m.side==side).toList();
                 if(team.size()>4||team.stream().filter(m->m.role==Rules.Role.DIRECTOR).count()>1||team.stream().filter(m->m.role==Rules.Role.DEFENDER).count()>2)return false;
@@ -283,7 +310,7 @@ final class Game {
         }
         for(Rules.Side side:Rules.Side.values()){
             List<Member> list=members.values().stream().filter(m->!m.observer&&!m.away&&m.side==side).toList();
-            if(list.size()!=4||list.stream().anyMatch(m->!m.ready||m.player()==null||!m.player().isOnline()||m.role==null)||list.stream().filter(m->m.role==Rules.Role.DIRECTOR).count()!=1||list.stream().filter(m->m.role==Rules.Role.DEFENDER).count()>2)return false;
+            if(list.size()!=4||list.stream().anyMatch(m->(requireReady&&!m.ready)||m.player()==null||!m.player().isOnline()||m.role==null)||list.stream().filter(m->m.role==Rules.Role.DIRECTOR).count()!=1||list.stream().filter(m->m.role==Rules.Role.DEFENDER).count()>2)return false;
         }
         return true;
     }
@@ -293,8 +320,9 @@ final class Game {
             announce("准备条件变化，开局倒计时已取消。");
         }
     }
-    void start(){
-        if(!validRoster()){
+    void start(){ start(true); }
+    void start(boolean requireReady){
+        if((plugin.networked() && plugin.switching()) || !validRoster(requireReady)){
             state=Rules.State.LOBBY;
             return;
         }
@@ -315,6 +343,7 @@ final class Game {
             else ghost(m);
             if(m.player()!=null)bars.values().forEach(b->b.addPlayer(m.player()));
         }
+        plugin.matchStarted();
         announce((testMode?"【少人数测试】 ":"")+plugin.message("start","灵空战锋开始！摧毁敌方基地获胜。"));
     }
     void ghost(Member m){
@@ -369,7 +398,8 @@ final class Game {
         m.combat(tick);
         fleet.passengerAttack(m);
     }
-    void end(String result){
+    void end(String result){ end(result, null); }
+    void end(String result, String winner){
         if(!running()&&state!=Rules.State.COUNTDOWN)return;
         state=Rules.State.ENDING;
         endingAt=tick+100;
@@ -386,6 +416,7 @@ final class Game {
                 m.player().closeInventory();
             }
         }
+        plugin.matchEnded(winner);
     }
     void update(){
         tick++;
@@ -398,12 +429,17 @@ final class Game {
                 state=Rules.State.LOBBY;
                 for(Member m:members.values()){
                     if(m.savedRole!=null)m.restoreRole();
+                    if (plugin.networked()) {
+                        m.side = null;
+                        m.role = null;
+                        m.ready = false;
+                    }
                     m.dead=false;
                     m.waitingDirector=false;
                     m.fill();
                     lobby(m);
                 }
-                members.values().removeIf(m->m.away);
+                members.values().removeIf(m -> m.away || (plugin.networked() && m.player() == null));
             }
             if(!running())return;
             fleet.update();
@@ -442,7 +478,7 @@ final class Game {
     void resolveResult(){
         if(!running())return;
         String result=Rules.result(combat.base(Rules.Side.RED).hp,combat.base(Rules.Side.BLUE).hp);
-        if(!result.equals("NONE"))end(result.equals("DRAW")?plugin.message("draw","双方基地同时被摧毁，本局平局。"):plugin.message("win","{team}获胜！").replace("{team}",label(Rules.Side.valueOf(result))));
+        if(!result.equals("NONE"))end(result.equals("DRAW")?plugin.message("draw","双方基地同时被摧毁，本局平局。"):plugin.message("win","{team}获胜！").replace("{team}",label(Rules.Side.valueOf(result))), result);
     }
     void ui(){
         for(Rules.Side side:Rules.Side.values()){

@@ -25,8 +25,18 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
                 case "status"->{say(sender,plugin.state().teamSize()+"v"+plugin.state().teamSize()+" · "+plugin.game().phase()+" · 第 "+plugin.game().round()+" 回合 · "+plugin.game().remainingSeconds()+"秒 · 结果 "+plugin.game().result());say(sender,"存活 红 "+plugin.game().aliveCount(Side.RED)+" / 蓝 "+plugin.game().aliveCount(Side.BLUE));}
                 case "start"->error(sender,plugin.game().start());
                 case "stop"->plugin.game().stop("管理员手动中止");
-                case "skip"->{plugin.game().skip();say(sender,"已跳过介绍（如当前正在介绍）。");}
-                case "size","n"->{int n=number(args,1);String error=plugin.game().build(n);if(error==null)say(sender,"已切换为 "+n+"v"+n+" 并恢复对应地图，无需再执行 build。");else say(sender,error);}
+                case "skip" -> {
+                    if (!plugin.networked()) {
+                        plugin.game().skip();
+                        say(sender,"已跳过介绍（如当前正在介绍）。");
+                    } else if (plugin.game().phase() != GamePhase.INTRO) {
+                        say(sender,"当前没有可跳过的介绍。");
+                    } else {
+                        plugin.game().skip();
+                        plugin.game().broadcast("开场介绍已跳过，立即进入行动阶段。");
+                    }
+                }
+                case "size","n"->{int n=number(args,1);String error=plugin.game().build(n);if(error!=null)say(sender,error);else if(!plugin.networked())say(sender,"已切换为 "+n+"v"+n+" 并恢复对应地图，无需再执行 build。");}
                 case "build"->{int n=args.length>1?number(args,1):plugin.state().teamSize();String error=plugin.game().build(n);if(error==null)say(sender,"已恢复 "+n+"v"+n+" 地图（优先使用已保存模板）。");else say(sender,error);}
                 case "config"->config(sender,args);
                 case "edit"->{if(!(sender instanceof Player p)){say(sender,"编辑需要管理员玩家进入游戏。");break;}String action=args.length>1?args[1]:"help";int n=action.equals("begin")?number(args,2):plugin.state().teamSize();say(sender,plugin.game().edit(p,action,n));}
@@ -42,6 +52,10 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
             if(plugin.game().running())say(sender,"当前局："+plugin.game().settings().describe(plugin.state().teamSize()));return;
         }
         if(args.length!=4||!args[1].equals("set")||!KEYS.contains(args[2])){say(sender,"/cw config set <"+String.join("|",KEYS)+"> <数值|auto>；仅共享 AP 可用 auto");return;}
+        if (plugin.networked() && (plugin.game().running() || plugin.game().editing())) {
+            say(sender, "只能在候场时设置下一局参数。");
+            return;
+        }
         String key=args[2],path="rules."+(key.equals("action-seconds")?"action-phase-ticks":key);Object old=plugin.getConfig().get(path),value;
         if(key.endsWith("shared-ap")&&args[3].equalsIgnoreCase("auto"))value=-1;
         else if(key.endsWith("health"))value=Double.parseDouble(args[3]);
@@ -54,7 +68,9 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
             if(Files.exists(target))Files.copy(target,target.resolveSibling("config.yml.bak-"+System.nanoTime()));
             Files.move(tmp,target,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
         }catch(Exception ex){plugin.getConfig().set(path,old);throw ex;}
-        say(sender,"已保存，下一局生效："+MatchSettings.load(plugin.getConfig()).describe(plugin.state().teamSize()));
+        String applied = "已保存，下一局生效："+MatchSettings.load(plugin.getConfig()).describe(plugin.state().teamSize());
+        if (plugin.networked()) plugin.game().broadcast(applied);
+        else say(sender, applied);
     }
     private void help(CommandSender sender){
         say(sender,"/cw join red|blue · /cw leave · /cw status");

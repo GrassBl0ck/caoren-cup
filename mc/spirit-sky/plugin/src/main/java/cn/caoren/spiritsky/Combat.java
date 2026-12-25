@@ -292,6 +292,7 @@ final class Combat {
         g.kits.spend(m,Rules.Stock.STATION);
         m.deployAt=g.tick+Rules.Param.DEPLOY_TICKS.i();
         g.kits.sync(m);
+        g.plugin.stationDeployed(m.id);
         g.team(m.side,"已部署哨站 "+id+"。");
     }
     void wave(){

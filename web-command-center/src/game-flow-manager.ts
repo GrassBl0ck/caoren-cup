@@ -59,6 +59,7 @@ import {
 import { normalizeUnbalancedRosterOptions, validateUnbalancedRoster, validateUnbalancedRosterForTeamLock } from './unbalanced-roster';
 import { GAME_MODE_MANIFESTS, normalizeGameModeId, normalizeGameModeOverrides, modeUsesAbilityFlow, modeUsesUndercoverFlow, modeUsesUnbalancedRoster } from './game-mode';
 import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
+import { projectEntertainment } from './entertainment-settings';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
 import { enqueueAbilityRuntimeStart, enqueueAbilityRuntimeStop } from './ability-runtime-orchestrator';
@@ -1368,6 +1369,7 @@ export const synchronizeGameModeRuntime = (runtime: GameModeRuntimeState | undef
     const resetPreparation = () => {
         if (!previous || previous.modeId !== session.matchOptions.gameModeId) return;
         session.matchOptions.gameModeCvarOverrides = {};
+        projectEntertainment(session, session.matchOptions);
         session.matchOptions.gameModeWarmupSeconds = GAME_MODE_MANIFESTS[previous.modeId].defaultWarmupSeconds;
     };
     const clearPhase = (phase: GamePhase) => {
@@ -1686,6 +1688,7 @@ const applyMatchOptions = (rawOptions: unknown) => {
         abilityBanSeconds: currentAbilityOptions.abilityBanSeconds,
         abilityDraftBatchSeconds: currentAbilityOptions.abilityDraftBatchSeconds,
     };
+    projectEntertainment(session, session.matchOptions);
     if (session.matchOptions.matchController !== previousMatchController || (session.matchOptions.matchRuntimeEnabled === true) !== previousMatchRuntimeEnabled) {
         session.matchRuntime = undefined;
         session.matchRuntimeEventEpoch = undefined;

@@ -133,6 +133,9 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
     restored.matchOptions.gameModeId = gameModeId;
     restored.matchOptions.gameModeWarmupSeconds = Math.max(1, Math.min(300, Math.floor(Number(restored.matchOptions.gameModeWarmupSeconds || gameModeManifest.defaultWarmupSeconds))));
     restored.matchOptions.gameModeCvarOverrides = normalizeGameModeOverrides(gameModeId, restored.matchOptions.gameModeCvarOverrides);
+    delete restored.matchOptions.entertainmentVersion;
+    delete restored.matchOptions.entertainmentRecovery;
+    if (gameModeId === 'random' || gameModeId === 'chaos') restored.matchOptions.gameModeCvarOverrides = {};
     restored.matchOptions.matchMode = restored.matchOptions.matchMode === 'duel' ? 'duel' : 'competitive';
     restored.bridgeProtocolCapabilities = { matchRuntime: 0, abilitySync: 0 };
     if (restored.formalServer?.matchId !== restored.matchId || !isFormalMatchId(restored.matchId))

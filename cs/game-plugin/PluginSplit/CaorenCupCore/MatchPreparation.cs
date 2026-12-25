@@ -1,5 +1,6 @@
 using CaorenCup.Contracts;
 using CaorenCup.Contracts.MatchRuntime;
+using CounterStrikeSharp.API.Core;
 
 namespace CaorenCup.Core;
 
@@ -9,8 +10,9 @@ public sealed partial class GameModeRuntime
     private bool _disposed;
     private long _warmupStartedAt;
     private int _nextParticipant;
-    private readonly WarmupPlan _common = new([PrepareGuideClock], typeof(GameModeRuntime),
-        typeof(FirstRoundGuideClock), typeof(GameModePause));
+    private readonly WarmupPlan _common = new WarmupPlan([PrepareGuideClock], typeof(GameModeRuntime),
+        typeof(FirstRoundGuideClock), typeof(GameModePause), typeof(CTakeDamageInfo))
+        .LimitTo(typeof(CTakeDamageInfo), nameof(CTakeDamageInfo.GetHitGroup));
 
     private static void PrepareGuideClock()
     {

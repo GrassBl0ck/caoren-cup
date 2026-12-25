@@ -29,7 +29,7 @@ public final class GameHud extends BukkitRunnable {
         if(g.round()>=6&&MatchRules.radius(BoardLayout.half(plugin.state().teamSize()),g.round()+1)<plugin.arena().radius())text.add("⚠ 下一回合缩圈");
         return text.stream().<Component>map(Component::text).toList();
     }
-    private String stage(){return switch(plugin.game().phase()){case INTRO->"玩法介绍";case PREPARE->"准备开局";case RESOLVE->"投射物结算";default->GameManager.name(plugin.game().activeSide())+"行动";};}
+    private String stage(){return switch(plugin.game().phase()){case INTRO->"玩法介绍";case PREPARE->"准备开局";case RESOLVE->"投射物结算";case PAUSED->"回合间暂停";default->GameManager.name(plugin.game().activeSide())+"行动";};}
     @Override public void run(){
         GameManager game=plugin.game();
         int holder=game.running()?plugin.arena().holder():0;
@@ -41,6 +41,10 @@ public final class GameHud extends BukkitRunnable {
             BossBar.Color color=game.phase()==GamePhase.RESOLVE?BossBar.Color.YELLOW:game.activeSide()==Side.RED?BossBar.Color.RED:BossBar.Color.BLUE;
             plugin.lobby().bar(p,"第 "+game.round()+" 回合 · "+stage()+" · "+game.remainingSeconds()+" 秒",game.progress(),color);
             if(plugin.state().sideOf(p.getUniqueId())==null)continue;
+            if (game.phase() == GamePhase.PAUSED) {
+                p.sendActionBar(Component.text("回合间暂停 · Esc 打开游戏菜单"));
+                continue;
+            }
             p.sendActionBar(Component.text(game.eliminated(p.getUniqueId())?"已淘汰 · 观战":"空手右键己方无人坐垫换座 · 右键时钟确认/取消结束行动"));
         }
     }

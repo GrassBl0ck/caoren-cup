@@ -302,7 +302,7 @@ registerIdentityAuthRoutes(app, {
         hasMatchSocket,
         publish: broadcastState,
         start: (host) => advancePhase(GamePhase.Lobby, GamePhase.CaptainSelection, host.name, host.playerId),
-        changeMode: (modeId, cvarOverrides) => lobbyModes.select({ gameModeId: modeId, cvarOverrides }),
+        changeMode: (modeId, cvarOverrides, settings) => lobbyModes.select({ gameModeId: modeId, cvarOverrides, ...settings }),
         warmup: modeId => lobbyModes.start({ gameModeId: modeId }),
         modeBusy: () => lobbyModes.isPending(),
     },

@@ -1,11 +1,126 @@
 using CaorenCup.Contracts;
+using CaorenCup.Core;
+using CaorenCup.Features;
 using CaorenCup.Contracts.MatchRuntime;
 using Xunit;
 
 namespace CaorenCupPlugin.Tests;
 
+[Collection("Match authority")]
 public class GameModeBridgePolicyTests
 {
+    private sealed class PanelMode : ICaorenCupGameModeProvider, IEntertainmentOptions
+    {
+        public GameModeDescriptor Descriptor { get; } = new("random", "随机乱斗", "test", [], null, 20,
+            [new("css_random_income", GameModeCvarType.Integer, "4", "1", "20")]);
+        public string? Income;
+        public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)
+        {
+            Income = request.Overrides["css_random_income"];
+            return GameModeResult.Ok("");
+        }
+        public GameModeResult ValidateOverrides(IReadOnlyDictionary<string, string> values) => GameModeResult.Ok("");
+        public GameModeResult OnWarmupStarted(GameModeRuntimeContext context) => GameModeResult.Ok("");
+        public GameModeResult OnLiveStarted(GameModeRuntimeContext context) => GameModeResult.Ok("");
+        public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("");
+    }
+
+    [Fact]
+    public void Only_explicit_current_writes_change_settings_and_unprepared_start_never_replays_old_room_values()
+    {
+        var mode = new PanelMode();
+        var callbacks = new Queue<Action>();
+        CaorenCupPracticeState.EnterSleep();
+        CaorenCupGameModeRegistry.Register(mode);
+        try
+        {
+            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => callbacks.Enqueue(callback),
+                _ => { }, () => "de_mirage", _ => { }) { LoadChaosBaseline = () => null };
+            string? infection = null;
+            GameModeResult Send(string type, string? income = null, string? version = null)
+            {
+                var values = new Dictionary<string, string>();
+                if (income is not null) values["css_random_income"] = income;
+                return GameModeBridgePolicy.Apply(runtime, "GAME_MODE_" + type, "random", values, ref infection, settingsVersion: version);
+            }
+            string Version() => $"{runtime.ReadEntertainment().Instance}:{runtime.State.Revision}";
+            Assert.Equal("4", Send("SELECT", "1").Entertainment!.Modes["random"]["css_random_income"]);
+            var old = Version();
+            Assert.Equal("8", Send("CONFIGURE", "8", old).Entertainment!.Modes["random"]["css_random_income"]);
+            Assert.False(Send("RESET", version: old).Success);
+            Assert.False(Send("CONFIGURE", "10", old).Success);
+            Assert.False(Send("RESET", "8", Version()).Success);
+            Assert.Equal("4", Send("RESET", version: Version()).Entertainment!.Modes["random"]["css_random_income"]);
+            Assert.True(runtime.SetOverride("css_random_income", "7", false).Success);
+            Assert.True(runtime.Stop().Success);
+            Assert.Null(runtime.State.ModeId);
+            Assert.True(Send("START", "2").Success);
+            callbacks.Dequeue()();
+            Assert.Equal("7", mode.Income);
+            Assert.False(Send("RESET", version: Version()).Success);
+            Assert.True(runtime.Stop().Success);
+        }
+        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+    }
+
+    [Fact]
+    public async Task Recovery_and_edit_acknowledgements_wait_for_commit_and_reject_stale_requests()
+    {
+        var mode = new PanelMode();
+        CaorenCupPracticeState.EnterSleep();
+        CaorenCupGameModeRegistry.Register(mode);
+        var directory = Directory.CreateTempSubdirectory("bridge-settings-");
+        try
+        {
+            File.WriteAllText(Path.Combine(directory.FullName, "random.json"), "{");
+            var queue = System.Threading.Channels.Channel.CreateUnbounded<Action>();
+            using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, _ => { },
+                () => "de_mirage", _ => { })
+            {
+                EntertainmentDirectory = directory.FullName,
+                DispatchSettings = callback => queue.Writer.TryWrite(callback)
+            };
+            string? infection = null;
+            GameModeResult Send(string type, string? version, string? value = null)
+            {
+                var patch = new Dictionary<string, string>();
+                if (value != null) patch["css_random_income"] = value;
+                return GameModeBridgePolicy.Apply(runtime, "GAME_MODE_" + type, "random", patch, ref infection,
+                    settingsVersion: version);
+            }
+            string Version() => $"{runtime.ReadEntertainment().Instance}:{runtime.State.Revision}";
+            Assert.Contains("random", Send("SELECT", null).Entertainment!.RecoveryModes);
+            Assert.Equal("random", runtime.State.ModeId);
+            Assert.False(Send("START", null).Success);
+            var token = Version();
+            Assert.False(Send("RESET", null).Success);
+            Assert.False(Send("CONFIGURE", token, "7").Success);
+            foreach (var operation in new[] { "RESET", "CONFIGURE" })
+            {
+                var edit = operation == "CONFIGURE";
+                var request = Send(operation, token, edit ? "8" : null);
+                Assert.True(request.Pending);
+                var command = new PluginCommand();
+                var ack = CaorenCupPlugin.CompleteModeCommandAsync(command, request);
+                var commit = await queue.Reader.ReadAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(5));
+                Assert.False(ack.IsCompleted);
+                Assert.Null(command.ModeResult);
+                Assert.False(Send("START", null).Success);
+                commit();
+                Assert.True(await ack.WaitAsync(TimeSpan.FromSeconds(5)));
+                Assert.True(command.ModeResult!.Success);
+                Assert.Equal(edit ? "8" : "4", command.ModeResult.Entertainment!.Modes["random"]["css_random_income"]);
+                Assert.False(Send("CONFIGURE", token, "2").Success);
+                token = Version();
+            }
+        }
+        finally
+        {
+            CaorenCupGameModeRegistry.Unregister(mode);
+            directory.Delete(true);
+        }
+    }
+
     [Fact]
     public void Chaos_heartbeat_only_exposes_supported_round_intervals()
     {

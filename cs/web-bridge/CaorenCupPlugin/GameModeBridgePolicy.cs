@@ -76,7 +76,7 @@ public static class GameModeBridgePolicy
 
     internal static GameModeResult Apply(ICaorenCupGameModeRuntime? runtime, string type, string modeId,
         IReadOnlyDictionary<string, string> overrides, ref string? webStartedInfectionMatchId,
-        int? warmupSeconds = null, string? mapName = null, string? currentMap = null)
+        int? warmupSeconds = null, string? mapName = null, string? currentMap = null, string? settingsVersion = null)
     {
         if (runtime is null) return GameModeResult.Fail("模式管理尚未加载。");
         if (runtime.IsLocalMatchActive && (type != "GAME_MODE_STOP" || !CanStopWebStartedInfection(runtime, webStartedInfectionMatchId)))
@@ -89,7 +89,10 @@ public static class GameModeBridgePolicy
                 return GameModeResult.Fail("当前模式不支持远程操作。");
             return runtime.Stop();
         }
-        if (type is not ("GAME_MODE_SELECT" or "GAME_MODE_START")) return GameModeResult.Fail("未知模式操作。");
+        var edit = type is "GAME_MODE_CONFIGURE" or "GAME_MODE_RESET";
+        var shared = modeId is "random" or "chaos" ? runtime as ISharedEntertainmentSettings : null;
+        if (edit && shared is null) return GameModeResult.Fail("当前模式不支持长期设置。");
+        if (!edit && type is not ("GAME_MODE_SELECT" or "GAME_MODE_START")) return GameModeResult.Fail("未知模式操作。");
         if (!GameModeCommandPolicy.IsAllowedMode(modeId)) return GameModeResult.Fail("未知模式。");
         var descriptor = runtime.AvailableModes.FirstOrDefault(mode => mode.Id == modeId && mode.Available);
         if (descriptor is null) return GameModeResult.Fail($"模式未加载：{modeId}");
@@ -108,6 +111,22 @@ public static class GameModeBridgePolicy
         if (!validation.Success) return validation;
         var state = runtime.State;
         bool prepared = state.Lifecycle == GameModeLifecycleState.Lobby && state.ModeId == modeId;
+        if (shared is not null && type == "GAME_MODE_SELECT" && shared.ReadEntertainment().RecoveryModes.Contains(modeId))
+        {
+            var recovery = shared.SelectForRecovery(modeId);
+            return recovery.Success ? recovery with { Entertainment = shared.ReadEntertainment() } : recovery;
+        }
+        if (edit)
+        {
+            var snapshot = shared!.ReadEntertainment();
+            var recovery = type == "GAME_MODE_RESET" && snapshot.RecoveryModes.Contains(modeId);
+            if ((!snapshot.Modes.ContainsKey(modeId) && !recovery) || settingsVersion != $"{snapshot.Instance}:{snapshot.Revision}" ||
+                (!prepared && state.ModeId is not null && state.Lifecycle != GameModeLifecycleState.Stopped))
+                return GameModeResult.Fail("游戏服或玩法设置已变化，请刷新后重试。");
+            if ((type == "GAME_MODE_RESET") != (overrides.Count == 0) || warmupSeconds is not null)
+                return GameModeResult.Fail("修改与恢复请求不能混用。");
+            if (recovery) return shared.ResetEntertainment(modeId);
+        }
         // A start is not a second selection. The game may have edited the preparation
         // since the last heartbeat, so never re-send stale room defaults over it.
         if (type == "GAME_MODE_START" && state is { Lifecycle: GameModeLifecycleState.Lobby, ModeId: not null,
@@ -118,7 +137,18 @@ public static class GameModeBridgePolicy
             var selected = runtime.SelectMode(modeId);
             if (!selected.Success) return selected;
         }
-        if (type == "GAME_MODE_SELECT" || !prepared)
+        if (shared is not null && type != "GAME_MODE_START")
+        {
+            // Selection, including old room echoes, is never an edit.
+            var result = type switch
+            {
+                "GAME_MODE_CONFIGURE" => runtime.SetPreparation(overrides, null),
+                "GAME_MODE_RESET" => shared.ResetEntertainment(modeId),
+                _ => GameModeResult.Ok("已读取游戏服玩法设置。")
+            };
+            return result.Success && result.Entertainment is null ? result with { Entertainment = shared.ReadEntertainment() } : result;
+        }
+        if (type == "GAME_MODE_SELECT" || (!prepared && modeId is not ("random" or "chaos")))
         {
             var configured = runtime.SetPreparation(overrides, warmupSeconds);
             if (!configured.Success || type == "GAME_MODE_SELECT") return configured;

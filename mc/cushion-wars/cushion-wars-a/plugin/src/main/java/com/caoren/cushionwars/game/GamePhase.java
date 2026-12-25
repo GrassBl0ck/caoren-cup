@@ -11,6 +11,7 @@ public enum GamePhase {
     ACTION,
     /** 投射物结算（最多 5 秒）。 */
     RESOLVE,
+    PAUSED,
     /** 结果已锁定，等待组织者收尾。 */
     ENDED
 }

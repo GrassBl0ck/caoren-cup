@@ -11,7 +11,7 @@ namespace CaorenCup.Gamemodes.Random;
 public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandomApi, ICaorenCupPlayerEffectsSource
 {
     public override string ModuleName => "CaorenCup Random";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "Graslock + AI";
     private readonly RandomMatch _match = new();
     private readonly MatchBook _book = new();
@@ -63,7 +63,8 @@ public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandom
             nameof(ObserveReferencePosition), nameof(TickReferenceSilence), nameof(Ram),
             nameof(SyncPlayerVisuals), nameof(Status),
             // Weapon fire and bullet impact.
-            nameof(OnShot), nameof(OnReferenceMedicTrace), nameof(ApplyReferenceExtraTrajectories), nameof(BreakCloak),
+            nameof(OnShot), nameof(HearEnemy), nameof(TraceMiss),
+            nameof(OnReferenceMedicTrace), nameof(ApplyReferenceExtraTrajectories), nameof(BreakCloak),
             // Ordinary hits and the checks immediately following health loss.
             nameof(OnHurt), nameof(Record), nameof(DamageAttacker), nameof(DamageWeapon), nameof(DamageSource),
             nameof(NearbyArmy), nameof(ReferenceScavengeDamage), nameof(ReserveInsurance), nameof(CommitIncomingDamage), nameof(RecordOpenings),

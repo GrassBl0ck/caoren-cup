@@ -10,7 +10,7 @@ namespace CaorenCup.Gamemodes.Chaos;
 public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider, IWarmupParticipant
 {
     public override string ModuleName => "CaorenCup 规则轮盘";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public GameModeDescriptor Descriptor => Mode;
     private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),

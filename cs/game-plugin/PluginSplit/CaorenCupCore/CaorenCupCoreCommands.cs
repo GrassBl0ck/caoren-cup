@@ -53,6 +53,32 @@ public sealed partial class CaorenCupCorePlugin
         CaorenCupChat.Reply(player, message);
     }
 
+    private static void ReportModeEdit(CCSPlayerController? player, GameModeResult result)
+    {
+        if (result.Completion is not { } completion)
+        {
+            if (!result.Success) Reply(player, result.Message);
+            return;
+        }
+        var steamId = player?.SteamID;
+        _ = completion.ContinueWith(done =>
+        {
+            if (done.Result.Success) return; // Core already announced the confirmed change.
+            try
+            {
+                Server.NextWorldUpdate(() =>
+                {
+                    if (player is null || (player.IsValid && player.SteamID == steamId))
+                        Reply(player, done.Result.Message);
+                });
+            }
+            catch (Exception)
+            {
+                Console.Error.WriteLine(CaorenCupChat.FormatConsoleMessage(done.Result.Message));
+            }
+        }, TaskScheduler.Default);
+    }
+
     private void OnCommandHelp(CCSPlayerController? player, CommandInfo info)
     {
         if (player is null) return;
@@ -431,6 +457,12 @@ public sealed partial class CaorenCupCorePlugin
             local?.HandleCommand(["help"], GameModes.State, line => CaorenCupCommandHelp.ReplyLine(player, line));
             return;
         }
+        if (modeId is "random" or "chaos" && args[0].Equals("reset", StringComparison.OrdinalIgnoreCase))
+        {
+            var reset = ResetModeSettings(GameModes, modeId, args.Length, HasRoot(player));
+            ReportModeEdit(player, reset);
+            return;
+        }
         if (!HasRoot(player))
         {
             Reply(player, "你没有权限修改模式设置。");
@@ -463,7 +495,16 @@ public sealed partial class CaorenCupCorePlugin
             return;
         }
         var result = runtime.SetOverrides(modeId, options, webSource: false);
-        if (!result.Success) Reply(player, result.Message);
+        ReportModeEdit(player, result);
+    }
+
+    internal static GameModeResult ResetModeSettings(ICaorenCupGameModeRuntime runtime, string modeId,
+        int argumentCount, bool hasRoot)
+    {
+        if (!hasRoot) return GameModeResult.Fail("你没有权限修改模式设置。");
+        if (argumentCount != 1) return GameModeResult.Fail($"用法：/{modeId} reset");
+        return runtime is ISharedEntertainmentSettings shared ? shared.ResetEntertainment(modeId)
+            : GameModeResult.Fail("当前模式不支持恢复服主配置。");
     }
 
     internal GameModeResult StartNamedMode(string modeId, int argumentCount)
@@ -501,7 +542,7 @@ public sealed partial class CaorenCupCorePlugin
         string name = info.GetArg(1).Trim();
         string value = info.GetArg(2).Trim();
         var result = GameModes.SetOverride(name, value, webSource: false);
-        if (!result.Success) Reply(player, result.Message);
+        ReportModeEdit(player, result);
     }
 
 }

@@ -175,8 +175,14 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
             .OrderBy(descriptor => descriptor.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-    public GameModeResult SelectMode(string modeId)
+    public GameModeResult SelectMode(string modeId) => SelectMode(modeId, allowRecovery: false);
+
+    public GameModeResult SelectForRecovery(string modeId) => SelectMode(modeId, allowRecovery: true);
+
+    private GameModeResult SelectMode(string modeId, bool allowRecovery)
     {
+        if (_disposed) return GameModeResult.Fail("模式管理已卸载。");
+        if (_settingsWrite is not null) return SettingsBusy();
         if (CaorenCupMatchAuthority.IsOwnedByAnother(this)) return GameModeResult.Fail(AuthorityConflict);
         if (CleanupPending) return GameModeResult.Fail(CleanupRequired);
         var normalized = PluginHelpCatalog.ResolveMode(modeId);
@@ -196,26 +202,43 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
         if (provider is ICaorenCupWaitingModeProvider waiting)
             return SwitchWaitingMode(waiting, clearSelection: true);
 
-        if (ReferenceEquals(_activeProvider, provider) && _state.Lifecycle == GameModeLifecycleState.Lobby)
+        if (ReferenceEquals(_activeProvider, provider) && _state.Lifecycle == GameModeLifecycleState.Lobby &&
+            _state.CvarOverrides is not null)
             return GameModeResult.Ok($"已选择{provider.Descriptor.DisplayName}，保留本次开赛参数。");
 
+        IReadOnlyDictionary<string, string>? panel = null;
+        string? recovery = null;
+        if (Shared(provider))
+        {
+            var settings = SettingsFor(provider);
+            if (settings is null)
+            {
+                var fault = _settingsErrors[normalized];
+                if (!allowRecovery || !fault.Recoverable) return GameModeResult.Fail(fault.Message);
+                recovery = fault.Message;
+            }
+            else panel = settings.Panel;
+        }
         if (_activeProvider is not null && !string.Equals(_activeProvider.Descriptor.Id, normalized, StringComparison.OrdinalIgnoreCase))
             _managedCvars.ResetOwner(_cvarOwner ?? string.Empty, _executeServerCommand);
 
         _activeProvider = provider;
         _cvarOwner = $"gamemode:{provider.Descriptor.Id}";
         _overrides.Clear();
+        if (panel is not null)
+            foreach (var (name, value) in panel) _overrides[name] = value;
         _state = _state with
         {
             ModeId = provider.Descriptor.Id,
-            CvarOverrides = new Dictionary<string, string>(),
+            CvarOverrides = recovery is null ? panel ?? new Dictionary<string, string>() : null,
             MatchId = null,
             RoundTimeline = 0,
             Lifecycle = GameModeLifecycleState.Lobby,
             WarmupSeconds = provider.Descriptor.DefaultWarmupSeconds,
-            Error = null,
+            Error = recovery,
             Revision = _state.Revision + 1,
         };
+        if (recovery is not null) return GameModeResult.Ok(recovery);
         var message = normalized == "duel"
             ? "已选择单挑。换图、改回合后无需重选，双方选好 T/CT 后用 /duel start 开始。"
             : $"已选择模式：{provider.Descriptor.DisplayName}，尚未启动。准备好后用 /{normalized} start 或 /gm start 开始。";
@@ -230,8 +253,10 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
         SetOverrides(_state.ModeId, overrides, webSource: true, warmupSeconds);
 
     internal GameModeResult SetOverrides(string? modeId, IReadOnlyDictionary<string, string> options, bool webSource,
-        int? warmupSeconds = null)
+        int? warmupSeconds = null, bool reset = false)
     {
+        if (_disposed) return GameModeResult.Fail("模式管理已卸载。");
+        if (_settingsWrite is not null) return SettingsBusy();
         if (warmupSeconds is < 1 or > 300) return GameModeResult.Fail("热身秒数必须在 1 至 300 之间。");
         if (CaorenCupMatchAuthority.IsOwnedByAnother(this)) return GameModeResult.Fail(AuthorityConflict);
         if (CleanupPending) return GameModeResult.Fail(CleanupRequired);
@@ -242,10 +267,16 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
         if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
             return GameModeResult.Fail("Warmup 或正式比赛开始后不能修改模式 CVar。");
 
+        if (Shared(_activeProvider) && (_state.Lifecycle != GameModeLifecycleState.Lobby ||
+            !ReferenceEquals(CaorenCupGameModeRegistry.Find(_state.ModeId), _activeProvider)))
+            return GameModeResult.Fail("请在赛前重新选择已加载的模式。");
+        if (options.Any(item => string.IsNullOrEmpty(item.Value))) return GameModeResult.Fail("模式参数不能为空。");
         var validation = GameModeCvarValidator.Validate(
             _activeProvider.Descriptor, options, webSource);
         if (!validation.Success) return validation;
 
+        if (Shared(_activeProvider))
+            return UpdateSettings(_activeProvider, options, reset, warmupSeconds);
         if (_activeProvider is IEntertainmentOptions settings)
         {
             var combined = new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase);
@@ -253,6 +284,13 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
             var checkedSettings = settings.ValidateOverrides(combined);
             if (!checkedSettings.Success) return checkedSettings;
         }
+        return ApplyOverrides(options, options, warmupSeconds, reset);
+    }
+
+    private GameModeResult ApplyOverrides(IReadOnlyDictionary<string, string> options,
+        IReadOnlyDictionary<string, string> announced, int? warmupSeconds, bool reset)
+    {
+        var provider = _activeProvider!;
         foreach (var (name, value) in options) _overrides[name] = value;
         if (warmupSeconds is null && options.TryGetValue("mp_warmuptime", out var duration)
             && int.TryParse(duration, out var seconds)) warmupSeconds = seconds;
@@ -261,16 +299,20 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
         _state = _state with
         {
             WarmupSeconds = warmupSeconds ?? _state.WarmupSeconds,
+            Error = reset ? null : _state.Error,
             CvarOverrides = new Dictionary<string, string>(_overrides, StringComparer.OrdinalIgnoreCase),
             Revision = _state.Revision + 1
         };
-        var changes = options.Where(item => !item.Key.Equals("mp_warmuptime", StringComparison.OrdinalIgnoreCase))
+        var changes = announced.Where(item => !item.Key.Equals("mp_warmuptime", StringComparison.OrdinalIgnoreCase))
             .Select(option => EntertainmentNotice.Setting(option.Key, option.Value)).ToList();
+        if (reset) changes.Insert(0, "恢复服主配置");
         if (warmupSeconds.HasValue) changes.Add($"热身 {warmupSeconds} 秒");
         if (changes.Count == 0) return GameModeResult.Ok("已保留本次参数。");
         var values = string.Join("、", changes);
-        var message = $"模式 {_activeProvider.Descriptor.DisplayName} 参数 {values}，将在模式启动时应用。";
-        if (_activeProvider is IEntertainmentOptions && AnnounceSettings != null)
+        var timing = Shared(provider) && (reset || announced.Keys.Any(key => key.StartsWith("css_", StringComparison.Ordinal)))
+            ? "从下次开赛起跨局保留" : "将在模式启动时应用";
+        var message = $"模式 {provider.Descriptor.DisplayName} 参数 {values}，{timing}。";
+        if (provider is IEntertainmentOptions && AnnounceSettings != null)
             AnnounceSettings(message);
         else
             _notify(message);
@@ -279,10 +321,14 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
 
     public GameModeResult Start(string? mapName = null, int? warmupSeconds = null)
     {
+        if (_disposed) return GameModeResult.Fail("模式管理已卸载。");
+        if (_settingsWrite is not null) return SettingsBusy();
         if (CaorenCupMatchAuthority.IsOwnedByAnother(this)) return GameModeResult.Fail(AuthorityConflict);
         if (CleanupPending) return GameModeResult.Fail(CleanupRequired);
         if (_activeProvider is null)
             return GameModeResult.Fail("请先选择模式。");
+        if (Shared(_activeProvider) && _state.CvarOverrides is null)
+            return GameModeResult.Fail("玩法设置不可用，请先恢复服主配置。");
         if (CaorenCupPracticeState.IsPracticeActive)
             return GameModeResult.Fail("请先使用 /exitprac 退出练习模式。");
         if (_state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Live or GameModeLifecycleState.Stopping)
@@ -518,6 +564,7 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
 
     public GameModeResult Stop()
     {
+        if (_settingsWrite is not null) return SettingsBusy();
         if (CaorenCupMatchAuthority.IsOwnedByAnother(this)) return GameModeResult.Fail(AuthorityConflict);
         _resumePreparationAfterCleanup = false;
         if (CaorenCupGameModeRegistry.Find("warmup") is not ICaorenCupWaitingModeProvider { Descriptor.Available: true } warmup)
@@ -599,6 +646,8 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
     public void Dispose()
     {
         _disposed = true;
+        _settingsWrite?.TrySetResult(GameModeResult.Fail("插件正在卸载，请重新核对设置。"));
+        _settingsWrite = null;
         _waiting.Stop();
         if (!OwnsMatch) return;
         try

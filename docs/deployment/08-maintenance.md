@@ -25,10 +25,12 @@ Ubuntu 的游戏前台会随终端会话结束而受影响。需要 SSH 断开�
 | 部分 | 必须保留的内容 |
 |---|---|
 | 网站 | 完整 `runtime/`、真实环境配置、额外上传资源与自己的下载内容 |
-| CS | 插件目录、`module-configs/`、CSS configs、gamedata、数据库及旁文件、自定义 cfg、`gameinfo.gi` 与外挂资源 |
-| MC | 整个实例的世界、玩家资料、插件数据和配置、服务端属性、白名单、权限 |
+| CS | 插件目录（含 `CaorenCupCore/data/entertainment/` 下的 `random.json`、`chaos.json` 和轮盘插件的可选 `chaos-settings.json`）、`module-configs/`、CSS configs、gamedata、数据库及旁文件、自定义 cfg、`gameinfo.gi` 与外挂资源 |
+| MC | 整个实例的世界、玩家资料（含大厅个人最佳）、`control/preferences/`、各网络玩法独立的 `network-history.db` 及旁文件、插件数据和配置、服务端属性、白名单、权限 |
 | 外部数据库 | 对应数据库的一致性备份，使用数据库自身备份工具 |
 | 反向代理 | Nginx/Caddy 配置、证书数据及运行用户相关路径 |
+
+2.9.2 的乱斗、轮盘赛前设置按游戏服分别保存。若提示本服设置损坏，先备份原件并检查服主配置与目录权限。由管理员按提示用 `/random reset` 或 `/chaos reset`；恢复时损坏的原件另存为 `.corrupt-*.bak`。若服主配置无法读取，先修正后再试。管理员本机预设请另用分享码留存。
 
 更新前通知玩家，正常停下受影响的服务，确认进程结束再备份，避免复制到写入一半的数据。独立外部数据库按其自身一致性要求处理。Ubuntu 网站备份示例在 SSH 终端执行。
 

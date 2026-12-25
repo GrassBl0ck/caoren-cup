@@ -10,6 +10,8 @@ final class Fleet {
     final EnumMap<Rules.Side,Ship> ships=new EnumMap<>(Rules.Side.class);
     final EnumMap<Rules.Side,UUID> original=new EnumMap<>(Rules.Side.class);
     final EnumMap<Rules.Side,UUID> substitutes=new EnumMap<>(Rules.Side.class);
+    // A permanently vacated seat is different from a test team that never had a pilot.
+    final EnumSet<Rules.Side> retired = EnumSet.noneOf(Rules.Side.class);
     Fleet(Game g){
         this.g=g;
     }
@@ -41,6 +43,7 @@ final class Fleet {
         ships.clear();
         original.clear();
         substitutes.clear();
+        retired.clear();
     }
     Rules.Side side(Entity e){
         for(Ship s:ships.values())if(s.entity!=null&&s.entity.getUniqueId().equals(e.getUniqueId()))return s.side;
@@ -67,7 +70,7 @@ final class Fleet {
         return id==null?null:g.members.get(id);
     }
     boolean authorized(Member m){
-        return m!=null&&m==director(m.side)&&!m.observer&&!m.away;
+        return m!=null&&m==director(m.side)&&!m.observer&&!m.away&&!m.waitingDirector;
     }
     void spawn(Ship s,Location at){
         s.entity=g.mark(g.map.world.spawn(at,HappyGhast.class,e->{
@@ -181,6 +184,15 @@ final class Fleet {
             g.team(m.side,"Director 已离线，队友可以在 职业与载具菜单自愿接任。");
         }
     }
+    /** Network withdrawal only. A disconnect keeps the right to return and the saved kit. */
+    void retire(Member m) {
+        Rules.Side side = m.side;
+        if (side == null) return;
+        if (original.remove(side, m.id)) retired.add(side);
+        if (substitutes.remove(side, m.id) && m.savedRole != null) m.restoreRole();
+        m.waitingDirector = false;
+    }
+
     void directorDied(Member m){
         if(authorized(m)){
             Ship s=ships.get(m.side);
@@ -196,22 +208,26 @@ final class Fleet {
     void accept(Member m){
         if(!g.running()||m==null||!m.active()||substitutes.containsKey(m.side))return;
         Member old=director(m.side);
-        if(old==null||(!old.away&&old.player()!=null&&old.player().isOnline())){
+        if ((old == null && !retired.contains(m.side))
+                || (old != null && !old.observer && !old.away && old.player() != null && old.player().isOnline())) {
             g.tell(m.player(),"原 Director 仍在线，无需接任。");
             return;
         }
         m.saveRole();
         m.role=Rules.Role.DIRECTOR;
         substitutes.put(m.side,m.id);
-        old.waitingDirector=true;
+        if (old != null) old.waitingDirector = true;
         g.kits.equip(m);
         g.team(m.side,m.player().getName()+" 已接任 Director，原职业消耗品已保存。");
     }
     void handback(Rules.Side side){
         UUID subId=substitutes.get(side);
-        if(subId==null)return;
-        Member old=g.members.get(original.get(side)),sub=g.members.get(subId);
-        if(old==null||old.player()==null||!old.player().isOnline()||old.away)return;
+        if (!original.containsKey(side)) return;
+        Member old = g.members.get(original.get(side));
+        // A substitute may have withdrawn while the original pilot was awaiting safe handback.
+        if (subId == null && (old == null || !old.waitingDirector)) return;
+        Member sub = subId == null ? null : g.members.get(subId);
+        if(old==null||old.observer||old.player()==null||!old.player().isOnline()||old.away)return;
         Ship s=ships.get(side);
         boolean safe=s.entity==null||(landed(s.entity)&&g.tick-s.combatAt>=Rules.Param.QUIET_TICKS.i());
         if(!safe)return;

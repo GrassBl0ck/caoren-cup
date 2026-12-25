@@ -1,5 +1,5 @@
 name: CaotaiCupCore
-version: '2.9.0-dev'
+version: '2.9.2'
 main: cn.caotaicup.core.CaotaiCupCore
 api-version: '26.4'
 permissions:

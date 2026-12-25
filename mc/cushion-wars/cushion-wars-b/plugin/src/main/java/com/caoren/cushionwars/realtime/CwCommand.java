@@ -193,7 +193,7 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         String error = manager.get().start(player);
         if (error != null) {
             Messages.error(sender, error);
-        } else {
+        } else if (!manager.get().networked()) {
             Messages.personal(sender, "准备阶段已开始。");
         }
     }
@@ -207,7 +207,7 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         String error = manager.get().stop(player, "管理员中止");
         if (error != null) {
             Messages.error(sender, error);
-        } else {
+        } else if (!manager.get().networked()) {
             Messages.personal(sender, "已中止本局。");
         }
     }

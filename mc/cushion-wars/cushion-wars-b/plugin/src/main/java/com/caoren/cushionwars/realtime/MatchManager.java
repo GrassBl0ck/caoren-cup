@@ -299,6 +299,7 @@ public final class MatchManager {
                 hud.apply(player);
                 Messages.title(player, "比赛开始", "90 秒 · 占满中央或歼灭对手", 40);
             }
+            if (network != null) network.started();
             Messages.broadcast(arena.world(), "比赛开始：红蓝各 " + engine.teamSize()
                     + " 人，首次缩圈 20 秒，90 秒硬截止。");
             hud.update(engine);
@@ -324,6 +325,7 @@ public final class MatchManager {
             return result.message();
         }
         Messages.personal(player, result.message());
+        if (network != null) network.changed(player);
         sendSpawnButtons(player, side);
         return null;
     }
@@ -334,6 +336,7 @@ public final class MatchManager {
             return result.message();
         }
         items.clear(player);
+        if (network != null) network.changed(player);
         Messages.personal(player, result.message());
         return null;
     }
@@ -363,8 +366,7 @@ public final class MatchManager {
         if (state == null || side == null) {
             return;
         }
-        Component line = Component.text(Messages.PREFIX, NamedTextColor.GOLD)
-                .append(Component.text("选择出生点：", NamedTextColor.GREEN));
+        Component line = Messages.of("选择出生点：", NamedTextColor.GREEN);
         for (int index = 1; index <= engine.teamSize(); index++) {
             String owner = spawnOwner(side, index);
             String label = (owner == null ? "空" : owner);
@@ -391,6 +393,17 @@ public final class MatchManager {
 
     public int preparationDeadline() { return prepEndServerTick; }
 
+    interface NetworkHooks {
+        void changed(Player player);
+        void resized();
+        void started();
+        void ended(String winner);
+        void placed(UUID player);
+    }
+
+    private NetworkHooks network;
+    void network(NetworkHooks hooks) { network = hooks; }
+    boolean networked() { return network != null; }
     private java.util.function.BooleanSupplier switching = () -> false;
 
     void switching(java.util.function.BooleanSupplier check) {
@@ -461,6 +474,10 @@ public final class MatchManager {
                     if (!player.teleport(target)) throw new IllegalStateException(player.getName() + " 无法传送到出生点");
                 });
                 seat(player, slot.x(), slot.z());
+            }
+            if (network != null) {
+                beginMatch();
+                return running() ? null : "开局失败，请检查场地与恢复状态。";
             }
             Messages.broadcast(arena.world(), "准备开始：5 秒后比赛，双方同时行动。");
             for (PlayerState state : engine.players().values()) {
@@ -544,6 +561,11 @@ public final class MatchManager {
     }
 
     private void cleanupAfterMatch(boolean aborted, String summary) {
+        if (network != null) {
+            var result = engine.result();
+            String winner = aborted || result == null ? null : result.winner() == null ? "DRAW" : result.winner().name();
+            network.ended(winner);
+        }
         List<PlayerState> states = new ArrayList<>(engine.players().values());
         cleanupWorld(() -> projectiles.clear());
         cleanupWorld(() -> allowDismount(arena::removeCushions));
@@ -576,7 +598,8 @@ public final class MatchManager {
                 restoreCaptured(player);
             }
         }
-        Messages.broadcast(arena.world(), summary + "。本局结果已保留，下一局由管理员开始。");
+        if (network == null) Messages.broadcast(arena.world(), summary + "。本局结果已保留，下一局由管理员开始。");
+        else if (!aborted) Messages.broadcast(arena.world(), summary + "。请重新选队、准备下一局。");
         for (Player player : arena.world().getPlayers()) {
             if (aborted) {
                 Messages.title(player, "对局中止", "本局无胜负", 60);
@@ -719,6 +742,16 @@ public final class MatchManager {
             }
             Messages.personal(player, "本局你已被淘汰，重连后只能观战。");
             return;
+        }
+        if (network != null && running() && !recovery.pending(player)) {
+            try {
+                safeLobby(player);
+                recovery.capture(player);
+            } catch (RuntimeException error) {
+                host.logger().severe(Messages.PREFIX + "旁观准备失败：" + error.getMessage());
+                Messages.error(player, "暂时不能进入观战，已留在候场。");
+                return;
+            }
         }
         if (engine.phase() == MatchEngine.Phase.RUNNING && recovery.pending(player)) {
             player.setGameMode(GameMode.SPECTATOR);
@@ -895,6 +928,7 @@ public final class MatchManager {
                         () -> arena.spawnCushion(cell.x(), cell.z(), state.side()),
                         () -> arena.removeCushionAt(cell.x(), cell.z()));
                 if (result.ok()) {
+                    if (network != null) network.placed(player.getUniqueId());
                     items.sync(player, state, state.side());
                 } else {
                     Messages.error(player, result.message());
@@ -1262,6 +1296,7 @@ public final class MatchManager {
         }
         host.setTeamSize(newSize);
         engine = new MatchEngine(newSize);
+        if (network != null) network.resized();
         for (Player player : arena.world().getPlayers()) {
             items.clear(player);
             safeLobby(player);

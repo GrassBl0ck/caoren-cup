@@ -8,7 +8,7 @@ assert.ok(fs.existsSync(sourcePath), '完整规则 Markdown 不存在');
 const source = fs.readFileSync(sourcePath, 'utf8');
 
 for (const text of [
-  '# 草人杯完整规则',
+  '# 草台杯完整规则',
   '邮箱注册与登录',
   '绑定 CS 游戏身份',
   'SteamID64',
@@ -21,6 +21,11 @@ for (const text of [
   '娱乐玩法修改汇总',
   '规则轮盘',
   '`/chaosinfo`',
+  '我的预设',
+  '应用到本服',
+  '恢复服主配置',
+  '`/random reset`',
+  '`/chaos reset`',
   '`/helpall`',
   '`/mod`',
   '`/gm duel`',

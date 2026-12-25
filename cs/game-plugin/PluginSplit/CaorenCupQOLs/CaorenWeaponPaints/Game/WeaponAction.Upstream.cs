@@ -21,20 +21,17 @@ namespace CaorenCup.WeaponPaints
 
 			switch (isKnife)
 			{
-				case true when !HasChangedKnife(player, out var _):
-					return;
-
 				case true:
 				{
-					var newDefIndex = WeaponDefindex.FirstOrDefault(x => x.Value == GPlayersKnife[player.Slot][player.Team]);
-					if (newDefIndex.Key == 0) return;
+					if (!HasChangedKnife(player, out var knife) || knife is null ||
+					    !WeaponDefIndexByName.TryGetValue(knife, out var newDefIndex)) return;
 
-					if (weapon.AttributeManager.Item.ItemDefinitionIndex != newDefIndex.Key)
+					if (weapon.AttributeManager.Item.ItemDefinitionIndex != newDefIndex)
 					{
-						SubclassChange(weapon, (ushort)newDefIndex.Key);
+						SubclassChange(weapon, newDefIndex);
 					}
 
-					weapon.AttributeManager.Item.ItemDefinitionIndex = (ushort)newDefIndex.Key;
+					weapon.AttributeManager.Item.ItemDefinitionIndex = newDefIndex;
 					weapon.AttributeManager.Item.EntityQuality = 3;
 
 					weapon.AttributeManager.Item.AttributeList.Attributes.RemoveAll();

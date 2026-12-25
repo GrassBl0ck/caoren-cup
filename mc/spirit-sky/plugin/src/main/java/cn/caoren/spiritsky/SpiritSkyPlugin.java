@@ -12,6 +12,12 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
     Events events;
     Snapshots snapshots;
     boolean switching() { return false; }
+    boolean networked() { return false; }
+    void rosterChanged(Player player) {}
+    void matchStarted() {}
+    void matchEnded(String winner) {}
+    void stationDeployed(UUID id) {}
+    void leave(Player player) { game.leave(player); }
     boolean platformMenu(org.bukkit.inventory.InventoryHolder holder) { return false; }
     @Override public void onEnable(){
         saveDefaultConfig();
@@ -94,8 +100,12 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
     @Override public void onDisable(){
         if(game!=null)game.shutdown();
     }
+    Component notice(String text, NamedTextColor color) {
+        if (!networked()) return Component.text("[草台杯] " + text, color);
+        return Component.text("[草台杯] ", color).append(Component.text(text, NamedTextColor.WHITE));
+    }
     void reply(CommandSender s,String text){
-        s.sendMessage(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
+        s.sendMessage(notice(text, NamedTextColor.GREEN));
     }
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(!sender.hasPermission("caoren.spiritsky.play")){
@@ -118,7 +128,7 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
                         reply(sender,"用法：/sss admin test on|off；仅准备区可切换。");
                     }else if(!game.setTestMode(args[2].equalsIgnoreCase("on"))){
                         reply(sender,"只能在准备区切换模式；倒计时先取消准备，比赛中先取消对局并等待回到准备区。");
-                    }else reply(sender,game.testMode?"少人数测试已开启：至少 1 人准备即可开局，允许空队、无需 Director。":"已恢复正式模式：每队 4 人、各 1 名 Director。");
+                    }else if (!networked()) reply(sender,game.testMode?"少人数测试已开启：至少 1 人准备即可开局，允许空队、无需 Director。":"已恢复正式模式：每队 4 人、各 1 名 Director。");
                 }
                 case "cancel"->game.end(message("cancel","管理员已取消本局，无胜方。"));
                 case "validate"->reply(sender,"点位有效：2 座基地、"+game.map.slots.size()+" 槽位、"+game.map.nodes.size()+" 个空路节点；运行状态 "+game.state);

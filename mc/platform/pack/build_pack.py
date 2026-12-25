@@ -1,4 +1,4 @@
-"""Small original bitmap glyph and a sound alias; no game assets are redistributed."""
+"""Public glyph and sound aliases. No music is bundled by default."""
 from pathlib import Path
 import json
 import struct
@@ -33,7 +33,8 @@ def badge():
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
 
 
-def generate(path):
+def generate(path, *, music=None):
+    """Optional inputs: scene -> (approved Ogg bytes, measured duration in milliseconds)."""
     entries = {
         "pack.mcmeta": {"pack": {"min_format": [104, 0], "max_format": [104, 0], "description": "草台杯 · 公共图标与提示音"}},
         "assets/caotaicup/textures/font/cup.png": badge(),
@@ -42,6 +43,20 @@ def generate(path):
         "assets/caotaicup/sounds.json": {"confirm": {"sounds": [
             {"name": "minecraft:ui.button.click", "type": "event", "volume": 0.65, "pitch": 1.25}]}},
     }
+    if music:
+        events = entries["assets/caotaicup/sounds.json"]
+        durations = {}
+        for scene, (audio, millis) in sorted(music.items()):
+            if scene not in {"lobby", "waiting", "start", "decisive", "end"}:
+                raise ValueError("未知音乐场景")
+            if not isinstance(audio, bytes) or not audio.startswith(b"OggS"):
+                raise ValueError("无效的音乐文件")
+            if type(millis) is not int or not 0 < millis <= 2_147_483_647:
+                raise ValueError("无效的音乐时长")
+            durations[scene] = millis
+            events["music." + scene] = {"sounds": [{"name": "caotaicup:music/" + scene, "stream": True}]}
+            entries[f"assets/caotaicup/sounds/music/{scene}.ogg"] = audio
+        entries["assets/caotaicup/music.json"] = durations
     with ZipFile(path, "x") as archive:
         for name, data in entries.items():
             if not isinstance(data, bytes):

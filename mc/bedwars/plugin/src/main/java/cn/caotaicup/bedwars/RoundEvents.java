@@ -2,6 +2,7 @@ package cn.caotaicup.bedwars;
 
 import cn.caotaicup.bedwars.BedWarsMatch.Finish;
 import cn.caotaicup.bedwars.BedWarsMatch.Hit;
+import cn.caotaicup.core.CaotaiCupCore.MusicScene;
 import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
@@ -181,11 +182,12 @@ final class RoundEvents implements Listener {
 
     void changed(Player player, boolean moving) throws IOException {
         var member = plugin.match().participant(player.getUniqueId());
+        if (member.state() == ELIMINATED) plugin.resetChat(player.getUniqueId());
+        else plugin.renewChat(player.getUniqueId());
         player.closeInventory();
         plugin.compass().forget(player.getUniqueId());
         upgrades.forget(player.getUniqueId());
         if (member.state() == ELIMINATED) {
-            plugin.resetChat(player.getUniqueId());
             rememberSlots(player);
             retirePlayer(player);
             announceElimination(player.getUniqueId());
@@ -276,7 +278,10 @@ final class RoundEvents implements Listener {
                 } else {
                     plugin.announce(text);
                     if (event == 1200) plugin.cosmetics().allBeds(removedBeds);
-                    if (event == 1500) plugin.cosmetics().erosionStarts();
+                    if (event == 1500) {
+                        plugin.cosmetics().erosionStarts();
+                        for (Player player : players) plugin.core().music(player, MusicScene.DECISIVE);
+                    }
                 }
                 plugin.getLogger().info("[草台杯] 时间线 " + event + " " + text);
             }

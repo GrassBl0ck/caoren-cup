@@ -23,8 +23,8 @@ ROLES = {
     "lobby": (*COMMON, "CaotaiCupLobby"),
     "game": (*COMMON, "CaotaiCupGamemode_BedWars"),
 }
-PLUGIN_VERSION = "2.9.0-dev"
-BEDWARS_VERSION = "2.9.1"
+PLUGIN_VERSION = "2.9.2"
+BEDWARS_VERSION = PLUGIN_VERSION
 OPTIONAL_GAMES = {
     "spiritsky": ("CaorenSpiritSky", "SkyNetwork"),
     "cushion_a": ("CushionWarsProbe", "TurnNetwork"),
@@ -129,7 +129,7 @@ def stage_optional(mc, work, stage, libraries, built, menu, validate_plugin, cop
     for mode, (plugin, entry) in OPTIONAL_GAMES.items():
         folder = root / "modes" / mode
         jar = output / f"CaotaiCupGamemode_{mode}.jar"
-        validate_plugin(jar, plugin, "0.1.0")
+        validate_plugin(jar, plugin, PLUGIN_VERSION)
         with ZipFile(jar) as archive:
             descriptor = archive.read("plugin.yml").decode("utf8")
             if (not any(line.startswith("main: ") and line.endswith("." + entry)

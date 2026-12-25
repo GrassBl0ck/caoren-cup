@@ -1,6 +1,13 @@
-# 草人杯 MC 板块
+# 草台杯 MC 板块
 
-MC 与 CS 使用同一个草人杯网站账户。网站的介绍、玩法和入服指引位于 `/mc`，游戏服务器仅接收通过正版验证的 Minecraft Java 玩家。
+入服需要通过正版验证的 Minecraft Java 账号。向服主取得地址，在 Java 版 26.4.1 的「多人游戏 → 添加服务器」中填写并连接。网站账号不能代替正版验证。
+
+## 2.9.2 游玩入口
+
+- **[公共大厅](platform/README.md#大厅娱乐)**：指南针选择计时跑酷、弹射板或 30 秒打靶。挑战只记录个人最佳。起床等待区仍可互相轻击。
+- **[起床战争](bedwars/README.md)**：经典和复古共用一个游戏服。复古可按已装地图选择 2、4、8 队，地图由服主另备。
+- **[灵空战锋与坐垫战争网络版](platform/README.md#网络版玩家指南)**：候场第 8 格准备、第 9 格打开菜单，开局后按 Esc。回合制坐垫可申请回合间暂停。三种玩法各有战绩、胜场榜和娱乐榜。
+- **个人设置**：在大厅或游戏菜单调整自己的音效音量、视觉和庆祝。音乐选项隐藏，旧设置保留。
 
 ## 开发约定
 
@@ -26,7 +33,7 @@ MC 层保留共用规范、工具和资料，单玩法专属文件归对应玩�
 | 坐垫战争 A | [cushion-wars-a](cushion-wars/cushion-wars-a/) | Paper 插件负责玩法和地图；数据包仅保留世界规则、地图菜单与独立探针，旧地图层已归档；真人试玩验收仍待完成 |
 | 坐垫战争共用资料 | [shared](cushion-wars/shared/) | A/B 共用设计参考；专属设计位于各自 references 目录 |
 | 坐垫战争 B | [即时制 B](cushion-wars/cushion-wars-b/) | 本地候验实现，待真人验收 |
-| 灵空战锋 | [spirit-sky](spirit-sky/README.md) | 独立4v4插件、五职业、兵线与载具；普通构建与规则回归通过，真实玩家体验待验收；原创地图模板独立下载 |
+| 灵空战锋 | [spirit-sky](spirit-sky/README.md) | 网络版及独立版 4v4、五职业、兵线与载具；普通构建与规则回归通过，真实玩家体验待验收；原创地图模板独立下载 |
 | 跨时代 PvP | [cross-era-pvp](cross-era-pvp/) | 阶段 02 测试数据包与阶段 03 观察探针；不表示旧版战斗已还原 |
 | OldCombatMechanics | [third-party/old-combat-mechanics](third-party/old-combat-mechanics/) | 既有 2.8.0 参考源码快照，原许可保留；不表示所有模块已满足跨时代玩法验收 |
 
@@ -46,10 +53,10 @@ MC 层保留共用规范、工具和资料，单玩法专属文件归对应玩�
 在干净、已提交的源码根目录执行。JDK 25 和 Python 3.11+，输入为已初始化的 26.4.1 依赖目录和原版代理程序。以下命令以坐垫战争 B 的 plugin/lib 编译依赖（Paper 26.3 build 223）重建独立版灵空与两种坐垫。只有源码和资源与固定 v2.7.2 MC ZIP 一致的两个跨时代插件会复用。也可省略 --legacy-bundle 和 --paper-libraries，使用已按当前源码构建的本地独立版产物。输出目录下的 release-output 不覆盖同名文件。
 
 ```text
-python -B scripts/package-caoren-mc.py --version v2.9.1 --purpur-libraries <libraries目录> --velocity <velocity.jar> --checker-qual <checker-qual-4.2.3.jar> --legacy-bundle <v2.7.2的MC包> --paper-libraries <26.3编译依赖目录> --output-root <新的构建目录>
+python -B scripts/package-caoren-mc.py --version v2.9.2 --purpur-libraries <libraries目录> --velocity <velocity.jar> --checker-qual <checker-qual-4.2.3.jar> --legacy-bundle <v2.7.2的MC包> --paper-libraries <26.3编译依赖目录> --output-root <新的构建目录>
 ```
 
-整体版本是打包目标；起床插件版本为 2.9.1，代理、大厅和公共插件沿用 2.9.0-dev。核对清单中的源码提交、组件哈希及新旧运行版本。源码下的测试及诊断入口不自动安装。
+2.9.2 的代理、大厅、公共组件、起床及三个可选网络玩法使用同版插件。26.3 独立版保留原版本。核对清单中的源码提交、组件哈希及新旧运行版本。源码下的测试及诊断入口不自动安装。
 
 ## 本地检查
 

@@ -21,6 +21,7 @@ MODES = {
 def descriptor(text, mode, entry, label):
     text = re.sub(r"(?m)^main: (.*\.)\w+$", rf"main: \g<1>{entry}", text)
     text = re.sub(r"(?m)^description: .*", "description: " + label, text)
+    text = re.sub(r"(?m)^version: .*", "version: '2.9.2'", text)
     text = re.sub(r"(?m)^api-version: .*", "api-version: '26.4.1'", text)
     if mode == "cushion_a":
         # The proxy owns travel; never register the old shutdown command or debug command.
@@ -43,8 +44,8 @@ def build(libraries, common, output):
         project = MC / folder
         src = project / "plugin/src/main"
         classes = output / mode
-        files = [*sorted((src / "java").rglob("*.java")), HERE / "NetworkGame.java",
-                 project / "network" / (entry + ".java")]
+        files = [*sorted((src / "java").rglob("*.java")), *sorted(HERE.glob("Network*.java")),
+                 *sorted((project / "network").glob("*.java"))]
         compile_sources(files, classes, dependencies)
         target = output / f"CaotaiCupGamemode_{mode}.jar"
         with ZipFile(target, "x") as archive:

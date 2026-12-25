@@ -61,9 +61,18 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     public AbilityRuntimeController Controller { get; }
 
+    // These listeners receive combat events even when another mode is active.
+    // Compile only their entry points, without accessing an event or starting a role.
+    private static void PrepareCombatCallbacks() =>
+        new WarmupPlan([], typeof(CounterStrikeAbilityRuntimeAdapter))
+            .LimitTo(typeof(CounterStrikeAbilityRuntimeAdapter), nameof(OnWeaponFire),
+                nameof(OnPlayerTakeDamagePre), nameof(OnPlayerHurt), nameof(OnPlayerDeath))
+            .PrepareImmediately();
+
     public void Register()
     {
         if (_registered) return;
+        PrepareCombatCallbacks();
         _plugin.AddCommand("css_ability_runtime_start", "内部异能运行时开始", OnRuntimeStartCommand);
         _plugin.AddCommand("css_ability_runtime_round_start", "内部异能运行时权威回合开始", OnRuntimeRoundStartCommand);
         _plugin.AddCommand("css_ability_runtime_stop", "内部异能运行时停止", OnRuntimeStopCommand);

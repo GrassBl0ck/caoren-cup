@@ -9,7 +9,7 @@ public sealed class UnbalancedPlugin : BasePlugin
     private UnbalancedModeProvider _provider = null!;
 
     public override string ModuleName => "CaorenCup Unbalanced";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
 
     public override void Load(bool hotReload)
     {

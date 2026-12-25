@@ -45,6 +45,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
     private SnapshotStore store;
     private CaotaiCupCore core;
     private CaotaiCupMenu menu;
+    private LobbyActivities activities;
     private final Set<UUID> members = new HashSet<>();
 
     private static final java.util.Map<Integer, String> LEGACY = java.util.Map.of(
@@ -60,6 +61,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
 
     private static final class Games implements InventoryHolder {
         private final java.util.Map<Integer, String> modes = new java.util.HashMap<>();
+        private final java.util.Map<Integer, LobbyActivities.Destination> activities = new java.util.HashMap<>();
         private final String label;
         Games(String label) { this.label = label; }
         private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("\ue001").font(net.kyori.adventure.key.Key.key("caotaicup:cup")).append(
@@ -104,6 +106,13 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             menu = getPlugin(CaotaiCupMenu.class);
             menu.bind(this, this::show, player -> player.teleport(spawn));
             Bukkit.getPluginManager().registerEvents(this, this);
+            if (config.getBoolean("entertainment", true) && x == 563 && y == 136 && z == -294) {
+                try {
+                    activities = new LobbyActivities(this, core, world);
+                } catch (RuntimeException error) {
+                    getLogger().log(Level.WARNING, "[草台杯] 未启用大厅娱乐，保留原大厅入口", error);
+                }
+            }
             getLogger().info("[草台杯] 大厅就绪 " + spawn + " 地面 " + floor.getType());
             menu.available(true);
         } catch (Exception error) {
@@ -136,6 +145,8 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
             player.getInventory().setItem(0, icon(Material.COMPASS, "选择游戏"));
             player.getInventory().setHeldItemSlot(0);
             player.setFoodLevel(20);
+            core.music(player, CaotaiCupCore.MusicScene.LOBBY);
+            if (activities != null) activities.join(player);
         } catch (Exception error) {
             getLogger().log(Level.SEVERE, "[草台杯] 玩家进入大厅失败", error);
             player.kick(CaotaiCupCore.notice(NamedTextColor.GREEN, "无法安全进入大厅"));
@@ -184,7 +195,27 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         var settings = icon(Material.COMPARATOR, "个人设置");
         settings.editMeta(meta -> meta.lore(java.util.List.of(Component.text("可选增强： Noxesium", NamedTextColor.GRAY))));
         games.inventory.setItem(49, settings);
+        if (activities != null) {
+            activity(games, 45, LobbyActivities.Destination.RUN, Material.GOLD_BLOCK,
+                    "计时跑酷", "依次踩过 17 座浮岛的金块，掉落不停表", activities.best(player, true));
+            activity(games, 46, LobbyActivities.Destination.PAD_ENTRY, Material.SLIME_BLOCK,
+                    "弹射板", "踩绿色方块飞往跑酷入口", "冷却 3 秒");
+            activity(games, 47, LobbyActivities.Destination.RANGE, Material.TARGET,
+                    "30 秒打靶", "站在蓝色标记处，空手左键射击亮靶", activities.best(player, false));
+        }
         player.openInventory(games.inventory);
+    }
+
+    private static void activity(Games games, int slot, LobbyActivities.Destination destination,
+                                 Material material, String title, String hint, String detail) {
+        // A large custom catalogue keeps priority over the optional lobby shortcuts.
+        if (games.inventory.getItem(slot) != null) return;
+        var item = icon(material, title);
+        item.editMeta(meta -> meta.lore(java.util.List.of(Component.text(hint, NamedTextColor.WHITE),
+                Component.text(detail, NamedTextColor.GREEN),
+                Component.text("点击前往 · Esc 返回大厅可退出挑战", NamedTextColor.GRAY))));
+        games.activities.put(slot, destination);
+        games.inventory.setItem(slot, item);
     }
 
     private void manage(Player actor) {
@@ -229,7 +260,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
                 return;
             }
             menu.eject(target);
-            Bukkit.broadcast(CaotaiCupCore.notice(NamedTextColor.RED, target.getName() + " 已被断开连接"));
+            Bukkit.broadcast(CaotaiCupCore.notice(NamedTextColor.RED, "已发起断开连接请求，目标玩家：" + target.getName()));
         }
     }
 
@@ -250,17 +281,19 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         }
         if (!(holder instanceof Games page)) return;
         String target = page.modes.get(slot);
+        var destination = page.activities.get(slot);
         String legacy = target == null ? LEGACY.get(slot) : null;
         if (legacy != null && !adapted(slot)) {
             player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, legacy + "未适配"));
             return;
         }
-        if (target == null && slot != 49 && slot != 53) return;
+        if (target == null && destination == null && slot != 49 && slot != 53) return;
         Bukkit.getScheduler().runTask(this, () -> {
             if (player.isOnline() && members.contains(player.getUniqueId())
                     && player.getOpenInventory().getTopInventory() == page.inventory) {
                 player.closeInventory();
-                if (slot == 49) core.settings(player);
+                if (destination != null) activities.visit(player, destination);
+                else if (slot == 49) core.settings(player);
                 else if (slot == 53) manage(player);
                 else if (!page.label.equals(menu.currentGame())) {
                     player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "当前玩法已切换，请重新选择"));
@@ -297,6 +330,16 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
 
     private void restore(Player player) {
         if (!members.remove(player.getUniqueId())) return;
+        try {
+            core.music(player, CaotaiCupCore.MusicScene.SILENT);
+        } catch (RuntimeException error) {
+            getLogger().log(Level.WARNING, "[草台杯] 停止大厅音乐失败", error);
+        }
+        try {
+            if (activities != null) activities.leave(player);
+        } catch (RuntimeException error) {
+            getLogger().log(Level.WARNING, "[草台杯] 大厅离场清理异常，继续恢复玩家", error);
+        }
         try {
             store.restore(player);
         } catch (Exception error) {

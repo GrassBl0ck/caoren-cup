@@ -6,19 +6,22 @@ import com.caoren.cushionwars.realtime.rules.MatchEngine;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 
-public final class RealtimeNetwork extends CushionWarsRealtimePlugin {
+public final class RealtimeNetwork extends CushionWarsRealtimePlugin implements NetworkGame.Mode, MatchManager.NetworkHooks {
+    private NetworkGame network;
     @Override protected String mapId() { return MAP_ID; }
 
     @Override public void onEnable() {
+        Messages.networkStyle = true;
         super.onEnable();
         if (!active()) return;
-        var network = new NetworkGame(this, "cushion_b", "cwb", "cushionwarsb.match");
+        network = new NetworkGame(this, "cushion_b", "cwb", "cushionwarsb.match");
         getServer().getScheduler().runTask(this, () -> {
             if (!active()) return;
             CaotaiCupCore.configureMinigame(arena().world());
             arena().world().setGameRule(org.bukkit.GameRules.RESPAWN_RADIUS, 0);
             arena().world().setSpawnLocation(arena().lobby());
-            manager().switching(network::switching);
+            manager().switching(network::busy);
+            manager().network(this);
             network.compass(8, player -> manager().engine().phase() == MatchEngine.Phase.WAITING
                     && !manager().editing(player) && arena().inWorld(player.getLocation()),
                     item -> items().mark(item, "menu"));
@@ -49,6 +52,28 @@ public final class RealtimeNetwork extends CushionWarsRealtimePlugin {
                 page.button(26 + number, Material.GRAY_BED, label + " · " + name, null);
             }
         }
+    }
+
+    @Override public boolean waitingForPlayers() {
+        return manager().engine().phase() == MatchEngine.Phase.WAITING && !manager().editing();
+    }
+    @Override public String team(Player player) {
+        var state = manager().engine().player(player.getUniqueId().toString());
+        if (state == null || state.side() == null || state.spectator()) return null;
+        return state.side().name();
+    }
+    @Override public String startMatch() { return manager().start(null); }
+    @Override public void withdraw(Player player) { manager().onQuit(player); }
+    @Override public void changed(Player player) { network.changed(player); }
+    @Override public void resized() { network.resetLobby(); }
+    @Override public void started() { network.started(true); }
+    @Override public void ended(String winner) { network.ended(winner); }
+    @Override public void placed(java.util.UUID player) { network.action(player); }
+
+    @Override public void onDisable() {
+        if (network != null) network.close();
+        super.onDisable();
+        Messages.networkStyle = false;
     }
 
     private String checkpoint() {

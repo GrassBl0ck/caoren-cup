@@ -30,7 +30,7 @@ public final class MatchProjectiles implements Listener {
     public void onLaunch(ProjectileLaunchEvent e) {
         if(!(e.getEntity().getShooter() instanceof Player p)||!plugin.game().participant(p)) return;
         if(e.getEntity() instanceof ThrownPotion) {
-            if(!plugin.game().running()||plugin.game().phase()==GamePhase.PREPARE||plugin.game().phase()==GamePhase.INTRO||plugin.game().eliminated(p.getUniqueId())) {
+            if(!plugin.game().running()||plugin.game().phase()==GamePhase.PREPARE||plugin.game().phase()==GamePhase.INTRO||plugin.game().phase()==GamePhase.PAUSED||plugin.game().eliminated(p.getUniqueId())) {
                 e.setCancelled(true); return;
             }
             track(e.getEntity());

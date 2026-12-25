@@ -340,6 +340,8 @@ export interface GameModeRuntimeState {
 }
 
 export interface MatchOptions {
+    entertainmentVersion?: string;
+    entertainmentRecovery?: boolean;
     gameModeId?: GameModeId;
     gameModeWarmupSeconds?: number;
     gameModeCvarOverrides?: Record<string, string>;

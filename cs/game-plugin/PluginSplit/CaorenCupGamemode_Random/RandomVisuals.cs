@@ -59,6 +59,14 @@ public sealed partial class CaorenCupRandomPlugin
         _visuals.Pulse(key, state, Server.CurrentTime + .5f, who, VisualAudience.Affected, level);
     }
 
+    internal static float ScanWarningUntil(List<Scan> scans, byte team, float now)
+    {
+        foreach (var scan in scans)
+            if (scan.Team != team && scan.Next > now && scan.Next - now <= 1)
+                return scan.Next;
+        return 0;
+    }
+
     private void SyncPlayerVisuals(CCSPlayerController player, string id, PassiveState passive, float now)
     {
         if (_visuals.Round == 0 || !player.PawnIsAlive || player.PlayerPawn.Raw != passive.Pawn) return;
@@ -77,8 +85,8 @@ public sealed partial class CaorenCupRandomPlugin
         else _visuals.End(raw, RandomCatalog.FirstStrike);
 
         Status(who, RandomCatalog.Wager, "exposed", _wagers.Open(id, now) ? _wagers.Expires : 0, critical: true);
-        var warning = _scans.FirstOrDefault(scan => scan.Team != player.TeamNum && scan.Next > now && scan.Next - now <= 1);
-        Status(who, ReferenceBuffs.Insight, "scan", warning?.Next ?? 0, critical: true);
+        var warningUntil = _scans.Count == 0 ? 0 : ScanWarningUntil(_scans, player.TeamNum, now);
+        Status(who, ReferenceBuffs.Insight, "scan", warningUntil, critical: true);
         var phase = ReferenceOverdrivePhase(player);
         if (phase != 0)
         {

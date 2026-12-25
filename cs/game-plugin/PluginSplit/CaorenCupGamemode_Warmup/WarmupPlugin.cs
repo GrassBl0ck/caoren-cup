@@ -6,7 +6,7 @@ namespace CaorenCup.Gamemodes.Warmup;
 public sealed class WarmupPlugin : BasePlugin, ICaorenCupWaitingModeProvider
 {
     public override string ModuleName => "CaorenCup 无限热身";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;

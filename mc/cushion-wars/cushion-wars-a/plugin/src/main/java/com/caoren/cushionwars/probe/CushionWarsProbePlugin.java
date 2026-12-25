@@ -17,6 +17,13 @@ public class CushionWarsProbePlugin extends JavaPlugin {
     private final TitleController titles=new TitleController();
     private boolean active;
     public boolean switching() { return false; }
+    public boolean networked() { return false; }
+    public void rosterChanged(org.bukkit.entity.Player player) {}
+    public void resized() {}
+    public void matchStarted() {}
+    public void matchEnded(String winner) {}
+    public boolean pauseRequested() { return false; }
+    public void clearPause() {}
     @Override public void onEnable(){
         saveDefaultConfig();probeConfig=ProbeConfig.load(getConfig());probeLog=new ProbeLog(this,probeConfig.logToFile());state=new ProbeState(probeConfig);
         game=new GameManager(this);arena=new ArenaManager(this);recovery=new PlayerRecovery(this);projectiles=new MatchProjectiles(this);

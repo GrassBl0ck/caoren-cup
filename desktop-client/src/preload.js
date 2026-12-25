@@ -248,12 +248,15 @@ if (process.isMainFrame && popupOrigin && location.origin === popupOrigin) {
       let requested = location.hash.slice(1);
       const applySelection = () => {
         if (!requested || !controls?.classList.contains('is-admin-session')) return;
+        const presets = requested === 'presets';
+        const view = presets ? 'setup' : requested;
         const button = Array.from(controls.querySelectorAll('button[data-admin-view]'))
-          .find(item => item.dataset.adminView === requested);
+          .find(item => item.dataset.adminView === view);
         if (!button) return;
         requested = '';
         button.click();
         document.getElementById(button.getAttribute('aria-controls'))?.scrollIntoView({ block: 'start' });
+        if (presets) byId('open-entertainment-presets')?.click();
       };
       if (controls) new MutationObserver(applySelection).observe(controls, { attributes: true, attributeFilter: ['class'] });
       ipcRenderer.on('caoren:popup:admin-section', (_event, section) => { requested = section; applySelection(); });

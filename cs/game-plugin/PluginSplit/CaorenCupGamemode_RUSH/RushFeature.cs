@@ -13,7 +13,7 @@ public sealed class CaorenCupRushPlugin : BasePlugin
     private bool _loaded;
 
     public override string ModuleName => "CaorenCup RUSH";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)

@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.core.CaotaiCupCore.MusicScene;
 import cn.caotaicup.players.CaotaiCupPlayers;
 import cn.caotaicup.players.SnapshotStore;
 import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
@@ -214,7 +215,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     void standby(Player player, boolean watching) {
         if (match.waitingSpectator(player.getUniqueId(), watching)) {
             rotation.remove(player.getUniqueId());
-            teamChat.remove(player.getUniqueId());
+            resetChat(player.getUniqueId());
             menu.equip(player);
             Messages.tell(player, watching ? "已切换为旁观" : "请重新选队");
         }
@@ -225,7 +226,28 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         return teamChat.contains(player.getUniqueId());
     }
 
-    void resetChat(UUID id) { teamChat.remove(id); }
+    void renewChat(UUID id) {
+        core().setTeamChatIntent(id, teamChat.contains(id));
+    }
+
+    void resetChat(UUID id) {
+        teamChat.remove(id);
+        renewChat(id);
+    }
+
+    private void resetChats() {
+        teamChat.clear();
+        core().resetTeamChatIntents();
+    }
+
+    private String chatTeam(Player player) {
+        if (!ready() || !active(player) || match.phase() == ENDED
+                || (match.phase() == PLAYING && !playing)) return null;
+        var member = match.participant(player.getUniqueId());
+        if (!member.online() || member.state() == BedWarsMatch.State.REMOVED
+                || member.state() == BedWarsMatch.State.WITHDRAWN) return null;
+        return member.team();
+    }
 
     void toggleChat(Player player) {
         UUID id = player.getUniqueId();
@@ -234,30 +256,24 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             return;
         }
         if (!teamChat.remove(id)) {
-            var member = match.participant(id);
-            if (member.team() == null || member.state() == BedWarsMatch.State.REMOVED
-                    || member.state() == BedWarsMatch.State.WITHDRAWN) {
+            if (chatTeam(player) == null) {
                 Messages.tell(player, "选择队伍后才能切换团队聊天");
                 return;
             }
             teamChat.add(id);
         }
+        renewChat(id);
         Messages.tell(player, teamChat.contains(id) ? "团队聊天 · ! 发全局" : "全局聊天");
     }
 
     private boolean sendTeam(Player player, String text) {
         if (!teamChannel(player)) return false;
-        String team = match.participant(player.getUniqueId()).team();
-        if (!ready() || team == null) {
-            Messages.tell(player, "当前没有可用队伍");
-            return true;
-        }
+        String team = chatTeam(player);
+        if (team == null) return false;
         var component = Messages.line(NamedTextColor.YELLOW, Component.text("[团队] ")
                 .append(playerName(player.getUniqueId())).append(Component.text(" » " + text)));
         for (var member : members.values()) {
-            var target = match.participant(member.getUniqueId());
-            if (team.equals(target.team()) && target.state() != BedWarsMatch.State.REMOVED
-                    && target.state() != BedWarsMatch.State.WITHDRAWN) member.sendMessage(component);
+            if (member.isOnline() && team.equals(chatTeam(member))) member.sendMessage(component);
         }
         return true;
     }
@@ -314,7 +330,8 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     }
 
     private void waitHere(Player player) throws IOException {
-        teamChat.remove(player.getUniqueId());
+        core().music(player, MusicScene.SILENT);
+        resetChat(player.getUniqueId());
         RoundEvents.reset(player, GameMode.ADVENTURE);
         if (!player.teleport(waiting)) throw new IOException("无法进入等待区");
         menu.equip(player);
@@ -330,9 +347,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             events.announceElimination(id);
         }
         if (match.phase() == PLAYING || match.phase() == ENDED) {
+            core().music(player, MusicScene.SILENT);
             events.watch(player);
         } else {
             menu.equip(player);
+            core().music(player, MusicScene.WAITING);
         }
     }
 
@@ -340,7 +359,8 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         Player player = event.getPlayer();
         UUID id = player.getUniqueId();
         if (!members.remove(id, player)) return;
-        teamChat.remove(id);
+        core().music(player, MusicScene.SILENT);
+        resetChat(id);
         rotation.remove(id);
         if (ready() || loadingSelection) {
             var previous = match.participant(id).state();
@@ -413,11 +433,14 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             }
             if (match.phase() == PLAYING) {
                 if (!playing) {
-                    if (!loadingSelection && loadSelection()) return;
+                    if (!loadingSelection) {
+                        resetChats();
+                        if (loadSelection()) return;
+                    }
                     loadingSelection = false;
                     playing = true;
-                    teamChat.clear();
                     events.start(members.values());
+                    for (Player player : members.values()) core().music(player, MusicScene.START);
                     announce("对局开始！");
                 }
                 events.update(members.values());
@@ -459,7 +482,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         loadingSelection = false;
         if (celebrationEnd == 0) {
             var result = match.result();
-            teamChat.clear();
+            resetChats();
             events.stopCombat();
             compass.clear();
             history.settle(match.history(retro() ? "复古 · " + map.id() : map.id(), System.currentTimeMillis()));
@@ -475,7 +498,10 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                         .append(Component.text(result.recordStats() ? "！" : "，本局不计战绩")));
             }
             celebrationEnd = gameMillis + (normal ? 60_000L : 0L);
-            for (Player player : members.values()) events.watch(player);
+            for (Player player : members.values()) {
+                core().music(player, normal ? MusicScene.END : MusicScene.SILENT);
+                events.watch(player);
+            }
         }
         if (gameMillis < celebrationEnd) {
             if (Bukkit.getServerTickManager().isRunningNormally()) cosmetics.celebrate(match.result().winningTeam());
@@ -495,6 +521,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
 
     void withdraw(Player player, boolean removedByAdmin) {
         if (match.withdraw(player.getUniqueId(), removedByAdmin)) {
+            core().music(player, MusicScene.SILENT);
             resetChat(player.getUniqueId());
             events.announceElimination(player.getUniqueId());
             events.retirePlayer(player);
@@ -521,6 +548,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         if (match != null) match.abort(Reason.CRASH);
         getLogger().log(Level.SEVERE, "[草台杯] 起床战争已停止接收玩家，保留现场", error);
         for (Player player : java.util.List.copyOf(members.values())) {
+            core().music(player, MusicScene.SILENT);
             player.kick(Messages.personal("恢复异常，本局已停止"));
         }
     }
@@ -532,6 +560,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         if (history != null) history.close();
         for (Player player : members.values()) {
             try {
+                core().music(player, MusicScene.SILENT);
                 snapshots.restore(player);
             } catch (Exception error) {
                 getLogger().log(Level.SEVERE, "[草台杯] 停服恢复失败，保留快照", error);

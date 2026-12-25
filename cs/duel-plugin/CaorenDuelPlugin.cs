@@ -15,7 +15,7 @@ namespace CaorenDuel;
 public sealed class CaorenDuelPlugin : BasePlugin
 {
     public override string ModuleName => "CaorenCupGamemode_Duel";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "CaorenCup";
     public override string ModuleDescription => "Standalone game-managed duel mode for the CaorenCup community servers.";
 

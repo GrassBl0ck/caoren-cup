@@ -100,7 +100,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaorenCupLocalGameModeProvide
     private readonly InfectionC4Map _c4Map = new();
 
     public override string ModuleName => "CaorenCup 生化（领地首测）";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "GrassBl0ck + AI";
     public InfectionConfig Config { get; set; } = new();
     public void OnConfigParsed(InfectionConfig config) => Config = config;

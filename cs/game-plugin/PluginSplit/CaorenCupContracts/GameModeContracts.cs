@@ -61,6 +61,9 @@ public sealed record GameModeStartRequest(
 
 public sealed record GameModeResult(bool Success, string Message)
 {
+    public EntertainmentSnapshot? Entertainment { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public Task<GameModeResult>? Completion { get; init; }
     public bool Pending { get; init; }
     public static GameModeResult Ok(string message) => new(true, message);
     public static GameModeResult Fail(string message) => new(false, message);

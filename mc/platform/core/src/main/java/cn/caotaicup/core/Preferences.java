@@ -24,6 +24,7 @@ import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 
 final class Preferences implements Listener {
+    private static final int DEFAULT_MUSIC = 30;
     private final CaotaiCupCore plugin;
     private final Path directory;
     private final Map<UUID, YamlConfiguration> cache = new HashMap<>();
@@ -58,6 +59,22 @@ final class Preferences implements Listener {
 
     void forget(UUID id) { cache.remove(id); }
 
+    static boolean owns(InventoryHolder holder) { return holder instanceof Page; }
+
+    private static int musicPercent(YamlConfiguration config) {
+        return Math.clamp(config.getInt("music", DEFAULT_MUSIC), 0, 100);
+    }
+
+    float musicVolume(UUID id, CaotaiCupCore.MusicScene scene) {
+        return musicVolume(cache.get(id), scene);
+    }
+
+    static float musicVolume(YamlConfiguration config, CaotaiCupCore.MusicScene scene) {
+        if (config == null || scene == CaotaiCupCore.MusicScene.SILENT) return 0;
+        String key = scene == CaotaiCupCore.MusicScene.LOBBY ? "lobbyMusic" : "gameMusic";
+        return config.getBoolean(key, true) ? musicPercent(config) / 100f : 0;
+    }
+
     int visuals(Player player) {
         var config = cache.get(player.getUniqueId());
         if (config == null) return 2;
@@ -74,12 +91,16 @@ final class Preferences implements Listener {
     }
 
     float volume(Player player) {
-        var config = cache.get(player.getUniqueId());
+        return effectsVolume(cache.get(player.getUniqueId()));
+    }
+
+    static float effectsVolume(YamlConfiguration config) {
         return config == null ? 1.0f : Math.clamp(config.getInt("effects", 100), 0, 100) / 100.0f;
     }
 
     void cue(Player player) {
-        if (volume(player) > 0) player.playSound(player, "caotaicup:confirm", SoundCategory.PLAYERS, volume(player), 1);
+        float level = volume(player);
+        if (level > 0) player.playSound(player, "caotaicup:confirm", SoundCategory.PLAYERS, level, 1);
     }
 
     private static String toggle(YamlConfiguration config, String key) {
@@ -118,10 +139,7 @@ final class Preferences implements Listener {
         });
     }
 
-    private void update(Player player, int slot, int delta) {
-        UUID id = player.getUniqueId();
-        var config = cache.get(id);
-        if (config == null) return;
+    static boolean edit(YamlConfiguration config, int slot, int delta) {
         switch (slot) {
             case 10 -> config.set("effects", Math.clamp(config.getInt("effects", 100) + delta, 0, 100));
             case 31 -> config.set("celebrate", !config.getBoolean("celebrate", true));
@@ -136,25 +154,34 @@ final class Preferences implements Listener {
                 config.set("celebrate", standard);
             }
             case 49 -> {
-                // Preserve deferred music/decoration preferences from previous builds.
+                // Reset only visible controls. Preserve historical music and decoration settings.
                 config.set("effects", null);
                 config.set("visual", null);
                 config.set("celebrate", null);
             }
-            default -> { return; }
+            default -> { return false; }
         }
+        return true;
+    }
+
+    private void update(Player player, int slot, int delta) {
+        UUID id = player.getUniqueId();
+        var config = cache.get(id);
+        if (config == null || !edit(config, slot, delta)) return;
         try {
             Path temp = Files.createTempFile(directory, id.toString(), ".pending");
             config.save(temp.toFile());
             Files.move(temp, directory.resolve(id + ".yml"), StandardCopyOption.ATOMIC_MOVE,
                     StandardCopyOption.REPLACE_EXISTING);
             cache.put(id, config);
+            plugin.refreshMusic(player);
             cue(player);
             open(player);
         } catch (IOException error) {
             plugin.getLogger().log(Level.WARNING, "[草台杯] 偏好写入失败", error);
             cache.remove(id);
             load(player);
+            plugin.refreshMusic(player);
             player.closeInventory();
             player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "个人设置保存失败"));
         }

@@ -172,6 +172,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         function resetToLogin(message, title = '已退出当前房间') {
+            window.CaorenSettings?.sync(document.getElementById('entertainment-settings'), null);
             document.getElementById('lobby-area').style.display = 'none';
             document.getElementById('login-area').style.display = 'block';
             document.getElementById('lobby-area')?.classList.remove('is-admin-session');
@@ -913,11 +914,45 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 const available = state?.availableGameModes?.includes(gameModeId) === true;
                 const overrides = optionValue('gameModeCvarOverrides',
                     serverOptions.gameModeId === gameModeId ? serverOptions.gameModeCvarOverrides : {});
-                globalThis.CaorenSettings?.sync(document.getElementById('entertainment-settings'),
-                    editable && available && !isSavedDuel ? gameModeId : null, overrides, changes => {
+                const settings = document.getElementById('entertainment-settings');
+                const version = serverOptions.entertainmentVersion;
+                const waitingForSave = pendingMatchOptions && (version || gameModeId !== serverOptions.gameModeId);
+                const stillCurrent = () => ws.connected && window._currentPlayer?.role === 'Admin' &&
+                    window._currentGameState?.sessionId === state.sessionId && window._currentGameState.matchId === state.matchId &&
+                    window._currentGameState.phase === 'Lobby' && window._currentGameState.matchOptions?.gameModeId === gameModeId &&
+                    window._currentGameState.matchOptions.entertainmentVersion === version;
+                globalThis.CaorenSettings?.sync(settings,
+                    editable && available && !isSavedDuel && !waitingForSave ? gameModeId : null,
+                    overrides, (changes, reset) => {
+                        if (version) {
+                            void applyEntertainmentPreset(gameModeId, changes, stillCurrent, version, reset)
+                                .catch(error => showLobbyNotice(error.message, 'error'));
+                            return;
+                        }
                         setPendingMatchOption('gameModeCvarOverrides', { ...overrides, ...changes });
                         scheduleMatchOptionsAutosave(100);
-                    }, state?.matchId);
+                    }, [state.sessionId, state.matchId, myPlayerId], version, serverOptions.entertainmentRecovery);
+                if (settings && !settings.hidden && !pendingMatchOptions && !serverOptions.entertainmentRecovery &&
+                    window.caorenDesktop?.inspectSteam &&
+                    new URLSearchParams(location.search).get('desktopHost') === '1') {
+                    window.CaorenPresets?.attach(settings, gameModeId, overrides, {
+                        sessionId: state.sessionId, matchId: state.matchId, playerId: myPlayerId,
+                        check: () => {
+                            const current = window._currentGameState;
+                            if (!ws.connected || current?.sessionId !== state.sessionId || current?.matchId !== state.matchId ||
+                                myPlayerId !== window._currentPlayer?.playerId ||
+                                window._currentPlayer?.role !== 'Admin' || current?.phase !== 'Lobby' ||
+                                current.matchOptions?.gameModeId !== gameModeId || !current.availableGameModes?.includes(gameModeId)) {
+                                throw new Error('房间或管理员身份已变化，请重新进入。');
+                            }
+                            if (getPendingMatchOptions() || window._modeSave || window._modeAction) {
+                                throw new Error('请先等本局设置保存成功，再使用预设。');
+                            }
+                        },
+                        shared: !!version,
+                        apply: (values, active) => applyEntertainmentPreset(gameModeId, values, () => active() && stillCurrent(), version),
+                    });
+                }
                 gameModeInput.value = gameModeId === 'duel' || infectionUnavailable ? 'competitive' : gameModeId;
                 gameModeInput.disabled = !editable;
                 gameModeInput.onchange = () => {
@@ -931,7 +966,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (startModeBtn) {
                 const lifecycle = state.gameModeRuntime?.lifecycle;
                 startModeBtn.hidden = !!state.flowUndoStatus || !editable;
-                startModeBtn.disabled = !editable || formal || isSavedDuel ||
+                startModeBtn.disabled = !editable || formal || isSavedDuel || !!serverOptions.entertainmentRecovery ||
                     infectionUnavailable || lifecycle === 'Warmup' || lifecycle === 'Live';
             }
             if (recovery) recovery.hidden = !pendingMatchOptions || !window._matchOptionsError;
@@ -971,15 +1006,60 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             }
         }
 
-        async function postMatchAdmin(path, body = {}) {
+        async function postMatchAdmin(path, body = {}, stillCurrent) {
             if (!ws.connected) throw new Error('大厅连接已断开，请重新连接。');
             const proof = await ws.timeout(5000).emitWithAck('MATCH_ADMIN_SESSION');
             if (!proof) throw new Error('请先以本房间管理员身份登录。');
+            if (stillCurrent && !stillCurrent()) throw new Error('房间设置已变化，请重新预览。');
             return fetch(path, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + proof },
                 body: JSON.stringify(body),
+                // The game bridge can take up to 18s to acknowledge a selection.
+                signal: stillCurrent ? AbortSignal.timeout(25000) : undefined,
             });
+        }
+
+        // Use the same save lock as autosave, but never queue a failed preset for a later start.
+        async function applyEntertainmentPreset(gameModeId, cvarOverrides, stillCurrent, settingsVersion, reset = false) {
+            if (window._modeSave || window._modeAction || window._pendingMatchOptions) {
+                throw new Error('请等当前操作完成后再应用预设。');
+            }
+            const panel = document.getElementById('match-options-panel');
+            const save = (async () => {
+                let res, data;
+                try {
+                    const change = reset ? { resetSettings: true } : { cvarOverrides };
+                    res = await postMatchAdmin('/api/admin/game-mode', { gameModeId, settingsVersion, ...change }, stillCurrent);
+                    data = await res.json();
+                } catch (error) {
+                    if (['TimeoutError', 'TypeError', 'SyntaxError'].includes(error.name)) {
+                        throw new Error('未收到房间确认，请刷新核对设置后再试。');
+                    }
+                    throw error;
+                }
+                if (!res.ok || !data.success) throw new Error(data.error || '房间未确认预设，请重试。');
+                const options = data.matchOptions;
+                if (options?.gameModeId !== gameModeId || (settingsVersion && !options.entertainmentVersion) ||
+                    Object.entries(cvarOverrides ?? {}).some(
+                    ([key, value]) => options.gameModeCvarOverrides?.[key] !== value)) {
+                    throw new Error('房间返回的设置不一致，请刷新后核对。');
+                }
+                // GAME_STATE can arrive before this reply. Never replace a newer room snapshot.
+                if (stillCurrent()) {
+                    window._currentGameState = { ...window._currentGameState, matchOptions: options };
+                    syncMatchOptionsPanel(window._currentGameState, true);
+                }
+                return true;
+            })();
+            panel.inert = true;
+            window._modeSave = save.catch(() => false);
+            try {
+                await save;
+            } finally {
+                window._modeSave = null;
+                panel.inert = false;
+            }
         }
 
         async function saveMatchOptions(options = {}) {
@@ -1011,7 +1091,8 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const selectedGameMode = document.getElementById('game-mode-id')?.value || 'competitive';
             const matchOptions = {
                 gameModeId: selectedGameMode,
-                gameModeCvarOverrides: pending?.gameModeCvarOverrides || {},
+                gameModeCvarOverrides: window._currentGameState?.matchOptions?.entertainmentVersion
+                    ? {} : pending?.gameModeCvarOverrides || {},
                 teamAName: String(document.getElementById('match-option-team-a-name')?.value || 'A队').trim().slice(0, 32),
                 teamBName: String(document.getElementById('match-option-team-b-name')?.value || 'B队').trim().slice(0, 32),
             };

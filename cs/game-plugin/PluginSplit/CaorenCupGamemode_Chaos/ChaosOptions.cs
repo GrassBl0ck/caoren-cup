@@ -8,6 +8,15 @@ internal sealed record ChaosOptions(ChaosSettings Settings, int Interval)
     private static ChaosRules Rules => ChaosRules.Current;
     private int[] Weights => Settings.Weights ?? Rules.Presets["标准轮盘"];
 
+    internal IReadOnlyDictionary<string, string> PanelValues() => new Dictionary<string, string>
+    {
+        ["css_chaos_interval"] = Interval.ToString(CultureInfo.InvariantCulture),
+        ["css_chaos_weights"] = string.Join(".", Weights),
+        ["css_chaos_recent"] = Settings.AvoidRecent ? "1" : "0",
+        ["css_chaos_games"] = Settings.Games is null ? "all" : string.Join(".", Settings.Games),
+        ["css_chaos_mods"] = Settings.Modifiers switch { null => "all", [] => "none", var ids => string.Join(".", ids) },
+    };
+
     internal bool Custom => Interval != 1 || !Settings.AvoidRecent ||
         !Weights.SequenceEqual(Rules.Presets["标准轮盘"]) ||
         Settings.Games is { } games && games.Length != Rules.Games.Length ||
@@ -87,6 +96,9 @@ internal sealed record ChaosOptions(ChaosSettings Settings, int Interval)
 
 public sealed partial class ChaosPlugin : IEntertainmentOptions
 {
+    public IReadOnlyDictionary<string, string> OwnerDefaults() =>
+        ChaosOptions.Parse(ChaosSettings.Read(ModuleDirectory), new Dictionary<string, string>()).PanelValues();
+
     public GameModeResult ValidateOverrides(IReadOnlyDictionary<string, string> values)
     {
         try

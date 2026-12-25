@@ -24,7 +24,10 @@ public final class Messages {
     private Messages() {
     }
 
+    static boolean networkStyle;
+
     public static Component of(String text, NamedTextColor color) {
+        if (networkStyle) return Component.text(PREFIX, color).append(Component.text(text, NamedTextColor.WHITE));
         return Component.text(PREFIX, NamedTextColor.GOLD).append(Component.text(text, color));
     }
 

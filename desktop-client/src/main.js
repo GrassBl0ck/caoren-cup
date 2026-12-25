@@ -466,7 +466,7 @@ function tileHost(host) {
 
 function openRoleWindow(role, section, mode) {
   const host = role === 'host';
-  const view = ['overview', 'access', 'setup', 'announcement', 'tasks', 'mods'].includes(section) ? section : '';
+  const view = ['overview', 'access', 'setup', 'presets', 'announcement', 'tasks', 'mods'].includes(section) ? section : '';
   let win = roleWindows.get(role);
   if (win && !win.isDestroyed()) {
     if (host && view) {

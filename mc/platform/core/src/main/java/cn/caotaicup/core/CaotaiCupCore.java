@@ -12,6 +12,7 @@ import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.GameRules;
+import org.bukkit.SoundCategory;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -19,6 +20,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.permissions.PermissionAttachment;
 import org.bukkit.plugin.java.JavaPlugin;
 
@@ -26,6 +28,8 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     public static Component notice(NamedTextColor channel, String text) {
         return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
     }
+
+    public enum MusicScene { SILENT, LOBBY, WAITING, START, DECISIVE, END }
 
     public enum Role {
         PLAYER, MANAGER, SUPER;
@@ -38,8 +42,11 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     private final Map<UUID, Role> roles = new HashMap<>();
     private final Map<UUID, PermissionAttachment> permissions = new HashMap<>();
     private Preferences preferences;
+    private final Map<UUID, MusicPlayback> music = new HashMap<>();
+    private Map<MusicScene, MusicPack.Clip> clips = Map.of();
     private static final String CHAT = "caotaicup:chat";
-    private java.util.function.BiPredicate<Player, String> teamChat = (player, text) -> false;
+    private final ChatRouter chat = new ChatRouter(this::sendGlobal,
+            (player, message) -> player.sendMessage(notice(NamedTextColor.GREEN, message)));
 
     public static void configureMinigame(World world) {
         world.setDifficulty(Difficulty.NORMAL);
@@ -73,6 +80,7 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
                 }
             }
             preferences = new Preferences(this, Files.createDirectories(shared.resolve("preferences")));
+            clips = MusicPack.forCurrentRelease(shared.resolve("caotaicup.zip"), getLogger());
             Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHAT);
             Bukkit.getPluginManager().registerEvents(this, this);
             Bukkit.getPluginManager().registerEvents(preferences, this);
@@ -97,30 +105,37 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     }
 
     public void teamChat(java.util.function.BiPredicate<Player, String> handler) {
-        this.teamChat = handler;
+        chat.bind(handler);
+    }
+
+    /** Main thread. Publish again after a team change even if the channel stays selected. */
+    public void setTeamChatIntent(UUID id, boolean team) {
+        chat.publish(id, team);
+    }
+
+    public void resetTeamChatIntents() {
+        chat.reset();
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void chat(io.papermc.paper.event.player.AsyncChatEvent event) {
-        event.setCancelled(true);
         Player sender = event.getPlayer();
+        var intent = chat.capture(sender.getUniqueId());
+        event.setCancelled(true);
         String input = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
                 .serialize(event.message()).strip();
-        boolean global = input.startsWith("!");
-        String text = global ? input.substring(1).stripLeading() : input;
-        if (text.isBlank()) return;
-        Bukkit.getScheduler().runTask(this, () -> {
-            if (!sender.isOnline()) return;
-            if (!global && teamChat.test(sender, text)) return;
-            if (sender.getListeningPluginChannels().contains(CHAT)) {
-                sender.sendPluginMessage(this, CHAT, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } else if (Bukkit.getOnlineMode()) {
-                Bukkit.broadcast(notice(NamedTextColor.RED, sender.getName()
-                        + " » " + text));
-            } else {
-                sender.sendMessage(notice(NamedTextColor.GREEN, "全局聊天尚未连接，请重试"));
-            }
-        });
+        if (input.isBlank()) return;
+        Bukkit.getScheduler().runTask(this, () -> chat.deliver(sender, intent, input));
+    }
+
+    private void sendGlobal(Player sender, String text) {
+        if (sender.getListeningPluginChannels().contains(CHAT)) {
+            sender.sendPluginMessage(this, CHAT, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } else if (Bukkit.getOnlineMode()) {
+            Bukkit.broadcast(notice(NamedTextColor.RED, sender.getName() + " » " + text));
+        } else {
+            sender.sendMessage(notice(NamedTextColor.GREEN, "全局聊天尚未连接，请重试"));
+        }
     }
 
     public Role role(Player player) {
@@ -129,6 +144,51 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
 
     public void settings(Player player) {
         preferences.open(player);
+    }
+
+    public boolean ownsSettings(InventoryHolder holder) {
+        return Preferences.owns(holder);
+    }
+
+    /** Called on the server thread by the backend that currently owns this player. */
+    public void music(Player player, MusicScene scene) {
+        UUID id = player.getUniqueId();
+        if (scene == MusicScene.SILENT) {
+            MusicPlayback current = music.remove(id);
+            if (current != null) current.stop();
+            return;
+        }
+        if (clips.isEmpty() || !isEnabled() || !player.isOnline()) return;
+        MusicPlayback current = music.computeIfAbsent(id, ignored -> playback(player));
+        current.enter(scene, clips.get(scene), preferences.musicVolume(id, scene));
+    }
+
+    private MusicPlayback playback(Player player) {
+        return new MusicPlayback(new MusicPlayback.Output() {
+            @Override public void play(String key, float volume) {
+                player.playSound(player, key, SoundCategory.MUSIC, volume, 1f);
+            }
+
+            @Override public void stop(String key) {
+                player.stopSound(key, SoundCategory.MUSIC);
+            }
+
+            @Override public Runnable later(long ticks, Runnable action) {
+                return Bukkit.getScheduler().runTaskLater(CaotaiCupCore.this, action, ticks)::cancel;
+            }
+        });
+    }
+
+    void refreshMusic(Player player) {
+        UUID id = player.getUniqueId();
+        MusicPlayback current = music.get(id);
+        if (current != null) current.volume(preferences.musicVolume(id, current.scene()));
+    }
+
+    @Override public void onDisable() {
+        chat.close();
+        music.values().forEach(MusicPlayback::stop);
+        music.clear();
     }
 
     public int visuals(Player player) { return preferences.visuals(player); }
@@ -141,6 +201,7 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
 
     private void assign(Player player) {
         UUID id = player.getUniqueId();
+        chat.join(player);
         if (permissions.containsKey(id)) return;
         Role role = role(player);
         PermissionAttachment attachment = player.addAttachment(this);
@@ -150,6 +211,8 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
         attachment.setPermission("caotaicup.manage.kick", role != Role.PLAYER);
         attachment.setPermission("caotaicup.super", role == Role.SUPER);
         preferences.load(player);
+        // The previous backend may have lost its connection before sending its stop packet.
+        for (var clip : clips.values()) player.stopSound(clip.key(), SoundCategory.MUSIC);
     }
 
     @EventHandler(priority = EventPriority.LOWEST) public void join(PlayerJoinEvent event) {
@@ -157,6 +220,8 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {
+        chat.quit(event.getPlayer());
+        music(event.getPlayer(), MusicScene.SILENT);
         UUID id = event.getPlayer().getUniqueId();
         PermissionAttachment attachment = permissions.remove(id);
         if (attachment != null) attachment.remove();

@@ -37,6 +37,8 @@
 ".\game-plugin\Features\OMAFeature.cs","oma_swap","手动换边"
 ".\game-plugin\Features\OMAFeature.cs","oma_team","设置Team属性: /oma_team <hp/speed/ban_awp> <val>"
 ".\game-plugin\Features\OMAFeature.cs","oma_wh","透视设置: /oma_wh <0/1> [dur] [int]"
+".\game-plugin\PluginSplit\CaorenCupCore\CaorenCupCoreCommands.cs","css_chaos","/chaos 查看帮助；选中轮盘后用 /chaos interval 2 设每组两回合，/chaos reset 恢复服主配置。管理员赛前设置，跨局保留"
+".\game-plugin\PluginSplit\CaorenCupCore\CaorenCupCoreCommands.cs","css_random","/random 查看帮助；选中乱斗后用 /random css_random_income 8 设每回合基础券，/random reset 恢复服主配置。管理员赛前设置，跨局保留"
 ".\game-plugin\CaorenCupPlugin.cs","reset_plu","重置"
 ".\game-plugin\CaorenCupPlugin.cs","rules","显示当前服务器规则"
 ".\game-plugin\CaorenCupPlugin.cs","save_plu","保存"

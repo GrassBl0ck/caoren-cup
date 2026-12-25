@@ -14,6 +14,58 @@ import { createTestLoginAccount } from './identity/test-account-helper';
 import { createInitialSession } from './session-manager';
 import { GamePhase } from './types';
 
+test('desktop settings reset requires the current host, mode, version, seat and lobby', async t => {
+    const prior = process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS;
+    process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = 'host';
+    t.after(() => {
+        if (prior === undefined) delete process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS;
+        else process.env.CAOREN_ROOM_ADMIN_IDENTITY_IDS = prior;
+    });
+    const room = createInitialSession();
+    const steamId = '76561198000000952';
+    room.players.admin = { playerId: 'admin', identityId: 'host', steamId, name: '主持', role: 'Admin', isReady: true };
+    room.matchOptions.gameModeId = 'chaos';
+    room.matchOptions.entertainmentVersion = 'current';
+    room.availableGameModes = ['chaos', 'random'];
+    const calls: unknown[][] = [];
+    let action: Function;
+    const app = { get() {}, post(paths: string[], ...handlers: Function[]) {
+        if (Array.isArray(paths) && paths[0].endsWith('/action')) action = handlers.at(-1)!;
+    } };
+    registerDesktopRoomRoutes(app as any, {
+        service: { getIdentity: () => ({ steamId, gameBoundAt: 1 }) } as any,
+        authenticate: async req => ({ identityId: req.body.viewer }),
+        getSession: () => room, changeMode: (...args) => { calls.push(args); return { success: true }; },
+        issuePlayerSocketTicket: () => ({}), sameOrigin() {}, onPlayerJoined() {}, publish() {}, start: () => false,
+    });
+    const submit = async (values = {}, channel = 'desktop-room') => {
+        const res = { code: 200, status(code: number) { this.code = code; return this; }, json() {} };
+        await action({ path: '/api/player-center/' + channel + '/action', headers: { 'x-caoren-desktop-version': '2.9.2' },
+            body: { viewer: 'host', action: 'reset-mode-settings', modeId: 'chaos', settingsVersion: 'current',
+                sessionId: room.sessionId, phase: room.phase, steamId, ...values } }, res);
+        return res.code;
+    };
+    assert.equal(await submit({ viewer: 'player' }), 403);
+    assert.equal(await submit({}, 'room'), 403);
+    assert.equal(await submit({ modeId: 'random' }), 409);
+    assert.equal(await submit({ settingsVersion: 'stale' }), 409);
+    const form = { action: 'configure-mode', cvarOverrides: { css_chaos_interval: '4' } };
+    assert.equal(await submit({ ...form, settingsVersion: undefined }), 409);
+    assert.equal(await submit({ ...form, settingsVersion: 'stale' }), 409);
+    assert.equal(await submit({ cvarOverrides: {} }), 400);
+    room.phase = GamePhase.PreGameSetup;
+    assert.equal(await submit(), 409);
+    room.phase = GamePhase.Lobby;
+    assert.deepEqual(calls, []);
+    assert.equal(await submit(), 200);
+    assert.deepEqual(calls, [['chaos', undefined, { resetSettings: true, settingsVersion: 'current' }]]);
+    assert.equal(await submit(form), 200);
+    assert.deepEqual(calls[1], ['chaos', form.cvarOverrides, { settingsVersion: 'current' }]);
+    delete room.matchOptions.entertainmentVersion;
+    assert.equal(await submit({ ...form, settingsVersion: undefined }), 200);
+    assert.equal(await submit({ ...form, settingsVersion: 'current' }), 409);
+});
+
 test('room reminders identify only a pending action for that participant and stable voting turns', () => {
     const room = createInitialSession();
     const player = room.players.p = { playerId: 'p', role: 'Player', name: 'P', rosterTeam: 'A', isReady: false };

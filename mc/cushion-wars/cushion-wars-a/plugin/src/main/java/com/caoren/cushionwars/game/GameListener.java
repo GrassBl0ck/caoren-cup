@@ -31,6 +31,15 @@ public final class GameListener implements Listener {
             if(!p.isOnline())return;
             if(plugin.game().running()&&plugin.state().sideOf(p.getUniqueId())!=null){
                 plugin.game().eliminate(p);p.setGameMode(GameMode.SPECTATOR);
+            }else if (plugin.networked() && plugin.game().running() && plugin.arena().inWorld(p.getLocation())) {
+                try {
+                    if (!plugin.recovery().pending(p)) plugin.recovery().capture(p);
+                    p.setGameMode(GameMode.SPECTATOR);
+                    plugin.game().safeLobby(p);
+                } catch (RuntimeException error) {
+                    p.sendMessage(ProbeText.warn("无法保存入场状态，暂留候场。"));
+                    plugin.getLogger().severe("旁观准备失败：" + error.getMessage());
+                }
             }else{
                 if(plugin.recovery().pending(p))plugin.recovery().restore(p);
                 if(plugin.arena().inWorld(p.getLocation()))plugin.game().recoverWaiting(p);
@@ -91,7 +100,7 @@ public final class GameListener implements Listener {
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
     public void onConsume(PlayerItemConsumeEvent e){
-        if(plugin.game().participant(e.getPlayer())&&(!plugin.game().running()||plugin.game().phase()==GamePhase.INTRO||plugin.game().phase()==GamePhase.PREPARE||plugin.game().eliminated(e.getPlayer().getUniqueId())))e.setCancelled(true);
+        if(plugin.game().participant(e.getPlayer())&&(!plugin.game().running()||plugin.game().phase()==GamePhase.INTRO||plugin.game().phase()==GamePhase.PREPARE||plugin.game().phase()==GamePhase.PAUSED||plugin.game().eliminated(e.getPlayer().getUniqueId())))e.setCancelled(true);
         if(!e.isCancelled()&&plugin.game().participant(e.getPlayer())&&e.getItem().getType()==Material.POTION&&MatchItems.owned(e.getItem()))e.setReplacement(new ItemStack(Material.AIR));
     }
 }

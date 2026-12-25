@@ -33,7 +33,7 @@ public final class LobbyController {
     public void give(Player p){
         if(!plugin.arena().inWorld(p.getLocation())||plugin.game().running()||plugin.game().editing(p)||plugin.recovery().pending(p))return;
         removeItems(p);
-        int[] slots={0,1,8};ItemStack[] items={item(Material.RED_WOOL,"加入红队","red"),item(Material.BLUE_WOOL,"加入蓝队","blue"),item(Material.BARRIER,"退出队伍","leave")};
+        int[] slots={0,1,plugin.networked()?4:8};ItemStack[] items={item(Material.RED_WOOL,"加入红队","red"),item(Material.BLUE_WOOL,"加入蓝队","blue"),item(Material.BARRIER,"退出队伍","leave")};
         for(int i=0;i<slots.length;i++){ItemStack old=p.getInventory().getItem(slots[i]);if(old==null||old.getType().isAir())p.getInventory().setItem(slots[i],items[i]);}
     }
     private Scoreboard board(Player viewer){

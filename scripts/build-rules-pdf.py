@@ -225,9 +225,9 @@ class RulesDocTemplate(BaseDocTemplate):
             rightMargin=18 * mm,
             topMargin=18 * mm,
             bottomMargin=17 * mm,
-            title='草人杯完整规则',
+            title='草台杯完整规则',
             author='GrassBl0ck',
-            subject='草人杯 CS2 自定义娱乐赛完整规则',
+            subject='草台杯 CS2 自定义娱乐赛完整规则',
         )
         self.styles = styles
         frame = Frame(self.leftMargin, self.bottomMargin, self.width, self.height, id='rules-frame')
@@ -235,11 +235,11 @@ class RulesDocTemplate(BaseDocTemplate):
 
     def _draw_page(self, canvas, doc) -> None:
         canvas.saveState()
-        canvas.setTitle('草人杯完整规则')
+        canvas.setTitle('草台杯完整规则')
         canvas.setAuthor('GrassBl0ck')
         canvas.setFont('CaorenRulesCJK', 8)
         canvas.setFillColor(colors.HexColor('#64748b'))
-        canvas.drawString(self.leftMargin, 9 * mm, '草人杯完整规则')
+        canvas.drawString(self.leftMargin, 9 * mm, '草台杯完整规则')
         canvas.drawRightString(A4[0] - self.rightMargin, 9 * mm, f'第 {doc.page} 页')
         canvas.setStrokeColor(colors.HexColor('#dbe3ec'))
         canvas.line(self.leftMargin, 13 * mm, A4[0] - self.rightMargin, 13 * mm)
@@ -273,7 +273,7 @@ def build_story(
     page_width: float,
 ) -> list[Flowable]:
     story: list[Flowable] = []
-    title = blocks[0].text if blocks and blocks[0].kind == 'heading' else '草人杯完整规则'
+    title = blocks[0].text if blocks and blocks[0].kind == 'heading' else '草台杯完整规则'
     start_index = 1 if blocks and blocks[0].kind == 'heading' else 0
     date_line = ''
     if start_index < len(blocks) and blocks[start_index].kind == 'paragraph' and blocks[start_index].text.startswith('更新日期：'):
@@ -291,8 +291,8 @@ def build_story(
     ])
 
     toc = TableOfContents(tableStyle=TableStyle([
-        ('TOPPADDING', (0, 0), (-1, -1), 1.5),
-        ('BOTTOMPADDING', (0, 0), (-1, -1), 1.5),
+        ('TOPPADDING', (0, 0), (-1, -1), 1),
+        ('BOTTOMPADDING', (0, 0), (-1, -1), 1),
     ]))
     toc.levelStyles = [
         ParagraphStyle('TOC1', fontName='CaorenRulesCJK', fontSize=10, leading=14, leftIndent=0, textColor=colors.HexColor('#142033')),
@@ -354,7 +354,7 @@ def build_pdf(source_path: Path, output_path: Path, font_path: str | None) -> No
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description='从 Markdown 生成草人杯完整规则 PDF')
+    parser = argparse.ArgumentParser(description='从 Markdown 生成草台杯完整规则 PDF')
     parser.add_argument('--source', required=True, type=Path)
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('--font')

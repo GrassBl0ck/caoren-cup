@@ -314,18 +314,33 @@ function render() {
     select.disabled = busy;
   }
   const settings = byId('entertainment-settings');
+  const canOpenPresets = changeMode && currentMode?.available && !state?.matchOptions?.entertainmentRecovery &&
+    ['random', 'chaos'].includes(selectedModeId);
+  setVisible('room-presets', !!canOpenPresets);
+  byId('room-presets').disabled = busy;
+  byId('room-presets').onclick = () => {
+    if (canOpenPresets && !busy && room?.hosting && scope !== 'player' && room.state.sessionId === state.sessionId &&
+        room.state.phase === 'Lobby' && room.state.matchOptions.gameModeId === selectedModeId) {
+      void desktop.openRoomPage('host', 'presets');
+    }
+  };
   settings.inert = busy;
   window.CaorenSettings?.sync(settings, changeMode && currentMode?.available ? selectedModeId : null,
-    state?.matchOptions?.gameModeCvarOverrides, async cvarOverrides => {
+    state?.matchOptions?.gameModeCvarOverrides, async (cvarOverrides, reset = false) => {
       if (busy || !room?.hosting || room.state.sessionId !== state.sessionId ||
+          room.state.matchOptions.entertainmentVersion !== state.matchOptions.entertainmentVersion ||
           room.state.phase !== 'Lobby' || room.state.matchOptions.gameModeId !== selectedModeId) return;
       settings.inert = true;
       byId('mode-choice').disabled = true;
       byId('start').disabled = true;
-      const saved = await act('action', { action: 'configure-mode', modeId: selectedModeId, cvarOverrides });
-      if (saved && room?.state.sessionId === state.sessionId) feedback('玩法设置已保存。');
+      const saved = await act('action', {
+        action: reset ? 'reset-mode-settings' : 'configure-mode', modeId: selectedModeId,
+        cvarOverrides, settingsVersion: state.matchOptions.entertainmentVersion,
+      });
+      if (saved && room?.state.sessionId === state.sessionId && room.state.matchOptions.gameModeId === selectedModeId)
+        feedback(reset ? '已恢复本模式的服主配置。' : '玩法设置已保存。');
       render();
-    }, state?.sessionId);
+    }, [state?.sessionId, room?.identityId], state?.matchOptions?.entertainmentVersion, state?.matchOptions?.entertainmentRecovery);
   const sides = { CT: '防守方（CT）', T: '进攻方（T）' };
   const firstSide = state?.selectedSide;
   const otherSide = firstSide === 'CT' ? 'T' : 'CT';
@@ -424,7 +439,8 @@ function render() {
   setVisible('force', waiting && !warmup && forHost && readyCount < participants.length);
   setVisible('start', waiting && forHost);
   byId('start').textContent = warmup ? '开始热身' : '开始分队';
-  byId('start').disabled = busy || !currentMode?.available || (!warmup && (!participants.length || readyCount < participants.length));
+  byId('start').disabled = busy || !currentMode?.available || !!state?.matchOptions?.entertainmentRecovery ||
+    (!warmup && (!participants.length || readyCount < participants.length));
   setVisible('phase-page', !!state && !waiting && (forHost || !!me));
   const nextLabel = { roll: '去掷点', draft: '去选人', map: '去选地图', side: '去选边',
     'ability-ban': '去禁用职业', 'ability-draft': '去选职业' };

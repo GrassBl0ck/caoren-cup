@@ -80,15 +80,22 @@ internal static class PluginHelpCatalog
         yield return $"{mode.DisplayName}（/{mode.Id}）指令";
         yield return mode.WaitingOnly ? $"/gm {mode.Id}：由管理员切入，立即运行。"
             : $"/gm {mode.Id}：管理员选择一次，换图或修改设置后用 /{mode.Id} start 或 /gm start 开始热身。";
+        if (mode.Id is "random" or "chaos")
+        {
+            yield return "管理员赛前改值后，本服跨局保留；客户端和指令开赛共用。";
+            yield return $"/{mode.Id} reset：恢复本模式服主配置，保留本机预设。";
+        }
         switch (mode.Id)
         {
             case "chaos":
                 yield return "/chaos interval <1–5>：每组持续的回合数。注意脚底固定两回合交换身份。";
+                yield return "/chaos preset 疯狂轮盘：只改五档概率，保留间隔和启用池。";
                 yield return "/chaosnext F32 H01 H05：开赛后指定下一组完整玩法和 0～3 条小修改。";
                 yield return "/chaosnext repeat 或 cancel：重复当前组或取消待执行的指定组。";
                 yield return "/chaosinfo：查看当前生效的规则轮盘效果。";
                 yield break;
             case "random":
+                yield return "/random css_random_income 8：将每人每回合的基础券设为 8 张。";
                 yield return "/randombuffs：打开强化菜单；/rbkeys：查主动技能键位。";
                 yield return "/rbskill <技能名>：发动指定主动技能；/rbcast <1–3>：按槽发动。";
                 break;

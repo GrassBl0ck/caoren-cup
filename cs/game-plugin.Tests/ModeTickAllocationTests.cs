@@ -21,6 +21,31 @@ public sealed class ModeTickAllocationTests
     }
 
     [Fact]
+    public void Scan_warning_uses_the_first_matching_enemy_in_the_next_second_without_allocating()
+    {
+        List<CaorenCupRandomPlugin.Scan> scans =
+        [
+            new(2, 1, 10.5f, 1),
+            new(3, 1, 10, 1),
+            new(3, 1, 11.01f, 1),
+            new(3, 1, 11, 1),
+            new(3, 1, 10.75f, 1)
+        ];
+        Assert.Equal(0f, CaorenCupRandomPlugin.ScanWarningUntil([], 2, 10));
+        Assert.Equal(11f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 10));
+        Assert.Equal(10.5f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 3, 10));
+        Assert.Equal(0f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 12));
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        float total = 0;
+        for (int i = 0; i < 1000; i++)
+            total += CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 10);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(11000f, total);
+        Assert.Equal(0, allocated);
+    }
+
+    [Fact]
     public void Stable_hud_reuses_rendered_text_but_still_updates_changed_values()
     {
         var surface = new CountingSurface();

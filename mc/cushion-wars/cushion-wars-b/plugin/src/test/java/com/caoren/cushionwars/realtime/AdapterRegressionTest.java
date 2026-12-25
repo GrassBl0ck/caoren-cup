@@ -211,7 +211,7 @@ public final class AdapterRegressionTest {
             case "getConsoleSender" -> console;
             default -> null;
         }));
-        display(); lifecycle(); events(); combat(); editing(); commands(); recovery(Paths.get(args[0]));
+        display(); lifecycle(); networkLifecycle(); events(); combat(); editing(); commands(); recovery(Paths.get(args[0]));
         System.out.println("AdapterRegressionTest: PASS " + checks + " (API substitutes; server NOT_RUN)");
     }
     static void display() {
@@ -256,6 +256,36 @@ public final class AdapterRegressionTest {
         f.manager.engine().addPlayer(f.blue.id.toString(), "blue", Side.BLUE);
         tick = 0; f.begin(); f.manager.stop(f.red.player, "test");
         check(f.recovery.pending.isEmpty(), "consecutive matches restore all participants");
+    }
+    static void networkLifecycle() {
+        Fixture f = new Fixture();
+        var events = new ArrayList<String>();
+        f.manager.network(new MatchManager.NetworkHooks() {
+            public void changed(Player player) { events.add("roster"); }
+            public void resized() { events.add("size"); }
+            public void started() { events.add("start"); }
+            public void ended(String winner) { events.add(winner == null ? "abort" : winner); }
+            public void placed(UUID id) { events.add("placed"); }
+        });
+        check(f.manager.start(null) == null && f.manager.running(), "network skips second countdown");
+        check(f.manager.start(null) != null && events.equals(List.of("start")), "one start only");
+        User guest = new User();
+        f.manager.onJoin(guest.player);
+        check(f.recovery.pending(guest.player) && !f.manager.participant(guest.player), "late join is observer only");
+        f.manager.onQuit(f.red.player);
+        f.manager.onJoin(f.red.player);
+        check(!f.manager.alive(f.red.player), "network reconnect cannot play after elimination");
+        tick += 2;
+        f.manager.tick();
+        check(events.equals(List.of("start", "BLUE")), "natural winner captured once before reset");
+        check(f.manager.engine().players().isEmpty(), "no teams after network game");
+        f.manager.engine().addPlayer(f.red.id.toString(), "red", Side.RED);
+        check(f.manager.start(null) != null, "admin cannot bypass minimum");
+        f.manager.engine().addPlayer(f.blue.id.toString(), "blue", Side.BLUE);
+        check(f.manager.start(null) == null, "second network game");
+        f.manager.stop(null, "switch");
+        check(events.equals(List.of("start", "BLUE", "start", "abort")), "switch invalidates");
+        check(f.recovery.pending.isEmpty(), "network second game restored");
     }
     static void events() {
         check(MatchManager.splashHealing(1) == 8 && MatchManager.splashHealing(0.5) == 4,

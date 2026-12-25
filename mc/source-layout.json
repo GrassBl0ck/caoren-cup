@@ -75,28 +75,28 @@
       "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/CwCommand.java": {
-      "sha256": "33f842d0fff10df6145bd9a44ebd18e1e625ef93235c12e169ded642b30d4a11",
-      "reason": "2.9 / 26.4.1: Allow delegated match controls without granting operator or map edit rights."
+      "sha256": "05d042a2f3f62e902c9014d6f7a1591e1670b83a58d5627d68295fd3be2ce5dd",
+      "reason": "2.9.2 optional cushion_a: Limit next-match settings to waiting and route management results once."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameManager.java": {
-      "sha256": "6edf1877667d31ea8a25eaec7284eaeaa3d5928f4239e90066ebf7aa34450225",
-      "reason": "2.9 / 26.4.1: Publish the round generation, block starts while switching and use the shared chat prefix. Direct the host to the menu for skipping the intro."
+      "sha256": "6f49dec93259d4b4967bff6daa403cddbab62cafd562399e4dfed6af0b97a4d1",
+      "reason": "2.9.2 optional cushion_a: Report match events; retain introduction, share one countdown, and pause at complete rounds before supply."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/probe/CushionWarsProbePlugin.java": {
-      "sha256": "269b967542a373afbb17df692ceb6f8619a4e6232f85a74d075ceca86252f910",
-      "reason": "2.9 / 26.4.1: Enable the network entrypoint without standalone travel or probe commands."
+      "sha256": "8bb92fe172369b4ca20929074d2758a8907d65e99c5f13ccae6a38f78477f2eb",
+      "reason": "2.9.2 optional cushion_a: Add opt-in network lifecycle hooks; defaults preserve standalone behavior."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/probe/ProbeText.java": {
-      "sha256": "7784e67d696bf6371573f5048ae01138b36a1f3c406f29817f90c8beb50b2748",
-      "reason": "2.9 / 26.4.1: Use the shared private response prefix and channel color."
+      "sha256": "e1411a57e638e3373e6d89f1ca463f8955437c85ad81cb04f36367d5e7975e7a",
+      "reason": "2.9.2 optional cushion_a: Use colored prefixes and white message bodies only for the network variant."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/LobbyController.java": {
-      "sha256": "f4a935d419014ae2a94c439118f51b8b14a8c6a6e1c372eca822f366fb20223f",
-      "reason": "26.4.1: recognize the network compass as a lobby item, not a team selection or a personal item."
+      "sha256": "90fe9290eb96a779fe65029e498ff4162930f5c0ad84735dbe44ae25467eb8ce",
+      "reason": "2.9.2 optional cushion_a: Leave slot 9 for the network menu while preserving standalone controls."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameListener.java": {
-      "sha256": "b7b872f4874d792132ca0fe18ba9db61a83622a2bdc8e131bfd6a327fc381e0c",
-      "reason": "26.4.1: recognize the network compass as a lobby item, not a team selection or a personal item."
+      "sha256": "2301624c50e2866b37a5788042329a146e585107a4298db6b7f93dc5f38f442c",
+      "reason": "2.9.2 optional cushion_a: Capture late observers and block consumables during an active break."
     },
     "cushion-wars-a/docs/05-已知限制与阻塞.md": {
       "sha256": "1e8f478496dcdc6bbdf3c8071df70d16b8db5e27a1321b753eddebddc849b410",
@@ -109,6 +109,18 @@
     "cushion-wars-a/docs/11-Esc菜单与跨地图传送.md": {
       "sha256": "6dab51dc0d6b021b1f1a6b0671737aa4b6730c844483ae1a7d100f7c635b2291",
       "reason": "v2.9.0 public docs: omit local build paths and personal account details."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameHud.java": {
+      "sha256": "a77ee0a696b384f7f29a0f7df5dd6f3e30be13b5bca0d9730e4534658310af89",
+      "reason": "2.9.2 optional cushion_a: Show the between-round pause instead of prompting for an action."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GamePhase.java": {
+      "sha256": "91bb6d18d118a614b8583aa277d62d7884217fc7f4a97b3bc46892afa82ea542",
+      "reason": "2.9.2 optional cushion_a: Represent a between-round break separately from projectile resolution."
+    },
+    "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/MatchProjectiles.java": {
+      "sha256": "ad36fb8c7bdaa951322b54dd656c38a57ed5f5c3af0531c0c74dee9adf16b81d",
+      "reason": "2.9.2 optional cushion_a: Block thrown potions during the network break."
     }
   },
   "excludedPrefixes": {

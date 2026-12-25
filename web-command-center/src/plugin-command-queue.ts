@@ -131,6 +131,7 @@ export const takeQueuedPluginCommands = () => {
 };
 
 export interface ModeCommandResult {
+  entertainment?: unknown;
   success: boolean;
   message: string;
   pending?: boolean;
@@ -173,6 +174,7 @@ export const ackPluginCommand = (commandId: unknown, modeResult?: Partial<ModeCo
   if (isNewAcknowledgement) {
     recordGameActivity(getSession(), cmd.ackedAt);
     modeReplies.get(id)?.({
+      ...(modeResult?.entertainment !== undefined ? { entertainment: modeResult.entertainment } : {}),
       success: modeResult?.success === true,
       pending: modeResult?.pending === true,
       message: typeof modeResult?.message === 'string' && modeResult.message

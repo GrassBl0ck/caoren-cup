@@ -29,7 +29,8 @@ export interface DesktopRoomDependencies {
     hasMatchSocket?: (playerId: string) => boolean;
     publish: () => void;
     start: (host: Player) => boolean;
-    changeMode: (modeId: GameModeId, cvarOverrides?: Record<string, string>) => ModeResult | Promise<ModeResult>;
+    changeMode: (modeId: GameModeId, cvarOverrides?: Record<string, string>,
+        settings?: { resetSettings?: true; settingsVersion?: string }) => ModeResult | Promise<ModeResult>;
     warmup?: (modeId: GameModeId) => ModeResult | Promise<ModeResult>;
     modeBusy?: () => boolean;
 }
@@ -127,6 +128,8 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
                 gameModeId: room.matchOptions?.gameModeId,
                 gameModeWarmupSeconds: room.matchOptions?.gameModeWarmupSeconds,
                 gameModeCvarOverrides: room.matchOptions?.gameModeCvarOverrides,
+                entertainmentVersion: room.matchOptions?.entertainmentVersion,
+                entertainmentRecovery: room.matchOptions?.entertainmentRecovery,
             },
             players: player ? publicState.players : Object.fromEntries(Object.values(room.players).map(seat => [
                 seat.playerId, { playerId: seat.playerId, name: seat.name, role: seat.role, rosterTeam: seat.rosterTeam,
@@ -335,16 +338,24 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
         const formal = supportsFormalMatchMode(selected) && room.matchOptions.matchMode !== 'duel';
         const reply = (result: ModeResult) => result.success ? res.json({ success: true }) :
             res.status(result.status ?? 409).json({ success: false, error: 'mode_failed', message: result.error });
-        if (action === 'configure-mode') {
+        if (action === 'configure-mode' || action === 'reset-mode-settings') {
             if ((selected !== 'random' && selected !== 'chaos') || selected !== req.body?.modeId ||
                 !isLoadedGameMode(selected, room.availableGameModes)) return fail(res, 409, 'match_mode_unavailable');
             const submitted: unknown = req.body?.cvarOverrides;
+            const version = req.body?.settingsVersion;
+            if (version !== room.matchOptions.entertainmentVersion)
+                return reply({ success: false, status: 409, error: '玩法设置已变化或客户端版本过旧，请刷新或升级后重试。' });
+            if (action === 'reset-mode-settings') {
+                if (!version || submitted !== undefined)
+                    return fail(res, 400, 'invalid_room_action');
+                return reply(await dep.changeMode(selected, undefined, { resetSettings: true, settingsVersion: version }));
+            }
             const error = entertainmentOptionError(selected, submitted);
             if (error) return reply({ success: false, status: 400, error });
             const overrides = normalizeGameModeOverrides(selected, submitted);
             if (!submitted || Object.keys(overrides).length === 0 || Object.keys(overrides).length !== Object.keys(submitted).length)
                 return fail(res, 400, 'invalid_room_action');
-            return reply(await dep.changeMode(selected, overrides));
+            return reply(await dep.changeMode(selected, overrides, { settingsVersion: version }));
         }
         if (action === 'change-mode') {
             const modeId: unknown = req.body?.modeId;

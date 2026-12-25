@@ -42,6 +42,7 @@ import { WEB_DUEL_DISABLED_MESSAGE } from './duel-config';
 import { lobbyIdentityService, identityStore } from './identity/identity-runtime';
 import { applyMembershipToPlayer } from './identity/session-integration';
 import { GAME_MODE_MANIFESTS, normalizeGameModeOverrides } from './game-mode';
+import { acceptEntertainment, projectEntertainment } from './entertainment-settings';
 import { normalizeServerActivity, applyServerHeartbeatObservation } from './server-activity';
 import { PluginHeartbeatOrder } from './plugin-heartbeat-order';
 import { saveSessionSnapshotNow, scheduleSessionSnapshotSave } from './session-persistence';
@@ -150,6 +151,10 @@ export function registerPluginRoutes(app: express.Express, deps: {
         if (!heartbeatOrder.accept(req.body)) {
             return res.status(409).json({ success: false, ignored: true, error: '过期或无效的插件心跳' });
         }
+        // A command ACK may have overtaken an older, otherwise ordered heartbeat.
+        if (!acceptEntertainment(session, req.body?.entertainment, 'heartbeat')) {
+            return res.status(409).json({ success: false, ignored: true, error: '玩法设置已过期或格式无效' });
+        }
         session.bridgeProtocolCapabilities = {
             matchRuntime: req.body?.matchRuntimeProtocolVersion === 1 ? 1 : 0,
             abilitySync: req.body?.abilitySyncProtocolVersion === 1 ? 1 : 0,
@@ -198,6 +203,7 @@ export function registerPluginRoutes(app: express.Express, deps: {
         } else if (activity?.phase === 'waiting') {
             synchronizeGameModeRuntime(undefined);
         }
+        projectEntertainment(session, session.matchOptions);
         // A newly confirmed Live transition replaces liveGameData; apply heartbeat
         // metadata to the new object rather than the discarded pregame snapshot.
         applyServerHeartbeatObservation(session.liveGameData, activity, req.body?.mapName, Date.now());

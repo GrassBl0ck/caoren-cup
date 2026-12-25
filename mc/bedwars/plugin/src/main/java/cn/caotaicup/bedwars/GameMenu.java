@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.menu.CaotaiCupMenu;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,6 +19,7 @@ import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import static cn.caotaicup.bedwars.BedWarsMatch.Phase.*;
 import static cn.caotaicup.bedwars.BedWarsMatch.State.WAITING;
@@ -40,6 +42,7 @@ final class GameMenu implements Listener {
     private static final int CONFIRM_LEAVE = 50;
     private enum View { GAME, TEAMS, STOP_MATCH, LEAVE_MATCH, MAPS, VOTE, TIME, RATES }
     private final BedWarsPlugin plugin;
+    private final CaotaiCupMenu route = JavaPlugin.getPlugin(CaotaiCupMenu.class);
 
     private static final class Page implements InventoryHolder {
         final UUID match;
@@ -132,13 +135,16 @@ final class GameMenu implements Listener {
             // Even while a voted arena is loading, Esc must not turn a
             // deliberate withdrawal into a reconnectable network dropout.
             open(player, View.LEAVE_MATCH);
-        } else {
-            travel(player);
+        } else if (route.canTravel(player)) {
+            cancelReadyForDeparture(player);
+            route.travel(player, true);
         }
     }
 
-    private void travel(Player player) {
-        org.bukkit.plugin.java.JavaPlugin.getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).travel(player, true);
+    void cancelReadyForDeparture(Player player) {
+        if (!plugin.ready()) return;
+        var phase = plugin.match().phase();
+        if (phase == BedWarsMatch.Phase.WAITING || phase == COUNTDOWN) applyReady(player, false);
     }
 
     private void open(Player player, View view) {
@@ -251,14 +257,13 @@ final class GameMenu implements Listener {
         player.openInventory(page.inventory);
     }
 
-    private void applyReady(Player player, Material button) {
+    private void applyReady(Player player, boolean wanted) {
         if (!plugin.ready()) {
             Messages.tell(player, "地图准备中");
             return;
         }
         var game = plugin.match();
         UUID id = player.getUniqueId();
-        boolean wanted = button == Material.LIGHT_GRAY_DYE;
         if (game.participant(id).ready() == wanted || !game.setReady(id, wanted)) return;
         player.getInventory().setItem(READY_SLOT, dye(wanted));
         plugin.events().waiting(player);
@@ -285,7 +290,7 @@ final class GameMenu implements Listener {
             long now = System.nanoTime();
             Long previous = lastDyeUse.put(player.getUniqueId(), now);
             if (previous == null || now - previous >= DYE_REPEAT_NANOS) {
-                applyReady(player, event.getMaterial());
+                applyReady(player, event.getMaterial() == Material.LIGHT_GRAY_DYE);
             }
         }
     }
@@ -398,7 +403,9 @@ final class GameMenu implements Listener {
             int teamIndex = TEAM_SLOTS.indexOf(slot);
             if (teamIndex < 0 || teamIndex >= plugin.map().bases().size()) return;
             var team = plugin.map().bases().get(teamIndex).team();
+            String previous = game.participant(player.getUniqueId()).team();
             if (game.choose(player.getUniqueId(), team)) {
+                if (!team.equals(previous)) plugin.renewChat(player.getUniqueId());
                 equip(player);
                 Messages.tell(player, "已选择" + label(team));
             }
@@ -413,9 +420,9 @@ final class GameMenu implements Listener {
         } else if (slot == LEAVE) {
             leave(player);
         } else if (slot == CONFIRM_LEAVE && page.view == View.LEAVE_MATCH) {
-            if (!org.bukkit.plugin.java.JavaPlugin.getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).canTravel(player)) return;
+            if (!route.canTravel(player)) return;
             plugin.withdraw(player, false);
-            travel(player);
+            route.travel(player, true);
         } else if (player.hasPermission(ADMIN)) {
             if (slot == 48 && game.phase() == PLAYING) {
                 open(player, View.TIME);

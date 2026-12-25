@@ -12,7 +12,7 @@ namespace CaorenCup.Core;
 public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
     public override string ModuleName => "CaorenCup Core";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
     private CaorenCupConfigStore _configStore = null!;
@@ -59,6 +59,8 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             ResetFeaturesForWarmup)
         {
             AnnounceSettings = EntertainmentNotice.Global,
+            EntertainmentDirectory = Path.Combine(ModuleDirectory, "data", "entertainment"),
+            DispatchSettings = Server.NextWorldUpdate,
             LogWarmup = note => Logger.LogInformation("{WarmupStatus}", note),
             ReadWarmupCvar = ManagedCvarScope.ReadCurrentValue,
             // Native exec expands in the engine command buffer, after the caller returns.

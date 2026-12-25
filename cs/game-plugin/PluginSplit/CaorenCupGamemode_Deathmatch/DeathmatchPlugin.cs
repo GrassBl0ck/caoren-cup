@@ -65,7 +65,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
     }
 
     public override string ModuleName => "CaorenCup 死斗";
-    public override string ModuleVersion => "2.9.1";
+    public override string ModuleVersion => "2.9.2";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;

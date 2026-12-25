@@ -1,8 +1,8 @@
-# 草人杯 CS 板块
+# 草台杯 CS 板块
 
 [战绩中心配置、旧档迁移和索引校验](../docs/deployment/cs-records.md) · [客户端入口](../desktop-client/README.md#战绩中心)
 
-草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。先[准备环境](../docs/deployment/02-environment.md#wsl2)，再按 [CS 开服指南](../docs/deployment/04-cs.md)安装。Windows 玩家客户端照常使用。
+草台杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。先[准备环境](../docs/deployment/02-environment.md#wsl2)，再按 [CS 开服指南](../docs/deployment/04-cs.md)安装。Windows 玩家客户端照常使用。
 
 此目录管理 CS2 插件源码。网站、账号和比赛房间位于 `web-command-center/`。普通服可直接连接；`/ccbind` 获取一次性网页登录码，`/ccbind bind` 用于绑定已有账号。正式房间按本场报名、分队和进服状态准入。
 
@@ -18,6 +18,10 @@
 2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
 
 2.9 随机乱斗标准局打满 24 回合，冻结期购买和升级强化。71 张卡分蓝、紫、金三档；管理员可改经济预设、冻结时间与启用池。定向升级、锁牌、退牌与主动槽操作见[随机乱斗说明](../docs/random-brawl/README.md)。
+
+**2.9.2 赛前设置**：随机乱斗和规则轮盘分开保存，同一游戏服的所有管理员共用。客户端和游戏内开赛读取同一份参数，停赛、换图或重启仍保留。管理员选好模式后用 `/random reset` 或 `/chaos reset` 恢复对应服主配置。详见[指令和示例](../docs/gameplay.md#随机乱斗与规则轮盘)及[预设分享](../desktop-client/README.md#我的预设)。
+
+首次开火、受伤和死亡相关代码提前准备，单挑减少重复查找刀型，降低乱斗扫描预警的额外开销。实机掉刻和网络丢包仍需在对局中复测。
 
 2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理入口为 `/ca`，玩家 `/cm` 默认打开「本局与常用」。独立开发中的异能新版本不在本轮范围内，2.7 已有的异能模式继续提供。
 

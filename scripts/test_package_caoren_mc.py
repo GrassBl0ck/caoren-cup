@@ -104,7 +104,7 @@ class McPackageTests(unittest.TestCase):
 
     def test_velocity_identity_and_entry_point(self):
         proxy = self.root / 'proxy.jar'
-        meta = {'id': 'caotaicup', 'name': 'CaotaiCupProxy', 'version': '2.9.0-dev',
+        meta = {'id': 'caotaicup', 'name': 'CaotaiCupProxy', 'version': network.PLUGIN_VERSION,
                 'main': 'cn.caotaicup.proxy.CaotaiCupProxy'}
         with zipfile.ZipFile(proxy, 'w') as jar:
             jar.writestr('velocity-plugin.json', json.dumps(meta))
@@ -145,7 +145,7 @@ class McPackageTests(unittest.TestCase):
         for mode, (name, entry) in network.OPTIONAL_GAMES.items():
             games.append(f'{mode} = "{name}"')
             with zipfile.ZipFile(output / f'CaotaiCupGamemode_{mode}.jar', 'w') as jar:
-                jar.writestr('plugin.yml', f"name: {name}\nversion: 0.1.0\nmain: demo.{entry}\napi-version: '26.4.1'\n")
+                jar.writestr('plugin.yml', f"name: {name}\nversion: {network.PLUGIN_VERSION}\nmain: demo.{entry}\napi-version: '26.4.1'\n")
                 jar.writestr(f'demo/{entry}.class', b'fixture')
         (output / 'modes.toml').write_text('\n'.join(games), encoding='utf8')
         stage = self.root / 'stage'

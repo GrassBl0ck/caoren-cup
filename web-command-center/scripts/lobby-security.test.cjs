@@ -75,6 +75,121 @@ test('chaos rotation preserves a valid interval and ignores removed controls on 
     assert.match(poolMessage('css_chaos_mods', [], new Set()), /不叠加/);
 });
 
+
+function presetsFixture() {
+    const context = vm.createContext({ window: {}, TextEncoder, TextDecoder, atob, btoa });
+    for (const script of ['entertainment-catalog', 'entertainment-settings', 'entertainment-presets']) {
+        vm.runInContext(fs.readFileSync('public/js/' + script + '.js', 'utf8'), context);
+    }
+    return context.window.CaorenPresets;
+}
+
+test('custom presets round-trip complete panel values without room or administrator data', () => {
+    const { snapshot, encode, decode } = presetsFixture();
+    const chaos = snapshot('chaos', { css_chaos_recent: 'false', css_chaos_mods: 'none' });
+    assert.deepEqual({ ...chaos }, {
+        css_chaos_weights: '15.25.35.20.5', css_chaos_recent: '0', css_chaos_interval: '1',
+        css_chaos_games: 'all', css_chaos_mods: 'none',
+    });
+    const random = snapshot('random', { css_random_cards: 'quick_dash.ant.sniper_specialist', css_random_upgrade: '0' });
+    assert.equal(Object.keys(random).length, 9);
+    assert.equal(random.css_random_freeze, '25');
+    for (const [mode, values] of [['random', random], ['chaos', chaos]]) {
+        const entry = { version: 1, mode, name: '周六 <队友> 🎲', values };
+        const code = encode(entry);
+        assert.deepEqual({ ...decode(' ' + code + '\n', mode) }, entry);
+        assert.throws(() => decode(code, mode === 'random' ? 'chaos' : 'random'), /不属于/);
+        assert.throws(() => decode(code.slice(0, -3), mode), /分享码/);
+        assert.throws(() => encode({ ...entry, sessionId: 'private' }), /格式/);
+    }
+});
+
+test('unsupported and damaged presets cannot be silently repaired by room defaults', () => {
+    const { snapshot, decode } = presetsFixture();
+    const entry = { version: 1, name: '夜场', mode: 'chaos', values: snapshot('chaos') };
+    const code = data => 'CTP1.' + Buffer.from(JSON.stringify(data)).toString('base64url');
+    assert.throws(() => decode(code({ ...entry, version: 2 }), 'chaos'), /版本/);
+    assert.throws(() => decode(code({ ...entry, values: {} }), 'chaos'), /缺失/);
+    assert.throws(() => decode(code({ ...entry, name: '标准轮盘' }), 'chaos'), /内置/);
+    for (const patch of [
+        { css_chaos_games: 'F01.F99' }, { css_chaos_mods: 'H01.H01' }, { css_chaos_mods: 'retired' },
+        { css_chaos_recent: false }, { css_chaos_interval: '6' }, { css_chaos_weights: '15.25.35.20.4' },
+        { css_chaos_weights: '00.0.0.0.100' }, { css_random_income: '8' }, { mp_warmuptime: '20' },
+    ]) assert.throws(() => decode(code({ ...entry, values: { ...entry.values, ...patch } }), 'chaos'));
+    for (const patch of [
+        { css_random_cards: 'ant.quick_dash' }, { css_random_cards: 'ant.quick_dash.ant' },
+        { css_random_freeze: '14' }, { css_random_income: '5;quit' }, { css_random_income: 8 },
+    ]) assert.throws(() => snapshot('random', patch));
+});
+
+test('local presets isolate origin, account and mode, and never overwrite stale or failed writes', () => {
+    const { snapshot, library } = presetsFixture();
+    const records = new Map();
+    const storage = { getItem: key => records.get(key) ?? null, setItem: (key, value) => records.set(key, value) };
+    const open = (origin = 'https://first.test', user = 'admin', mode = 'random') => library(storage, origin, user, mode);
+    const first = open();
+    const otherWindow = open();
+    const entry = { version: 1, mode: 'random', name: '通宵', values: snapshot('random') };
+    assert.equal(first.save(entry), true);
+    assert.equal(open().list().length, 1);
+    assert.equal(open('https://second.test').list().length, 0);
+    assert.equal(open(undefined, 'another').list().length, 0);
+    assert.equal(open(undefined, undefined, 'chaos').list().length, 0);
+    assert.throws(() => otherWindow.save(entry), /列表已变化/);
+    entry.values.css_random_income = '10';
+    assert.equal(first.save(entry), false);
+    assert.equal(open().list()[0].values.css_random_income, '4');
+    assert.equal(first.save(entry, true), true);
+    assert.equal(open().list()[0].values.css_random_income, '10');
+    const saved = first.list()[0];
+    const write = storage.setItem;
+    storage.setItem = () => { throw new Error('quota'); };
+    assert.throws(() => first.remove(saved), /存储/);
+    assert.equal(first.list().length, 1);
+    storage.setItem = write;
+    first.remove(saved);
+    assert.equal(open().list().length, 0);
+});
+
+test('a preset uses only the current host proof and confirmed mode fields, without queuing a retry', async () => {
+    const requests = [];
+    const panel = {};
+    const values = presetsFixture().snapshot('chaos');
+    const state = { matchOptions: { gameModeId: 'chaos' } };
+    const ctx = vm.createContext({
+        AbortSignal,
+        document: { getElementById: () => panel },
+        window: { _currentGameState: state },
+        ws: { connected: true, timeout: () => ({ emitWithAck: async () => 'local-proof' }) },
+        fetch: async (path, options) => {
+            requests.push({ path, body: JSON.parse(options.body) });
+            return { ok: true, json: async () => ctx.reply };
+        },
+        syncMatchOptionsPanel() {},
+    });
+    vm.runInContext(between('async function postMatchAdmin(', 'async function saveMatchOptions('), ctx);
+    const apply = current => ctx.applyEntertainmentPreset('chaos', values, () => current);
+    await assert.rejects(apply(false), /变化/);
+    assert.equal(requests.length, 0);
+    ctx.reply = { success: false, error: '拒绝' };
+    await assert.rejects(apply(true), /拒绝/);
+    ctx.reply = { success: true, matchOptions: { gameModeId: 'chaos', gameModeCvarOverrides: {} } };
+    await assert.rejects(apply(true), /不一致/);
+    assert.equal(ctx.window._currentGameState, state);
+    assert.equal(ctx.window._pendingMatchOptions, undefined);
+    ctx.reply.matchOptions.gameModeCvarOverrides = values;
+    const inFlight = apply(true);
+    await assert.rejects(apply(true), /当前操作/);
+    await inFlight;
+    assert.equal(panel.inert, false);
+    assert.equal(ctx.window._modeSave, null);
+    assert.equal(ctx.window._currentGameState.matchOptions, ctx.reply.matchOptions);
+    assert.equal(requests.length, 3);
+    for (const request of requests) assert.deepEqual(request, {
+        path: '/api/admin/game-mode', body: { gameModeId: 'chaos', cvarOverrides: { ...values } },
+    });
+});
+
 for (const isAdmin of [false, true]) test('nicknames remain literal text throughout the ' + (isAdmin ? 'admin' : 'player') + ' view', () => {
     const players = {
         a: { playerId: 'a', name, role: 'Player', rosterTeam: 'A', isReady: true },

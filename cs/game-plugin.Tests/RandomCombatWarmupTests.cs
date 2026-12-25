@@ -24,7 +24,7 @@ public sealed class RandomCombatWarmupTests
             "TickReferenceEntities", "EnsureReferenceNeutralChickens", "SyncSmokeVisuals",
             "TickSecondPassive", "TickReferenceGrenade", "ObserveReferencePosition",
             "TickReferenceSilence", "Ram", "SyncPlayerVisuals", "Status",
-            "OnShot", "OnReferenceMedicTrace", "ApplyReferenceExtraTrajectories", "BreakCloak",
+            "OnShot", "HearEnemy", "TraceMiss", "OnReferenceMedicTrace", "ApplyReferenceExtraTrajectories", "BreakCloak",
             "OnHurt", "Record", "DamageAttacker", "DamageWeapon", "DamageSource", "NearbyArmy",
             "ReferenceScavengeDamage", "ReserveInsurance", "CommitIncomingDamage", "RecordOpenings", "ApplyReferenceRewind",
             "ApplyEmergencyCard", "ArmorBuddy", "KineticHit", "ApplyReferenceBleed", "ApplyReferenceSwap",
@@ -47,7 +47,7 @@ public sealed class RandomCombatWarmupTests
             Assert.False(method.IsAbstract || method.ContainsGenericParameters);
             expected.Add(method.MethodHandle);
         }
-        Assert.Equal(50, expected.Distinct().Count());
+        Assert.Equal(52, expected.Distinct().Count());
 
         var prepared = new List<RuntimeMethodHandle>();
         Prepare(CancellationToken.None, handle =>
@@ -61,8 +61,9 @@ public sealed class RandomCombatWarmupTests
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
-    [InlineData(44)]
-    [InlineData(45)]
+    [InlineData(46)]
+    [InlineData(47)]
+    [InlineData(48)]
     public void Cancellation_stops_at_the_next_method_including_the_owner_boundary(int limit)
     {
         using var stop = new CancellationTokenSource();

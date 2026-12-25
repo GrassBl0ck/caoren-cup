@@ -6,6 +6,20 @@ namespace CaorenCup.Contracts;
 public interface IEntertainmentOptions
 {
     GameModeResult ValidateOverrides(IReadOnlyDictionary<string, string> values);
+    IReadOnlyDictionary<string, string> OwnerDefaults() => new Dictionary<string, string>();
+}
+
+public sealed record EntertainmentSnapshot(string Instance, long Revision,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> Modes)
+{
+    public string[] RecoveryModes { get; init; } = [];
+}
+
+public interface ISharedEntertainmentSettings
+{
+    EntertainmentSnapshot ReadEntertainment();
+    GameModeResult SelectForRecovery(string modeId);
+    GameModeResult ResetEntertainment(string modeId);
 }
 
 public static class EntertainmentNotice
