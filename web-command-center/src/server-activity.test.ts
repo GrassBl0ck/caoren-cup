@@ -25,11 +25,13 @@ test('ordered bridge heartbeats publish waiting activities without changing form
     const token = 'synthetic-server-activity-fixture';
     process.env.PLUGIN_TOKEN = token;
     process.env.GAME_SERVER_CONNECT_URL = 'steam://connect/play.example.org:27015';
-    const [{ GamePhase }, { getSession }, { registerPluginRoutes }, { registerGameCodeLogin },
-        { V1333_PLUGIN_ONLINE_TTL_MS }] = await Promise.all([
-        import('./types.js'), import('./session-manager.js'), import('./plugin-api.js'), import('./v1333-game-login.js'),
-        import('./game-constants.js'),
-    ]);
+    // Keep the fixture and both routes on the same CommonJS module graph.
+    // Concurrent import() through tsx can instantiate a second session on Node 20.
+    const { GamePhase } = require('./types') as typeof import('./types');
+    const { getSession } = require('./session-manager') as typeof import('./session-manager');
+    const { registerPluginRoutes } = require('./plugin-api') as typeof import('./plugin-api');
+    const { registerGameCodeLogin } = require('./v1333-game-login') as typeof import('./v1333-game-login');
+    const { V1333_PLUGIN_ONLINE_TTL_MS } = require('./game-constants') as typeof import('./game-constants');
     const room: GameSession = getSession();
     room.phase = GamePhase.Scoreboard;
     room.matchOptions.gameModeId = 'random';
@@ -114,12 +116,12 @@ test('ordered bridge heartbeats publish waiting activities without changing form
 
 test('a restored competitive lobby allows ordinary direct play until match setup reserves the server', async t => {
     process.env.GAME_SERVER_CONNECT_URL = 'steam://connect/play.example.org:27015';
-    const { GamePhase } = await import('./types.js');
-    const { createInitialSession, getSession } = await import('./session-manager.js');
-    const { serializeSessionSnapshot, deserializeSessionSnapshot } = await import('./session-persistence.js');
+    const { GamePhase } = require('./types') as typeof import('./types');
+    const { createInitialSession, getSession } = require('./session-manager') as typeof import('./session-manager');
+    const { serializeSessionSnapshot, deserializeSessionSnapshot } = require('./session-persistence') as typeof import('./session-persistence');
     // Use the route's CommonJS singleton: tsx on Node 20 can create a second instance via import().
     const { formalServerLifecycle } = require('./formal-server-lifecycle') as typeof import('./formal-server-lifecycle');
-    const { registerGameCodeLogin } = await import('./v1333-game-login.js');
+    const { registerGameCodeLogin } = require('./v1333-game-login') as typeof import('./v1333-game-login');
     const room = getSession();
     const original = { ...room };
     t.after(() => { Object.assign(room, original); });
