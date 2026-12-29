@@ -17,6 +17,17 @@ def git(*args):
     return subprocess.check_output(["git", *args], cwd=ROOT)
 
 
+def archive_area(area, commit, archive):
+    paths = ["LICENSE", "LICENSES", "README.md", "Directory.Build.props", "scripts", "docs", AREAS[area]]
+    if area == "cs":
+        # The ability plugin embeds both files at build time, even without the web service.
+        paths += ["web-command-center/src/ability-catalog-contract.json",
+                  "web-command-center/src/released-ability-roles.json"]
+    elif area == "web":
+        paths += ["desktop-client", "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints"]
+    git("archive", "--format=zip", "--output=" + str(archive), commit, "--", *paths)
+
+
 def prepare(areas, output, github=False, expected_commit=None):
     if output.exists():
         raise ValueError("请使用新的输出目录，已有源码包保持不变")
@@ -29,7 +40,6 @@ def prepare(areas, output, github=False, expected_commit=None):
     version = json.loads(git("show", commit + ":web-command-center/package.json"))["version"]
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]{1,40})?", version):
         raise ValueError("版本号无效")
-    common = ["LICENSE", "LICENSES", "README.md", "Directory.Build.props", "scripts", "docs"]
     if github:
         # A local commit or unpublished tag alone is not evidence of public availability.
         if git("remote", "get-url", "origin").decode().strip().removesuffix(".git") not in (
@@ -41,11 +51,7 @@ def prepare(areas, output, github=False, expected_commit=None):
         record = dict(commit=commit, version=version, mode="github" if github else "archive")
         if not github:
             archive = output / f"{area}-{commit}.zip"
-            paths = [*common, AREAS[area]]
-            # The web build also uses the weapon paint data and client build scripts.
-            if area == "web":
-                paths += ["desktop-client", "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints"]
-            git("archive", "--format=zip", "--output=" + str(archive), commit, "--", *paths)
+            archive_area(area, commit, archive)
             with ZipFile(archive) as bundle:
                 names = bundle.namelist()
                 if bundle.testzip() or not any(p.startswith(AREAS[area] + "/") for p in names):

@@ -2,6 +2,8 @@
 
 玩家可以免登录访问 [源码与许可](https://caorencup.icu/source)。CS 与 MC 均使用 `/ccsource`。CS 客户端右上角的“更多”菜单和 MC 主大厅出生点附近的许可向导也提供入口。MC 指令由 Velocity 代理处理。
 
+单独编译 CS 插件时，解压整个 CS 源码包并保留目录结构。异能插件会读取随包提供的 `web-command-center/src/ability-catalog-contract.json` 和 `released-ability-roles.json`，无需另行下载网站源码。
+
 ## 先验收，后发布
 
 2.10 起，候选验收、联测、热修和正式部署都由部署者运行 `scripts/deploy-with-source.py`。部署时对应源码 ZIP 会先对公众开放下载，验收后再发布 GitHub Release。仅变更独立私有玩法、世界或运行配置时保留原有公开源码记录。新增 MC 玩法先逐项确认，未确认按私有处理。

@@ -4,11 +4,13 @@ import json
 import os
 from io import BytesIO
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 from source_remote import digest, receive
@@ -186,6 +188,27 @@ class SourceDeployment(unittest.TestCase):
     def test_build_commit_must_match(self):
         with self.assertRaisesRegex(ValueError, "提交"):
             deploy.prepare(["cs"], self.output / "wrong", expected_commit="0" * 40)
+
+    def test_cs_archive_includes_ability_resources_without_exporting_the_website(self):
+        project = Path("cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/CaorenCupGamemode_Ability.csproj")
+        root = HERE.parent
+        inputs = {
+            (root / project.parent / item.attrib["Include"]).resolve().relative_to(root).as_posix()
+            for item in ElementTree.parse(root / project).iter("EmbeddedResource")
+            if "web-command-center/" in item.attrib["Include"]
+        }
+        self.assertTrue(inputs)
+        # Exercise the actual archive command on committed files, including in a dirty development tree.
+        archive = self.output / "cs.zip"
+        source = runpy.run_path(str(HERE / "prepare-source.py"))
+        source["archive_area"]("cs", "HEAD", archive)
+        with ZipFile(archive) as bundle:
+            self.assertIn(project.as_posix(), bundle.namelist())
+            shared = {name for name in bundle.namelist()
+                      if name.startswith("web-command-center/") and not name.endswith("/")}
+            self.assertEqual(shared, inputs)
+            for name in shared:
+                self.assertTrue(json.loads(bundle.read(name)))
 
 
 if __name__ == "__main__":
