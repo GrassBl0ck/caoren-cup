@@ -43,9 +43,27 @@ internal static class InfectionSpawnTrace
 
         var min = new Vector(-PlayerRadius, -PlayerRadius, 0);
         var max = new Vector(PlayerRadius, PlayerRadius, 72);
-        var clearance = Trace.TraceHullShape(point, new Vector(point.X, point.Y, point.Z + 1), min, max, player, Collision);
-        if (clearance.IsAllSolid || !(clearance.Fraction is >= ClearTrace and <= 1))
-            return null;
+        if (!ClearAt(point))
+        {
+            // A center ray can leave the uphill corners of a standing hull in
+            // the ramp. Sweep down onto that ramp, never onto a different ledge.
+            if (floor.Normal.Z >= .999f) return null;
+            var above = new Vector(point.X, point.Y, point.Z + MaximumNavZError - 2);
+            var support = Trace.TraceHullShape(above, point, min, max, player, Collision);
+            if (support.IsAllSolid || !(support.Fraction is > 0 and < 1) || HitPlayer(support) ||
+                !SameRamp(new(floor.Normal.X, floor.Normal.Y, floor.Normal.Z),
+                    new(support.Normal.X, support.Normal.Y, support.Normal.Z), support.EndPos.Z - floor.EndPos.Z))
+                return null;
+            point = new Vector(point.X, point.Y, support.EndPos.Z + 1);
+            if (!Finite(point) || !area.ContainsPoint(point, MaximumNavZError) || !ClearAt(point)) return null;
+        }
+
+        bool ClearAt(Vector feet)
+        {
+            var up = new Vector(feet.X, feet.Y, feet.Z + 1);
+            var trace = Trace.TraceHullShape(feet, up, min, max, player, Collision);
+            return !trace.IsAllSolid && trace.Fraction is >= ClearTrace and <= 1;
+        }
 
         foreach (var other in livePlayers)
         {
@@ -68,6 +86,16 @@ internal static class InfectionSpawnTrace
         }
 
         return point;
+    }
+
+    internal static bool SameRamp(System.Numerics.Vector3 ground, System.Numerics.Vector3 support, float rise)
+    {
+        if (!(ground.Z is >= .7f and < .999f) || !(support.Z is >= .7f and <= 1.01f) ||
+            !(rise is > 0 and < MaximumNavZError)) return false;
+
+        // Highest corner of the square footprint on the center ray's plane.
+        float expected = PlayerRadius * (MathF.Abs(ground.X) + MathF.Abs(ground.Y)) / ground.Z;
+        return (ground - support).LengthSquared() <= .0004f && MathF.Abs(rise - expected) <= .5f;
     }
 
     private static bool HasCover(CCSPlayerPawn guard, Vector from, Vector point, float height)

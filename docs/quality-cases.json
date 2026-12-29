@@ -101,6 +101,12 @@
   },
   {
     "module": "core",
+    "id": "release.portable-symbols",
+    "expected": "正式编译保留可定位源码的调试符号。每个主插件及两个共享接口的 DLL 不应记录构建者的本机目录。",
+    "test": "scripts/package-caoren-server.ps1"
+  },
+  {
+    "module": "core",
     "id": "audit.mode-config",
     "expected": "新增玩法规则 JSON 纳入对应玩法的变更指纹。运行目录、个人配置和生成文件不算发行输入。",
     "test": "scripts/test_quality_audit.py",
@@ -596,7 +602,7 @@
   {
     "module": "infection",
     "id": "territory.navigation",
-    "expected": "只绑定指纹和现场拓扑匹配的导航。真实地面轮廓区分相邻斜边、凹角和多层，退化面不可作为落脚点；十图门户有两端，反向也要检查地面连续与真实碰撞。",
+    "expected": "每轮复核导航指纹和原生拓扑，追加的临时区域不占领地。十图门户双向验证，区分相邻斜边和窄台阶。斜坡复活须有同一坡面的完整站立空间，不借用高台、墙体或另一层。",
     "test": "cs/game-plugin.Tests/InfectionNavigationSurfaceTests.cs",
     "inputs": [
       "cs/game-plugin.Tests/InfectionNavigationFileTests.cs",

@@ -6,6 +6,22 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class InfectionMapProfilesTests
 {
+    [Fact]
+    public void Ramp_support_must_be_the_same_walkable_plane_not_a_ledge_or_another_floor()
+    {
+        var ramp = Vector3.Normalize(new Vector3(.25f, 0, 1));
+        Assert.True(InfectionSpawnTrace.SameRamp(ramp, ramp, 4));
+        var diagonal = Vector3.Normalize(new Vector3(-.25f, .125f, 1));
+        Assert.True(InfectionSpawnTrace.SameRamp(diagonal, diagonal, 6));
+        Assert.False(InfectionSpawnTrace.SameRamp(ramp, Vector3.UnitZ, 4));
+        Assert.False(InfectionSpawnTrace.SameRamp(ramp, ramp, 8));
+        Assert.False(InfectionSpawnTrace.SameRamp(Vector3.UnitZ, Vector3.UnitZ, 1));
+        Assert.False(InfectionSpawnTrace.SameRamp(ramp, ramp, float.NaN));
+        Assert.False(InfectionSpawnTrace.SameRamp(ramp, new(float.NaN, 0, ramp.Z), 4));
+        var steep = Vector3.Normalize(new Vector3(1, 0, .5f));
+        Assert.False(InfectionSpawnTrace.SameRamp(steep, steep, 32));
+    }
+
     [Theory]
     [InlineData(0u)]
     [InlineData(1u)]

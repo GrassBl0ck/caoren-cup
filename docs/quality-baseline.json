@@ -342,7 +342,7 @@
   "infection": {
     "title": "生化",
     "scenario": "感染、装备归还、重生、胜负与重开",
-    "fingerprint": "ae3a32da7503517bdec2112d1bf50b0213b54e1b9f81d509cfb24c9193b9aacd",
+    "fingerprint": "fd54238c21156b5eaf2041abc838f5691963d6655a1cf21a3861923decdb5a72",
     "entries": [
       "case:infection.restart",
       "case:spawn.interrupt",
@@ -368,7 +368,7 @@
       "case:infection.restart": "转化及断线、清理故障后反复再开",
       "case:spawn.interrupt": "分队或重生的原生回调中途离开、结束后不再执行旧操作；部分写入清理重试不覆盖后来设置。",
       "case:territory.lifecycle": "每张随包地图的可占领区域逐个验证预警、阻挡、争夺、夺回和重开；结束后不再刷光幕或提交旧候选点。",
-      "case:territory.navigation": "只绑定指纹和现场拓扑匹配的导航。真实地面轮廓区分相邻斜边、凹角和多层，退化面不可作为落脚点；十图门户有两端，反向也要检查地面连续与真实碰撞。"
+      "case:territory.navigation": "每轮复核导航指纹和原生拓扑，追加的临时区域不占领地。十图门户双向验证，区分相邻斜边和窄台阶。斜坡复活须有同一坡面的完整站立空间，不借用高台、墙体或另一层。"
     }
   },
   "competitive": {
@@ -420,7 +420,7 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "26e7947d47b905474c172cde30dc117dc315d8c1e6d2e842f227b70c7beeaaaa",
+    "fingerprint": "4928e46ef36860726e06b9f3539c015e0ac7fa917702f3c52a7cfa4ab0585393",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
@@ -438,6 +438,7 @@
       "case:preset.reload",
       "case:preset.replace",
       "case:quiz.expiry",
+      "case:release.portable-symbols",
       "case:revive.identity",
       "case:rules.restore",
       "case:shield.life",
@@ -664,6 +665,7 @@
     ],
     "expectations": {
       "case:prefs.storage": "保存失败后另一玩家写入不夹带失败值；坏档保护",
+      "case:release.portable-symbols": "正式编译保留可定位源码的调试符号。每个主插件及两个共享接口的 DLL 不应记录构建者的本机目录。",
       "case:audit.mode-config": "新增玩法规则 JSON 纳入对应玩法的变更指纹。运行目录、个人配置和生成文件不算发行输入。",
       "case:jump.feedback": "阵营切换、关闭重开与上升期起跳公示一致；不足两段拒绝修改",
       "case:preset.replace": "个人替换与重置不改队友，预设按身份保留",

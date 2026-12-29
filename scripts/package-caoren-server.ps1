@@ -92,6 +92,25 @@ if ('CS2MiniGames' -in @($plugins.name)) {
     & dotnet test (Resolve-ReleasePath $repoRoot 'cs/mini-games-plugin/CS2MiniGames.sln') -c Release --no-restore --verbosity quiet
     if ($LASTEXITCODE -ne 0) { throw 'Mini-games package tests failed' }
 }
+# A public DLL can contain the local checkout path even if its PDB is omitted.
+# Keep portable symbols, but fail before staging a build that ignored PathMap.
+function Assert-PortableDebugPath([string]$Assembly) {
+    $stream = [IO.File]::OpenRead($Assembly)
+    try {
+        $pe = [Reflection.PortableExecutable.PEReader]::new($stream)
+        try {
+            foreach ($entry in $pe.ReadDebugDirectory()) {
+                if ($entry.Type -ne 'CodeView') { continue }
+                $path = $pe.ReadCodeViewDebugDirectoryData($entry).Path.Replace('\', '/')
+                if ($path.Contains('/') -and -not $path.StartsWith('/_/caoren-cup/', [StringComparison]::Ordinal)) {
+                    throw "Local debug path in $([IO.Path]::GetFileName($Assembly)). Rebuild the release with PathMap."
+                }
+            }
+        } finally { $pe.Dispose() }
+    } finally { $stream.Dispose() }
+}
+
+$releaseOptions = @('-c', 'Release', '--no-restore', '-warnaserror', "-p:PathMap=$repoRoot=/_/caoren-cup")
 $buildRoot = Resolve-ReleasePath $repoRoot ('release-build/server-package-' + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $buildRoot 'stage'
 $null = New-Item -ItemType Directory -Path $stage -Force
@@ -99,8 +118,9 @@ $required = @()
 
 foreach ($plugin in $plugins) {
     $publish = Join-Path $buildRoot ('publish/' + $plugin.name)
-    & dotnet publish (Resolve-ReleasePath $repoRoot $plugin.project) -c Release --no-restore -warnaserror -p:EnableMenuDevelopmentControls=false -p:EnableAudioCapabilityProbe=false -o $publish
+    & dotnet publish (Resolve-ReleasePath $repoRoot $plugin.project) @releaseOptions -p:EnableMenuDevelopmentControls=false -p:EnableAudioCapabilityProbe=false -o $publish
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($plugin.name). Restore dependencies separately before retrying." }
+    Assert-PortableDebugPath (Join-Path $publish ($plugin.name + '.dll'))
     $relative = 'addons/counterstrikesharp/plugins/CaorenCup/' + $plugin.directory
     $destination = Resolve-ReleasePath $stage $relative
     Copy-ReleasePublishTree $publish $destination
@@ -165,8 +185,9 @@ if ($modeConfigs.Count) {
 }
 if ($needsContracts) {
     $publish = Join-Path $buildRoot 'contracts-publish'
-    & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.contracts.project) -c Release --no-restore -warnaserror -o $publish
+    & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.contracts.project) @releaseOptions -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Contracts publish failed' }
+    Assert-PortableDebugPath (Join-Path $publish 'CaorenCupContracts.dll')
     $relative = 'addons/counterstrikesharp/shared/CaorenCupContracts/CaorenCupContracts.dll'
     $destination = Resolve-ReleasePath $stage $relative
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
@@ -175,8 +196,9 @@ if ($needsContracts) {
 }
 if ($needsAdminApi) {
     $adminPublish = Join-Path $buildRoot 'admin-api-publish'
-    & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.adminApi.project) -c Release --no-restore -warnaserror -o $adminPublish
+    & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.adminApi.project) @releaseOptions -o $adminPublish
     if ($LASTEXITCODE -ne 0) { throw 'Administrator API publish failed' }
+    Assert-PortableDebugPath (Join-Path $adminPublish 'CS2-SimpleAdminApi.dll')
     $relative = 'addons/counterstrikesharp/shared/CS2-SimpleAdminApi/CS2-SimpleAdminApi.dll'
     $destination = Resolve-ReleasePath $stage $relative
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
