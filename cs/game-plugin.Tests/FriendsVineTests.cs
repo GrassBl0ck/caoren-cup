@@ -172,8 +172,56 @@ public sealed class FriendsVineTests
         Assert.Equal(2, pawn.Scale);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_temporary_body_owner_keeps_control_and_gets_the_true_pre_cycle_scale(bool startFirst)
+    {
+        var runtime = new FriendsVineRuntime();
+        var pawn = new FakePawn(1, 1.2f);
+        runtime.Start(2, new(.5f, 1.5f, 2), 0);
+        if (startFirst)
+        {
+            runtime.Update([(pawn, 2)], 0);
+            Assert.Equal(.6f, pawn.Scale);
+        }
+
+        pawn.Borrow(.75f);
+        runtime.Update([(pawn, 2)], .4);
+        runtime.Update([(pawn, 2)], .6);
+        Assert.Equal(.75f, pawn.Scale);
+        Assert.Equal(startFirst ? 1.2f : null, pawn.Deferred);
+        if (startFirst) runtime.StopAll();
+        pawn.Return();
+        Assert.Equal(1.2f, pawn.Scale);
+        runtime.Update([(pawn, 2)], 1);
+        Assert.Equal(startFirst ? 1.2f : 1.8f, pawn.Scale, 5);
+        runtime.StopAll();
+        Assert.Equal(1.2f, pawn.Scale);
+    }
+
     private sealed class FakePawn(uint id, float scale) : IFriendsVinePawn
     {
+        private float _beforeBorrow;
+        public bool HasTemporaryScale { get; private set; }
+        public float? Deferred { get; private set; }
+        public void Borrow(float value)
+        {
+            _beforeBorrow = Scale;
+            HasTemporaryScale = true;
+            Scale = value;
+        }
+        public void Return()
+        {
+            HasTemporaryScale = false;
+            Scale = Deferred ?? _beforeBorrow;
+            Deferred = null;
+        }
+        public void RestoreScale(float value)
+        {
+            if (HasTemporaryScale) Deferred = value;
+            else SetScale(value);
+        }
         public uint Id => id;
         public bool IsValid { get; set; } = true;
         public float Scale { get; private set; } = scale;

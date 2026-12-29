@@ -1,4 +1,4 @@
-using System.Globalization;
+using CaorenCup.Contracts;
 using CaorenCup.FunCommands;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -56,7 +56,7 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         {
             _plugin.TakeOverTemporary("bodycycle");
             _runtime.StopAll();
-            CaorenCupUtils.PrintToChatAll("已停止所有玩家的循环缩放，并恢复原体型。");
+            CaorenCupUtils.PrintToChatAll("已停止全场循环缩放。其他玩法临时改变的体型会在对应效果结束后恢复。");
             return;
         }
         if (player == null || !player.IsValid ||
@@ -95,17 +95,17 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
     {
         public uint Id { get; } = pawn.EntityHandle.Raw;
         public bool IsValid => pawn.IsValid && pawn.EntityHandle.Raw == Id && pawn.CBodyComponent?.SceneNode != null;
+        public bool HasTemporaryScale => CaorenCupBodyScale.HasTemporaryScale(Id);
         public float Scale => pawn.CBodyComponent!.SceneNode!.GetSkeletonInstance().Scale;
 
         public void SetScale(float scale)
         {
-            if (!IsValid) return;
-            pawn.CBodyComponent!.SceneNode!.GetSkeletonInstance().Scale = scale;
-            pawn.AcceptInput("SetScale", null, null, scale.ToString("R", CultureInfo.InvariantCulture));
-            Server.NextWorldUpdate(() =>
-            {
-                if (IsValid) Utilities.SetStateChanged(pawn, "CBaseEntity", "m_CBodyComponent");
-            });
+            if (IsValid) CaorenCupBodyScale.TryApplyManual(pawn, scale);
+        }
+
+        public void RestoreScale(float original)
+        {
+            if (IsValid) CaorenCupBodyScale.RestoreCycle(pawn, original);
         }
     }
 }

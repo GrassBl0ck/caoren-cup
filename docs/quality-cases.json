@@ -31,6 +31,18 @@
   },
   {
     "module": "core",
+    "id": "body.cycle-ownership",
+    "expected": "阵营循环缩放与临时体型按两种先后顺序启用，控制期间不叠乘，停用、死亡重生及临时效果结束后不残留中间倍率。",
+    "test": "cs/game-plugin.Tests/FriendsVineTests.cs"
+  },
+  {
+    "module": "chaos",
+    "id": "modifier.body-manual",
+    "expected": "管理员手动接管本组 M11 时立即释放体型，重复关闭和同组重开不反弹，下一组重新生效；不影响 M12。",
+    "test": "cs/game-plugin.Tests/ChaosDraftTests.cs"
+  },
+  {
+    "module": "core",
     "id": "head.compatibility",
     "expected": "仅允许已实测的 Linux 服务端启用 /hd 与轮盘 M10。复核自动倍率、手动覆盖、重生、临时效果结束和关闭恢复；未知版本拒绝启用。",
     "test": "cs/game-plugin.Tests/HeadSizeTests.cs"

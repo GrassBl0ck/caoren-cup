@@ -44,10 +44,10 @@ internal sealed partial class ModifierRound
                 life.WrittenGravity = scale;
             }
         }
-        if ((Has("M11") || Has("M12")) && now >= life.NextScale)
+        if (now >= life.NextScale && BodyScaleAt(now) is { } desiredScale)
         {
             life.NextScale = now + .1;
-            SetSize(pawn, life, Has("M11") ? ModifierRules.Body(now) : .7f);
+            SetSize(pawn, life, desiredScale);
         }
         if (life.Sprint > now || life.Acceleration > now)
         {
@@ -196,10 +196,28 @@ internal sealed partial class ModifierRound
         life.AppliedSpeed = 0;
     }
 
+    internal float? BodyScaleAt(double now)
+    {
+        if (Has("M12")) return .7f;
+        return Has("M11") && !context.IsManual("bodycycle") ? ModifierRules.Body(now) : null;
+    }
+
+    internal void ReleaseBodyCycle()
+    {
+        if (!Has("M11")) return;
+        foreach (var life in _lives.Values) RestoreScale(life);
+    }
+
+    private void RestoreScale(Life life)
+    {
+        if (life.AppliedScale <= 0) return;
+        CaorenCupBodyScale.ReleaseTemporary(life.Pawn.Raw, this, life.OriginalScale, life.AppliedScale);
+        life.AppliedScale = 0;
+    }
+
     private void RestoreMovement(Life life)
     {
-        if (life.AppliedScale > 0)
-            CaorenCupBodyScale.ReleaseTemporary(life.Pawn.Raw, this, life.OriginalScale, life.AppliedScale);
+        RestoreScale(life);
         if (life.Pawn.Value is not { IsValid: true } pawn) return;
         RestoreSpeed(pawn, life);
         if (life.WrittenGravity is not { } scale) return;

@@ -52,6 +52,30 @@ public sealed class ChaosDraftTests
     private static readonly ChaosRules Rules = ChaosRules.Current;
 
     [Fact]
+    public void Manual_cycle_control_interrupts_M11_until_the_next_group_but_not_M12()
+    {
+        var manual = new HashSet<string>();
+        ModifierRound Round(string id)
+        {
+            var pick = new ChaosSelection(Rules.Games.First(g => g.Id == "F01"), [id], 1, 1, 3);
+            var context = new ChaosContext(pick, new(), [], null, manual);
+            return new ModifierRound(pick.Number, context, new HashSet<string> { id });
+        }
+
+        var cycle = Round("M11");
+        manual.Add("head");
+        Assert.Equal(ModifierRules.Body(1), cycle.BodyScaleAt(1));
+        manual.Add("bodycycle");
+        cycle.ReleaseBodyCycle();
+        cycle.ReleaseBodyCycle();
+        Assert.Null(cycle.BodyScaleAt(2));
+        Assert.Null(Round("M11").BodyScaleAt(3));
+        Assert.Equal(.7f, Round("M12").BodyScaleAt(3));
+        manual.Clear();
+        Assert.Equal(ModifierRules.Body(4), Round("M11").BodyScaleAt(4));
+    }
+
+    [Fact]
     public void Runtime_index_matches_every_approved_combination_and_routes_all_modifiers()
     {
         var index = ChaosCombinations.Shared.Value;

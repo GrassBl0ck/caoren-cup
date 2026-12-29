@@ -97,10 +97,11 @@
   "chaos": {
     "title": "规则轮盘",
     "scenario": "抽选与冲突、重抽、叠加、回合恢复",
-    "fingerprint": "9a39d4ed6ef77fc12a9ca2732e627c3d6dd044b56358ea7421f0cd8a14b1337e",
+    "fingerprint": "774aa2c36ffcfd2f38cd457e4b42b0c262bb2fd7a2ee09d871ec534713225433",
     "entries": [
       "case:chaos.draw",
       "case:chaos.pairs",
+      "case:modifier.body-manual",
       "case:round.once",
       "command:css_build",
       "command:css_chaosfx",
@@ -209,6 +210,7 @@
       "project:CaorenCupGamemode_Chaos"
     ],
     "expectations": {
+      "case:modifier.body-manual": "管理员手动接管本组 M11 时立即释放体型，重复关闭和同组重开不反弹，下一组重新生效；不影响 M12。",
       "case:chaos.draw": "覆盖组合索引、路由及重复抽取",
       "case:chaos.pairs": "逐项验证可调度组合、禁用、重置",
       "case:round.once": "每个正式回合只开一次商店、发一次钱、启动一次游玩；切图或分队变化不保留非法组合。"
@@ -420,11 +422,12 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "2b60ea45de7cb38fdac3f06589bf95efdad626eeab1bcef031a727263e26095e",
+    "fingerprint": "4c80c2239c8cccec36f1fc345ef0a7e06976fd72329de709d233c2b6c903ab66",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
       "case:aura.target",
+      "case:body.cycle-ownership",
       "case:cash.award",
       "case:fire.scaling",
       "case:friendly.heal",
@@ -665,6 +668,7 @@
       "project:CaorenCupInterfaceProbe"
     ],
     "expectations": {
+      "case:body.cycle-ownership": "阵营循环缩放与临时体型按两种先后顺序启用，控制期间不叠乘，停用、死亡重生及临时效果结束后不残留中间倍率。",
       "case:head.compatibility": "仅允许已实测的 Linux 服务端启用 /hd 与轮盘 M10。复核自动倍率、手动覆盖、重生、临时效果结束和关闭恢复；未知版本拒绝启用。",
       "case:prefs.storage": "保存失败后另一玩家写入不夹带失败值；坏档保护",
       "case:release.portable-symbols": "正式编译保留可定位源码的调试符号。每个主插件及两个共享接口的 DLL 不应记录构建者的本机目录。",
@@ -693,7 +697,7 @@
   "menu": {
     "title": "菜单与界面",
     "scenario": "普通玩家和管理员、浏览取消、投票、关闭恢复输入",
-    "fingerprint": "1b6e073b21d56e35631e87fe0fb139ca6336dfd0ce228e082087fb03078f5eac",
+    "fingerprint": "1e0bb2e7afa10f3d1bdda0c12829d30560a7268ae83cf1cc0bb4441528fdd7ec",
     "entries": [
       "Admin:css_1hp",
       "Admin:css_acc",

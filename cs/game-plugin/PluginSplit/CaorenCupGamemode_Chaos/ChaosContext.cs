@@ -71,8 +71,10 @@ internal sealed class ChaosContext
 
     private readonly IReadOnlySet<string> _manual;
 
+    internal bool IsManual(string key) => _manual.Contains(key);
+
     internal Action Feature(string key, IReadOnlyDictionary<string, decimal> values) =>
-        _manual.Contains(key) ? static () => { } :
+        IsManual(key) ? static () => { } :
         _features?.Invoke(key, values, false) ?? throw new InvalidOperationException("未能启用轮盘能力：" + key);
 
     internal void Bonus(CCSPlayerController player, int points, string reason)

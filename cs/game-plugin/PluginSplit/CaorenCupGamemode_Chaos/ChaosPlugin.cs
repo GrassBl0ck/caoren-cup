@@ -64,6 +64,11 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
     {
         if (!_live || _active.Count == 0) return;
         _manual.Add(kind);
+        // M11 applies collision-checked scales directly, outside the normal
+        // temporary feature service. Return its pawns before /fv takes a snapshot.
+        if (kind == "bodycycle")
+            foreach (var modifier in _modules.OfType<ModifierRound>())
+                modifier.ReleaseBodyCycle();
         _book.MarkIntervention();
     }
 

@@ -5,8 +5,10 @@ public interface IFriendsVinePawn
 {
     uint Id { get; }
     bool IsValid { get; }
+    bool HasTemporaryScale => false;
     float Scale { get; }
     void SetScale(float scale);
+    void RestoreScale(float original) => SetScale(original);
 }
 
 public sealed class FriendsVineRuntime
@@ -27,7 +29,7 @@ public sealed class FriendsVineRuntime
         var seen = new HashSet<uint>();
         foreach (var (pawn, team) in alivePlayers)
         {
-            if (!pawn.IsValid || !_teams.TryGetValue(team, out var active)) continue;
+            if (!pawn.IsValid || !_teams.TryGetValue(team, out var active) || pawn.HasTemporaryScale) continue;
             seen.Add(pawn.Id);
             if (_snapshots.TryGetValue(pawn.Id, out var snapshot) && snapshot.Team != team)
             {
@@ -72,7 +74,7 @@ public sealed class FriendsVineRuntime
     {
         if (!_snapshots.TryGetValue(id, out var snapshot)) return;
         // 实体包含序列号，断线、复活或槽位复用后不会误操作新实体。
-        if (snapshot.Pawn.IsValid) snapshot.Pawn.SetScale(snapshot.OriginalScale);
+        if (snapshot.Pawn.IsValid) snapshot.Pawn.RestoreScale(snapshot.OriginalScale);
         _snapshots.Remove(id);
     }
 }
