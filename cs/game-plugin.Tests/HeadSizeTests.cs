@@ -12,6 +12,8 @@ public sealed class HeadSizeTests
     [Theory]
     [InlineData("1f3fe3a814eac5909b59b03d8464bc4808adb9ad21f9ba1c6349f56f1664fa6d", true)]
     [InlineData("03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84", true)]
+    [InlineData("dd8056de261ea692f7b7b9fff26a0591ee13db3cd126fc851321dfd86ad29942", true)]
+    [InlineData("dd8056de261ea692f7b7b9fff26a0591ee13db3cd126fc851321dfd86ad29943", false)]
     [InlineData("03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a85", false)]
     [InlineData("03a9bf86", false)]
     public void Only_verified_server_images_can_enable_head_scaling(string sha256, bool expected)

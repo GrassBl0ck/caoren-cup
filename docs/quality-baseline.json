@@ -420,7 +420,7 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "4928e46ef36860726e06b9f3539c015e0ac7fa917702f3c52a7cfa4ab0585393",
+    "fingerprint": "2b60ea45de7cb38fdac3f06589bf95efdad626eeab1bcef031a727263e26095e",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
@@ -428,6 +428,7 @@
       "case:cash.award",
       "case:fire.scaling",
       "case:friendly.heal",
+      "case:head.compatibility",
       "case:jump.feedback",
       "case:jump.input",
       "case:kill.damage",
@@ -664,6 +665,7 @@
       "project:CaorenCupInterfaceProbe"
     ],
     "expectations": {
+      "case:head.compatibility": "仅允许已实测的 Linux 服务端启用 /hd 与轮盘 M10。复核自动倍率、手动覆盖、重生、临时效果结束和关闭恢复；未知版本拒绝启用。",
       "case:prefs.storage": "保存失败后另一玩家写入不夹带失败值；坏档保护",
       "case:release.portable-symbols": "正式编译保留可定位源码的调试符号。每个主插件及两个共享接口的 DLL 不应记录构建者的本机目录。",
       "case:audit.mode-config": "新增玩法规则 JSON 纳入对应玩法的变更指纹。运行目录、个人配置和生成文件不算发行输入。",

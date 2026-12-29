@@ -31,6 +31,12 @@
   },
   {
     "module": "core",
+    "id": "head.compatibility",
+    "expected": "仅允许已实测的 Linux 服务端启用 /hd 与轮盘 M10。复核自动倍率、手动覆盖、重生、临时效果结束和关闭恢复；未知版本拒绝启用。",
+    "test": "cs/game-plugin.Tests/HeadSizeTests.cs"
+  },
+  {
+    "module": "core",
     "id": "prefs.storage",
     "expected": "保存失败后另一玩家写入不夹带失败值；坏档保护",
     "test": "cs/game-plugin.Tests/InGameMenuUiAudioTests.cs"
