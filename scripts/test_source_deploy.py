@@ -210,6 +210,20 @@ class SourceDeployment(unittest.TestCase):
             for name in shared:
                 self.assertTrue(json.loads(bundle.read(name)))
 
+    def test_web_archive_contains_the_bridge_source_used_by_the_stats_check(self):
+        archive = self.output / "web.zip"
+        source = runpy.run_path(str(HERE / "prepare-source.py"))
+        source["archive_area"]("web", "HEAD", archive)
+        with ZipFile(archive) as bundle:
+            names = bundle.namelist()
+            self.assertIn("desktop-client/package.json", names)
+            self.assertIn("web-command-center/scripts/check-postmatch-fun-stats.cjs", names)
+            bridge = "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs"
+            self.assertTrue(bridge in names, f"Missing web check input: {bridge}")
+            self.assertIn(bridge, bundle.read("web-command-center/scripts/check-postmatch-fun-stats.cjs").decode())
+            self.assertEqual([p for p in names if p.startswith("cs/web-bridge/") and not p.endswith("/")],
+                             [bridge])
+
 
 if __name__ == "__main__":
     unittest.main()

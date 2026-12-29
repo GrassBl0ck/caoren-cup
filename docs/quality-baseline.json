@@ -422,7 +422,7 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "b7274a952f0ce21bf1f7497ab42d50590e32ade8c1960e0a074ea221d11361aa",
+    "fingerprint": "8dc223d9320755c6fbe0f14e06e2ebb4b7e1ac9876406a59921e36dff26bb0b9",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
@@ -447,6 +447,7 @@
       "case:rules.restore",
       "case:shield.life",
       "case:source.cs-archive",
+      "case:source.web-archive",
       "case:sustain.tick",
       "case:weapon.cooldown",
       "command:ability",
@@ -669,6 +670,7 @@
       "project:CaorenCupInterfaceProbe"
     ],
     "expectations": {
+      "case:source.web-archive": "单独导出网站源码能运行赛后统计检查。保留桌面客户端和换肤数据，仅收录必要的桥接源码文件。",
       "case:source.cs-archive": "单独导出 CS 源码应带有异能项目引用的职业契约和启用名单，可独立编译；不打入无关网站文件。",
       "case:body.cycle-ownership": "阵营循环缩放与临时体型按两种先后顺序启用，控制期间不叠乘，停用、死亡重生及临时效果结束后不残留中间倍率。",
       "case:head.compatibility": "仅允许已实测的 Linux 服务端启用 /hd 与轮盘 M10。复核自动倍率、手动覆盖、重生、临时效果结束和关闭恢复；未知版本拒绝启用。",

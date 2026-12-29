@@ -31,6 +31,16 @@
   },
   {
     "module": "core",
+    "id": "source.web-archive",
+    "expected": "单独导出网站源码能运行赛后统计检查。保留桌面客户端和换肤数据，仅收录必要的桥接源码文件。",
+    "test": "scripts/test_source_deploy.py",
+    "inputs": [
+      "scripts/prepare-source.py",
+      "web-command-center/scripts/check-postmatch-fun-stats.cjs"
+    ]
+  },
+  {
+    "module": "core",
     "id": "source.cs-archive",
     "expected": "单独导出 CS 源码应带有异能项目引用的职业契约和启用名单，可独立编译；不打入无关网站文件。",
     "test": "scripts/test_source_deploy.py",

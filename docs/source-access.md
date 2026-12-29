@@ -4,6 +4,8 @@
 
 单独编译 CS 插件时，解压整个 CS 源码包并保留目录结构。异能插件会读取随包提供的 `web-command-center/src/ability-catalog-contract.json` 和 `released-ability-roles.json`，无需另行下载网站源码。
 
+网站源码包包含桌面客户端、换肤数据以及赛后统计检查使用的桥接源码文件。解压时保留同级目录，在 `web-command-center` 中安装依赖后运行 `npm run check`，无需另行下载 CS 源码包。
+
 ## 先验收，后发布
 
 2.10 起，候选验收、联测、热修和正式部署都由部署者运行 `scripts/deploy-with-source.py`。部署时对应源码 ZIP 会先对公众开放下载，验收后再发布 GitHub Release。仅变更独立私有玩法、世界或运行配置时保留原有公开源码记录。新增 MC 玩法先逐项确认，未确认按私有处理。

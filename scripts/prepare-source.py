@@ -24,7 +24,12 @@ def archive_area(area, commit, archive):
         paths += ["web-command-center/src/ability-catalog-contract.json",
                   "web-command-center/src/released-ability-roles.json"]
     elif area == "web":
-        paths += ["desktop-client", "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints"]
+        # The stats check reads the bridge producer; the gallery uses the weapon paint data.
+        paths += [
+            "desktop-client",
+            "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints",
+            "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs",
+        ]
     git("archive", "--format=zip", "--output=" + str(archive), commit, "--", *paths)
 
 
