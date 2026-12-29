@@ -13,14 +13,18 @@
   }
 
   var latestServerStatus = null;
+  var statusRequest = 0;
 
   async function refreshServerStatus() {
+    var request = ++statusRequest;
     var status = byId('v1333-server-status');
     var dot = byId('v1333-server-dot');
     var buttons = [byId('v1333-connect-server-btn'), byId('v1333-lobby-connect-server-btn')];
     try {
       var response = await fetch('/api/public/server-status', { credentials: 'same-origin' });
-      latestServerStatus = await response.json();
+      var result = await response.json();
+      if (request !== statusRequest) return;
+      latestServerStatus = result;
       if (!response.ok || !latestServerStatus.success) throw new Error('status_unavailable');
       if (status) status.textContent = latestServerStatus.pluginReady ? '服务器在线' : '服务器暂未就绪';
       if (dot) dot.classList.toggle('is-online', latestServerStatus.pluginReady === true);
@@ -28,6 +32,7 @@
         if (button) button.disabled = !latestServerStatus.joinAllowed || !connectCommand();
       });
     } catch (_error) {
+      if (request !== statusRequest) return;
       latestServerStatus = null;
       if (status) status.textContent = '服务器状态读取失败';
       if (dot) dot.classList.remove('is-online');

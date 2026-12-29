@@ -2,11 +2,14 @@
 """Build one MC release bundle with separate game and experimental directories."""
 from pathlib import Path, PurePosixPath
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
-from package_mc_network import LEGACY_HASH, legacy_plugins, stage_network
+from mc_public import Policy, check_index
+from package_mc_network import (LEGACY_HASH, check_ocm_api, file_hash, legacy_plugins,
+                                rebuild_combat, rebuild_standalone, stage_network)
 from deployment_guide import copy_deployment_guide, documentation_outputs
 
 ROOT=Path(__file__).resolve().parents[1]
 MC=ROOT/'mc'
+POLICY=Policy((MC/'publication.json').read_bytes())
 FIXED_TIME=(2026,1,1,0,0,0)
 EXCLUDED={'.local-maps','build','dist','bin','obj','.gradle','.kotlin','.cache','.runtime','.assets','runtime','__pycache__','playerdata','logs','checks','.git','node_modules'}
 FORBIDDEN={'server.properties','ops.json','whitelist.json','usercache.json','banned-ips.json','banned-players.json',
@@ -19,13 +22,14 @@ def is_private(relative):
     if not parts:
         return True
     name=parts[-1]
-    return (name in FORBIDDEN or name.startswith('.env.') or '.previous.' in name
+    return (POLICY.restricted(relative) or name in FORBIDDEN or name.startswith('.env.') or '.previous.' in name
             or any(part in PRIVATE_DIRS or part.startswith(('backup_', 'backup-')) for part in parts)
             or relative.suffix.lower() in PRIVATE_SUFFIXES)
-TEXT={'.java','.kt','.kts','.py','.ps1','.sh','.bat','.json','.mcfunction','.mcmeta','.md','.txt','.yml','.yaml','.xml','.properties','.toml','.gradle','.pom','.conf','.csv'}
+TEXT={'.tsv','.java','.kt','.kts','.py','.ps1','.sh','.bat','.json','.mcfunction','.mcmeta','.md','.txt','.yml','.yaml','.xml','.properties','.toml','.gradle','.pom','.conf','.csv'}
 
 def digest(raw): return hashlib.sha256(raw).hexdigest()
-def is_source_file(relative):
+def is_source_file(relative, *, mc_root=True):
+    if mc_root and not POLICY.allows(relative): return False
     relative=Path(relative);parts=relative.parts
     if parts and parts[0] == 'minigames': return False
     retired = ('cushion-wars/cushion-wars-a/src/round-a/', 'cushion-wars/cushion-wars-a/maps/',
@@ -35,6 +39,7 @@ def is_source_file(relative):
     if (len(parts) == 4 and parts[:3] == ('cushion-wars','cushion-wars-a','tools')
             and parts[3] in {'gen_map.py','layout.py','verify_map.py','build_pack.py'}): return False
     if is_private(relative): return False
+    if relative.as_posix() == 'cushion-wars/cushion-wars-b/deploy/map.conf.example': return True
     if relative.suffix.lower()=='.jar': return tuple(parts[-3:])==('gradle','wrapper','gradle-wrapper.jar')
     return relative.suffix.lower() in TEXT|{'.png','.svg'} or relative.name in {'LICENSE','LICENCE','LISENCE','NOTICE','gradlew','mapctl','mcctl','.gitignore','.gitattributes','.editorconfig'}
 def safe_relative(relative):
@@ -52,6 +57,8 @@ def imported_current_paths(manifest,layout):
             and not any(entry['path'].startswith(prefix) for prefix in layout.get('excludedPrefixes', {}))}
 def source_files(root):
     root=root.resolve()
+    if root != MC and root.is_relative_to(MC) and not POLICY.allows(root.relative_to(MC) / 'pack.mcmeta'):
+        raise ValueError('Unapproved MC source directory')
     try:
         repo=Path(subprocess.check_output(['git','rev-parse','--show-toplevel'],cwd=root,encoding='utf-8').strip()).resolve()
         scope=root.relative_to(repo).as_posix()
@@ -63,7 +70,7 @@ def source_files(root):
     for entry in filter(None, entries):
         candidate=repo/entry
         relative=candidate.relative_to(root)
-        if not is_source_file(relative):
+        if not is_source_file(relative, mc_root=root == MC):
             continue
         if not candidate.is_file() or candidate.resolve()!=candidate:
             raise ValueError('Package source contains a link or missing file')
@@ -92,12 +99,14 @@ def write_bundle(stage,output,version,provenance):
         if not path.is_file() or path.name=='package-manifest.json': continue
         if path.is_symlink() or not path.resolve().is_relative_to(stage.resolve()): raise ValueError('Bundle file escapes staging root')
         name=safe_relative(path.relative_to(stage).as_posix());raw=path.read_bytes()
+        POLICY.check_bundle(name)
         rows.append({'path':name,'size':len(raw),'sha256':digest(raw)})
         executable=name.endswith('.sh') or path.name in {'mapctl','mcctl','gradlew'}
         files.append((name,raw,executable))
     modules = ['CushionWarsA','CushionWarsRealtime','CrossEraExperiments','CrossEraCombat','SpiritSky']
     if 'network' in provenance:
         modules.extend(['VelocityEntry', 'Lobby', 'BedWars'])
+        modules.extend("CaotaiCupGamemode_" + mode for mode in provenance['network']['optionalGames'])
     manifest = {'version': version, 'modules': modules, 'provenance': provenance, 'files': rows}
     raw=(json.dumps(manifest,ensure_ascii=False,indent=2)+'\n').encode('utf-8')
     (stage/'package-manifest.json').write_bytes(raw);files.append(('package-manifest.json',raw,False))
@@ -122,14 +131,14 @@ def validate_plugin(file,name,version=None,expected_sha=None):
             return match.group(1).strip().strip('\"\'') if match else ''
         if field('name')!=name or (version and field('version')!=version): raise ValueError('Plugin identity/version differs')
         if field('main').replace('.','/')+'.class' not in z.namelist(): raise ValueError('Plugin main class absent')
-def compile_probe(work):
+def compile_probe(work, *, mc=MC, libraries=None):
     classes=work/'probe-classes';classes.mkdir()
-    jars=sorted((MC/'cushion-wars/cushion-wars-a/plugin/lib').glob('*.jar'))
+    jars=sorted((libraries or mc/'cushion-wars/cushion-wars-a/plugin/lib').glob('*.jar'))
     if not jars: raise ValueError('Prepare JDK 25 and the documented Paper API compile dependencies first')
-    sources=sorted((MC/'cross-era-pvp/stage03/src/main/java').rglob('*.java'))
+    sources=sorted((mc/'cross-era-pvp/stage03/src/main/java').rglob('*.java'))
     with (work/'probe-build.log').open('wb') as log:
         subprocess.run(['javac','-encoding','UTF-8','--release','25','-cp',os.pathsep.join(str(p) for p in jars),'-d',str(classes),*[str(p) for p in sources]],check=True,stdout=log,stderr=subprocess.STDOUT)
-        resources=MC/'cross-era-pvp/stage03/src/main/resources'
+        resources=mc/'cross-era-pvp/stage03/src/main/resources'
         for file in resources.rglob('*'):
             if file.is_file():
                 target=classes/file.relative_to(resources);target.parent.mkdir(parents=True,exist_ok=True)
@@ -147,35 +156,70 @@ def stage_cushion_datapacks(mc,stage):
     pack_datapack(base/'prototypes/round-a-p0',stage/'cushion-wars/cushion-wars-a/diagnostics/datapacks/cw-p0-probes.zip')
     pack_datapack(base/'deploy/server/cw-maps-menu',stage/'shared/datapacks/cw-maps-menu.zip')
 
+def checked_source_commit(root):
+    guide = json.loads((root / 'scripts/deployment-guide-manifest.json').read_text(encoding='utf-8-sig'))
+    scope = ['mc', 'scripts/mc_public.py', 'scripts/package-caoren-mc.py', 'scripts/package_mc_network.py',
+             'scripts/deployment_guide.py', 'scripts/deployment-guide-manifest.json', 'LICENSE',
+             'LICENSES/Legacy-MIT.txt', *guide['files'], *guide['installationSources']]
+    if subprocess.check_output(['git', 'status', '--porcelain', '-uall', '--', *scope], cwd=root):
+        raise ValueError('Commit the MC sources, packaging scripts and deployment guide before packaging')
+    return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version',required=True)
     parser.add_argument('--purpur-libraries', type=Path, help='Purpur 26.4.1 build 2668 libraries')
     parser.add_argument('--velocity', type=Path, help='Velocity 4.4.1 build 1 JAR')
     parser.add_argument('--checker-qual', type=Path, help='Checker Qual for proxy event tests')
-    parser.add_argument('--legacy-bundle', type=Path, help='Pinned v2.7.2 MC ZIP for unchanged legacy binaries')
-    parser.add_argument('--paper-libraries', type=Path, help='Rebuild standalone games with Paper 26.3 libraries')
+    parser.add_argument('--legacy-bundle', type=Path, help='Pre-2.10 only: pinned v2.7.2 MC ZIP')
+    parser.add_argument('--paper-libraries', type=Path, help='Paper 26.3 build 223 compile libraries')
+    parser.add_argument('--ocm-jar', type=Path, help='Compile-only OldCombatMechanics v2.8.0 API JAR')
     parser.add_argument('--output-root', type=Path, default=ROOT)
     args=parser.parse_args()
-    if args.paper_libraries and not args.legacy_bundle:
-        parser.error("--paper-libraries requires --legacy-bundle for the two cross-era binaries")
     if not re.fullmatch(r'v\d+\.\d+\.\d+',args.version): raise ValueError('Use a concrete vX.Y.Z release version')
-    network = tuple(map(int, args.version[1:].split('.'))) >= (2, 9, 0)
+    version = tuple(map(int, args.version[1:].split('.')))
+    network = version >= (2, 9, 0)
+    current = version >= (2, 10, 0)
     if network and (not args.purpur_libraries or not args.velocity):
         parser.error("2.9+ requires --purpur-libraries and --velocity")
+    if current and (args.legacy_bundle or not args.paper_libraries or not args.ocm_jar):
+        parser.error("2.10+ requires --paper-libraries and --ocm-jar, not --legacy-bundle")
+    if not current and (args.ocm_jar or (args.paper_libraries and not args.legacy_bundle)):
+        parser.error("Before 2.10 use --legacy-bundle with --paper-libraries, not --ocm-jar")
+    for key, value in vars(args).items():
+        if isinstance(value, Path):
+            setattr(args, key, value.resolve())
+    check_index(ROOT)
     documentation_outputs(ROOT, args.version, 'mc/INSTALL.md')
     if network:
-        guide = json.loads((ROOT / 'scripts/deployment-guide-manifest.json').read_text(encoding='utf-8-sig'))
-        scope = ['mc', 'scripts/package-caoren-mc.py', 'scripts/package_mc_network.py',
-                 'scripts/deployment_guide.py', 'scripts/deployment-guide-manifest.json', 'LICENSE', *guide['files']]
-        if subprocess.check_output(['git', 'status', '--porcelain', '-uall', '--', *scope], cwd=ROOT):
-            raise ValueError('Commit the MC sources, packaging scripts and deployment guide before packaging')
+        initial_commit = checked_source_commit(ROOT)
     output=args.output_root/'release-output'/('CaorenCupMC-服务器内容-'+args.version+'.zip')
     if output.exists(): raise FileExistsError(output.name)
+    if current:
+        check_ocm_api(args.ocm_jar)
     work = args.output_root / "release-build" / ("mc-package-" + uuid.uuid4().hex)
     work.mkdir(parents=True)
     selected = source_files(MC)
-    if args.legacy_bundle:
+    stage = work / "stage"
+    stage.mkdir()
+    imported = json.loads((MC / "source-manifest.json").read_text(encoding="utf-8-sig"))
+    names = {p.relative_to(MC).as_posix() for p in selected}
+    layout = json.loads((MC / "source-layout.json").read_text(encoding="utf-8"))
+    if not imported_current_paths(imported, layout).issubset(names):
+        raise ValueError("Source selection omitted an imported file")
+    for file in selected:
+        copy(file, stage / "source" / file.relative_to(MC))
+    if current:
+        sources = stage / "source"
+        jars = rebuild_standalone([sources / name for name in sorted(names)], sources,
+                                  work, args.paper_libraries)
+        cushion = jars["CushionWarsProbe-0.1.0.jar"]
+        realtime = jars["CushionWarsRealtime-0.1.0.jar"]
+        spirit = jars["CaorenSpiritSky.jar"]
+        combat = rebuild_combat(stage / "source", work, args.paper_libraries, args.ocm_jar)
+        probe = compile_probe(work, mc=stage / "source", libraries=args.paper_libraries)
+    elif args.legacy_bundle:
         cushion, realtime, combat, spirit, probe = legacy_plugins(
             args.legacy_bundle, selected, MC, work, args.paper_libraries)
     else:
@@ -195,12 +239,6 @@ def main():
     with zipfile.ZipFile(spirit) as archive:
         if any("RuntimeBoot" in name for name in archive.namelist()):
             raise ValueError("Do not distribute Spirit Sky runtime test plugin")
-    stage = work / "stage"
-    stage.mkdir()
-    imported = json.loads((MC / "source-manifest.json").read_text(encoding="utf-8-sig"))
-    names={p.relative_to(MC).as_posix() for p in selected}
-    if not imported_current_paths(imported,json.loads((MC/'source-layout.json').read_text(encoding='utf-8'))).issubset(names): raise ValueError('Source selection omitted an imported file')
-    for file in selected: copy(file,stage/'source'/file.relative_to(MC))
     copy_deployment_guide(ROOT, stage, args.version, 'mc/INSTALL.md')
     copy(cushion,stage/'cushion-wars/cushion-wars-a/plugins'/cushion.name)
     copy(realtime,stage/'cushion-wars/cushion-wars-b/plugins'/realtime.name)
@@ -218,13 +256,20 @@ def main():
     for folder in sorted(packs.iterdir()):
         if folder.is_dir() and (folder/'pack.mcmeta').is_file(): pack_datapack(folder,stage/'experiments/cross-era/datapacks'/(folder.name+'.zip'))
     (stage/'experiments/cross-era/README.md').write_text('研究与观察原型，默认不启用。新增阶段04 CrossEraCombat 管理插件，需要单独准备 OCM v2.8.0；配置示例仅供手动核对，不自动覆盖现有配置。阶段03探针和阶段02数据包继续保留。当前未完成真实战斗与原版对照，不代表已还原旧版战斗。按单实例、只启用当前地图插件的边界选择安装，详见 ../../source/cross-era-pvp/combat/README.md。OCM 完整参考源码、原许可及构建入口位于 ../../source/third-party/old-combat-mechanics/；本包不提供 OCM 组合 JAR。\n',encoding='utf-8')
-    for source,name in [(ROOT/'LICENSE','CaorenCup-MIT.txt'),(MC/'third-party/old-combat-mechanics/LICENCE','OldCombatMechanics-MPL-2.0.txt'),(MC/'third-party/gradle-wrapper-LICENSE.txt','Gradle-Wrapper-LICENSE.txt')]: copy(source,stage/'licenses'/name)
-    (stage/'SOURCE.md').write_text('对应源码：https://github.com/GrassBl0ck/caoren-cup/tree/'+args.version+'/mc\n本包 source/ 同时保留全部收录源码及第三方原许可。自研 MIT 不覆盖第三方组件。\n',encoding='utf-8')
+    copy(ROOT/'LICENSE', stage/'LICENSE')
+    copy(ROOT/'LICENSES/Legacy-MIT.txt', stage/'LICENSES/Legacy-MIT.txt')
+    for source,name in [(MC/'bedwars/LICENSE','AGPL-3.0-only.txt'),(MC/'platform/LICENSE','MPL-2.0.txt'),(MC/'third-party/old-combat-mechanics/LICENCE','OldCombatMechanics-MPL-2.0.txt'),(MC/'third-party/gradle-wrapper-LICENSE.txt','Gradle-Wrapper-LICENSE.txt')]: copy(source,stage/'LICENSES'/name)
+    (stage/'SOURCE.md').write_text('对应源码：https://github.com/GrassBl0ck/caoren-cup/tree/'+args.version+'/mc\n本包 source/ 同时保留全部收录源码及第三方原许可。授权范围见 source/LICENSING.md。公开玩法 AGPL-3.0-only，平台框架和接口 MPL-2.0，通用工具 GPL-3.0-only。历史二进制与第三方组件保留原许可。\n',encoding='utf-8')
     provenance={'java':25,'paperApi':'26.3','experimentalDefaultEnabled':False,'sourceFiles':len(selected),'cushionJarSha256':digest(cushion.read_bytes()),'realtimeJarSha256':digest(realtime.read_bytes()),'combatJarSha256':digest(combat.read_bytes()),'probeJarSha256':digest(probe.read_bytes()),'spiritSkyJarSha256':digest(spirit.read_bytes()),'spiritSkyMapTemplate':json.loads((MC/'spirit-sky/map-template.json').read_text(encoding='utf-8')),'ocmBuild':'Complete reference source and Gradle build entry; no bundled shaded OCM binary'}
     provenance['sourceCommit'] = subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
     provenance['legacy'] = {"paperApi": "26.3"}
-    if args.legacy_bundle:
+    if current:
+        provenance['legacy'].update(
+            paperBuild=223, ocmCompileOnlyVersion="2.8.0", ocmCompileOnlySha256=file_hash(args.ocm_jar),
+            rebuilt=["CushionWarsProbe", "CushionWarsRealtime", "CaorenSpiritSky",
+                     "CrossEraCombat", "CrossEraProbe"])
+    elif args.legacy_bundle:
         provenance['legacy'].update(release="v2.7.2", sha256=LEGACY_HASH)
         if args.paper_libraries:
             provenance['legacy'].update(reused=["CrossEraCombat", "CrossEraProbe"],
@@ -234,7 +279,10 @@ def main():
     if network:
         provenance.pop('paperApi')
         provenance['network'] = stage_network(MC, work, stage, args, validate_plugin=validate_plugin,
-                                              pack_datapack=pack_datapack, copy=copy)
+                                              pack_datapack=pack_datapack, copy=copy,
+                                              combat=combat if current else None)
+        if checked_source_commit(ROOT) != initial_commit or provenance['sourceCommit'] != initial_commit:
+            raise ValueError('MC source commit changed during packaging')
     write_bundle(stage,output,args.version,provenance)
     print(json.dumps({'path':str(output),'sha256':digest(output.read_bytes()),'sourceFiles':len(selected),'experimentalDefaultEnabled':False},ensure_ascii=False))
 

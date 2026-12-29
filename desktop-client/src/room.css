@@ -558,3 +558,8 @@ body:has(.desktop-tutorial:not([hidden])) .tutorial-start { display: none; }
   .floor { padding-top: 16px; }
 }
 #onboarding, .tutorial-focus { scroll-margin-block: 16px; }
+
+#source-dialog { width: min(500px, calc(100vw - 32px)); line-height: 1.55; overflow-y: auto; }
+#source-dialog dt { font-weight: 700; }
+#source-dialog dd { margin: 3px 0 14px; }
+#source-dialog a { display: inline-block; margin: 4px 16px 4px 0; color: var(--accent); text-decoration: underline; }

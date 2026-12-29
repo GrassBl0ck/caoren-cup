@@ -1,32 +1,118 @@
 """Single local MC stack: auth proxy + lobby + at most one demand-started game."""
 import argparse
+import errno
 import hashlib
 import os
 import re
+import socket
+import struct
 import uuid
 from pathlib import Path
 import subprocess
 import time
 import tomllib
 
-from pack_server import PACK_URL, serve_pack
+from pack_server import DEFAULT_PORT, pack_url, serve_pack
 from lifecycle import Action, IdlePolicy, Presence, exclusive_slot
 
 
+VOICE_MODES = {"gooseduck", "quiet"}
 NETWORK_GAMES = {
     "spiritsky": "灵空战锋",
     "cushion_a": "坐垫战争 回合制",
     "cushion_b": "坐垫战争 即时制",
 }
+ARENA_GAMES = {
+    "terrain": "地形武器",
+    "blastball": "爆破球",
+    "chain": "连锁爆破",
+    "gravity": "引力战争",
+    "disaster": "有生命的灾难",
+    "ricochet": "弹射竞技",
+    "grapple": "飞钩大乱斗",
+    "devour": "方块吞噬者",
+    "vector": "重力竞技场",
+}
+NETWORK_GAMES.update(ARENA_GAMES)
+LEGACY_GAMES = {"crossage": "跨时代 PvP", "partyhub": "小游戏合集"}
+NETWORK_GAMES.update(LEGACY_GAMES)
+
+
+def validate_legacy(mode, folder):
+    world = folder / "world"
+    if mode == "crossage":
+        required = ("plugins/CrossEraCombat-0.1.0-dev.jar", "plugins/OldCombatMechanics.jar",
+                    "plugins/CrossEraCombat/config.yml", "plugins/OldCombatMechanics/config.yml")
+    else:
+        required = ("world/LISENCE", "world/datapacks/map_main/pack.mcmeta",
+                    "world/datapacks/small_games/pack.mcmeta", "world/datapacks/mulitiworld_datapack/pack.mcmeta")
+        for name in ("lobby", "dropperworld", "killerworld", "parkourworld", "airworld", "golfworld"):
+            if not any((world / "dimensions/minecraft" / name / "region").glob("*.mca")):
+                raise ValueError("缺少小游戏维度：" + name)
+    for rel in ("world/level.dat", *required):
+        file = folder / rel
+        if not file.is_file() or not file.stat().st_size or file.resolve() != file:
+            raise ValueError("缺少适配所需的旧服文件：" + rel)
+
+
+def voice_port(folder):
+    plugins = folder / "plugins"
+    voice = plugins / "voicechat/voicechat-server.properties"
+    if not (plugins / "voicechat-bukkit-2.6.28.jar").is_file() or not voice.is_file():
+        raise ValueError("缺少玩法语音插件或配置：" + folder.name)
+    options = {}
+    for line in voice.read_text(encoding="utf8").splitlines():
+        if line.strip() and not line.lstrip().startswith(("#", "!")):
+            key, _, value = line.partition("=")
+            options[key.strip()] = value.strip()
+    port = int(options.get("port", "0"))
+    if (not 1 <= port <= 65535 or options.get("bind_address") != "127.0.0.1"
+            or options.get("enable_groups") != "false" or options.get("force_voice_chat", "false") != "false"
+            or options.get("allow_pings", "true") != "true"):
+        raise ValueError("语音须绑定本机、允许探活、关闭组队，由各玩法独立检查收听要求：" + folder.name)
+    return port
+
+
+def voice_ready(port):
+    # Simple Voice Chat 2.6.28 Ping V1. The port being busy alone is not a readiness signal.
+    ping = uuid.UUID("58bc9ae9-c7a8-45e4-a11c-efbb67199425")
+    payload = uuid.uuid4().bytes + struct.pack(">q", int(time.time() * 1000))
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        probe.settimeout(0.25)
+        try:
+            probe.connect(("127.0.0.1", port))
+            probe.send(b"\xff" + ping.bytes + bytes([len(payload)]) + payload)
+            return probe.recv(128) == payload
+        except (TimeoutError, ConnectionError):
+            return False
+
+
+def voice_in_use(port):
+    # Test only the local port reserved for the current game, never a remote endpoint.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        if os.name == "nt":
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        try:
+            probe.bind(("127.0.0.1", port))
+        except OSError as error:
+            if error.errno != errno.EADDRINUSE:
+                raise
+            return True
+        return False
 
 
 class Stack:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, pack_port=DEFAULT_PORT):
+        if not 1 <= pack_port <= 65535:
+            raise ValueError("资源包端口无效")
+        self.pack_port = pack_port
         self.root = root.resolve(strict=True)
         self.control = self.root / "control"
         self.processes = {}
         self.policy = IdlePolicy()
+        self.presence_stamp = None
         self.retry_after = 0
+        self.arena_unavailable_since = None
         self.mode = "bedwars"
         self.epoch = uuid.uuid4().hex
         self.games = {"bedwars": "经典起床战争"}
@@ -118,7 +204,7 @@ class Stack:
         pack_hash = hashlib.sha1(pack).hexdigest()
         for role, name in (("game", "bedwars"), ("lobby", "lobby")):
             props = self.properties(self.root / role)
-            if (props.get("require-resource-pack") != "true" or props.get("resource-pack") != PACK_URL
+            if (props.get("require-resource-pack") != "true" or props.get("resource-pack") != pack_url(self.pack_port)
                     or props.get("resource-pack-sha1") != pack_hash):
                 raise ValueError("公共资源包缺失或版本不符：" + role)
             if (props["server-ip"] != "127.0.0.1" or props["online-mode"] != "false"
@@ -147,9 +233,25 @@ class Stack:
                     "require-resource-pack", "resource-pack", "resource-pack-sha1"):
             if not reference.get(key) or settings.get(key) != reference[key]:
                 raise ValueError("玩法后端配置不匹配：" + mode + " " + key)
+        if mode in VOICE_MODES:
+            voice_port(folder)
+        if mode == "gooseduck":
+            data = folder / "plugins" / "GooseDuckMC"
+            for required in (folder / "plugins/GooseDuckMC.jar", data / "config.yml",
+                             data / "maps/oak_court.yml", data / "rooms.yml"):
+                if not required.is_file() or not required.stat().st_size:
+                    raise ValueError("缺少私服玩法组件：" + required.name)
+            if settings.get("level-name", "world") != "world":
+                raise ValueError("鹅鸭杀需要独立的 world 存档")
+            for dimension in ("lobby", "oak_court", "assembly"):
+                region = folder / "world/dimensions/gooseduck" / dimension / "region"
+                if not any(p.is_file() and p.stat().st_size for p in region.glob("*.mca")):
+                    raise ValueError("缺少橡木庭院维度：" + dimension)
+        if mode in LEGACY_GAMES:
+            validate_legacy(mode, folder)
         expected = f"CaotaiCupGamemode_{mode}.jar"
         plugins = [p.name for p in (folder / "plugins").glob("CaotaiCupGamemode_*.jar") if p.is_file()]
-        if plugins != [expected]:
+        if plugins != [expected] or not (folder / "plugins" / expected).stat().st_size:
             raise ValueError("独立实例必须只加载指定玩法插件：" + mode)
 
     def signal(self, role):
@@ -177,9 +279,15 @@ class Stack:
         folder = self.root / role
         if role == "lobby":
             self.publish_slot()
+        udp = None
         if role == "game":
             folder = self.directory(self.mode)
+            if self.mode in VOICE_MODES:
+                udp = voice_port(folder)
+                if voice_in_use(udp):
+                    raise RuntimeError(f"本地语音端口 {udp} 尚未释放")
             self.epoch = uuid.uuid4().hex
+            self.publish("game.chat", "")
         signal = self.signal(role)
         signal.unlink(missing_ok=True)
         args = ["java", "-XX:ActiveProcessorCount=3", "-Xms256M", "-Dfile.encoding=UTF-8",
@@ -205,11 +313,11 @@ class Stack:
         while time.monotonic() < deadline:
             if child.poll() is not None:
                 break
-            if self.ready(role, child.pid):
+            if self.ready(role, child.pid) and (udp is None or voice_ready(udp)):
                 if role == "game":
                     self.publish_slot(child.pid)
                 return
-            time.sleep(0.25)
+            time.sleep(0.1)
         self.stop(role)
         raise RuntimeError(role + " 未能就绪")
 
@@ -224,12 +332,15 @@ class Stack:
                 process.stdin.flush()
             except BrokenPipeError:
                 pass
-        # Keep the shared slot until save and shutdown have actually completed.
+        # Keep the MC slot until save and shutdown have actually completed.
         process.wait()
         process.stdin.close()
         self.signal(role).unlink(missing_ok=True)
         del self.processes[role]
         if role == "game":
+            self.arena_unavailable_since = None
+            self.publish("game.chat", "")
+            self.publish("game.round", "")
             self.mode = "bedwars"
             self.epoch = uuid.uuid4().hex
             self.publish_slot()
@@ -237,7 +348,9 @@ class Stack:
     def presence(self):
         status = self.signal("proxy")
         try:
-            if time.time() - status.stat().st_mtime > 5:
+            stamp = status.stat()
+            self.presence_stamp = stamp.st_mtime_ns
+            if time.time() - stamp.st_mtime > 5:
                 return None
             return Presence.parse(status.read_text(encoding="utf8"))
         except (ValueError, OSError):
@@ -279,6 +392,12 @@ class Stack:
         try:
             if target != "bedwars":
                 self.check_profile(target)
+            if target in VOICE_MODES:
+                port = voice_port(self.directory(target))
+                shared = (self.mode in VOICE_MODES and "game" in self.processes
+                          and voice_port(self.directory(self.mode)) == port)
+                if not shared and voice_in_use(port):
+                    raise RuntimeError("目标语音端口被占用")
             if prepare.read_text(encoding="ascii") != request or int(expires) <= time.time() * 1000:
                 return True
             latest = self.presence()
@@ -303,19 +422,40 @@ class Stack:
     def game_busy(self):
         if not self.signal("game").exists():
             return True
-        if self.mode not in NETWORK_GAMES:
+        if self.mode not in NETWORK_GAMES and self.mode not in VOICE_MODES:
             return False
         try:
             fields = (self.control / "game.round").read_text(encoding="ascii").split()
         except (OSError, UnicodeError):
             return True
-        return len(fields) != 2 or fields[0] != self.epoch or not fields[1].startswith("waiting:")
+        if len(fields) != 2 or fields[0] != self.epoch:
+            return True
+        if self.mode == "quiet":
+            return re.fullmatch(r"quiet:[0-9]+:LOBBY", fields[1]) is None
+        return not fields[1].startswith("waiting:")
+
+    def arena_disabled(self, now):
+        # These arena plugins withdraw their PID only on failure or disable. Other
+        # modes (notably BedWars) can legitimately withdraw it while rebuilding.
+        if self.mode not in ARENA_GAMES or "game" not in self.processes:
+            return False
+        try:
+            self.signal("game").stat()
+        except FileNotFoundError:
+            if self.arena_unavailable_since is None:
+                self.arena_unavailable_since = now
+            return now - self.arena_unavailable_since >= 10
+        except OSError:
+            # Do not stop a running game on a transient read error.
+            pass
+        self.arena_unavailable_since = None
+        return False
 
     def tick(self):
         if any(self.processes[name].poll() is not None for name in ("lobby", "proxy")):
             raise RuntimeError("入口或大厅意外停止")
         now = time.monotonic()
-        if "game" in self.processes and self.processes["game"].poll() is not None:
+        if "game" in self.processes and (self.processes["game"].poll() is not None or self.arena_disabled(now)):
             self.stop("game")
             self.retry_after = now + 5
         presence = self.presence()
@@ -326,11 +466,18 @@ class Stack:
         busy = running and self.game_busy()
         action = self.policy.check(now, presence, running, busy)
         if action == Action.START and now >= self.retry_after:
+            requested_epoch = self.epoch
             try:
                 self.start("game")
             except (OSError, RuntimeError) as error:
-                print("起床服启动失败，玩家留在大厅：", error, flush=True)
+                print("游戏服启动失败，玩家留在大厅：", error, flush=True)
                 self.retry_after = time.monotonic() + 15
+                # A failure before Popen returns has no child for stop() to retire.
+                # Invalidate the pending choice so nobody joins a later retry unintentionally.
+                if "game" not in self.processes:
+                    if self.epoch == requested_epoch:
+                        self.epoch = uuid.uuid4().hex
+                    self.publish_slot()
         elif action == Action.STOP:
             latest = self.presence()
             if latest is not None and not latest.game and not latest.pending:
@@ -340,15 +487,27 @@ class Stack:
                 return False
         return True
 
+    def wait_for_activity(self):
+        # The proxy publishes a heartbeat once per second and immediately on a
+        # new request. Wake for that change without running the whole tick 8x.
+        status = self.signal("proxy")
+        for _ in range(8):
+            time.sleep(0.125)
+            try:
+                if status.stat().st_mtime_ns != self.presence_stamp:
+                    return
+            except OSError:
+                continue
+
     def run(self):
         self.preflight()
-        with exclusive_slot(self.control, "mc"), serve_pack(self.control / "caotaicup.zip"):
+        with exclusive_slot(self.control, "mc"), serve_pack(self.control / "caotaicup.zip", self.pack_port):
             try:
                 self.signal("game").unlink(missing_ok=True)
                 self.start("lobby")
                 self.start("proxy")
                 while self.tick():
-                    time.sleep(1)
+                    self.wait_for_activity()
             finally:
                 for role in ("game", "proxy", "lobby"):
                     self.stop(role)
@@ -357,4 +516,6 @@ class Stack:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
-    Stack(parser.parse_args().root).run()
+    parser.add_argument("--pack-port", type=int, default=DEFAULT_PORT)
+    args = parser.parse_args()
+    Stack(args.root, args.pack_port).run()

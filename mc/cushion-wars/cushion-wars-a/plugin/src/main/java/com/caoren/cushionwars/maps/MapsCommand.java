@@ -65,7 +65,7 @@ public final class MapsCommand implements CommandExecutor, TabCompleter, Listene
         sender.sendMessage("§6[坐垫战争] 地图命令");
         sender.sendMessage("§7/maps list §f— 列出所有地图与当前启用项");
         sender.sendMessage("§7/maps goto <id> §f— 切换到指定地图（需管理员；会重启服务端）");
-        sender.sendMessage("§7游戏内也可以在 §eEsc 菜单 §7里直接选（草人杯 · 地图传送）。");
+        sender.sendMessage("§7游戏内也可以在 §eEsc 菜单 §7里直接选（草台杯 · 地图传送）。");
     }
 
     private void list(CommandSender sender) {
@@ -82,7 +82,7 @@ public final class MapsCommand implements CommandExecutor, TabCompleter, Listene
             sender.sendMessage("§7 " + mark + " §f" + id + " §7— " + (title.isEmpty() ? "（无标题）" : title));
         }
         if (current != null && canSwitch(sender)) {
-            sender.sendMessage("§7切换：§f/maps goto <id> §7，或按 §eEsc §7→ §e草人杯 · 地图传送");
+            sender.sendMessage("§7切换：§f/maps goto <id> §7，或按 §eEsc §7→ §e草台杯 · 地图传送");
         }
     }
 

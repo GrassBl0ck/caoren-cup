@@ -1,0 +1,106 @@
+{
+  "games": {
+    "bedwars": {
+      "status": "public",
+      "license": "AGPL-3.0-only",
+      "aliases": [
+        "bedwars-retro"
+      ]
+    },
+    "blastball": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "chain": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "cross-era-pvp": {
+      "status": "public",
+      "license": "AGPL-3.0-only",
+      "aliases": [
+        "crossage"
+      ]
+    },
+    "cushion-wars": {
+      "status": "public",
+      "license": "AGPL-3.0-only",
+      "aliases": [
+        "cushion_a",
+        "cushion_b",
+        "cushion-a",
+        "cushion-b"
+      ]
+    },
+    "devour": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "disaster": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "grapple": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "gravity": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "ricochet": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "spirit-sky": {
+      "status": "public",
+      "license": "AGPL-3.0-only",
+      "aliases": [
+        "spiritsky"
+      ]
+    },
+    "terrain": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "vector": {
+      "status": "public",
+      "license": "AGPL-3.0-only"
+    },
+    "goose-duck": {
+      "status": "private",
+      "aliases": [
+        "gooseduck"
+      ]
+    },
+    "quiet": {
+      "status": "private"
+    }
+  },
+  "platformModules": [
+    "arcade",
+    "arena",
+    "core",
+    "host",
+    "legacy-games",
+    "lobby",
+    "menu",
+    "network-games",
+    "pack",
+    "players",
+    "proxy",
+    "routing"
+  ],
+  "rootFiles": [
+    ".gitattributes",
+    ".gitignore",
+    "DEVELOPMENT.md",
+    "INSTALL.md",
+    "LICENSING.md",
+    "README.md",
+    "publication.json",
+    "source-layout.json",
+    "source-manifest.json",
+    "verify_sources.py"
+  ]
+}

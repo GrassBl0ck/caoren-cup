@@ -91,7 +91,7 @@
                         <Panel class="SettingsMenuDropdownContainer CaorenSettingsRow">
                             <Panel class="CaorenSettingDescription">
                                 <Label class="CaorenSettingName" text="指令帮助" />
-                                <Label class="CaorenSettingScope" text="草人杯管理员指令 · 按字母顺序浏览" />
+                                <Label class="CaorenSettingScope" text="草台杯管理员指令 · 按字母顺序浏览" />
                             </Panel>
                             <Button id="admin_help_open" class="PopupButton CaorenSettingAction">
                                 <Label class="" text="查看指令" />

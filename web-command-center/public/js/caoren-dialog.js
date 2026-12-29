@@ -115,6 +115,7 @@
             if (!trigger) return;
             event.preventDefault();
             event.stopPropagation();
+            const confirmContext = trigger.dataset.confirmContext;
             const confirmed = await window.caorenConfirm(trigger.dataset.confirmMessage || '', {
                 title: trigger.dataset.confirmTitle || '请确认操作',
                 confirmText: trigger.dataset.confirmText || '确认',
@@ -122,7 +123,7 @@
                 tone: trigger.dataset.confirmTone || undefined,
             });
             if (!confirmed || !trigger.dataset.confirmEvent) return;
-            document.dispatchEvent(new CustomEvent(trigger.dataset.confirmEvent, { detail: { triggerId: trigger.id } }));
+            document.dispatchEvent(new CustomEvent(trigger.dataset.confirmEvent, { detail: { triggerId: trigger.id, confirmContext } }));
         }, true);
         openNextDialog();
     });

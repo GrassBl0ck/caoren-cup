@@ -13,7 +13,7 @@ internal sealed class ChaosLine(string id, string name, int team)
     internal string Name = name;
     internal int Team = team;
     internal int Kills, Deaths, Assists, Damage, Net, CarnivalKills;
-    internal bool Alive, JoinedAtStart;
+    internal bool Alive, JoinedAtStart, PlayedLive;
     internal int CurrentStreak;
     internal double AirTotal, EnvironmentTotal, ControlsTotal;
     internal readonly Dictionary<string, int> Victims = [];
@@ -44,16 +44,56 @@ internal sealed class ChaosLine(string id, string name, int team)
         Add("special");
     }
 
-    internal string Detail(string category)
+    internal void EnemyKill(double elapsed, bool dark, bool directRam)
+    {
+        if (++Kills == 1) this["firstKill"] = Math.Max(.001, elapsed);
+        this["streak"] = Math.Max(++CurrentStreak, this["streak"]);
+        if (dark) Add("blindKills");
+        if (directRam)
+        {
+            Special("冲撞");
+            Add("ramKills");
+        }
+    }
+
+    // Only read counters for the actual game. Carnival counters live in a
+    // separate namespace and must not be added to the scored round.
+    private static readonly Dictionary<int, (string Counter, string Metric, string Label)[]> GameStats = new()
+    {
+        [2] = [("throws", "chaosThrows", "道具投掷"), ("grenade", "chaosGrenadeKills", "投掷物击杀")],
+        [4] = [("shots", "chaosSpeedShots", "加速开火"), ("firstKill", "chaosFirstKillMs", "首次击杀用时")],
+        [6] = [("blindKills", "chaosBlindKills", "黑屏击杀")],
+        [8] = [("ramImpacts", "chaosRamImpacts", "冲击触发"), ("ramKills", "chaosRamKills", "冲撞击杀")],
+        [9] = [("streak", "chaosStreak", "最高连杀"), ("rewinds", "chaosRewinds", "成功回溯")],
+        [13] = [("trap", "chaosTraps", "脚印弹敌"), ("trapped", "chaosTrapped", "踩中敌印"),
+            ("boost", "chaosBoosts", "脚印借力")],
+        [16] = [("cloakTime", "chaosCloakMs", "隐身"), ("cloakCost", "chaosCloakCost", "隐身租金")]
+    };
+
+    internal MatchLine Report(int game, string category, bool swapped)
     {
         var detail = new List<string>();
+        Dictionary<string, long>? metrics = null;
+        if (PlayedLive && GameStats.TryGetValue(game, out var fields))
+        {
+            metrics = new(fields.Length);
+            foreach (var (counter, key, label) in fields)
+            {
+                double value = this[counter];
+                if (counter == "firstKill" && value <= 0) continue;
+                bool seconds = counter is "firstKill" or "cloakTime";
+                metrics[key] = (long)Math.Round(seconds ? value * 1000 : value);
+                if (value > 0) detail.Add(seconds ? $"{label} {value:0.###} 秒" : $"{label} {value:0}");
+            }
+        }
         if (category == "points") detail.Add($"净积分 {Net}");
         if (this["answers"] > 0) detail.Add($"平均答题 {this["answerTime"] / this["answers"]:F2} 秒");
         foreach (var (key, title) in Labels)
             if (this[key] > 0) detail.Add($"{title} {this[key]:0.#}");
         if (CarnivalKills > 0 || this["carnivalDeaths"] > 0)
             detail.Add($"狂欢 {CarnivalKills} 杀 {this["carnivalDeaths"]} 死");
-        return string.Join(" · ", detail);
+        return new(Id, Name, ChaosAwards.Logical(Team, swapped), Kills, Deaths, Assists, Damage,
+            string.Join(" · ", detail)) { Metrics = metrics };
     }
 
     private static readonly (string, string)[] Labels =
@@ -94,6 +134,7 @@ internal sealed partial class ChaosEvidence(int game, string win, string[] modif
     internal ChaosLine Get(string id, string name, int team)
     {
         if (!_players.TryGetValue(id, out var line)) _players[id] = line = new(id, name, team);
+        if (!Carnival) line.PlayedLive = true;
         line.Name = name;
         line.Team = team;
         return line;
@@ -118,12 +159,13 @@ internal sealed partial class ChaosEvidence(int game, string win, string[] modif
 
     internal void Sample(double now, bool carnival)
     {
-        if (Carnival && !carnival)
+        bool startLive = Carnival && !carnival;
+        Carnival = carnival;
+        if (startLive)
         {
             LiveAt = now;
             Start(Utilities.GetPlayers());
         }
-        Carnival = carnival;
         Time = now;
         if (now - _lastSample < .1) return;
         double dt = Math.Clamp(now - _lastSample, 0, .25);
@@ -193,7 +235,7 @@ internal sealed partial class ChaosEvidence(int game, string win, string[] modif
         }
     }
 
-    internal void Kill(CCSPlayerController victim, EventPlayerDeath death, bool scripted, bool dark)
+    internal void Kill(CCSPlayerController victim, EventPlayerDeath death, bool scripted, bool dark, bool directRam)
     {
         var dead = Row(victim);
         if (dead == null) return;
@@ -220,14 +262,12 @@ internal sealed partial class ChaosEvidence(int game, string win, string[] modif
             return;
         }
         if (killer.Team == dead.Team) return;
-        if (++killer.Kills == 1) killer["firstKill"] = Math.Max(.001, Time - LiveAt);
-        killer["streak"] = Math.Max(++killer.CurrentStreak, killer["streak"]);
+        killer.EnemyKill(Time - LiveAt, dark, Game == 8 && directRam);
         killer.Victims[dead.Id] = killer.Victims.GetValueOrDefault(dead.Id) + 1;
         dead.Killers[killer.Id] = dead.Killers.GetValueOrDefault(killer.Id) + 1;
         if (death.Headshot) killer.Add("headshots");
         if (Airborne(death.Attacker!.PlayerPawn.Value)) killer.Add("airKills");
         if (Airborne(victim.PlayerPawn.Value)) killer.Add("airTargets");
-        if (dark) killer.Add("blindKills");
         if (Game == 31 && MovementRound.Hunting(Time)) killer.Add("huntKills");
         var weapon = death.Weapon;
         if (!scripted && (weapon.Contains("knife") || weapon.Contains("bayonet")))
@@ -238,11 +278,7 @@ internal sealed partial class ChaosEvidence(int game, string win, string[] modif
         if (weapon is "hegrenade" or "molotov" or "incgrenade" or "inferno") killer.Add("grenade");
         if (scripted || !CaorenCupDamageSources.IsGun(weapon)) killer.Add("nonGun");
         if (!scripted && weapon is "ssg08" or "awp" or "scar20" or "g3sg1") HoverKill(killer);
-        if (Game is 8 or 12 && scripted)
-        {
-            killer.Special(Game == 8 ? "冲撞" : "下劈");
-            if (Game == 8) killer.Add("ramKills");
-        }
+        if (Game == 12 && scripted) killer.Special("下劈");
         if (Game == 23 && scripted) killer.Special("诱饵弹");
     }
 

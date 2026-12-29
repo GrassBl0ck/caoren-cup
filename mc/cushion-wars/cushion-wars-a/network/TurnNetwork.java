@@ -1,6 +1,7 @@
 package com.caoren.cushionwars.probe;
 
 import cn.caotaicup.core.CaotaiCupCore;
+import cn.caotaicup.core.ChatIcon;
 import cn.caotaicup.network.NetworkGame;
 import com.caoren.cushionwars.game.GamePhase;
 import org.bukkit.GameRules;
@@ -17,7 +18,8 @@ public final class TurnNetwork extends CushionWarsProbePlugin implements Network
     private NetworkGame network;
 
     @Override public void onEnable() {
-        ProbeText.networkStyle = true;
+        ProbeText.networkNotice = ChatIcon.CUSHION_A::line;
+        ProbeText.commonNotice = ChatIcon.CUP::line;
         super.onEnable();
         network = new NetworkGame(this, "cushion_a", "cw", "cushionwars.match");
         // Run after the original first-tick arena restoration.
@@ -96,13 +98,13 @@ public final class TurnNetwork extends CushionWarsProbePlugin implements Network
 
     private void pauseButtons(Player player, NetworkGame.Page page) {
         var id = player.getUniqueId();
-        if (game().participant(player)) {
+        if (!page.admin() && game().participant(player)) {
             if (pause.requested(id)) {
-                page.action(28, Material.RED_DYE, "取消本人暂停 · 不返还次数", () -> {
+                page.action(28, Material.RED_DYE, "撤回暂停申请（次数不返还）", () -> {
                     if (pause.cancel(id)) network.announce(player.getName() + " 已取消暂停。");
                 });
             } else if (pause.available(id)) {
-                page.action(28, Material.CLOCK, "申请回合间暂停 · 每局一次，共享 60 秒", () -> {
+                page.action(28, Material.CLOCK, "申请回合间暂停（每局一次，最多60秒）", () -> {
                     if (game().running() && game().participant(player) && pause.request(id)) {
                         network.announce(player.getName() + (game().phase() == GamePhase.PAUSED
                                 ? " 已加入本次暂停，结束时间不变。" : " 已申请本轮结束后暂停。"));
@@ -142,7 +144,7 @@ public final class TurnNetwork extends CushionWarsProbePlugin implements Network
     @Override public void rosterChanged(Player player) { network.changed(player); }
     @Override public void resized() {
         network.resetLobby();
-        network.announce("人数已改为 " + state().teamSize() + "v" + state().teamSize() + "，立即生效，请重新准备。");
+        network.announceCommon("人数已改为 " + state().teamSize() + "v" + state().teamSize() + "，立即生效，请重新准备。");
     }
     @Override public boolean pauseRequested() { return pause.pending(); }
     @Override public void clearPause() { pause.clear(); }
@@ -153,6 +155,7 @@ public final class TurnNetwork extends CushionWarsProbePlugin implements Network
     @Override public void onDisable() {
         if (network != null) network.close();
         super.onDisable();
-        ProbeText.networkStyle = false;
+        ProbeText.networkNotice = null;
+        ProbeText.commonNotice = null;
     }
 }

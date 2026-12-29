@@ -6,6 +6,52 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class InfectionMapProfilesTests
 {
+    [Theory]
+    [InlineData(0u)]
+    [InlineData(1u)]
+    public void Round_start_can_append_native_areas_but_cannot_replace_or_reorder_the_verified_mesh(uint first)
+    {
+        using var file = File.OpenRead(InfectionStockMaps.ReadTerritoryPath(AppContext.BaseDirectory, "de_cbble"));
+        var map = InfectionTerritoryMap.LoadOfflineCandidate(file);
+        var native = new Dictionary<uint, string> { [first] = "A", [first + 1] = "B" };
+        IReadOnlyDictionary<uint, string>? Bind() => InfectionNavigationCompatibility.Bind(
+            map, "de_cbble", map.Revision.NavigationSha256, 2, () => native,
+            bound => bound.Count == 2 && bound[1] == "A" && bound[2] == "B");
+
+        Assert.NotNull(Bind());
+        native.Add(first + 2, "round-only");
+        var areas = Bind();
+        Assert.NotNull(areas);
+        Assert.False(areas.ContainsKey(3));
+        native[first + 1] = "not B";
+        Assert.Null(Bind());
+        native.Remove(first + 1);
+        Assert.Null(Bind());
+        native[first + 1] = "B";
+        native.Add(first + 4, "after gap");
+        Assert.Null(Bind());
+        native.Clear();
+        Assert.Null(Bind());
+    }
+
+    [Fact]
+    public void Every_gate_has_two_distinct_walkable_sides()
+    {
+        foreach (var id in InfectionStockMaps.All)
+        {
+            using var file = File.OpenRead(InfectionStockMaps.ReadTerritoryPath(AppContext.BaseDirectory, id));
+            var map = InfectionTerritoryMap.LoadOfflineCandidate(file);
+            foreach (var portal in map.Portals)
+            {
+                var a = portal.FirstPosition;
+                var b = portal.SecondPosition;
+                var length = Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+                Assert.True(length is >= 1 and <= 256 && portal.HeightDelta <= 36,
+                    $"{id}: {portal.FirstTerritoryId} -> {portal.SecondTerritoryId} cannot cross.");
+            }
+        }
+    }
+
     [Fact]
     public void Every_additional_map_carries_its_own_territory_and_bomb_sites()
     {

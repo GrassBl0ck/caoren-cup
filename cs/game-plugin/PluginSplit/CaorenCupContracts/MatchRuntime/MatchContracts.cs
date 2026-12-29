@@ -90,6 +90,8 @@ public sealed record RoundRestorePoint(
     IReadOnlyList<string> DemoSegments,
     IReadOnlyDictionary<string, BridgePlayerStats>? BridgeStats = null);
 
+public sealed record TacticalPauseUsage(int OvertimeIndex, RosterSide Roster, int Used);
+
 public sealed record MatchRuntimeSnapshot(
     string? MatchId,
     int Revision,
@@ -107,6 +109,7 @@ public sealed record MatchRuntimeSnapshot(
     long LastEventSequence)
 {
     public IReadOnlyList<MatchReadySeat>? ReadySeats { get; init; }
+    public IReadOnlyList<TacticalPauseUsage>? TacticalPauses { get; init; }
     public long? WarmupEndsAtUnixMs { get; init; }
 
     public static MatchRuntimeSnapshot Empty { get; } = new(

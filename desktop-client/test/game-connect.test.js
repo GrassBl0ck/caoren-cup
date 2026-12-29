@@ -184,6 +184,28 @@ test('an absent or non-game connection address produces no launch', async () => 
   assert.equal(launches, 0);
 });
 
+test('leaving during a cold start cancels the wait and permits another join', async () => {
+  const controller = new AbortController();
+  const sent = [];
+  const shell = { openExternal: async url => sent.push(url) };
+  const steam = {
+    inspect: async () => ({ ok: true, running: false, steamId: 'current' }),
+    launchWorldwide: async () => {},
+    waitForGame: async signal => {
+      assert.equal(signal, controller.signal);
+      controller.abort();
+      return !signal.aborted;
+    },
+    lookup,
+  };
+  const connect = signal => connectGameServer(shell, publicServer.connectUrl, steam, 'current', signal);
+  assert.equal((await connect(controller.signal)).reason, 'game_connect_cancelled');
+  assert.deepEqual(sent, []);
+  steam.inspect = async () => ({ ok: true, running: true, steamId: 'current' });
+  assert.equal((await connect(new AbortController().signal)).ok, true);
+  assert.equal(sent.length, 1);
+});
+
 test('cold start uses the worldwide launch route and a running game receives the connect link', async () => {
   const url = 'steam://connect/192.0.2.1:27015';
   const calls = [];

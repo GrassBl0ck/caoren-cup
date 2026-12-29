@@ -1,5 +1,15 @@
 .CaorenPlayerSection { horizontal-align: center; vertical-align: center; color: #82D8FF; font-size: 20px; }
 
+.CaorenAbilityActions { width: 100%; flow-children: right; margin-bottom: 8px; }
+.CaorenAbilityActionHost { width: 144px; margin-right: 8px; }
+.CaorenAbilityActionHost Button { width: 100%; min-height: 34px; padding: 3px 12px; }
+.CaorenAbilityActionHost Label { horizontal-align: center; vertical-align: center; font-size: 16px; }
+.CaorenAbilityStatus { width: 100%; font-size: 18px; margin-bottom: 6px; color: #eeeeee; }
+.CaorenAbilityRoleHost { width: 100%; height: 37px; }
+.CaorenAbilityRoleHost .CaorenGuideItem { height: 100%; }
+.CaorenAbilityDetail { width: 100%; font-size: 16px; color: #dddddd; white-space: normal; margin-top: 4px; }
+.CaorenAbilityPage { width: fit-children; margin: 0px 8px 0px 0px; vertical-align: center; color: #cccccc; }
+
 /* 随机乱斗整卡选择：底色跟品质，分类/归属用小剪影；不按强化等级染色。 */
 .CaorenRandomHeader { width: 100%; flow-children: right; margin-bottom: 8px; }
 .CaorenRandomHeader .SettingsSectionTitleLabel { width: 55%; }

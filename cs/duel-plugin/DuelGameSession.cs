@@ -150,10 +150,7 @@ public sealed class DuelGameSession
         return true;
     }
 
-    public void ResetConfig()
-    {
-        Config = new DuelGameConfig();
-    }
+    public void ResetConfig() => TryUpdateConfig(new DuelGameConfig(), out _);
 
     public void MarkRoundStarted()
     {

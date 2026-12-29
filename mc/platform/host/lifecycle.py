@@ -57,11 +57,13 @@ class IdlePolicy:
 
 @contextmanager
 def exclusive_slot(control: Path, game: str):
-    """Both launchers must hold this lock until their last process has stopped."""
+    """Keep same-game launches exclusive without coupling the two runtimes."""
     if game not in {"mc", "cs2"}:
         raise ValueError(game)
     control.mkdir(parents=True, exist_ok=True)
-    with (control / "active.lock").open("a+b") as handle:
+    # MC keeps its original lock. game.slot is separately owned by MC routing.
+    filename = "active.lock" if game == "mc" else "cs2.lock"
+    with (control / filename).open("a+b") as handle:
         handle.seek(0)
         if os.name == "nt":
             import msvcrt

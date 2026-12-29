@@ -99,7 +99,7 @@
       title: '赛后指认', description: '打开比赛页面，选出你认为的卧底。', target: 'phase-page',
     };
     if (state.connected) return {
-      title: '已进服', description: state.phase === 'PreGameSetup' ? '已确认，回到游戏等开赛即可。' : '回到游戏。想看本局怎么玩，在聊天框输入 /cm。', target: null,
+      title: '已进服', description: state.phase === 'PreGameSetup' ? '已确认，回到游戏等开赛即可。' : '回到游戏。想看本局怎么玩，在聊天框输入 /ccmenu。', target: null,
     };
     if (state.canConnect) return {
       title: '服务器已就绪', description: '点「进入 CS2」。进服后回到这里，看是否需要确认。', target: 'connect',

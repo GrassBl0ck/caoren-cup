@@ -48,12 +48,12 @@ public static class CaorenCupCoreAccess
     {
         ArgumentNullException.ThrowIfNull(core);
         if (core.ContractVersion != CurrentContractVersion)
-            throw new ArgumentException("CaorenCup Core contract version mismatch.", nameof(core));
+            throw new ArgumentException("Caotai Cup Core contract version mismatch.", nameof(core));
 
         lock (Gate)
         {
             if (_current is not null && !ReferenceEquals(_current, core))
-                throw new InvalidOperationException("Another CaorenCup Core is already active.");
+                throw new InvalidOperationException("Another Caotai Cup Core is already active.");
 
             if (!_registered)
             {

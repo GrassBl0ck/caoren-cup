@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -12,6 +13,117 @@ namespace CS2_SimpleAdmin;
 
 public partial class CS2_SimpleAdmin
 {
+    internal PenaltyQueue Penalties { get; } = new();
+
+    // Game thread only. Overlapping delayed bans share the original player state.
+    internal sealed class PendingBanKick
+    {
+        internal int Remaining;
+        internal List<Action> Undo { get; } = [];
+    }
+
+    internal Dictionary<(ulong SteamId, int UserId), PendingBanKick> PendingBanKicks { get; } = new();
+
+    private static void NotifyPenalty(CCSPlayerController? player, string? name, string callerName,
+        PenaltyType type, int time, string reason, bool announce)
+    {
+        var key = type.ToString().ToLowerInvariant();
+        var suffix = time == 0 ? "perm" : "time";
+        if (player != null)
+        {
+            object[] personal = time == 0 ? [reason, "CALLER"] : [reason, time, "CALLER"];
+            Helper.DisplayCenterMessage(player, $"sa_player_{key}_message_{suffix}", callerName, personal);
+        }
+
+        if (!announce || string.IsNullOrWhiteSpace(name)) return;
+        object[] activity = time == 0 ? ["CALLER", name, reason] : ["CALLER", name, reason, time];
+        Helper.ShowAdminActivity($"sa_admin_{key}_message_{suffix}", callerName, false, activity);
+    }
+
+    private void QueueBanOrWarn(CCSPlayerController? caller, PlayerInfo? target, SteamID id,
+        PenaltyType type, int time, string reason, string callerName, bool issueBanId = false)
+    {
+        var issuer = caller?.SteamID;
+        var admin = caller != null && caller.UserId.HasValue ? PlayersInfo.GetValueOrDefault(caller.SteamID) : null;
+        if (caller != null && caller.UserId.HasValue && admin == null)
+        {
+            CaorenCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
+            return;
+        }
+
+        var announce = caller == null || !SilentPlayers.Contains(caller.Slot);
+        var steamId = id.SteamId64;
+        var ban = type == PenaltyType.Ban;
+        var label = ban ? "封禁" : "警告";
+        var name = target?.Name ?? steamId.ToString();
+        _ = Penalties.Enqueue(async () =>
+        {
+            int? penaltyId;
+            if (ban)
+                penaltyId = target == null
+                    ? await BanManager.AddBanBySteamid(steamId, admin, reason, time)
+                    : await BanManager.BanPlayer(target, admin, reason, time);
+            else
+                penaltyId = target == null
+                    ? await WarnManager.AddWarnBySteamid(steamId, admin, reason, time)
+                    : await WarnManager.WarnPlayer(target, admin, reason, time);
+
+            if (penaltyId == null)
+            {
+                await Server.NextWorldUpdateAsync(() =>
+                    ReplyToIssuer(issuer, $"{name} 的{label}保存失败，请检查数据库后重试。"));
+                return;
+            }
+
+            var refreshed = !ban || (CacheManager != null && await CacheManager.RefreshCacheAsync());
+            var count = ban ? 0 : await WarnManager.GetPlayerWarnsCount(steamId);
+            await Server.NextWorldUpdateAsync(() =>
+            {
+                if (!refreshed)
+                    ReplyToIssuer(issuer, $"{name} 的封禁已保存，但缓存刷新失败，请用 /reloadbans 重试。");
+                var player = Helper.GetPlayerFromSteamid64(steamId);
+                var displayName = player?.PlayerName ?? target?.Name ??
+                    DisconnectedPlayers.FirstOrDefault(p => p.SteamId.SteamId64 == steamId)?.Name;
+                NotifyPenalty(player, displayName, callerName, type, time, reason, announce);
+                if (player != null)
+                {
+                    if (!announce && refreshed) ReplyToIssuer(issuer, $"{player.PlayerName} 的{label}已保存。");
+                    Helper.SendDiscordPenaltyMessage(issuer, callerName, player, reason, time, type, _localizer);
+                    if (ban && player.UserId.HasValue)
+                        Helper.KickPlayer(player.UserId.Value, NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED,
+                            Config.OtherSettings.KickTime, penaltyId);
+                    else if (!ban && player.PawnIsAlive &&
+                             AdminPlayerFreeze.Acquire(player, keepExisting: true) is { } thaw)
+                        AddTimer(5.0f, thaw, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+                }
+                else
+                {
+                    if (refreshed && (!announce || string.IsNullOrWhiteSpace(displayName)))
+                        ReplyToIssuer(issuer, $"{name} 的{label}已保存。");
+                    Helper.SendDiscordPenaltyMessage(issuer, callerName, steamId.ToString(), reason, time, type, _localizer);
+                }
+
+                if (issueBanId && UnlockedCommands)
+                    Server.ExecuteCommand($"banid 1 {id.SteamId3}");
+                if (!ban && count > 0 && Config.WarnThreshold.Count > 0 &&
+                    Config.WarnThreshold.TryGetValue(Math.Min(count, Config.WarnThreshold.Keys.Max()), out var action) &&
+                    !string.IsNullOrEmpty(action))
+                {
+                    if (action.Contains("USERID") && player?.UserId == null)
+                        ReplyToIssuer(issuer, $"{name} 已离线，未执行需要在线玩家的警告处罚。");
+                    else
+                        Server.ExecuteCommand(action.Replace("USERID", player?.UserId?.ToString())
+                            .Replace("STEAMID64", steamId.ToString()));
+                }
+
+                if (target == null)
+                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(id, admin, type, reason, time, penaltyId);
+                else
+                    SimpleAdminApi?.OnPlayerPenaltiedEvent(target, admin, type, reason, time, penaltyId);
+            });
+        });
+    }
+
     /// <summary>
     /// Handles the 'ban' command, allowing admins to ban one or more valid connected players.
     /// </summary>
@@ -39,7 +151,7 @@ public partial class CS2_SimpleAdmin
             : _localizer?["sa_unknown"] ?? "Unknown";
 
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
-        var time = Helper.ParsePenaltyTime(command.GetArg(2));
+        if (!PenaltyDuration.TryRead(caller, command, out var time)) return;
 
         playersToTarget.ForEach(player =>
         {
@@ -78,48 +190,10 @@ public partial class CS2_SimpleAdmin
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
         
-        // Get player and admin information
-        var playerInfo = PlayersInfo[player.SteamID];
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
-        // Asynchronously handle banning logic
-        Task.Run(async () =>
+        if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            int? penaltyId = await BanManager.BanPlayer(playerInfo, adminInfo, reason, time);
-            await Server.NextWorldUpdateAsync(() =>
-            {
-                SimpleAdminApi?.OnPlayerPenaltiedEvent(playerInfo, adminInfo, PenaltyType.Ban, reason, time, penaltyId);
-            });
-        });
-
-        // Determine message keys and arguments based on ban time
-        var (messageKey, activityMessageKey, centerArgs, adminActivityArgs) = time == 0
-            ? ("sa_player_ban_message_perm", "sa_admin_ban_message_perm",
-                [reason, "CALLER"],
-                ["CALLER", player.PlayerName, reason])
-            : ("sa_player_ban_message_time", "sa_admin_ban_message_time",
-                new object[] { reason, time, "CALLER" },
-                new object[] { "CALLER", player.PlayerName, reason, time });
-
-        // Display center message to the player
-        Helper.DisplayCenterMessage(player, messageKey, callerName, centerArgs);
-
-        // Display admin activity message if necessary
-        if (caller == null || !SilentPlayers.Contains(caller.Slot))
-        {
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
-        }
-
-        // Schedule a kick timer
-        if (player.UserId.HasValue)
-        {
-            Helper.KickPlayer(player.UserId.Value, NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKBANADDED, Config.OtherSettings.KickTime);
-        }
-
-        // Execute ban command if necessary
-        if (UnlockedCommands)
-        {
-            Server.ExecuteCommand($"banid 1 {new SteamID(player.SteamID).SteamId3}");
+            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            return;
         }
 
         if (!silent)
@@ -129,8 +203,8 @@ public partial class CS2_SimpleAdmin
             else
                 Helper.LogCommand(caller, command);
         }
-        
-        Helper.SendDiscordPenaltyMessage(caller, player, reason, time, PenaltyType.Ban, _localizer);
+
+        QueueBanOrWarn(caller, target, target.SteamId, PenaltyType.Ban, time, reason, callerName, issueBanId: true);
     }
 
     /// <summary>
@@ -148,7 +222,6 @@ public partial class CS2_SimpleAdmin
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
         
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
         var player = Helper.GetPlayerFromSteamid64(steamid.SteamId64);
         if (player != null && player.IsValid)
         {
@@ -161,18 +234,7 @@ public partial class CS2_SimpleAdmin
         {
             if (!caller.CanTarget(steamid))
                 return;
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await BanManager.AddBanBySteamid(steamid.SteamId64, adminInfo, reason, time);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamid, adminInfo, PenaltyType.Ban, reason, time,
-                        penaltyId);
-                });
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.SteamId64.ToString(), reason, time, PenaltyType.Ban, _localizer);
+            QueueBanOrWarn(caller, null, steamid, PenaltyType.Ban, time, reason, callerName);
         }
     }
 
@@ -190,7 +252,7 @@ public partial class CS2_SimpleAdmin
         if (command.ArgCount < 2 || string.IsNullOrEmpty(command.GetArg(1))) return;
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand("Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -201,12 +263,8 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
         if (!CheckValidBan(caller, time)) return;
-
-        var adminInfo = caller != null && caller.UserId.HasValue
-            ? PlayersInfo[caller.SteamID]
-            : null;
 
         var player = Helper.GetPlayerFromSteamid64(steamid);
         if (player != null && player.IsValid)
@@ -222,26 +280,10 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(new SteamID(steamId.SteamId64)))
                 return;
             
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await BanManager.AddBanBySteamid(steamid, adminInfo, reason, time);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamId, adminInfo, PenaltyType.Ban, reason, time,
-                        penaltyId);
-                });
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.ToString(), reason, time, PenaltyType.Ban, _localizer);
-
-            command.ReplyToCommand($"Player with steamid {steamid} is not online. Ban has been added offline.");
+            QueueBanOrWarn(caller, null, steamId, PenaltyType.Ban, time, reason, callerName, issueBanId: true);
         }
 
         Helper.LogCommand(caller, command);
-
-        if (UnlockedCommands)
-            Server.ExecuteCommand($"banid 1 {steamId.SteamId3}");
     }
 
     /// <summary>
@@ -260,7 +302,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.IsValidIp(ipAddress))
         {
-            command.ReplyToCommand($"Invalid IP address.");
+            CaorenCupChat.Reply(caller, "IP 地址无效，请检查后重试。");
             return;
         }
 
@@ -270,7 +312,7 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
 
         if (!CheckValidBan(caller, time)) return;
 
@@ -292,13 +334,15 @@ public partial class CS2_SimpleAdmin
         }
         else
         {
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
+            var issuer = caller?.SteamID;
+            _ = Penalties.Enqueue(async () =>
             {
-                await BanManager.AddBanByIp(ipAddress, adminInfo, reason, time);
+                var saved = await BanManager.AddBanByIp(ipAddress, adminInfo, reason, time);
+                var refreshed = saved && CacheManager != null && await CacheManager.RefreshCacheAsync();
+                await Server.NextWorldUpdateAsync(() => ReplyToIssuer(issuer,
+                    !saved ? "IP 封禁保存失败，请检查数据库后重试。" :
+                    refreshed ? "离线 IP 封禁已保存。" : "IP 封禁已保存，但缓存刷新失败，请用 /reloadbans 重试。"));
             });
-
-            command.ReplyToCommand($"Player with ip {ipAddress} is not online. Ban has been added offline.");
         }
 
         Helper.LogCommand(caller, command);
@@ -341,7 +385,7 @@ public partial class CS2_SimpleAdmin
         var callerSteamId = caller?.SteamID.ToString() ?? _localizer?["sa_console"] ?? "Console";
         if (command.GetArg(1).Length <= 1)
         {
-            command.ReplyToCommand($"Too short pattern to search.");
+            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
@@ -352,19 +396,20 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
         Helper.LogCommand(caller, command);
-        _ = Task.Run(async () =>
+        var issuer = caller?.SteamID;
+        var byId = Helper.ValidateSteamId(pattern, out var id) && id != null;
+        if (byId) pattern = id!.SteamId64.ToString();
+        _ = Penalties.Enqueue(async () =>
         {
-            var changed = await BanManager.UnbanPlayer(pattern, callerSteamId, reason);
-            Server.NextFrame(() =>
+            var changed = await BanManager.UnbanPlayer(pattern, callerSteamId, reason, byId);
+            var refreshed = changed > 0 && CacheManager != null && await CacheManager.RefreshCacheAsync();
+            await Server.NextWorldUpdateAsync(() => ReplyToIssuer(issuer, changed switch
             {
-                if (caller is not null && !caller.IsValid) return;
-                CaorenCup.Contracts.CaorenCupChat.Reply(caller, changed switch
-                {
-                    > 0 => $"已解除 {changed} 条封禁。",
-                    0 => "未找到匹配的有效封禁。",
-                    _ => "解除封禁失败，请查看服务器日志。",
-                });
-            });
+                > 0 when !refreshed => $"已在数据库解除 {changed} 条封禁，但缓存刷新失败，请用 /reloadbans 重试。",
+                > 0 => $"已解除 {changed} 条封禁。",
+                0 => "未找到匹配的有效封禁。",
+                _ => "解除封禁失败，请查看服务器日志。",
+            }));
         });
     }
 
@@ -392,7 +437,7 @@ public partial class CS2_SimpleAdmin
             return;
         }
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
         var reason = command.ArgCount >= 3
             ? string.Join(" ", Enumerable.Range(3, command.ArgCount - 3).Select(command.GetArg)).Trim()
             : _localizer?["sa_unknown"] ?? "Unknown";
@@ -428,62 +473,10 @@ public partial class CS2_SimpleAdmin
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
 
-        // Freeze player pawn if alive
-        if (player.PawnIsAlive && CaorenCup.Contracts.AdminPlayerFreeze.Acquire(player, keepExisting: true) is { } thaw)
-            AddTimer(5.0f, thaw, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
-
-        // Get player and admin information
-        var playerInfo = PlayersInfo[player.SteamID];
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
-        // Asynchronously handle warning logic
-        Task.Run(async () =>
+        if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            int? penaltyId = await WarnManager.WarnPlayer(playerInfo, adminInfo, reason, time);
-            await Server.NextWorldUpdateAsync(() =>
-            {
-                SimpleAdminApi?.OnPlayerPenaltiedEvent(playerInfo, adminInfo, PenaltyType.Warn, reason, time,
-                    penaltyId);
-            });
-
-            // Check for warn thresholds and execute punish command if applicable
-            var totalWarns = await WarnManager.GetPlayerWarnsCount(player.SteamID);
-            if (Config.WarnThreshold.Count > 0)
-            {
-                string? punishCommand = null;
-                var lastKey = Config.WarnThreshold.Keys.Max();
-
-                if (totalWarns >= lastKey)
-                    punishCommand = Config.WarnThreshold[lastKey];
-                else if (Config.WarnThreshold.TryGetValue(totalWarns, out var value))
-                    punishCommand = value;
-
-                if (!string.IsNullOrEmpty(punishCommand))
-                {
-                    await Server.NextWorldUpdateAsync(() =>
-                    {
-                        Server.ExecuteCommand(punishCommand.Replace("USERID", playerInfo.UserId.ToString()).Replace("STEAMID64", playerInfo.SteamId?.ToString()));
-                    });
-                }
-            }
-        });
-
-        // Determine message keys and arguments based on warning time
-        var (messageKey, activityMessageKey, centerArgs, adminActivityArgs) = time == 0
-            ? ("sa_player_warn_message_perm", "sa_admin_warn_message_perm",
-                new object[] { reason, "CALLER" },
-                new object[] { "CALLER", player.PlayerName, reason })
-            : ("sa_player_warn_message_time", "sa_admin_warn_message_time",
-                [reason, time, "CALLER"],
-                ["CALLER", player.PlayerName, reason, time]);
-
-        // Display center message to the playser
-        Helper.DisplayCenterMessage(player, messageKey, callerName, centerArgs);
-
-        // Display admin activity message if necessary
-        if (caller == null || !SilentPlayers.Contains(caller.Slot))
-        {
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
+            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            return;
         }
 
         // Log the warning command
@@ -492,8 +485,7 @@ public partial class CS2_SimpleAdmin
         else
             Helper.LogCommand(caller, command);
 
-        // Send Discord notification for the warning
-        Helper.SendDiscordPenaltyMessage(caller, player, reason, time, PenaltyType.Warn, _localizer);
+        QueueBanOrWarn(caller, target, target.SteamId, PenaltyType.Warn, time, reason, callerName);
     }
     
     /// <summary>
@@ -511,8 +503,6 @@ public partial class CS2_SimpleAdmin
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
         
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
         var player = Helper.GetPlayerFromSteamid64(steamid.SteamId64);
 
         if (player != null && player.IsValid)
@@ -528,39 +518,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(steamid))
                 return;
             
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await WarnManager.AddWarnBySteamid(steamid.SteamId64, adminInfo, reason, time);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamid, adminInfo, PenaltyType.Warn, reason, time,
-                        penaltyId);
-                });
-
-                // Check for warn thresholds and execute punish command if applicable
-                var totalWarns = await WarnManager.GetPlayerWarnsCount(steamid.SteamId64);
-                if (Config.WarnThreshold.Count > 0)
-                {
-                    string? punishCommand = null;
-                    var lastKey = Config.WarnThreshold.Keys.Max();
-
-                    if (totalWarns >= lastKey)
-                        punishCommand = Config.WarnThreshold[lastKey];
-                    else if (Config.WarnThreshold.TryGetValue(totalWarns, out var value))
-                        punishCommand = value;
-
-                    if (!string.IsNullOrEmpty(punishCommand))
-                    {
-                        await Server.NextWorldUpdateAsync(() =>
-                        {
-                            Server.ExecuteCommand(punishCommand.Replace("STEAMID64", steamid.SteamId64.ToString()));
-                        });
-                    }
-                }
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.SteamId64.ToString(), reason, time, PenaltyType.Warn, _localizer);
+            QueueBanOrWarn(caller, null, steamid, PenaltyType.Warn, time, reason, callerName);
         }
     }
     
@@ -577,13 +535,30 @@ public partial class CS2_SimpleAdmin
 
         if (command.GetArg(1).Length <= 1)
         {
-            command.ReplyToCommand($"Too short pattern to search.");
+            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
         var pattern = command.GetArg(1);
-        Task.Run(async () => await WarnManager.UnwarnPlayer(pattern));
         Helper.LogCommand(caller, command);
-        command.ReplyToCommand($"Unwarned player with pattern {pattern}.");
+        var issuer = caller?.SteamID;
+        if (Helper.ValidateSteamId(pattern, out var id) && id != null)
+            pattern = id.SteamId64.ToString();
+        else
+        {
+            var matches = Helper.GetPlayerFromName(pattern);
+            if (matches.Count == 1) pattern = matches[0].SteamID.ToString();
+        }
+
+        _ = Penalties.Enqueue(async () =>
+        {
+            var changed = await WarnManager.UnwarnPlayer(pattern);
+            await Server.NextWorldUpdateAsync(() => ReplyToIssuer(issuer, changed switch
+            {
+                > 0 => "已解除最近一条有效警告。",
+                0 => "未找到有效警告，请核对玩家编号。",
+                _ => "解除警告失败，请检查数据库后重试。"
+            }));
+        });
     }
 }

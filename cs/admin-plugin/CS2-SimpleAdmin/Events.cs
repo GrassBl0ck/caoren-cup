@@ -447,6 +447,7 @@ public partial class CS2_SimpleAdmin
         //         OnGameServerSteamAPIActivated();
         // });
 
+        ResetAdminVote();
         SilentPlayers.Clear();
 
         PlayerPenaltyManager.RemoveAllPenalties();

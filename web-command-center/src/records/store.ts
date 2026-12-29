@@ -1,5 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createHash, randomUUID } from 'node:crypto';
 import { keysForMatch, type ArchiveKey } from '../identity/desktop-play';
 import { type Match, type Packet, checkPacket, fromManifest, settle, uuid, steam } from './model';
@@ -15,7 +16,17 @@ async function save(file: string, data: unknown) {
     } finally {
       await h.close();
     }
-    await fs.rename(temp, file);
+    // Mirror private-store-files' short sharing-violation retries without blocking the server.
+    const waits = [10, 25, 50];
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await fs.rename(temp, file);
+        break;
+      } catch (error) {
+        if ((error.code !== 'EPERM' && error.code !== 'EBUSY') || attempt >= waits.length) throw error;
+        await delay(waits[attempt]);
+      }
+    }
   } finally {
     await fs.rm(temp, { force: true });
   }
@@ -72,6 +83,25 @@ export function own(m: Header, keys: ArchiveKey[]) {
   const ids = keysForMatch(keys, m.id);
   return m.players.find((p) => !p.bot && ids.has(p.id));
 }
+function applyArchive(m: Match, source: Match) {
+  m.recording = source.recording;
+  m.demoExpiresAt = source.demoExpiresAt;
+  if (m.formal) {
+    // A later demo notification can be a thinner snapshot than the scoreboard.
+    if (!m.formal.length) m.formal = source.formal;
+    m.a ??= source.a;
+    m.b ??= source.b;
+    m.rules = { ...source.rules, ...m.rules };
+  } else {
+    m.formal = source.formal;
+    m.a = source.a;
+    m.b = source.b;
+    m.rules = { ...m.rules, ...source.rules };
+    m.state = 'complete';
+  }
+  if (source.mode === 'undercover') m.mode = 'undercover';
+}
+
 export class RecordStore {
   // One web process owns the directory. Only compact summaries are kept resident.
   private queue = Promise.resolve();
@@ -92,13 +122,24 @@ export class RecordStore {
   }
   get(id: string) {
     return read<Match>(this.file(id)).then((m) => {
+      if (m === undefined) return;
+      // Only ENOENT means a new match. Never let a damaged file redirect persist() to another ID.
+      if (!m || m.id !== id || !Array.isArray(m.rounds) || !Array.isArray(m.players)) throw Error('bad match');
       // Apply corrected evidence rules to older files without rewriting them on read.
-      if (m && (m.mode === 'chaos' || m.mode === 'random') && !m.legacy) return settle(m);
+      if ((m.mode === 'chaos' || m.mode === 'random') && !m.legacy) return settle(m);
       return m;
     });
   }
   private summaryFile(id: string) {
     return path.join(this.root, 'index-v1', id + '.json');
+  }
+  private async currentEntry(id: string, stamp: string) {
+    const entry = await read<Entry>(this.summaryFile(id)).catch((error) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      return undefined;
+    });
+    if (entry?.schema === 1 && entry.stamp === stamp && entry.header?.id === id &&
+        entry.digest === checksum(entry.header)) return entry;
   }
   private async writeEntry(m: Match, stamp: string) {
     const header = summarize(m);
@@ -118,7 +159,7 @@ export class RecordStore {
       throw error;
     }
   }
-  private async scanIndex(mode: 'load' | 'repair' | 'verify' | 'dry-run') {
+  private async scanIndex(mode: 'load' | 'repair' | 'verify' | 'dry-run' | 'startup') {
     const report = { total: 0, valid: 0, rebuilt: 0, stale: [] as string[], failed: [] as string[] };
     const ids = await matchIds(path.join(this.root, 'matches'));
     report.total = ids.length;
@@ -126,16 +167,8 @@ export class RecordStore {
     for (const id of ids) {
       try {
         const stamp = await sourceStamp(this.file(id));
-        const entry = await read<Entry>(this.summaryFile(id)).catch((error) => {
-          if (!(error instanceof SyntaxError)) throw error;
-          return undefined;
-        });
-        const current =
-          entry?.schema === 1 &&
-          entry.stamp === stamp &&
-          entry.header?.id === id &&
-          entry.digest === checksum(entry.header);
-        if (current && mode !== 'verify') {
+        const entry = await this.currentEntry(id, stamp);
+        if (entry && (mode === 'load' || mode === 'startup')) {
           loaded.set(id, entry.header);
           report.valid++;
           continue;
@@ -145,13 +178,13 @@ export class RecordStore {
           continue;
         }
         const match = await this.get(id);
-        if (!match || match.id !== id || !Array.isArray(match.rounds) || !Array.isArray(match.players))
-          throw Error('bad match');
-        if (current && entry.digest === checksum(summarize(match))) {
+        if (!match) throw Error('bad match');
+        if (entry && entry.digest === checksum(summarize(match))) {
+          loaded.set(id, entry.header);
           report.valid++;
           continue;
         }
-        if (mode === 'repair') {
+        if (mode === 'repair' || mode === 'startup') {
           await this.writeEntry(match, stamp);
           loaded.set(id, this.index.get(id)!);
           report.rebuilt++;
@@ -160,7 +193,7 @@ export class RecordStore {
         report.failed.push(id);
       }
     }
-    if ((mode === 'load' || mode === 'repair') && !report.failed.length && !report.stale.length)
+    if ((mode === 'load' || mode === 'repair' || mode === 'startup') && !report.failed.length && !report.stale.length)
       this.index = loaded;
     return report;
   }
@@ -170,7 +203,7 @@ export class RecordStore {
   prepare(repair = true) {
     if (!this.ready)
       this.ready = this.serial(async () => {
-        const result = await this.scanIndex(repair ? 'repair' : 'load');
+        const result = await this.scanIndex(repair ? 'startup' : 'load');
         if (result.stale.length || result.failed.length) throw Error('records_index_incomplete');
       }).catch((error) => {
         this.ready = undefined;
@@ -192,6 +225,13 @@ export class RecordStore {
       if (old && !old.legacy && (!sameMode || (old.start !== p.start && p.timeline === old.timeline)))
         throw Error('collision');
       if (old && p.timeline < old.timeline) return;
+      // An outbox crash between persisting the terminal packet and deleting the
+      // open marker can replay a synthetic abort after a confirmed settlement.
+      if (
+        old && p.timeline === old.timeline && p.end <= old.end &&
+        (old.state === 'complete' || old.state === 'surrender') && (!old.formal || old.finalRounds != null) &&
+        p.state === 'aborted' && p.partial && !p.round && p.finalRounds == null
+      ) return;
       const m: Match = old || {
         id: p.id,
         mode: p.mode,
@@ -208,6 +248,7 @@ export class RecordStore {
         Object.assign(m, {
           legacy: false,
           start: p.start,
+          end: p.end, // Manifest timestamps represent archival, not gameplay.
           mode: m.mode === 'undercover' ? m.mode : p.mode,
           version: p.version,
         });
@@ -216,6 +257,13 @@ export class RecordStore {
         if (!from) throw Error('checkpoint');
         if (m.mode === 'random') await this.pinLegacyBookmarks(m);
         m.rounds = m.rounds.filter((r) => r.number < from);
+        if (!m.rounds.length) {
+          delete m.duration;
+          if (!m.formal) {
+            delete m.a;
+            delete m.b;
+          }
+        }
         m.timeline = p.timeline;
         // An old unlocated gap can only be cleared by replaying from the start.
         if (from <= (m.sourceGapAt ?? 1)) {
@@ -229,8 +277,11 @@ export class RecordStore {
         m.start = p.start;
         m.honors = [];
         delete m.personal;
-        delete m.recording;
-        delete m.rules;
+        // Formal results can reach disk before the bridge drains its first timeline.
+        if (!m.formal) {
+          delete m.recording;
+          delete m.rules;
+        }
         m.finalRounds = undefined;
       }
       if (p.round && !m.rounds.some((r) => r.number === p.round.number)) {
@@ -244,8 +295,9 @@ export class RecordStore {
         (m.state === 'playing' || m.state === 'aborted' || p.state !== 'aborted')
       )
         m.state = p.state;
-      if (p.personal && p.state !== 'playing') m.personal = p.personal;
-      if (p.end >= m.end && p.honors) m.honors = p.honors;
+      if (p.personal && p.state !== 'playing' && (!m.personal || p.end >= m.end)) m.personal = p.personal;
+      if (p.end >= m.end && p.honors && (m.state === 'playing' || p.state !== 'playing'))
+        m.honors = p.honors;
       if (p.recording && p.end >= m.end && !m.formal && (m.state === 'playing' || p.state !== 'playing'))
         m.recording = p.recording;
       m.end = Math.max(p.end, m.end);
@@ -269,12 +321,17 @@ export class RecordStore {
       const legacy = fromManifest(raw);
       const m = await this.get(legacy.id);
       if (!m) return this.persist(legacy);
-      if (m.formal && (!legacy.recording || m.recording === 'ready' || m.recording === legacy.recording)) return;
-      m.recording = legacy.recording;
-      m.demoExpiresAt = legacy.demoExpiresAt;
-      m.rules = { ...m.rules, ...legacy.rules };
-      if (legacy.mode === 'undercover') m.mode = 'undercover';
-      Object.assign(m, { formal: legacy.formal, a: legacy.a, b: legacy.b, state: 'complete' });
+      // Both deadlines derive from archivedAt with the same retention period.
+      const staleStatus = legacy.recording !== 'ready' && legacy.demoExpiresAt < m.demoExpiresAt;
+      if (m.formal && (staleStatus || !legacy.recording || m.recording === 'ready' || m.recording === legacy.recording)) {
+        // A prior import can have committed the match but failed to publish its summary.
+        const stamp = await sourceStamp(this.file(m.id));
+        const entry = await this.currentEntry(m.id, stamp);
+        if (!entry || entry.digest !== checksum(summarize(m)))
+          await this.writeEntry(m, stamp);
+        return;
+      }
+      applyArchive(m, legacy);
       await this.persist(m);
     });
   }
@@ -317,10 +374,7 @@ export class RecordStore {
       if (action === 'retry') {
         const source = await this.readManifest(process.env.CAOREN_FORMAL_ARCHIVE_ROOT || '', id);
         if (!m) m = source;
-        else {
-          Object.assign(m, { recording: source.recording, demoExpiresAt: source.demoExpiresAt });
-          if (!m.formal) Object.assign(m, { formal: source.formal, a: source.a, b: source.b, state: 'complete' });
-        }
+        else applyArchive(m, source);
       }
       if (!m) throw Error('audit');
       if (action === 'test' || action === 'excluded' || action === 'restored') m.admin = action;
@@ -355,7 +409,7 @@ export class RecordStore {
       const m = await this.get(b.id);
       if (
         !m ||
-        m.state === 'playing' ||
+        (action === 'save' && m.state === 'playing') ||
         m.mode !== 'random' ||
         !keysForMatch(keys, b.id).has(owner) ||
         !m.players.some((p) => p.id === owner && !p.bot)

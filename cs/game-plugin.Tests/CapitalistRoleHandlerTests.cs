@@ -63,6 +63,41 @@ public sealed class CapitalistRoleHandlerTests
         Assert.Equal(1_600, player.Money);
     }
 
+    [Fact]
+    public void Kill_bonus_uses_the_engine_counter_not_unrelated_wallet_changes()
+    {
+        var player = Player("A1", "A", "capitalist", 3_600, true);
+        var observed = new CapitalistKillRewardObservation(900, 900);
+        var reward = observed.EarnedSince(1_200);
+        var bonus = new CapitalistRoleHandler().ApplyEngineRewardBonus(player, reward, EconomySource.KillReward, 16_000);
+
+        Assert.Equal(300, reward);
+        Assert.Equal(300, bonus);
+        Assert.Equal(3_900, player.Money);
+        Assert.Equal(0, observed.EarnedSince(0));
+    }
+
+    [Theory]
+    [InlineData(3_000, 0, 6_550)]
+    [InlineData(3_500, 0, 7_050)] // Refund already observed; kill money arrives later.
+    [InlineData(2_250, 0, 5_800)] // Charge purchase already observed; kill money arrives later.
+    [InlineData(3_500, 300, 6_750)] // Last wallet sync already included the kill money.
+    public void Same_frame_round_reward_does_not_double_the_pending_kill_money_again(
+        int lastObservedBalance, int lastObservedKillReward, int currentBalance)
+    {
+        var player = Player("A1", "A", "capitalist", currentBalance, true);
+        var observed = new CapitalistKillRewardObservation(0, lastObservedKillReward);
+        var handler = new CapitalistRoleHandler();
+
+        var roundBonus = handler.ApplyObservedRewardBonus(player, observed.BalanceBeforeOtherReward(lastObservedBalance, 300),
+            EconomySource.RoundReward, 16_000);
+        var killBonus = handler.ApplyEngineRewardBonus(player, observed.EarnedSince(300), EconomySource.KillReward, 16_000);
+
+        Assert.Equal(3_250, roundBonus);
+        Assert.Equal(300, killBonus);
+        Assert.Equal(currentBalance + 3_250 + 300, player.Money);
+    }
+
     [Theory]
     [InlineData(8, 0.20)]
     [InlineData(9, 0.2333333333)]

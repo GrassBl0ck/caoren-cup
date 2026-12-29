@@ -97,6 +97,7 @@ export function registerGameCodeLogin(app: express.Express, deps: { quickPlay?: 
         res.json({
             success: true,
             ...access,
+            matchId: session.matchId,
             online: pluginReady,
             pluginReady,
             joinAllowed,

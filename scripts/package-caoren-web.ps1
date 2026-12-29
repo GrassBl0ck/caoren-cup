@@ -65,8 +65,12 @@ if ($SkinImageRoot) {
         }
     } finally { $archive.Dispose() }
 }
-Assert-ReleaseTree $stage $required
-Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $stage 'LICENSE')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/AGPL-3.0-only.txt') -Destination (Join-Path $stage 'LICENSE')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $stage 'GPL-3.0-only.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'web-command-center/LICENSING.md') -Destination (Join-Path $stage 'LICENSING.md')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/Legacy-MIT.txt') -Destination (Join-Path $stage 'Legacy-MIT.txt')
+[IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), "Backend AGPL-3.0-only · Frontend GPL-3.0-only · See LICENSING.md · Corresponding source: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip")
+Assert-ReleaseTree $stage ($required + @('LICENSE', 'GPL-3.0-only.txt', 'LICENSING.md', 'Legacy-MIT.txt', 'SOURCE.md'))
 Copy-DeploymentGuide -RepoRoot $repoRoot -Stage $stage -Version $Version
 Write-ReleaseFileManifest $stage $Version @('CaorenCupWeb') @()
 $result = New-PortableReleaseZip $repoRoot $stage $zipRelative

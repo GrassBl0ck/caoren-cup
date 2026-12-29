@@ -8,8 +8,8 @@ public sealed class UnbalancedPlugin : BasePlugin
     private readonly SkillPoints _points = new();
     private UnbalancedModeProvider _provider = null!;
 
-    public override string ModuleName => "CaorenCup Unbalanced";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Unbalanced";
+    public override string ModuleVersion => "2.10.0";
 
     public override void Load(bool hotReload)
     {

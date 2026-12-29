@@ -47,7 +47,7 @@ def replace_once(before: str, after: str) -> None:
 replace_once(
     "\tResetGameState();\n});",
     "\tResetGameState();\n"
-    "\tInstance.Msg('[CaorenCup RUSH] neutral decider script loaded');\n"
+    "\tInstance.Msg('[Caotai Cup RUSH] neutral decider script loaded');\n"
     "});",
 )
 replace_once(

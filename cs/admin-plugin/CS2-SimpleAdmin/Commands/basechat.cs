@@ -1,4 +1,5 @@
-﻿using CounterStrikeSharp.API.Core;
+﻿using CaorenCup.Contracts;
+using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -30,9 +31,9 @@ public partial class CS2_SimpleAdmin
                      .Where(p => AdminManager.PlayerHasPermissions(new SteamID(p.SteamID), "@css/chat")))
         {
             if (_localizer != null)
-                player.PrintToChat(_localizer["sa_adminchat_template_admin",
-                    caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName,
-                    utf8String]);
+                CaorenCupChat.Send(CaorenCupChat.StripChatColors(_localizer["sa_adminchat_template_admin",
+                    caller == null ? _localizer["sa_console"] : caller.PlayerName,
+                    utf8String]), CaorenCupChatAudience.Group, player.PrintToChat);
         }
     }
 
@@ -54,7 +55,7 @@ public partial class CS2_SimpleAdmin
 
         foreach (var player in Helper.GetValidPlayers())
         {
-            player.PrintToChat(utf8String.ReplaceColorTags());
+            CaorenCupChat.Send(utf8String.ReplaceColorTags(), CaorenCupChatAudience.Global, player.PrintToChat);
         }
     }
 
@@ -75,9 +76,10 @@ public partial class CS2_SimpleAdmin
         Helper.LogCommand(caller, command);
         foreach (var player in Helper.GetValidPlayers())
         {
-            player.SendLocalizedMessage(_localizer,
-                "sa_adminsay_prefix",
-                utf8String.ReplaceColorTags());
+            if (_localizer == null) return;
+            using var culture = new WithTemporaryCulture(player.GetLanguage());
+            CaorenCupChat.Send(CaorenCupChat.StripChatColors(_localizer["sa_adminsay_prefix", utf8String.ReplaceColorTags()]),
+                CaorenCupChatAudience.Global, player.PrintToChat);
         }
     }
 
@@ -98,18 +100,17 @@ public partial class CS2_SimpleAdmin
 
         //Helper.LogCommand(caller, command);
 
-        var range = command.GetArg(0).Length + command.GetArg(1).Length + 2;
-        var message = command.GetCommandString[range..];
-
-        var utf8BytesString = Encoding.UTF8.GetBytes(message);
-        var utf8String = Encoding.UTF8.GetString(utf8BytesString);
-
-        playersToTarget.ForEach(player =>
+        var message = string.Join(" ", Enumerable.Range(2, command.ArgCount - 2).Select(command.GetArg)).Trim();
+        if (playersToTarget.Count == 0 || message.Length == 0)
         {
-            player.PrintToChat($"({callerName}) {utf8String}".ReplaceColorTags());
-        });
+            CaorenCupChat.Reply(caller, "请选择在线玩家并输入私信内容。");
+            return;
+        }
 
-        command.ReplyToCommand($" Private message sent!");
+        foreach (var player in playersToTarget)
+            CaorenCupChat.PrintToChat(player, $"({callerName}) {message}".ReplaceColorTags());
+
+        CaorenCupChat.Reply(caller, "私信已发送。");
     }
 
     /// <summary>

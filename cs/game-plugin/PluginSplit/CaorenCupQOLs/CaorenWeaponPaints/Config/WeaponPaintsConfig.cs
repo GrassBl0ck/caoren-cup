@@ -25,7 +25,7 @@ public sealed class CaorenWeaponPaintsConfig : BasePluginConfig
     public string AdminPermission { get; set; } = "@css/root";
     public int InputTimeoutSeconds { get; set; } = 60;
     public int RefreshCooldownSeconds { get; set; } = 3;
-    public string Prefix { get; set; } = "[草人杯皮肤]";
+    public string Prefix { get; set; } = "[草台杯皮肤]";
     [JsonIgnore]
     internal WeaponPaintsFeatureConfig Additional { get; } = new();
 }

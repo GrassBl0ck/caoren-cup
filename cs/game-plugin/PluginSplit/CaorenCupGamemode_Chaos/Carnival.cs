@@ -201,7 +201,8 @@ public sealed partial class ChaosPlugin
             bool score = CanCredit;
             Relay(e);
             if (_context is { Playing: true } running && _festival?.Recalling != true && (score || running.Carnival))
-                running.Evidence.Kill(p, e, running.Scripted || _festival?.SpecialHit == true, _festival?.Dark == true);
+                running.Evidence.Kill(p, e, running.Scripted || _festival?.SpecialHit == true, _festival?.Dark == true,
+                    !running.Scripted && _festival?.DirectRam(e.Attacker, p) == true);
             if (score && _context is { } round)
             {
                 round.Honor.Death(p, e.Attacker, e.Assister);

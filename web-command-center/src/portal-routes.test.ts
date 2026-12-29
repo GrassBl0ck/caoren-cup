@@ -185,6 +185,44 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     assert.match(fallback, /id="web-entry"/);
 });
 
+test('empty downloads stay unavailable until the files are restored', async t => {
+    const folder = await mkdtemp(path.join(os.tmpdir(), 'caotai-empty-'));
+    t.after(() => rm(folder, { recursive: true, force: true }));
+    const installerPath = path.join(folder, 'fixture.msi');
+    const incrementalUpdatePath = path.join(folder, 'fixture.exe');
+    const app = express();
+    registerBoardPages(app, {
+        service: {} as any, sessions: {} as any, pagesDirectory: path.resolve(__dirname, '..', 'pages'),
+        installerPath, incrementalUpdatePath,
+    });
+    const server = app.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => new Promise<void>(resolve => server.close(() => resolve())));
+    const base = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const get = (url: string) => fetch(base + url, { redirect: 'manual' });
+    const setup = '/downloads/caotai-cup-setup.msi';
+    const update = '/downloads/caotai-cup-update.exe';
+    await Promise.all([writeFile(installerPath, ''), writeFile(incrementalUpdatePath, '')]);
+    const info = await (await get('/api/public/desktop-installer')).json();
+    assert.deepEqual(info, { version: null, downloadAvailable: false, incrementalAvailable: false });
+    assert.doesNotMatch(await (await get('/')).text(), /href="\/downloads\/|href="\/desktop-update"/);
+    assert.equal((await get(setup)).status, 404);
+    assert.equal((await get(update)).status, 404);
+    await rm(installerPath);
+    const missing = await get('/desktop-update');
+    assert.match(missing.headers.get('content-type') || '', /^text\/html/);
+    const retry = await missing.text();
+    assert.match(retry, /稍后刷新重试/);
+    assert.match(retry, /href="\/desktop-update"/);
+    assert.doesNotMatch(retry, /href="\/downloads\/|\{\{/);
+    await writeFile(installerPath, 'installer');
+    assert.match(await (await get('/desktop-update')).text(), /caotai-cup-setup\.msi/);
+    assert.equal(await (await get(setup)).text(), 'installer');
+    await writeFile(incrementalUpdatePath, 'update');
+    assert.equal(await (await get(update)).text(), 'update');
+    assert.match(await (await get('/desktop-update')).text(), /caotai-cup-update\.exe/);
+});
+
 test('configured installer mirrors are linked directly while an invalid mirror leaves downloads local', async (t) => {
     const folder = await mkdtemp(path.join(os.tmpdir(), 'caotai-mirror-'));
     const installerPath = path.join(folder, 'fixture.msi');
@@ -212,6 +250,15 @@ test('configured installer mirrors are linked directly while an invalid mirror l
     assert.match(page, /href="\/downloads\/caotai-cup-update\.exe"/);
     assert.match(page, /草台杯客户端更新 · v2\.8\.2/);
     assert.doesNotMatch(page, /需要更新|\{\{/);
+    await rm(installerPath);
+    const mirrored = await (await get('/')).text();
+    assert.match(mirrored, /https:\/\/files\.example\.org\/caotai\/2\.8\.2\/setup\.msi/);
+    assert.doesNotMatch(mirrored, /暂不可用|\{\{|MiB/);
+    const metadata = await (await get('/api/public/desktop-installer')).json();
+    assert.equal(metadata.downloadAvailable, true);
+    assert.equal(metadata.version, '2.8.2');
+    await rm(incrementalUpdatePath);
+    assert.match(await (await get('/desktop-update')).text(), /https:\/\/files\.example\.org\/caotai\/2\.8\.2\/setup\.msi/);
 });
 
 test('minimum client version blocks old desktop requests but keeps browser access and the small installer', async (t) => {

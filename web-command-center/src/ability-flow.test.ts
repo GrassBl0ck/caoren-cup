@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { afterEach, test } from 'node:test';
-import { playerTurnKey } from './player-utils';
+import { playerTurnKey, sanitizeGameStateForViewer } from './player-utils';
+import { formalServerLifecycle } from './formal-server-lifecycle';
 import { getAbilityCatalog } from './ability-catalog';
+import { configuredAbilityRolePool, readConfiguredAbilityRoleIds } from './ability-role-pool';
 import { confirmAbilityBan, confirmAbilityChoice, updateAbilityChoice } from './ability-draft-service';
 import * as flow from './game-flow-manager';
 import { clearAllFlowTimers, getAbilityDraftTimer } from './game-timers';
@@ -105,7 +107,7 @@ test('a vote from a previous map turn cannot affect the next turn on the same se
 
 const validAbilityConfigPayload = {
     abilityModeEnabled: true,
-    abilityBanCountPerTeam: 4,
+    abilityBanCountPerTeam: 1,
     abilityBanSeconds: 45,
     abilityDraftBatchSeconds: 30,
 };
@@ -216,7 +218,7 @@ test('只有管理员可通过专用动作在 Lobby 更新四项异能配置，�
     });
 
     assert.equal(session.matchOptions.abilityModeEnabled, true);
-    assert.equal(session.matchOptions.abilityBanCountPerTeam, 4);
+    assert.equal(session.matchOptions.abilityBanCountPerTeam, 1);
     assert.equal(session.matchOptions.abilityBanSeconds, 45);
     assert.equal(session.matchOptions.abilityDraftBatchSeconds, 30);
     assert.equal(session.matchOptions.undercoverModeEnabled, true);
@@ -348,10 +350,10 @@ test('保存后玩家加入导致上限下降时，实际 ADVANCE_PHASE 入口�
     await socket.trigger(WsEvents.ADMIN_ACTION, {
         playerId: actorId,
         action: 'SET_ABILITY_MODE_CONFIG',
-        payload: { ...validAbilityConfigPayload, abilityBanCountPerTeam: 4 },
+        payload: { ...validAbilityConfigPayload, abilityBanCountPerTeam: 1 },
     });
     assert.equal(session.phase, GamePhase.Lobby);
-    assert.equal(session.matchOptions.abilityBanCountPerTeam, 4);
+    assert.equal(session.matchOptions.abilityBanCountPerTeam, 1);
 
     await socket.trigger(WsEvents.ADMIN_ACTION, {
         playerId: actorId,
@@ -421,7 +423,7 @@ test('SidePick 进入 BP 前按实际 A/B 有序名单重算上限，超限时�
     assert.match(notifications.at(-1) ?? '', /当前最多可 Ban 3 个/);
 });
 
-test('finishSideVote 门禁失败不消费选边状态，修正配置后可用原投票重试进入 AbilityBan', () => {
+test('finishSideVote 门禁失败不消费选边状态，明确设成 Ban0 后可用原投票重试进入选角', () => {
     const notifications: string[] = [];
     const session = createSidePickSession({ abilityModeEnabled: true, abilityBanCountPerTeam: 4 });
     session.players.a4 = {
@@ -452,13 +454,13 @@ test('finishSideVote 门禁失败不消费选边状态，修正配置后可用�
     assert.equal(session.timerPhase, GamePhase.SidePick);
     assert.match(notifications.at(-1) ?? '', /当前最多可 Ban 3 个/);
 
-    session.matchOptions.abilityBanCountPerTeam = 3;
+    session.matchOptions.abilityBanCountPerTeam = 0;
     flow.finishSideVote('manual');
 
-    assert.equal(session.phase, abilityBanPhase);
+    assert.equal(session.phase, abilityDraftPhase);
     assert.equal(session.sideVote, undefined);
     assert.equal(session.selectedSide, 'T');
-    assert.equal(session.abilityBanState?.banCountPerTeam, 3);
+    assert.equal(session.abilityBanState, undefined);
 });
 
 test('Lobby 管理区显示异能配置与最新安全上限，保存按钮使用专用 ADMIN_ACTION', () => {
@@ -685,4 +687,78 @@ test('管理员不能从未完成的 BP 阶段直接跳到 PreGameSetup', () => 
     assert.equal(canTransition(abilityDraftPhase, GamePhase.PreGameSetup), true);
     flow.advancePhase(abilityDraftPhase, GamePhase.PreGameSetup);
     assert.equal(getSession().phase, abilityDraftPhase);
+});
+
+test('正式异能局在选边后立即请求开服，禁选不等待启动完成', async (t) => {
+    let resolveLaunch!: () => void;
+    const launch = new Promise<void>(resolve => { resolveLaunch = resolve; });
+    const calls: GamePhase[] = [];
+    t.mock.method(formalServerLifecycle, 'isAvailableFor', () => true);
+    t.mock.method(formalServerLifecycle, 'open', (session: GameSession) => {
+        calls.push(session.phase);
+        return launch;
+    });
+    for (const counts of [1, 0]) {
+        const session = createSidePickSession({ abilityModeEnabled: true, abilityBanCountPerTeam: counts });
+        session.matchOptions.gameModeId = 'ability';
+        session.matchOptions.matchRuntimeEnabled = true;
+        session.selectedMap = 'Mirage';
+        session.selectedSide = null;
+        session.sideVote = { team: 'A', votes: { a1: 'CT' }, timeoutAt: 100 };
+        flow.finishSideVote('manual');
+        assert.equal(getSession().phase, counts ? GamePhase.AbilityBan : GamePhase.AbilityDraft);
+        assert.ok(getSession().timerEndAt);
+    }
+    resolveLaunch();
+    assert.deepEqual(calls, [GamePhase.AbilityBan, GamePhase.AbilityDraft]);
+});
+
+test('暗禁服务器投影：裁判见确认进度，双方只能看本队意见，旁观者两边都看不到', () => {
+    const session = createSidePickSession({ abilityModeEnabled: true });
+    session.players.admin = { playerId: 'admin', name: '裁判', role: 'Admin', isReady: false };
+    session.players.watcher = { playerId: 'watcher', name: '观众', role: 'Spectator', isReady: false };
+    advancePastSidePick();
+    session.abilityBanState!.selections = { a1: ['medic'], b1: ['tank'] };
+    session.abilityBanState!.confirmedPlayerIds = ['a1'];
+    const view = (viewerId: string) => sanitizeGameStateForViewer(session, viewerId).abilityBanState;
+    assert.deepEqual(view('admin').selections, {});
+    assert.deepEqual(view('admin').confirmedPlayerIds, ['a1']);
+    assert.deepEqual(view('a2').selections, { a1: ['medic'] });
+    assert.deepEqual(view('b2').selections, { b1: ['tank'] });
+    assert.deepEqual(view('b2').confirmedPlayerIds, []);
+    assert.deepEqual(view('watcher').selections, {});
+    assert.deepEqual(view('watcher').confirmedPlayerIds, []);
+    session.abilityBanState!.confirmedPlayerIds = ['a1', 'b1'];
+    assert.deepEqual(view('admin').selections, {});
+    assert.deepEqual(view('admin').confirmedPlayerIds, ['a1', 'b1']);
+    flow.pollAbilityFlowTimeouts(session.abilityBanState!.timeoutAt + 1);
+    const revealed = sanitizeGameStateForViewer(session, 'admin');
+    assert.equal(revealed.abilityBanState, undefined);
+    assert.deepEqual(new Set(revealed.abilityDraftState.bannedAbilityIds), new Set(['medic', 'tank']));
+});
+
+test('管理员手动缩减到六个职业时仍拦截无法完成的禁选，不替管理员改配置', t => {
+    const original = configuredAbilityRolePool.ids;
+    t.after(() => { configuredAbilityRolePool.ids = original; });
+    configuredAbilityRolePool.ids = readConfiguredAbilityRoleIds({
+        assassinEnabled: false, istaruEnabled: false, glassCannonEnabled: false, utilitySpecialistEnabled: false,
+        skyCourierEnabled: false, snowGolemEnabled: false, witchEnabled: false,
+    });
+    const notifications: string[] = [];
+    flow.injectNotify(message => notifications.push(message));
+    for (const [players, bans, expected] of [[10, 1, /当前最多可 Ban 0 个/], [14, 0, /即使不 Ban 也无法/]] as const) {
+        const { session } = createAbilityConfigSocketContext({ participantCount: players });
+        for (let index = 1; index <= players; index++) {
+            const participant = session.players['p' + index];
+            participant.steamId = String(76561198000000000n + BigInt(index));
+            participant.lobbyReady = 'self';
+        }
+        session.matchOptions.abilityModeEnabled = true;
+        session.matchOptions.abilityBanCountPerTeam = bans;
+        assert.equal(flow.advancePhase(GamePhase.Lobby, GamePhase.CaptainSelection), false);
+        assert.equal(session.phase, GamePhase.Lobby);
+        assert.equal(session.matchOptions.abilityBanCountPerTeam, bans);
+        assert.match(notifications.at(-1) ?? '', expected);
+        assert.equal(sanitizeGameStateForViewer(session, 'admin').abilityCatalog.length, 6);
+    }
 });

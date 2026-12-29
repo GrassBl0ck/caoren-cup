@@ -8,7 +8,7 @@ import { resolveSkinActor } from './permissions';
 import { validateWeaponUpdate } from './validation';
 import { WeaponPaintsService } from './service';
 import type { LoadoutRepository, SkinAuditEntry } from './repository';
-import { createWeaponPaintsConnectionOptions, WEAPONPAINTS_WEB_SCHEMA_SQL, WEAPONPAINTS_RESET_SQL } from './mysql-repository';
+import { MySqlLoadoutRepository, createWeaponPaintsConnectionOptions, WEAPONPAINTS_WEB_SCHEMA_SQL, WEAPONPAINTS_RESET_SQL } from './mysql-repository';
 import { executeWeaponPaintsAction } from './socket-api';
 import { resolveWeaponPaintsDataRoot } from './runtime';
 import { parseSelectedPaints } from './http-routes';
@@ -318,4 +318,76 @@ test('Socket 操作以服务器认证身份为准，不接受前端冒充玩家'
         executeWeaponPaintsAction(service, undefined, verifiedSteamIds, { action: 'load' }),
         /登录/,
     );
+});
+
+test('刀型与涂装同一次提交：保存失败全回滚，重试后才刷新一次，旧请求仍支持只改涂装', async () => {
+    const catalog = await WeaponPaintsCatalog.load(dataRoot);
+    const [first, other] = catalog.searchGroups('skin', '', { kind: 'knife' }).groups;
+    assert.ok(first.weaponKey && other.weaponKey);
+    const player = { identityId: 'test-guest', steamId: '76561198000000099' };
+    const weapon = { team: 3, weaponDefIndex: first.defIndex, knifeKey: first.weaponKey, paintId: 0 };
+    const committed: { table: string; args: unknown[] }[][] = [];
+    const pending: { table: string; args: unknown[] }[] = [];
+    let failure = 'player_cosmetics';
+    let rollbacks = 0;
+    const connection = {
+        async beginTransaction() { assert.equal(pending.length, 0); },
+        async query(sql: string) {
+            if (sql.includes('skin_group_active')) return [[{ group_id: '0123456789abcdef', revision: 3 }]];
+            assert.match(sql, /skin_group_weapon_loadouts/);
+            return [[{ stattrak_count: 12 }]];
+        },
+        async execute(sql: string, args: unknown[]) {
+            const table = /INTO\s+`(\w+)`/.exec(sql)?.[1] || '';
+            if (table === failure) throw new Error('模拟写入中断');
+            pending.push({ table, args });
+        },
+        async commit() { committed.push(pending.splice(0)); },
+        async rollback() { rollbacks++; pending.length = 0; },
+        release() {},
+    };
+    const repository: LoadoutRepository = Object.assign(Object.create(MySqlLoadoutRepository.prototype), {
+        pool: { getConnection: async () => connection },
+    });
+    const refreshes: string[] = [];
+    const service = new WeaponPaintsService(catalog, repository, command => refreshes.push(command));
+    const save = (changes = {}) => executeWeaponPaintsAction(service, player, new Set(), {
+        action: 'saveWeapon', weapon: { ...weapon, ...changes },
+    });
+
+    await assert.rejects(save({ knifeKey: other.weaponKey }), /刀型/);
+    await assert.rejects(save({ weaponDefIndex: 16 }), /刀型/);
+    assert.equal(rollbacks, 0);
+    for (failure of ['player_cosmetics', 'weapon_stickers', 'web_audit_log']) {
+        await assert.rejects(save(), /模拟写入中断/);
+        assert.equal(committed.length, 0);
+        assert.equal(refreshes.length, 0);
+    }
+    assert.equal(rollbacks, 3);
+    failure = 'none';
+    await save();
+    assert.equal(committed.length, 1);
+    assert.deepEqual(committed[0].find(row => row.table === 'player_cosmetics')?.args,
+        [player.steamId, 3, 'Knife', weapon.knifeKey]);
+    assert.equal(committed[0].filter(row => row.table === 'weapon_loadouts').length, 1);
+    assert.equal(committed[0].filter(row => row.table === 'weapon_stickers').length, 5);
+    const audits = committed[0].filter(row => row.table === 'web_audit_log');
+    assert.deepEqual(audits.map(row => row.args[3]).sort(), ['save_cosmetic', 'save_weapon']);
+    assert.deepEqual(refreshes, ['wp_refresh ' + player.steamId + ' safe']);
+    await save({ knifeKey: undefined });
+    assert.equal(committed[1].some(row => row.table === 'player_cosmetics'), false);
+
+    const actor = resolveSkinActor(player, undefined, new Set());
+    const group = { id: '0123456789abcdef', version: 3 };
+    const scopedSave = (version: number, count: number) =>
+        service.saveWeapon(actor, weapon, { identityId: player.identityId, active: { ...group, version } },
+            [player.steamId, player.steamId], count);
+    await assert.rejects(scopedSave(2, 12), /启用组已变化/);
+    await assert.rejects(scopedSave(3, 9), /计数已变化/);
+    assert.equal(committed.length, 2);
+    assert.equal(refreshes.length, 2);
+    await scopedSave(3, 12);
+    assert.equal(refreshes.length, 3);
+    assert.equal(committed[2].find(row => row.table === 'skin_group_player_cosmetics')?.args[0], group.id);
+    assert.equal(committed[2].find(row => row.table === 'skin_group_weapon_loadouts')?.args[0], group.id);
 });

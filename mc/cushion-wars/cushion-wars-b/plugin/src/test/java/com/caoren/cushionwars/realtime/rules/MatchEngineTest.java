@@ -16,11 +16,27 @@ public final class MatchEngineTest {
         batchOrdering();
         deadlineAndOutcome();
         spawnAndLifecycle();
+        waitingSideChanges();
         shootingAndHealing();
         System.out.println("MatchEngineTest: PASS " + passed + " / FAIL " + failed);
         if (failed > 0) {
             System.exit(1);
         }
+    }
+
+    private static void waitingSideChanges() {
+        MatchEngine e = new MatchEngine(1);
+        check("选择阵营并占位", e.selectSide("p", "玩家", Side.RED).ok() && e.selectSpawn("p", 1).ok());
+        check("原队重复操作不丢位置", !e.selectSide("p", "玩家", Side.RED).ok() && e.spawnIndex("p") == 1);
+        e.selectSide("q", "队友", Side.BLUE);
+        check("满队拒绝后仍保留原占位", !e.selectSide("p", "玩家", Side.BLUE).ok()
+                && e.player("p").side() == Side.RED && e.spawnIndex("p") == 1);
+        e.leave("q");
+        check("确认换队后释放占位", e.selectSide("p", "玩家", Side.BLUE).ok()
+                && e.player("p").side() == Side.BLUE && e.spawnIndex("p") == 0);
+        check("原队位置可供他人选择", e.selectSide("q", "队友", Side.RED).ok() && e.selectSpawn("q", 1).ok());
+        check("锁定名单后不能换队", e.startPreparation(new Random(0)).ok()
+                && !e.selectSide("p", "玩家", Side.RED).ok() && e.player("p").side() == Side.BLUE);
     }
 
     private static void placementAndSwitch() {

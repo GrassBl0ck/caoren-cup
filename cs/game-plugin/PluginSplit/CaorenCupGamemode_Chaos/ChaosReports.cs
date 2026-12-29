@@ -40,9 +40,7 @@ public sealed partial class ChaosPlugin
             round.Elapsed = context.Time;
             var hidden = round.Secrets(winner);
             var moments = hidden.Concat(ChaosBroadcast.Build(round, winner)).ToArray();
-            var lines = round.Players.Values.Select(player => new MatchLine(player.Id, player.Name,
-                ChaosAwards.Logical(player.Team, context.Swapped), player.Kills, player.Deaths,
-                player.Assists, player.Damage, player.Detail(round.Win))).ToArray();
+            var lines = round.Players.Values.Select(player => player.Report(round.Game, round.Win, context.Swapped)).ToArray();
             if (_rotation.LastRound == 1 || _newGroup && !_swapReveal) _journalGroup = _rotation.LastRound;
             var report = new RoundReport(_rotation.LastRound, winner, $"F{round.Game:00}", context.Pick.Game.Name,
                 round.Objective, starId, star == null ? "" : context.Honor.Reason(star), lines, moments)

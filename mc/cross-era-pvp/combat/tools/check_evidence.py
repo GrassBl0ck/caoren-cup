@@ -1,4 +1,5 @@
-"""[草人杯] MIT. Read-only local evidence checks, never combat calculations or acceptance."""
+"""[草台杯] SPDX-License-Identifier: AGPL-3.0-only
+ Read-only local evidence checks, never combat calculations or acceptance."""
 import argparse
 from datetime import datetime, timezone
 import hashlib
@@ -468,7 +469,7 @@ class Checker:
                 self.issue("DRAIN_REUSED", where, "同一排空行不能证明两个不同启动会话。")
             used_lines.add(line_key)
             line = lines[line_no - 1] if line_no <= len(lines) else ""
-            match = re.search(r"\[草人杯\] 日志收尾完成：\{([^{}]*)\}\s*$", line)
+            match = re.search(r"\[草[台人]杯\] 日志收尾完成：\{([^{}]*)\}\s*$", line)
             if not match:
                 self.issue("DRAIN_MISSING", where, "指定行不是本插件的最终收尾完成计数。")
                 continue
@@ -635,7 +636,7 @@ class Checker:
             self.issue("INPUT_CHANGED", "inputs", "检查期间原始输入变化，请保留稳定副本后重试。")
         status = "FORMAT_ERROR" if "ERROR" in self.severities else "INCOMPLETE" if "MISSING" in self.severities else "COMPLETE"
         labels = {"FORMAT_ERROR": "格式错误", "INCOMPLETE": "证据不完整", "COMPLETE": "证据结构完整"}
-        return dict(schemaVersion=1, tool="cross-era-evidence-checker", label="[草人杯] " + labels[status],
+        return dict(schemaVersion=1, tool="cross-era-evidence-checker", label="[草台杯] " + labels[status],
                     checkedUtc=datetime.now(timezone.utc).isoformat(), integrityStatus=status,
                     scope="SELECTED_CASES_STRUCTURE_ONLY", gameplayVerdict="NOT_EVALUATED",
                     userAcceptance="PENDING", captureAuthenticity="NOT_VERIFIED",
@@ -655,14 +656,14 @@ def check_evidence(manifest_path: Path) -> dict:
 
 class CliParser(argparse.ArgumentParser):
     def error(self, message):
-        self.exit(2, "[草人杯] 参数/输出错误：" + message + "\n")
+        self.exit(2, "[草台杯] 参数/输出错误：" + message + "\n")
 
 
 def main(argv=None):
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = CliParser(description="[草人杯] 离线证据结构核对；不判战斗还原，不改输入。")
+    parser = CliParser(description="[草台杯] 离线证据结构核对；不判战斗还原，不改输入。")
     parser.add_argument("--manifest", type=Path, required=True, help="私有runtime内的JSON清单")
     parser.add_argument("--output", type=Path, help="可选：清单目录内尚不存在的JSON报告；默认输出到终端")
     args = parser.parse_args(argv)

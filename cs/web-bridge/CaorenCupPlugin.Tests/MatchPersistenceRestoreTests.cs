@@ -58,6 +58,28 @@ public sealed class MatchPersistenceRestoreTests
         Assert.Null(mismatched);
     }
 
+    [Theory]
+    [InlineData("{broken")]
+    [InlineData("{\"schemaVersion\":1}")]
+    public async Task Restart_after_two_damaged_writes_keeps_last_good_backup(string damage)
+    {
+        using var temp = new TemporaryDirectory();
+        var path = Path.Combine(temp.Path, "match-state.json");
+        var store = new MatchStateStore(path);
+        var identity = new MatchStateIdentity("match-restore", 5, 1);
+        await store.SaveAsync(StateFile(teamAName: "原始"));
+        await store.SaveAsync(StateFile(teamAName: "更新"));
+        for (var i = 0; i < 2; i++)
+        {
+            await File.WriteAllTextAsync(path, damage);
+            store = new MatchStateStore(path);
+            Assert.Equal("原始", (await store.LoadAsync(identity))?.TeamAName);
+            await store.SaveAsync(StateFile(teamAName: "重试"));
+        }
+        Assert.Equal("重试", (await new MatchStateStore(path).LoadAsync(identity))?.TeamAName);
+        Assert.Empty(Directory.GetFiles(temp.Path, "*.tmp"));
+    }
+
     [Fact]
     public void Stop_requires_both_captains_within_sixty_seconds()
     {

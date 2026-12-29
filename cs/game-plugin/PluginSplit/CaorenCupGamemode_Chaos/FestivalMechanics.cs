@@ -271,6 +271,7 @@ public sealed partial class ChaosPlugin
                             Stroke(pos + Vec.UnitZ * 6, pos + Vec.UnitZ * 62, System.Drawing.Color.SkyBlue, 12, now + .2);
                             pawn.Teleport(landing, null, new Vec(past.Velocity.X, past.Velocity.Y, 0));
                             m.History.Clear();
+                            Credits.Evidence.Add(p, "rewinds");
                         }
                     }
                 }
@@ -310,7 +311,15 @@ public sealed partial class ChaosPlugin
                         prints.Remove(hit);
                         m.Bounce = now + .5;
                         m.JumpAt = double.NegativeInfinity;
-                        if (hit.Team != p.TeamNum) Credits.Evidence.Add(p, "controlled");
+                        if (hit.Team == p.TeamNum) Credits.Evidence.Add(p, "boost");
+                        else
+                        {
+                            Credits.Evidence.Add(p, "controlled");
+                            Credits.Evidence.Add(p, "trapped");
+                            if (new CHandle<CCSPlayerController>(hit.Owner).Value is { IsValid: true } owner &&
+                                owner.TeamNum == hit.Team)
+                                Credits.Evidence.Add(owner, "trap");
+                        }
                         Notice(p, hit.Team == p.TeamNum ? "借力成功 ↑" : "踩中敌方脚印 ↑", .7);
                         Ring(hit.Point + Vec.UnitZ * 2, 14, System.Drawing.Color.Cyan, .16);
                     }

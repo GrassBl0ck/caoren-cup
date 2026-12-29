@@ -7,6 +7,22 @@ namespace CaorenCupPlugin.Tests;
 
 public sealed class HistoryExtensionTests
 {
+    [Fact]
+    public void Chaos_metrics_keep_bridge_evidence_without_mutating_either_source()
+    {
+        var common = new Dictionary<string, long> { ["changedSide"] = 1, ["cashSpent"] = 500, ["mvp"] = 1 };
+        var specific = new Dictionary<string, long> { ["chaosBlindKills"] = 2, ["changedSide"] = 0 };
+        var result = Bridge.ProjectMetrics("chaos", common, specific);
+        Assert.Equal(2, result["chaosBlindKills"]);
+        Assert.Equal(1, result["changedSide"]);
+        Assert.Equal(500, result["cashSpent"]);
+        Assert.Equal(1, result["mvp"]);
+        Assert.Equal(3, common.Count);
+        Assert.Equal(2, specific.Count);
+        Assert.Same(common, Bridge.ProjectMetrics("chaos", common, null));
+        Assert.Same(specific, Bridge.ProjectMetrics("random", common, specific));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

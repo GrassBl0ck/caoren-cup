@@ -106,7 +106,7 @@ public class KillHealFeature : ICaorenFeature
 
         // 排除自杀和队友伤害
         if (attacker == victim) return HookResult.Continue;
-        if (attacker.TeamNum == victim.TeamNum) return HookResult.Continue;
+        if (victim.TeamNum is not (2 or 3) || attacker.TeamNum == victim.TeamNum) return HookResult.Continue;
 
         if (!IsEligible(attacker)) return HookResult.Continue;
 
@@ -122,7 +122,7 @@ public class KillHealFeature : ICaorenFeature
 
     internal static bool MatchesTarget(int mode, int team) => mode switch
     {
-        0 => true,
+        0 => team is (int)CsTeam.Terrorist or (int)CsTeam.CounterTerrorist,
         1 => team == (int)CsTeam.Terrorist,
         2 => team == (int)CsTeam.CounterTerrorist,
         _ => false
@@ -141,7 +141,7 @@ public class KillHealFeature : ICaorenFeature
             // 回血逻辑：/hpcap 开启后由全局上限接管；未开启时默认 100。
             int effectiveMax = CaorenCupUtils.GetHpCapMax(_plugin, 100);
             if (currentHp >= effectiveMax) return; // 已经满血或超血，不回
-            newHp = Math.Min(currentHp + _settings.HealAmount, effectiveMax);
+            newHp = (int)Math.Min((long)currentHp + _settings.HealAmount, effectiveMax);
         }
         else if (_settings.HealAmount < 0)
         {
@@ -153,14 +153,14 @@ public class KillHealFeature : ICaorenFeature
 
         if (newHp != currentHp)
         {
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
+            if (!CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp)) return;
             newHp = pawn.Health;
 
             if (_settings.ShowMessage)
             {
                 string sign = _settings.HealAmount > 0 ? "+" : "";
                 string color = _settings.HealAmount > 0 ? "\u0004" : "\u0002"; // 回血绿，扣血红
-                CaorenCupUtils.PrintToChat(player, $"击杀结算: {color}{sign}{_settings.HealAmount} HP \u0001(当前: {newHp})");
+                CaorenCupUtils.PrintToChat(player, $"击杀结算: {color}{sign}{newHp - currentHp} HP \u0001(当前: {newHp})");
             }
         }
     }
@@ -185,7 +185,7 @@ public class KillHealFeature : ICaorenFeature
         string t = GetModeString(_settings.TargetMode);
         string action = _settings.HealAmount > 0 ? "恢复" : "损失";
         string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"血量控制在 {_plugin.Config.HpCap.Min}~{_plugin.Config.HpCap.Max} 之间" : "默认控制在 1~100 之间";
-        return $"[击杀变更] {t}击杀敌人后将{action} {Math.Abs(_settings.HealAmount)}HP ({cap})";
+        return $"[击杀变更] {t}击杀敌人后将{action} {Math.Abs((long)_settings.HealAmount)}HP ({cap})";
     }
 
     public string GetFeatureDescription()

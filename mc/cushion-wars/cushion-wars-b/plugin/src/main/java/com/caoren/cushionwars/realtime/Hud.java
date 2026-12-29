@@ -5,10 +5,16 @@ import com.caoren.cushionwars.realtime.rules.PlayerState;
 import com.caoren.cushionwars.realtime.rules.Side;
 import com.caoren.cushionwars.realtime.rules.Timeline;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.NamedTextColor;
+import io.papermc.paper.scoreboard.numbers.NumberFormat;
+import net.kyori.adventure.bossbar.BossBar;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.text.object.ObjectContents;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -16,6 +22,8 @@ import org.bukkit.scoreboard.Criteria;
 import org.bukkit.scoreboard.DisplaySlot;
 import org.bukkit.scoreboard.Objective;
 import org.bukkit.scoreboard.Scoreboard;
+
+import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 /**
  * 独立计分板与准星血量。己方每名队员的生命、普通 AP、临时 AP、激活机会和比赛库存全部保留；
@@ -26,7 +34,20 @@ public class Hud {
     private final CushionWarsRealtimePlugin plugin;
     private final Map<UUID, Scoreboard> boards = new HashMap<>();
     private final DisplayLease<Scoreboard> display = new DisplayLease<>();
-    private final Map<UUID, String> lastActionBar = new HashMap<>();
+    private final Set<UUID> showingHealth = new HashSet<>();
+    private final BossBar match = BossBar.bossBar(Component.empty(), 1, BossBar.Color.YELLOW,
+            BossBar.Overlay.PROGRESS);
+    private static final Component CLOCK = icon("clock_00");
+    private static final Component RED_SEAT = icon("red_cushion");
+    private static final Component BLUE_SEAT = icon("blue_cushion");
+    private static final Component DOOR = icon("oak_door");
+    private static final Component HEAL = icon("potion");
+    private static final Component SPLASH = icon("splash_potion");
+    private static final Component ARROW = icon("arrow");
+
+    private static Component icon(String name) {
+        return Component.object(ObjectContents.sprite(Key.key("minecraft:items"), Key.key("minecraft:item/" + name)));
+    }
 
     public Hud(CushionWarsRealtimePlugin plugin) {
         this.plugin = plugin;
@@ -36,8 +57,10 @@ public class Hud {
         boards.computeIfAbsent(player.getUniqueId(), id -> {
             Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
             Objective objective = board.registerNewObjective(OBJECTIVE, Criteria.DUMMY,
-                    Component.text(Messages.PREFIX + "坐垫战争 · 即时制", NamedTextColor.GOLD));
+                    Component.text("坐垫战争（即时制）", GOLD));
+            objective.numberFormat(NumberFormat.blank());
             objective.setDisplaySlot(DisplaySlot.SIDEBAR);
+            player.showBossBar(match);
             return board;
         });
         if (player.getScoreboard() != boards.get(player.getUniqueId())) {
@@ -48,7 +71,8 @@ public class Hud {
 
     public void clear(Player player) {
         if (boards.remove(player.getUniqueId()) == null) return;
-        lastActionBar.remove(player.getUniqueId());
+        showingHealth.remove(player.getUniqueId());
+        player.hideBossBar(match);
         display.release(player.getUniqueId(), player.getScoreboard(), player::setScoreboard);
         player.sendActionBar(Component.empty());
     }
@@ -60,11 +84,18 @@ public class Hud {
             }
         }
         boards.clear();
-        lastActionBar.clear();
+        showingHealth.clear();
     }
 
     /** 每 10 tick 刷新一次；只读取已提交的规则状态。 */
     public void update(MatchEngine engine) {
+        int width = engine.currentHalf() * 2 + 1;
+        int remaining = Math.max(0, Timeline.DEADLINE_TICK - engine.tick());
+        match.progress((float) remaining / Timeline.DEADLINE_TICK);
+        match.name(Component.text("红 " + engine.aliveCount(Side.RED) + "人 " + engine.centerCount(Side.RED) + "格", RED)
+                .append(Component.text("   " + Math.ceilDiv(remaining, 20) + "秒   ", YELLOW))
+                .append(Component.text("蓝 " + engine.aliveCount(Side.BLUE) + "人 " + engine.centerCount(Side.BLUE) + "格", AQUA))
+                .append(Component.text("   " + width + "×" + width, WHITE)));
         for (Player player : plugin.getServer().getOnlinePlayers()) {
             PlayerState state = engine.player(player.getUniqueId().toString());
             if (state == null || !plugin.arena().inWorld(player.getLocation())) {
@@ -80,53 +111,74 @@ public class Hud {
     }
 
     private void render(Player player, PlayerState state, MatchEngine engine) {
-        Scoreboard board = boards.get(player.getUniqueId());
-        Objective objective = board.getObjective(OBJECTIVE);
-        if (objective == null) {
-            return;
-        }
-        for (String entry : board.getEntries()) {
-            board.resetScores(entry);
-        }
+        Objective objective = boards.get(player.getUniqueId()).getObjective(OBJECTIVE);
+        if (objective == null) return;
+        // Eight players fit the sidebar's 15 rows by using the title for the viewer's own vitals.
+        var team = engine.sidePlayers(state.side());
+        Component title = vitals(state, true, engine.tick(), team);
+        if (!title.equals(objective.displayName())) objective.displayName(title);
         int line = 15;
-        int half = engine.currentHalf();
-        set(board, "§7时间 " + (engine.tick() / 20) + "s / 90s", line--);
-        set(board, "§c红 " + engine.aliveCount(Side.RED) + "/" + engine.teamSize()
-                + " §7中央 " + engine.centerCount(Side.RED), line--);
-        set(board, "§9蓝 " + engine.aliveCount(Side.BLUE) + "/" + engine.teamSize()
-                + " §7中央 " + engine.centerCount(Side.BLUE), line--);
-        set(board, "§7棋盘 " + (half * 2 + 1) + "×" + (half * 2 + 1)
-                + (state.alive() ? "" : " §c已淘汰"), line--);
-        set(board, "§7阵营 " + (state.side() == Side.RED ? "§c红队" : "§9蓝队"), line--);
-        set(board, "§8 ", line--);
-        for (PlayerState mate : engine.sidePlayers(state.side())) {
-            set(board, teamLine(mate, engine), line--);
+        set(objective, supplies(state, engine.tick()), line--);
+        for (PlayerState mate : team) {
+            if (mate == state) continue;
+            set(objective, vitals(mate, false, engine.tick(), team), line--);
+            set(objective, supplies(mate, engine.tick()), line--);
         }
     }
 
-    /** 己方一行保留：生命、普通 AP、每点临时 AP 到期、恢复进度、激活机会、坐垫/门库存。 */
-    private String teamLine(PlayerState mate, MatchEngine engine) {
-        String prefix = mate.alive() ? "§e" : "§7";
-        StringBuilder temp = new StringBuilder();
-        if (mate.ap().tempCount() > 0) {
-            temp.append('+').append(mate.ap().tempCount()).append('[');
-            for (int i = 0; i < mate.ap().tempExpiries().size(); i++) {
-                if (i > 0) {
-                    temp.append(',');
-                }
-                temp.append(fmt(Math.max(0, mate.ap().tempExpiries().get(i) - engine.tick()) / 20.0));
-            }
-            temp.append("s]");
+    private static final int[] NAME_SPLITS = {4, 3, 5, 2, 6, 1, 7, 0};
+
+    private static String shortName(PlayerState mate, List<PlayerState> team) {
+        String name = mate.name();
+        if (name.length() <= 8) return name;
+        // Keep the name within eight glyphs but shift the ellipsis for teammates
+        // with a common prefix and suffix, e.g. PracticeNine and PracticePine.
+        for (int split : NAME_SPLITS) {
+            String head = name.substring(0, split);
+            String tail = name.substring(name.length() - (7 - split));
+            boolean ambiguous = team.stream().anyMatch(other -> other != mate
+                    && other.name().startsWith(head) && other.name().endsWith(tail));
+            if (!ambiguous) return head + "…" + tail;
         }
-        String recovery = mate.ap().nextRecoveryTick() > 0
-                ? fmt(Math.max(0, mate.ap().nextRecoveryTick() - engine.tick()) / 20.0) + "s"
-                : "满";
-        return prefix + shortName(mate.name()) + " §f" + fmt(mate.health()) + "/"
-                + fmt(mate.maxHealth()) + " §bAP" + mate.ap().normal() + temp
-                + " §d激" + mate.ap().activationsLeft() + " §7恢" + recovery
-                + " §a垫" + mate.cushions() + " §6门" + mate.doors()
-                + " §f药" + mate.healingPotions() + "/" + mate.splashPotions()
-                + " §c伤" + mate.tippedArrows();
+        int middle = (name.length() - 6) / 2;
+        return "…" + name.substring(middle, middle + 6) + "…";
+    }
+
+    static Component vitals(PlayerState mate, boolean self, int tick, List<PlayerState> team) {
+        String label = self ? mate.side().label() : mate.spawnIndex() + " " + shortName(mate, team);
+        var line = Component.text().append(Component.text(label, mate.side() == Side.RED ? RED : AQUA));
+        if (!mate.alive()) return line.append(Component.text(" 已淘汰", GRAY)).build();
+        line.append(Component.text(" ♥" + fmt(mate.health()) + "/" + fmt(mate.maxHealth()), WHITE))
+                .append(Component.text(" 行动点" + mate.ap().normal(), AQUA));
+        int recovery = mate.ap().nextRecoveryTick();
+        if (recovery > 0) {
+            String untilNext = seconds(recovery, tick) + "秒";
+            line.append(Component.text(self ? " 恢复还需" + untilNext : " " + untilNext, GRAY));
+        } else if (self) {
+            line.append(Component.text(" 已满", GRAY));
+        }
+        return line.build();
+    }
+
+    static Component supplies(PlayerState mate, int tick) {
+        if (!mate.alive()) return Component.empty();
+        var line = Component.text().append(CLOCK).append(Component.text(mate.ap().activationsLeft(), LIGHT_PURPLE));
+        var times = mate.ap().tempExpiries();
+        if (!times.isEmpty()) {
+            String remaining = times.stream().map(t -> seconds(t, tick))
+                    .collect(java.util.stream.Collectors.joining("/", " +", "秒"));
+            line.append(Component.text(remaining, YELLOW));
+        }
+        return line.append(Component.space()).append(mate.side() == Side.RED ? RED_SEAT : BLUE_SEAT)
+                .append(Component.text(mate.cushions()))
+                .append(DOOR).append(Component.text(mate.doors())).append(Component.space())
+                .append(HEAL).append(Component.text(mate.healingPotions()))
+                .append(SPLASH).append(Component.text(mate.splashPotions()))
+                .append(ARROW).append(Component.text(mate.tippedArrows())).build();
+    }
+
+    private static String seconds(int expiry, int tick) {
+        return fmt(Math.ceilDiv(Math.max(0, expiry - tick), 2) / 10.0);
     }
 
     private void crosshair(Player player, PlayerState state, MatchEngine engine) {
@@ -135,7 +187,7 @@ public class Hud {
             return;
         }
         Entity target = player.getTargetEntity(40, false);
-        if (!(target instanceof Player other) || !player.hasLineOfSight(other)) {
+        if (!(target instanceof Player other) || !player.canSee(other) || !player.hasLineOfSight(other)) {
             clearActionBar(player);
             return;
         }
@@ -144,32 +196,26 @@ public class Hud {
             clearActionBar(player);
             return;
         }
-        String text = Messages.PREFIX + "敌人 " + otherState.name() + "  " + fmt(otherState.health())
-                + "/" + fmt(otherState.maxHealth()) + " HP";
-        if (!text.equals(lastActionBar.get(player.getUniqueId()))) {
-            player.sendActionBar(Component.text(text, NamedTextColor.GREEN));
-            lastActionBar.put(player.getUniqueId(), text);
-        }
+        // Refresh while aiming: a static action bar otherwise fades even with a valid target.
+        String text = otherState.name() + "  生命 " + fmt(otherState.health()) + "/" + fmt(otherState.maxHealth());
+        player.sendActionBar(Component.text(text, RED));
+        showingHealth.add(player.getUniqueId());
     }
 
     private void clearActionBar(Player player) {
-        if (lastActionBar.remove(player.getUniqueId()) != null) {
+        if (showingHealth.remove(player.getUniqueId())) {
             player.sendActionBar(Component.empty());
         }
     }
 
-    private void set(Scoreboard board, String entry, int score) {
-        Objective objective = board.getObjective(OBJECTIVE);
-        if (objective != null) {
-            objective.getScore(entry).setScore(score);
-        }
+    private void set(Objective objective, Component label, int line) {
+        // Separate score identity from the rendered name. Equal stats or shared name prefixes must not merge rows.
+        var score = objective.getScore("cwb_" + line);
+        if (!score.isScoreSet()) score.setScore(line);
+        if (!label.equals(score.customName())) score.customName(label);
     }
 
-    private String shortName(String name) {
-        return name.length() <= 10 ? name : name.substring(0, 10);
-    }
-
-    private String fmt(double value) {
+    private static String fmt(double value) {
         if (value == Math.rint(value)) {
             return Integer.toString((int) value);
         }

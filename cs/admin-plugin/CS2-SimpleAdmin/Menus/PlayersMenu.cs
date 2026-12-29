@@ -26,6 +26,17 @@ public static class PlayersMenu
         OpenMenu(admin, menuName, onSelectAction, p => p.PlayerPawn?.Value?.LifeState != (int)LifeState_t.LIFE_ALIVE);
     }
 
+    internal static bool CheckSelection(CCSPlayerController caller, CCSPlayerController target,
+        int? userId, ulong account, Func<CCSPlayerController, bool>? filter)
+    {
+        if (target.IsValid && target.Connected == PlayerConnectedState.Connected &&
+            target.UserId == userId && target.SteamID == account && (filter == null || filter(target)))
+            return true;
+
+        CaorenCup.Contracts.CaorenCupChat.Reply(caller, "目标已离开或状态已变化，请重新打开玩家列表。");
+        return false;
+    }
+
     public static void OpenMenu(CCSPlayerController admin, string menuName, Action<CCSPlayerController, CCSPlayerController> onSelectAction, Func<CCSPlayerController, bool>? enableFilter = null)
     {
         var menu = AdminMenu.CreateMenu(menuName);
@@ -34,21 +45,17 @@ public static class PlayersMenu
 
         foreach (var player in players)
         {
-            var playerName = player != null && player.PlayerName.Length > 26 ? player.PlayerName[..26] : player?.PlayerName;
+            if (!player.IsValid || player.Connected != PlayerConnectedState.Connected ||
+                (enableFilter != null && !enableFilter(player))) continue;
 
-            var optionName = HttpUtility.HtmlEncode(playerName);
-            if (player != null && enableFilter != null && !enableFilter(player))
-                continue;
-
-            var enabled = admin.CanTarget(player);
-            var capturedPlayer = player; // Capture in local variable to avoid closure issues
-
-            if (optionName != null)
-                menu?.AddMenuOption(optionName, (controller, option) =>
-                    {
-                        if (capturedPlayer != null) onSelectAction.Invoke(admin, capturedPlayer);
-                    },
-                    !enabled);
+            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
+            var userId = player.UserId;
+            var account = player.SteamID;
+            menu?.AddMenuOption(HttpUtility.HtmlEncode(playerName), (caller, _) =>
+            {
+                if (CheckSelection(caller, player, userId, account, enableFilter) && caller.CanTarget(player))
+                    onSelectAction(caller, player);
+            }, !admin.CanTarget(player));
         }
 
         if (menu != null) AdminMenu.OpenMenu(admin, menu);

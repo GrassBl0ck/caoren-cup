@@ -19,12 +19,32 @@ public class BombQuizFeature : ICaorenFeature
     private BombQuizSettings _settings = null!;
     private readonly Random _rng = new();
 
-    // 状态管理
-    private bool _quizActive = false;
-    private bool _survivalPhase = false;
-    private string _currentAnswer = "";
-    private int _quizId = 0;
+    // Each delayed action belongs to one plant, even if another starts in the same round.
+    internal sealed class Attempt(string answer)
+    {
+        internal bool Pending { get; private set; } = true;
+        internal bool Survival { get; private set; }
 
+        internal bool TryAnswer(CsTeam team, string? text)
+        {
+            if (!Pending || team is not (CsTeam.Terrorist or CsTeam.CounterTerrorist) || text?.Trim() != answer)
+                return false;
+            Pending = false;
+            Survival = team == CsTeam.CounterTerrorist;
+            return true;
+        }
+
+        internal bool TryExpire()
+        {
+            if (!Pending) return false;
+            Pending = false;
+            Survival = true;
+            return true;
+        }
+    }
+
+    private Attempt? _attempt;
+    private Timer? _promptTimer;
     private Timer? _answerTimer;
     private Timer? _survivalTimer;
     private Timer? _drainTimer;
@@ -38,6 +58,8 @@ public class BombQuizFeature : ICaorenFeature
         _plugin.AddCommand("css_bq", "黑客攻防设置", OnCommandBq);
 
         _plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
+        _plugin.RegisterEventHandler<EventRoundEnd>((_, _) => { ClearAllState(); return HookResult.Continue; });
+        _plugin.RegisterListener<Listeners.OnMapEnd>(ClearAllState);
         _plugin.RegisterEventHandler<EventBombPlanted>(OnBombPlanted);
         _plugin.RegisterEventHandler<EventPlayerChat>(OnPlayerChat);
         _plugin.RegisterEventHandler<EventBombDefused>(OnBombDefused);
@@ -48,7 +70,7 @@ public class BombQuizFeature : ICaorenFeature
     public void OnConfigParsed(CaorenCupConfig config)
     {
         _settings = config.BombQuiz;
-        // 如果旧配置是0，你可能也想让它强制变自动，但这里我们保留用户的真实配置，指令控制时再覆盖
+        if (!_settings.Enabled) ClearAllState();
     }
 
     public void OnUnload() => ClearAllState();
@@ -167,10 +189,9 @@ public class BombQuizFeature : ICaorenFeature
         if (!_settings.Enabled) return HookResult.Continue;
 
         ClearAllState();
-        _quizActive = true;
-        int currentQuiz = ++_quizId;
-
-        GenerateQuestion(out string qText, out _currentAnswer, out float defaultTime);
+        GenerateQuestion(out string qText, out string answer, out float defaultTime);
+        var attempt = new Attempt(answer);
+        _attempt = attempt;
 
         // 核心公式：先计算出最终使用的答题时间 baseTime
         float baseTime = _settings.OverrideTime > 0 ? _settings.OverrideTime : defaultTime;
@@ -178,19 +199,26 @@ public class BombQuizFeature : ICaorenFeature
         // 如果 CT 延迟处于自动模式，则根据当前的 baseTime 动态计算：0.1倍答题时间 + 0.4秒
         float actualCtDelay = _settings.CtDelay == AUTO_CT_DELAY ? (0.1f * baseTime + 0.4f) : _settings.CtDelay;
 
-        float delayT = actualCtDelay < 0 ? Math.Abs(actualCtDelay) : 0f;
-        float delayCT = actualCtDelay > 0 ? actualCtDelay : 0f;
-
-        if (delayT == 0) SendPromptToTeam(CsTeam.Terrorist, qText, baseTime);
-        else _plugin.AddTimer(delayT, () => { if (_quizActive && _quizId == currentQuiz) SendPromptToTeam(CsTeam.Terrorist, qText, baseTime - delayT); });
-
-        if (delayCT == 0) SendPromptToTeam(CsTeam.CounterTerrorist, qText, baseTime);
-        else _plugin.AddTimer(delayCT, () => { if (_quizActive && _quizId == currentQuiz) SendPromptToTeam(CsTeam.CounterTerrorist, qText, baseTime - delayCT); });
+        if (actualCtDelay >= 0) SendPromptToTeam(CsTeam.Terrorist, qText, baseTime);
+        if (actualCtDelay <= 0) SendPromptToTeam(CsTeam.CounterTerrorist, qText, baseTime);
+        float delay = Math.Abs(actualCtDelay);
+        if (delay > 0 && delay < baseTime)
+        {
+            var delayedTeam = actualCtDelay > 0 ? CsTeam.CounterTerrorist : CsTeam.Terrorist;
+            _promptTimer = _plugin.AddTimer(delay, () =>
+            {
+                if (_attempt != attempt || !attempt.Pending) return;
+                _promptTimer = null;
+                SendPromptToTeam(delayedTeam, qText, baseTime - delay);
+            });
+        }
 
         _answerTimer = _plugin.AddTimer(baseTime, () =>
         {
-            if (!_quizActive || _quizId != currentQuiz) return;
-            FailCurrentPlant("答题超时", true);
+            if (_attempt != attempt || !attempt.TryExpire()) return;
+            _answerTimer = null;
+            StopQuestionTimers();
+            FailCurrentPlant(attempt, "答题超时", true);
         });
 
         return HookResult.Continue;
@@ -214,136 +242,125 @@ public class BombQuizFeature : ICaorenFeature
 
     private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
     {
-        if (!_settings.Enabled || !_quizActive) return HookResult.Continue;
+        if (!_settings.Enabled || _attempt is not { Pending: true } attempt) return HookResult.Continue;
 
         var speaker = Utilities.GetPlayerFromUserid(@event.Userid);
-        if (speaker == null || !speaker.IsValid) return HookResult.Continue;
+        if (speaker == null || !speaker.IsValid || !attempt.TryAnswer((CsTeam)speaker.TeamNum, @event.Text))
+            return HookResult.Continue;
 
-        string text = (@event.Text ?? string.Empty).Trim();
-
-        if (text == _currentAnswer)
+        StopQuestionTimers();
+        if (attempt.Survival)
         {
-            _quizActive = false;
-            _answerTimer?.Kill();
-            _answerTimer = null;
-
-            if (speaker.TeamNum == (byte)CsTeam.Terrorist)
-            {
-                CaorenCupUtils.PrintToChatAll($"\u0007[C4系统] \u0001T方成员 \u0004{speaker.PlayerName} \u0001率先完成加密！C4起爆程序正常运行！");
-            }
-            else if (speaker.TeamNum == (byte)CsTeam.CounterTerrorist)
-            {
-                CaorenCupUtils.PrintToChatAll($"\u000C[C4警报] \u0001CT方成员 \u0004{speaker.PlayerName} \u0001率先破解代码！C4已瘫痪！");
-                FailCurrentPlant("CT反向黑客入侵", false);
-            }
+            CaorenCupUtils.PrintToChatAll($"\u000C[C4警报] \u0001CT方成员 \u0004{speaker.PlayerName} \u0001率先破解代码！C4已瘫痪！");
+            FailCurrentPlant(attempt, "CT反向黑客入侵", false);
+        }
+        else
+        {
+            _attempt = null;
+            CaorenCupUtils.PrintToChatAll($"\u0007[C4系统] \u0001T方成员 \u0004{speaker.PlayerName} \u0001率先完成加密！C4起爆程序正常运行！");
         }
         return HookResult.Continue;
     }
 
-    private void FailCurrentPlant(string reason, bool isTimeout)
+    private void FailCurrentPlant(Attempt attempt, string reason, bool isTimeout)
     {
-        _quizActive = false;
-        _survivalPhase = true;
-
+        if (_attempt != attempt) return;
         Server.ExecuteCommand("ent_remove planted_c4");
+        if (_attempt != attempt) return;
 
-        if (isTimeout) CaorenCupUtils.PrintToChatAll($"\u0002[C4系统] 双方均未在限时内完成破解！C4系统死机！");
-
+        if (isTimeout) CaorenCupUtils.PrintToChatAll("\u0002[C4系统] 双方均未在限时内完成破解！C4系统死机！");
         CaorenCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001由于 {reason}，C4已被移除！");
         CaorenCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001杀光对方！CT将在 \u0002{_settings.SurvivalTimeoutSeconds}\u0001 秒后强制获胜。");
 
-        HandleCtRevival();
-        StartTDrainTimer();
-        StartSurvivalTimeoutTimer(_settings.SurvivalTimeoutSeconds);
-    }
-
-    private void HandleCtRevival()
-    {
         foreach (var p in Utilities.GetPlayers())
         {
+            // A native operation can synchronously end the round.
+            if (_attempt != attempt) return;
             if (p == null || !p.IsValid || p.TeamNum != (int)CsTeam.CounterTerrorist) continue;
             if (!p.PawnIsAlive) p.Respawn();
-            if (p.PawnIsAlive && p.PlayerPawn.Value != null)
-            {
-                var pawn = p.PlayerPawn.Value;
+            if (_attempt != attempt) return;
+            if (p.IsValid && p.PawnIsAlive && p.TeamNum == (int)CsTeam.CounterTerrorist && p.PlayerPawn.Value is { } pawn)
                 CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, 100);
-            }
         }
-    }
 
-    private void StartTDrainTimer()
-    {
-        if (!_survivalPhase || _settings.TDrainDamage <= 0) return;
-        _drainTimer = _plugin.AddTimer(1.0f, () =>
+        if (_attempt != attempt) return;
+        if (_settings.TDrainDamage > 0)
+            _drainTimer = _plugin.AddTimer(1.0f, () => DrainHealth(attempt), TimerFlags.REPEAT);
+        _survivalTimer = _plugin.AddTimer(_settings.SurvivalTimeoutSeconds, () =>
         {
-            if (!_survivalPhase) { _drainTimer?.Kill(); return; }
-            foreach (var p in Utilities.GetPlayers())
-            {
-                if (p != null && p.IsValid && p.PawnIsAlive && p.TeamNum == (int)CsTeam.Terrorist && p.PlayerPawn.Value != null)
-                {
-                    var pawn = p.PlayerPawn.Value;
-                    int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
-                    if (pawn.Health > minHp)
-                    {
-                        CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, Math.Max(minHp, pawn.Health - _settings.TDrainDamage));
-                    }
-                }
-            }
-        }, TimerFlags.REPEAT);
-    }
-
-    private void StartSurvivalTimeoutTimer(float seconds)
-    {
-        if (!_survivalPhase) return;
-        _survivalTimer = _plugin.AddTimer(seconds, () =>
-        {
-            if (!_survivalPhase) return;
-            bool tAlive = Utilities.GetPlayers().Any(p => p.TeamNum == (int)CsTeam.Terrorist && p.PawnIsAlive);
-            bool ctAlive = Utilities.GetPlayers().Any(p => p.TeamNum == (int)CsTeam.CounterTerrorist && p.PawnIsAlive);
-
-            if (tAlive && ctAlive)
-            {
-                CaorenCupUtils.PrintToChatAll($"\u0002生存战超时！T方任务失败，判定 CT 获胜。");
-                Server.ExecuteCommand("css_slay @t");
-                ClearAllState();
-            }
+            if (_attempt != attempt) return;
+            _survivalTimer = null;
+            ResolveSurvival(timeout: true);
         });
+    }
+
+    private void DrainHealth(Attempt attempt)
+    {
+        if (_attempt != attempt) return;
+        int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+        foreach (var p in Utilities.GetPlayers())
+        {
+            if (_attempt != attempt) return;
+            if (p is not { IsValid: true, PawnIsAlive: true } || p.TeamNum != (int)CsTeam.Terrorist
+                || p.PlayerPawn.Value is not { } pawn || pawn.Health <= minHp) continue;
+            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, Math.Max(minHp, pawn.Health - _settings.TDrainDamage));
+        }
     }
 
     private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
-        if (!_survivalPhase) return HookResult.Continue;
-        bool tAlive = Utilities.GetPlayers().Any(p => p.TeamNum == (int)CsTeam.Terrorist && p.PawnIsAlive);
-        bool ctAlive = Utilities.GetPlayers().Any(p => p.TeamNum == (int)CsTeam.CounterTerrorist && p.PawnIsAlive);
-
-        if (!tAlive && ctAlive)
-        {
-            CaorenCupUtils.PrintToChatAll($"\u000CCT 肃清了敌人，赢得了生存战！");
-            Server.ExecuteCommand("terminate_round 0 2");
-            ClearAllState();
-        }
-        else if (!ctAlive && tAlive)
-        {
-            CaorenCupUtils.PrintToChatAll($"\u0007T 肃清了敌人，赢得了生存战！");
-            Server.ExecuteCommand("terminate_round 0 3");
-            ClearAllState();
-        }
+        if (_attempt is { Survival: true }) ResolveSurvival(timeout: false);
         return HookResult.Continue;
+    }
+
+    private void ResolveSurvival(bool timeout)
+    {
+        bool tAlive = false, ctAlive = false;
+        foreach (var p in Utilities.GetPlayers())
+        {
+            if (p is not { IsValid: true, PawnIsAlive: true }) continue;
+            if (p.TeamNum == (int)CsTeam.Terrorist) tAlive = true;
+            if (p.TeamNum == (int)CsTeam.CounterTerrorist) ctAlive = true;
+        }
+        if (tAlive && ctAlive && !timeout) return;
+
+        ClearAllState();
+        if (tAlive && ctAlive)
+        {
+            CaorenCupUtils.PrintToChatAll("\u0002生存战超时！T方任务失败，判定 CT 获胜。");
+            Server.ExecuteCommand("css_slay @t");
+        }
+        else if (ctAlive)
+        {
+            CaorenCupUtils.PrintToChatAll("\u000CCT 肃清了敌人，赢得了生存战！");
+            Server.ExecuteCommand("terminate_round 0 2");
+        }
+        else if (tAlive)
+        {
+            CaorenCupUtils.PrintToChatAll("\u0007T 肃清了敌人，赢得了生存战！");
+            Server.ExecuteCommand("terminate_round 0 3");
+        }
     }
 
     private HookResult OnBombDefused(EventBombDefused @event, GameEventInfo info) { ClearAllState(); return HookResult.Continue; }
     private HookResult OnBombExploded(EventBombExploded @event, GameEventInfo info) { ClearAllState(); return HookResult.Continue; }
 
+    private void StopQuestionTimers()
+    {
+        _promptTimer?.Kill();
+        _promptTimer = null;
+        _answerTimer?.Kill();
+        _answerTimer = null;
+    }
+
     private void ClearAllState()
     {
-        _quizActive = false;
-        _survivalPhase = false;
-        _currentAnswer = "";
-        _quizId++;
-
-        _answerTimer?.Kill(); _answerTimer = null;
-        _survivalTimer?.Kill(); _survivalTimer = null;
-        _drainTimer?.Kill(); _drainTimer = null;
+        _attempt = null;
+        StopQuestionTimers();
+        _survivalTimer?.Kill();
+        _survivalTimer = null;
+        _drainTimer?.Kill();
+        _drainTimer = null;
     }
 
     // --- 接口实现 ---
@@ -351,7 +368,7 @@ public class BombQuizFeature : ICaorenFeature
 
     public string GetStatusInfo() => _settings.Enabled ? $"已开启 (题库:{_settings.QuizType} 时间:{(_settings.OverrideTime > 0 ? _settings.OverrideTime + "s" : "自动")} CT延迟:{(_settings.CtDelay == AUTO_CT_DELAY ? "自动" : _settings.CtDelay + "s")})" : "已禁用";
 
-    public string? GetPublicConfigInfo() => _settings.Enabled ? $"黑客攻防: 植入C4后，全员将参与代码破译竞速" : null;
+    public string? GetPublicConfigInfo() => _settings.Enabled ? $"黑客攻防：安放 C4 后，T 和 CT 两队抢答算术题" : null;
 
     public string GetFeatureDescription()
     {
@@ -361,9 +378,9 @@ public class BombQuizFeature : ICaorenFeature
                         (_settings.CtDelay > 0 ? $"CT方会比T方晚 \u0004{_settings.CtDelay}\u0001 秒收到题目，处于劣势。" :
                         (_settings.CtDelay < 0 ? $"CT方会比T方提前 \u0004{Math.Abs(_settings.CtDelay)}\u0001 秒收到题目，占尽先机！" : "双方将同时收到题目！"));
 
-        return $"【黑客密码战】T方安放C4后，全员聊天频道会弹出一道随机密码题！任何人均可无限次作答。\n" +
-               $"- 若\u0004T方全队\u0001率先答对：C4成功加密，正常进行起爆倒计时。\n" +
-               $"- 若\u0004CT方全队\u0001率先答对：C4被反向入侵失效，直接进入生存战大乱斗！\n" +
+        return $"【黑客密码战】T 方安放 C4 后，双方队员会在聊天栏收到一道算术题。限时内可多次作答，队内任意一人答对即可。\n" +
+               $"- 若\u0004T 方队员\u0001率先答对：C4成功加密，正常进行起爆倒计时。\n" +
+               $"- 若\u0004CT 方队员\u0001率先答对：C4被反向入侵失效，直接进入生存战大乱斗！\n" +
                $"- 若\u0004超时无人答对\u0001：系统死机，C4失效，进入生存战。\n{ctInfo}";
     }
 }

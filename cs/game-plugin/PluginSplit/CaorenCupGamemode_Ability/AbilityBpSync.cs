@@ -7,10 +7,7 @@ using System.Text.Json;
 namespace CaorenCup.Gamemodes.Ability;
 public sealed partial class CaorenCupAbilityPlugin
 {
-    private readonly Dictionary<string, PendingAbilitySyncTransaction> _pendingAbilitySyncTransactions = new(StringComparer.Ordinal);
-    private AbilitySyncApplier? _abilitySyncApplier;
-    private string? _abilitySyncMatchId;
-    private int _abilitySyncRevision;
+    private readonly AbilitySyncInbox _abilitySyncInbox = new();
     private static readonly HashSet<string> AbilityIds = new(StringComparer.Ordinal)
     {
         "medic", "berserker", "assassin", "tank", "istaru", "capitalist", "balance",
@@ -30,7 +27,7 @@ public sealed partial class CaorenCupAbilityPlugin
                 || !string.Equals(begin.CatalogVersion, AbilityCatalogVersion, StringComparison.Ordinal)
                 || !RegexHelpers.IsSha256(begin.ContentDigest))
             {
-                Console.WriteLine("[草人杯] Rejected incomplete ability sync begin transaction.");
+                Console.WriteLine("[草台杯] Rejected incomplete ability sync begin transaction.");
                 if (!string.IsNullOrWhiteSpace(begin.SyncId)
                     && !string.IsNullOrWhiteSpace(begin.MatchId)
                     && begin.Revision > 0
@@ -40,28 +37,35 @@ public sealed partial class CaorenCupAbilityPlugin
                 }
                 return;
             }
-            if (_abilitySyncMatchId == begin.MatchId && begin.Revision < _abilitySyncRevision)
+            if (_activeConfig is { } active && active.MatchId == begin.MatchId && begin.Revision < active.Revision)
             {
-                Console.WriteLine($"[草人杯] Rejected stale ability sync begin: {begin.SyncId}");
+                Console.WriteLine($"[草台杯] Rejected stale ability sync begin: {begin.SyncId}");
                 SendAbilitySyncAck(FailedAbilitySyncAck(begin, "STALE_REVISION", "同步修订号已过期。"));
                 return;
             }
-            if (_activeConfig is not null
-                && (_activeConfig.MatchId != begin.MatchId
-                    || begin.Revision > _activeConfig.Revision))
-            {
-                _abilitySyncApplier = null;
-            }
-
-            _abilitySyncMatchId = begin.MatchId;
-            _abilitySyncRevision = begin.Revision;
-            _pendingAbilitySyncTransactions[begin.SyncId] = new PendingAbilitySyncTransaction(begin);
+            _abilitySyncInbox.Begin(begin);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Invalid ability sync begin: {ex.Message}");
+            Console.WriteLine($"[草台杯] Invalid ability sync begin: {ex.Message}");
         }
     }
+    private void OnAbilitySyncBansCommand(CCSPlayerController? player, CommandInfo info)
+    {
+        if (player is not null || info.ArgCount < 2) return;
+        try
+        {
+            var bans = AbilitySyncInternalProtocol.Decode<AbilitySyncBansEnvelope>(info.GetArg(1));
+            if (_abilitySyncInbox.Find(bans.SyncId) is { } transaction
+                && transaction.Begin.BannedAbilityIds.Count == 0)
+                transaction.BannedAbilityIds = [.. bans.BannedAbilityIds];
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[草台杯] Invalid ability sync ban list: {ex.Message}");
+        }
+    }
+
     private void OnAbilitySyncSeatCommand(CCSPlayerController? player, CommandInfo info)
     {
         if (player is not null) return;
@@ -69,13 +73,13 @@ public sealed partial class CaorenCupAbilityPlugin
         try
         {
             var seat = AbilitySyncInternalProtocol.Decode<AbilitySyncSeatEnvelope>(info.GetArg(1));
-            if (!_pendingAbilitySyncTransactions.TryGetValue(seat.SyncId, out var transaction)) return;
+            if (_abilitySyncInbox.Find(seat.SyncId) is not { } transaction) return;
             transaction.Seats.RemoveAll(existing => existing.PlayerId == seat.PlayerId);
             transaction.Seats.Add(seat);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Invalid ability sync seat: {ex.Message}");
+            Console.WriteLine($"[草台杯] Invalid ability sync seat: {ex.Message}");
         }
     }
     private void OnAbilitySyncCommitCommand(CCSPlayerController? player, CommandInfo info)
@@ -89,24 +93,19 @@ public sealed partial class CaorenCupAbilityPlugin
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Invalid ability sync commit: {ex.Message}");
+            Console.WriteLine($"[草台杯] Invalid ability sync commit: {ex.Message}");
             return;
         }
 
-        if (!_pendingAbilitySyncTransactions.TryGetValue(commit.SyncId, out var transaction))
+        var active = _activeConfig;
+        if (active is { AbilityModeEnabled: true } && _adapter is not null
+            && _adapter.Controller.Runtime.State?.ContentDigest != active.ContentDigest)
+            active = null;
+
+        if (_abilitySyncInbox.Take(commit.SyncId) is not { } transaction)
         {
-            if (_activeConfig is not null
-                && _activeConfig.SyncId == commit.SyncId
-                && _activeConfig.ContentDigest == commit.ContentDigest)
-            {
-                SendAbilitySyncAck(new AbilitySyncFinalAckEnvelope(
-                    "success",
-                    _activeConfig.SyncId,
-                    _activeConfig.MatchId,
-                    _activeConfig.Revision,
-                    _activeConfig.ContentDigest,
-                    _activeConfig.Seats.Count));
-            }
+            if (_abilitySyncInbox.Replay(commit, active) is { } receipt)
+                SendAbilitySyncAck(receipt);
             return;
         }
 
@@ -114,7 +113,6 @@ public sealed partial class CaorenCupAbilityPlugin
         if (!string.Equals(begin.ContentDigest, commit.ContentDigest, StringComparison.Ordinal))
         {
             SendAbilitySyncAck(FailedAbilitySyncAck(begin, "CONTENT_DIGEST_MISMATCH", "提交摘要与事务摘要不一致。"));
-            _pendingAbilitySyncTransactions.Remove(commit.SyncId);
             return;
         }
 
@@ -126,7 +124,7 @@ public sealed partial class CaorenCupAbilityPlugin
             Revision = begin.Revision,
             CatalogVersion = begin.CatalogVersion,
             AbilityModeEnabled = begin.AbilityModeEnabled,
-            BannedAbilityIds = [.. begin.BannedAbilityIds],
+            BannedAbilityIds = [.. transaction.BannedAbilityIds],
             Seats = [.. transaction.Seats.Select(seat => new AbilitySyncSeat
             {
                 PlayerId = seat.PlayerId,
@@ -145,55 +143,49 @@ public sealed partial class CaorenCupAbilityPlugin
             ExpectedSeatCount = begin.ExpectedSeatCount,
             KnownAbilityIds = new HashSet<string>(AbilityIds, StringComparer.Ordinal),
         };
-        _abilitySyncApplier ??= new AbilitySyncApplier(context);
-
-        var validation = AbilitySyncValidator.Validate(config, context);
-        if (!validation.Ok)
+        // The validation context belongs to this transaction, not to the first revision
+        // observed for the match. Only an already confirmed configuration sets the baseline.
+        var applier = new AbilitySyncApplier(context, _activeConfig);
+        var applied = applier.Apply(config);
+        if (!applied.Ok)
         {
-            SendAbilitySyncAck(FailedAbilitySyncAck(begin, validation.Code ?? "ABILITY_SYNC_REJECTED", validation.Message ?? "娱乐插件拒绝了整份配置。"));
-            _pendingAbilitySyncTransactions.Remove(commit.SyncId);
+            SendAbilitySyncAck(FailedAbilitySyncAck(begin, applied.Code ?? "ABILITY_SYNC_REJECTED", applied.Message ?? "娱乐插件拒绝了整份配置。"));
+            return;
+        }
+        if (applied.Duplicate && active is null)
+        {
+            SendAbilitySyncAck(FailedAbilitySyncAck(begin, "ABILITY_SYNC_REJECTED", "该配置已停止，请重新同步最新阵容。"));
             return;
         }
         var roleValidation = _adapter?.ValidateRoleConfig(config);
         if (roleValidation is { Ok: false })
         {
             SendAbilitySyncAck(FailedAbilitySyncAck(begin, roleValidation.Code, roleValidation.Message));
-            _pendingAbilitySyncTransactions.Remove(commit.SyncId);
             return;
         }
 
         try
         {
-            var existing = _abilitySyncApplier.Current;
-            var duplicate = existing is not null
-                && (existing.SyncId == config.SyncId || existing.ContentDigest == config.ContentDigest);
-            if (!duplicate) SaveAbilitySyncState(config);
-            var result = _abilitySyncApplier.Apply(config);
-            if (!result.Ok)
+            if (applied.Applied)
             {
-                SendAbilitySyncAck(FailedAbilitySyncAck(begin, result.Code ?? "ABILITY_SYNC_REJECTED", result.Message ?? "娱乐插件拒绝了整份配置。"));
-                _pendingAbilitySyncTransactions.Remove(commit.SyncId);
-                return;
+                if (_adapter is null)
+                    SaveAbilitySyncState(config);
+                else
+                {
+                    var result = _adapter.CommitConfirmedConfig(config);
+                    if (!result.Ok)
+                        throw new InvalidOperationException($"Ability runtime rejected confirmed config: {result.Code}");
+                }
+                _activeConfig = applier.Current;
             }
-            _activeConfig = _abilitySyncApplier.Current;
-            var runtimeResult = _adapter?.ApplyConfirmedConfig(config);
-            if (runtimeResult is { Ok: false })
-                throw new InvalidOperationException($"Ability runtime rejected confirmed config: {runtimeResult.Code}");
-            _pendingAbilitySyncTransactions.Remove(commit.SyncId);
-            SendAbilitySyncAck(new AbilitySyncFinalAckEnvelope(
-                "success",
-                config.SyncId,
-                config.MatchId,
-                config.Revision,
-                config.ContentDigest,
-                config.Seats.Count));
         }
         catch (Exception ex)
         {
-            _pendingAbilitySyncTransactions.Remove(commit.SyncId);
             SendAbilitySyncAck(FailedAbilitySyncAck(begin, "PERSISTENCE_FAILED", "娱乐插件保存职业配置失败。"));
-            Console.WriteLine($"[草人杯] Failed to persist ability sync: {ex.Message}");
+            Console.WriteLine($"[草台杯] Failed to persist ability sync: {ex.Message}");
+            return;
         }
+        SendAbilitySyncAck(_abilitySyncInbox.Confirm(config));
     }
     private void OnAbilitySyncResetCommand(CCSPlayerController? player, CommandInfo info)
     {
@@ -201,15 +193,15 @@ public sealed partial class CaorenCupAbilityPlugin
         if (info.ArgCount < 2) return;
         try
         {
-            var reset = AbilitySyncInternalProtocol.Decode<AbilitySyncResetEnvelope>(info.GetArg(1));
-            ResetAbilitySyncState(reset.MatchId);
+            AbilitySyncInternalProtocol.Decode<AbilitySyncResetEnvelope>(info.GetArg(1));
+            ResetAbilitySyncState();
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Invalid ability sync reset: {ex.Message}");
+            Console.WriteLine($"[草台杯] Invalid ability sync reset: {ex.Message}");
         }
     }
-    private void OnAbilitySyncClearCommand(CCSPlayerController? player, CommandInfo info) { if (player is null) ResetAbilitySyncState(null); }
+    private void OnAbilitySyncClearCommand(CCSPlayerController? player, CommandInfo info) { if (player is null) ResetAbilitySyncState(); }
     private static AbilitySyncFinalAckEnvelope FailedAbilitySyncAck(
         AbilitySyncBeginEnvelope begin,
         string code,
@@ -224,16 +216,20 @@ public sealed partial class CaorenCupAbilityPlugin
             message);
     private void SendAbilitySyncAck(AbilitySyncFinalAckEnvelope ack)
     {
-        var encoded = AbilitySyncInternalProtocol.Encode(ack);
-        Server.ExecuteCommand($"css_ability_sync_ack {encoded}");
+        try
+        {
+            Server.ExecuteCommand(AbilitySyncInternalProtocol.FormatFinalAck(ack));
+        }
+        catch (Exception ex)
+        {
+            // Delivery can be retried independently of the already committed roster.
+            Console.WriteLine($"[草台杯] Failed to send ability sync acknowledgement: {ex.Message}");
+        }
     }
-    private void ResetAbilitySyncState(string? matchId)
+    private void ResetAbilitySyncState()
     {
-        _pendingAbilitySyncTransactions.Clear();
-        _abilitySyncApplier = null;
+        _abilitySyncInbox.Clear();
         _activeConfig = null;
-        _abilitySyncMatchId = matchId;
-        _abilitySyncRevision = 0;
         try
         {
             if (_adapter is not null) _adapter.ClearRuntime();
@@ -241,16 +237,11 @@ public sealed partial class CaorenCupAbilityPlugin
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Failed to clear ability sync runtime state: {ex.Message}");
+            Console.WriteLine($"[草台杯] Failed to clear ability sync runtime state: {ex.Message}");
         }
     }
     private void SaveAbilitySyncState(AbilitySyncConfig config)
     {
-        if (_adapter is not null)
-        {
-            _adapter.SaveConfirmedConfig(config);
-            return;
-        }
         var directory = Path.GetDirectoryName(AbilitySyncRuntimePath)!;
         Directory.CreateDirectory(directory);
         var temporaryPath = $"{AbilitySyncRuntimePath}.{Guid.NewGuid():N}.tmp";
@@ -277,28 +268,69 @@ public sealed partial class CaorenCupAbilityPlugin
             {
                 ExpectedMatchId = config.MatchId,
                 ExpectedRevision = config.Revision,
-                ExpectedCatalogVersion = AbilityCatalogVersion,
+                // The old version was stored by the standalone mode. Keep its digest
+                // intact during recovery; it is not accepted for new web transactions.
+                ExpectedCatalogVersion = config.CatalogVersion == "1.12.0" ? "1.12.0" : AbilityCatalogVersion,
                 ExpectedSeatCount = config.Seats.Count,
                 KnownAbilityIds = new HashSet<string>(AbilityIds, StringComparer.Ordinal),
             };
-            _abilitySyncApplier = new AbilitySyncApplier(context);
-            var result = _abilitySyncApplier.Apply(config);
+            var applier = new AbilitySyncApplier(context);
+            var result = applier.Apply(config);
             if (!result.Ok) return;
-            _activeConfig = _abilitySyncApplier.Current;
-            _abilitySyncMatchId = config.MatchId;
-            _abilitySyncRevision = config.Revision;
             var runtimeResult = _adapter?.ApplyConfirmedConfig(config);
             if (runtimeResult is { Ok: false })
                 throw new InvalidOperationException($"Ability runtime restore rejected confirmed config: {runtimeResult.Code}");
+            _activeConfig = applier.Current;
+            _abilitySyncInbox.Confirm(config);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Failed to restore ability sync runtime state: {ex.Message}");
+            Console.WriteLine($"[草台杯] Failed to restore ability sync runtime state: {ex.Message}");
         }
     }
-    private sealed class PendingAbilitySyncTransaction(AbilitySyncBeginEnvelope begin)
+    // The bridge sends one roster at a time. A fresh begin supersedes incomplete
+    // delivery, even across matches. A retry may change only the delivery ID.
+    internal sealed class AbilitySyncInbox
+    {
+        private PendingAbilitySyncTransaction? _pending;
+        private AbilitySyncFinalAckEnvelope? _receipt;
+
+        public void Begin(AbilitySyncBeginEnvelope begin)
+        {
+            _pending = new PendingAbilitySyncTransaction(begin);
+            _receipt = null;
+        }
+
+        public PendingAbilitySyncTransaction? Find(string syncId) =>
+            _pending?.Begin.SyncId == syncId ? _pending : null;
+
+        public PendingAbilitySyncTransaction? Take(string syncId)
+        {
+            var transaction = Find(syncId);
+            if (transaction is not null) _pending = null;
+            return transaction;
+        }
+
+        public AbilitySyncFinalAckEnvelope Confirm(AbilitySyncConfig config) =>
+            _receipt = new AbilitySyncFinalAckEnvelope("success", config.SyncId, config.MatchId,
+                config.Revision, config.ContentDigest, config.Seats.Count);
+
+        public AbilitySyncFinalAckEnvelope? Replay(AbilitySyncCommitEnvelope commit, AbilitySyncConfig? active) =>
+            _receipt is { } receipt && receipt.SyncId == commit.SyncId
+                && receipt.ContentDigest == commit.ContentDigest && active?.ContentDigest == receipt.ContentDigest
+                ? receipt : null;
+
+        public void Clear()
+        {
+            _pending = null;
+            _receipt = null;
+        }
+    }
+
+    internal sealed class PendingAbilitySyncTransaction(AbilitySyncBeginEnvelope begin)
     {
         public AbilitySyncBeginEnvelope Begin { get; } = begin;
+        public List<string> BannedAbilityIds { get; set; } = [.. begin.BannedAbilityIds];
         public List<AbilitySyncSeatEnvelope> Seats { get; } = [];
     }
 }

@@ -85,23 +85,27 @@
         const currentPlayerId = input?.currentPlayerId || '';
         const currentPlayer = players[currentPlayerId];
         const myTeam = currentPlayer?.rosterTeam;
+        const isAdmin = currentPlayer?.role === 'Admin';
         const orderedPlayers = banState.orderedPlayers || { A: [], B: [] };
         const selections = banState.selections || {};
         const confirmedIds = Array.isArray(banState.confirmedPlayerIds) ? banState.confirmedPlayerIds : [];
         const selectedIds = Array.isArray(selections[currentPlayerId]) ? selections[currentPlayerId] : [];
         const confirmed = confirmedIds.includes(currentPlayerId);
         const limit = Math.max(0, Number(banState.banCountPerTeam || 0));
-        const canSelect = (myTeam === 'A' || myTeam === 'B') && (orderedPlayers[myTeam] || []).includes(currentPlayerId) && !confirmed;
+        const canSelect = currentPlayer?.role === 'Player' && (myTeam === 'A' || myTeam === 'B')
+            && (orderedPlayers[myTeam] || []).includes(currentPlayerId) && !confirmed;
         const catalogById = new Map(catalog.map((ability) => [ability.id, ability]));
         const rosterHtml = ['A', 'B'].map((team) => {
-            const isEnemy = currentPlayer?.role !== 'Admin' && (!myTeam || team !== myTeam);
-            const rows = (orderedPlayers[team] || []).map((playerId) => renderPlayerChoice(
+            const isEnemy = !myTeam || team !== myTeam;
+            const rows = (orderedPlayers[team] || []).map((playerId) => isAdmin
+                ? `<div class="ability-bp-player-choice"><b>${escapeHtml(players[playerId]?.name || '未知玩家')}</b><span>${confirmedIds.includes(playerId) ? '已确认' : '待确认'}</span></div>`
+                : renderPlayerChoice(
                 players[playerId],
                 (selections[playerId] || []).map((id) => abilityName(catalogById, id)).join(' / '),
                 new Map(),
                 { hidden: isEnemy, confirmed: confirmedIds.includes(playerId) },
             )).join('');
-            return `<section class="ability-bp-team"><h3>${team} 队禁用意见</h3>${rows || '<div class="ability-bp-empty">等待玩家</div>'}</section>`;
+            return `<section class="ability-bp-team"><h3>${team} 队${isAdmin ? '确认进度' : '禁用意见'}</h3>${rows || '<div class="ability-bp-empty">等待玩家</div>'}</section>`;
         }).join('');
         const cards = catalog.map((ability) => renderAbilityCard(ability, {
             selected: selectedIds.includes(ability.id),
@@ -111,10 +115,10 @@
         })).join('');
         return `<div class="ability-bp-board ability-bp-ban-board">
             <header class="ability-bp-header"><div><span class="ability-bp-kicker">CLASSIFIED BAN</span><h2>异能禁用</h2><p>每名队员可暂存意见，确认后锁定；敌方意见在结算前保密。</p></div><div class="ability-bp-timer"><span>同步倒计时</span><strong class="inline-timer-text">${remainingTimeText(banState.timeoutAt, input?.now).replace('剩余 ', '')}</strong></div></header>
-            <div class="ability-bp-summary"><div><span>选择上限</span><strong>${selectionLimitText(selectedIds.length, limit)}</strong></div><div><span>你的状态</span><strong>${confirmationText(confirmed)}</strong></div></div>
+            ${isAdmin ? '' : `<div class="ability-bp-summary"><div><span>选择上限</span><strong>${selectionLimitText(selectedIds.length, limit)}</strong></div><div><span>你的状态</span><strong>${confirmationText(confirmed)}</strong></div></div>`}
             <div class="ability-bp-team-grid">${rosterHtml}</div>
-            <div class="ability-bp-card-grid">${cards}</div>
-            <div class="ability-bp-actions"><span>${canSelect ? '可继续调整暂存选择' : (confirmed ? '本次禁用意见已锁定' : '当前身份不可操作')}</span><button type="button" onclick="confirmAbilityBanChoice()"${canSelect ? '' : ' disabled'}>${confirmationText(confirmed)}</button></div>
+            ${isAdmin ? '' : `<div class="ability-bp-card-grid">${cards}</div>
+            <div class="ability-bp-actions"><span>${canSelect ? '可继续调整暂存选择' : (confirmed ? '本次禁用意见已锁定' : '当前身份不可操作')}</span><button type="button" onclick="confirmAbilityBanChoice()"${canSelect ? '' : ' disabled'}>${confirmationText(confirmed)}</button></div>`}
         </div>`;
     }
 
@@ -131,10 +135,17 @@
         const confirmedIds = Array.isArray(state.confirmedPlayerIds) ? state.confirmedPlayerIds : [];
         const assignments = Array.isArray(state.assignments) ? state.assignments : [];
         const bannedIds = Array.isArray(state.bannedAbilityIds) ? state.bannedAbilityIds : [];
+        const catalogById = new Map(catalog.map((ability) => [ability.id, ability]));
+        const occupied = new Set(assignments
+            .filter(seat => seat.playerId !== currentPlayerId
+                && (seat.team === currentPlayer?.rosterTeam || catalogById.get(seat.abilityId)?.globalUnique))
+            .map(seat => seat.abilityId));
         const myChoice = choices[currentPlayerId];
+        const needsReselect = occupied.has(myChoice);
         const confirmed = confirmedIds.includes(currentPlayerId);
         const canSelect = !!activeBatch?.playerIds?.includes(currentPlayerId) && !confirmed;
-        const catalogById = new Map(catalog.map((ability) => [ability.id, ability]));
+        const guidance = confirmed ? '本批次选择已锁定' : '等待你的选择批次';
+        const pickHint = needsReselect ? '所选职业已被占用，请改选' : '选择上限 1 个，可在确认前修改';
         const batchHtml = batches.map((batch, index) => {
             const current = index === activeIndex;
             const done = index < activeIndex;
@@ -150,10 +161,11 @@
             return `<section class="ability-bp-batch${current ? ' is-current' : ''}${done ? ' is-complete' : ''}"><span>批次 ${index + 1}</span><h3>${escapeHtml(batch.team || '-')} 队</h3>${playersHtml}</section>`;
         }).join('');
         const cards = catalog.map((ability) => renderAbilityCard(ability, {
-            selected: myChoice === ability.id,
+            selected: !needsReselect && myChoice === ability.id,
             banned: bannedIds.includes(ability.id),
             canSelect,
-            disabled: confirmed,
+            disabled: confirmed || occupied.has(ability.id),
+            statusText: occupied.has(ability.id) ? '已被占用' : undefined,
             onSelectFunction: 'chooseAbilityDraft',
         })).join('');
         const failure = state.failure?.message
@@ -164,7 +176,7 @@
             <div class="ability-bp-summary"><div><span>批次顺序</span><strong>${batchProgressText(activeIndex, batches)}</strong></div><div><span>本人选择</span><strong>${escapeHtml(abilityName(catalogById, myChoice))}</strong></div><div><span>确认状态</span><strong>${confirmationText(confirmed)}</strong></div></div>
             ${failure}<div class="ability-bp-batches">${batchHtml}</div>
             <div class="ability-bp-card-grid">${cards}</div>
-            <div class="ability-bp-actions"><span>${canSelect ? '选择上限 1 个，可在确认前修改' : (confirmed ? '本批次选择已锁定' : '等待你的选择批次')}</span><button type="button" onclick="confirmAbilityDraftChoice()"${canSelect && myChoice ? '' : ' disabled'}>${confirmationText(confirmed)}</button></div>
+            <div class="ability-bp-actions"><span>${canSelect ? pickHint : guidance}</span><button type="button" onclick="confirmAbilityDraftChoice()"${canSelect && myChoice && !needsReselect ? '' : ' disabled'}>${confirmationText(confirmed)}</button></div>
         </div>`;
     }
 

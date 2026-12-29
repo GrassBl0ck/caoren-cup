@@ -230,6 +230,20 @@ public final class MatchEngine {
         return ActionResult.success("已加入" + side.label() + "。");
     }
 
+    /** Validate the destination before releasing a player's seat on the old side. */
+    public ActionResult selectSide(String id, String name, Side side) {
+        PlayerState player = players.get(id);
+        if (player == null) return addPlayer(id, name, side);
+        if (phase != Phase.WAITING) return ActionResult.failure("本局名单已锁定，不能换队。");
+        if (side == null) return ActionResult.failure("请选择红队或蓝队。");
+        if (player.side() == side) return ActionResult.failure("你已在" + side.label() + "。");
+        if (sideCount(side) >= teamSize) return ActionResult.failure(side.label() + "已满。");
+        claims.remove(id);
+        player.setSide(side);
+        player.setSpawnIndex(0);
+        return ActionResult.success("已换到" + side.label() + "，可以重新选择出生点。");
+    }
+
     /** 候场离开；准备或比赛开始后不允许换队或离开。 */
     public ActionResult leave(String id) {
         if (phase != Phase.WAITING) {

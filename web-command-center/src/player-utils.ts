@@ -1,7 +1,8 @@
 import { publicMatchStats } from './match-stat-fields';
 import { settlesPersonalStats } from './game-mode';
 // player-utils.ts
-import { formalServerLifecycle } from './formal-server-lifecycle';
+import { formalServerLifecycle, isEarlyFormalServerPhase } from './formal-server-lifecycle';
+import { availableAbilityRoleIds, configuredAbilityRolePool } from './ability-role-pool';
 import {
     AbilityBanState,
     AbilityDraftState,
@@ -109,7 +110,7 @@ const sanitizeAbilityBanState = (
     const visiblePlayerIds = team ? new Set(state.orderedPlayers[team]) : new Set<string>();
     const selections: AbilityBanState['selections'] = {};
     for (const [playerId, abilityIds] of Object.entries(state.selections)) {
-        if (isAdmin || visiblePlayerIds.has(playerId)) selections[playerId] = [...abilityIds];
+        if (visiblePlayerIds.has(playerId)) selections[playerId] = [...abilityIds];
     }
 
     return {
@@ -118,6 +119,7 @@ const sanitizeAbilityBanState = (
             B: [...state.orderedPlayers.B],
         },
         banCountPerTeam: state.banCountPerTeam,
+        ...(state.resolvedAbilityIds && { resolvedAbilityIds: [...state.resolvedAbilityIds] }),
         selections,
         confirmedPlayerIds: state.confirmedPlayerIds.filter((playerId) => (
             isAdmin || visiblePlayerIds.has(playerId)
@@ -233,7 +235,11 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
     s.liveGameData = publicLiveData(session, personalStats);
     s.serverNow = Date.now();
     s.formalServerAvailable = formalServerLifecycle.isAvailableFor(session);
-    s.abilityCatalog = getAbilityCatalog().map((ability) => ({
+    s.formalServerCanOpen = formalServerLifecycle.canRequestOpen(session);
+    s.formalServerEarlyConnection = s.formalServerAvailable && isEarlyFormalServerPhase(session);
+    const availableRoles = availableAbilityRoleIds(session);
+    s.abilityRolePoolError = configuredAbilityRolePool.error;
+    s.abilityCatalog = getAbilityCatalog().filter(ability => availableRoles.includes(ability.id)).map((ability) => ({
         id: ability.id,
         name: ability.name,
         passiveDescription: ability.passiveDescription,
@@ -284,7 +290,9 @@ export const sanitizeForPublic = (session: GameSession, viewerId?: string | null
 // Identifies the turn the player saw, including consecutive picks by the same team.
 export function playerTurnKey(room: GameSession): string {
     return JSON.stringify([room.sessionId, room.matchId, room.phase, room.timerEndAt,
-        room.draftIndex, room.mapVote?.team, room.mapVote?.timeoutAt, room.mapVote?.banCount,
+        room.phase === 'CaptainSelection' ? room.captains : undefined,
+        room.phase === 'PlayerDraft' ? [room.teams.A.players, room.teams.B.players] : undefined,
+        room.draftIndex, room.mapVote?.team, room.mapVote?.timeoutAt, room.mapVote?.banCount, room.bannedMaps.length,
         room.sideVote?.timeoutAt, room.abilityBanState?.timeoutAt,
         room.abilityDraftState?.currentBatchIndex, room.abilityDraftState?.timeoutAt]);
 }

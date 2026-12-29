@@ -1,14 +1,14 @@
 # Caotai Cup / 草台杯
 
-[![CS2 核心插件：GPL-3.0-only](https://img.shields.io/badge/CS2%20Core-GPL--3.0--only-blue)](cs/game-plugin/PluginSplit/CaorenCupCore/README.md) [![其他自研代码默认许可：MIT](https://img.shields.io/badge/Default-MIT-green)](#许可证)
+[![默认许可：GPL-3.0-only](https://img.shields.io/badge/Default-GPL--3.0--only-blue)](LICENSE) [![自研服务端：AGPL-3.0-only](https://img.shields.io/badge/Server-AGPL--3.0--only-blue)](LICENSES/AGPL-3.0-only.txt) [![MC 平台：MPL-2.0](https://img.shields.io/badge/MC%20Platform-MPL--2.0-green)](mc/platform/LICENSE)
 
 草台杯是一个面向自定义比赛和朋友间娱乐对局的社区项目，包含 **Counter-Strike 2（CS）** 与 **Minecraft Java（MC）** 两个板块。
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供经典与复古起床战争、坐垫战争等自研玩法。官网提供 Windows 客户端下载、更新、使用指引和隐私说明。仅授权管理员可从客户端主持，普通玩家也可通过已开放网页参赛的同一大厅加入。CS 大厅支持竞技、异能和 RUSH；规则轮盘、随机乱斗、生化模式和非对称竞技在服务器确认插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[下载 Windows 客户端（自建服）](https://github.com/GrassBl0ck/caoren-cup/releases/download/v2.9.1/CaotaiCupClient-Setup-v2.9.1.msi) · [官网客户端与增量更新](https://caorencup.icu/desktop-update) · [v2.9.1 发行说明](docs/releases/v2.9.1.md)
+[草台杯 v2.10.0 更新说明](docs/releases/v2.10.0.md) · [自建服 Windows 客户端与发行包](https://github.com/GrassBl0ck/caoren-cup/releases) · [官网客户端与增量更新](https://caorencup.icu/desktop-update)
 
-**[v2.9.2 本地候选版更新日志](docs/releases/v2.9.2.md)** · 下文介绍候选版功能。上方自建服安装包仍为 v2.9.1。
+**本版重点**：[异能 13 职业与战绩](cs/README.md#210-异能与战绩) · [娱乐图鉴进度](desktop-client/README.md#图鉴进度和战绩) · [九款 MC 竞技玩法](mc/README.md#2100-游玩入口)
 
 [CS 板块](#草台杯-cs) · [MC 板块](#草台杯-mc) · [部署与下载](#部署与下载) · [致谢与仓库引用](#致谢与仓库引用)
 
@@ -41,20 +41,20 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 内容 | 简介 |
 |---|---|
 | 竞技模式 | 切回默认竞技规则，统一管理模式状态与比赛配置。 |
-| 规则轮盘 | 42 套完整玩法决定胜负目标，每组再搭配 0～3 条小修改。冻结时揭晓，输入 `/chaosinfo` 回看。管理员可在开赛前选预设，或用 `/ca` 指定下一组。[轮盘说明](cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md) |
+| 规则轮盘 | 42 套完整玩法决定胜负目标，每组再搭配 0～3 条小修改。冻结时揭晓，输入 `/chaosinfo` 回看。管理员可在开赛前选预设，或用 `/ccmenu_admin` 指定下一组。[轮盘说明](cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md) |
 | 非对称竞技 | 双方可以人数不同；技能点只在此模式启用时使用。 |
 | 单挑 | 管理员用 `/gm duel` 选择一次，换图、改回合后用 `/duel start` 或 `/gm start` 开始。玩家用 `/gm duel help` 查规则。客户端可查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
-| 异能模式 | 房间内的职业禁选、职业分配与插件确认同步，配套技能和运行状态；见[接入说明](web-command-center/docs/ability-v223-integration.md)。 |
+| 异能模式 | 默认开放 13 个职业。选边后可在禁选期间进服，按提示选职业并确认。用 `/ability_me` 查职业，`/ult` 发动主动技能，`/charge buy` 买充能。[职业与规则](docs/rules/caoren-cup-full-rules.md#77-异能模式) |
 | 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
 | 随机乱斗 | 在 24 回合爆破中积累强化券，冻结时从 71 张强化中抽取候选，买牌或升级。每 4 回合可定向升级，换边保留构筑。[标准局与预设](docs/random-brawl/README.md) |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
 | 自由死斗与无限热身 | 开机进入不限时的真人自由死斗，用原生购买菜单选本阵营枪械，不买投掷物，备弹无限但仍需换弹。管理员可用 `/gm warmup` 切到无限热身，`/gm stop` 或正式赛结算后也回热身。 |
-| CS2 小游戏 | `/snake` 玩贪吃蛇，`/tetris` 玩俄罗斯方块；成绩和排行榜由同一组件维护。详见[组件说明](cs/mini-games-plugin/README.md)。 |
+| CS2 小游戏 | `/minigames` 查可用项目，`/snake` 玩贪吃蛇，`/tetris` 玩俄罗斯方块，按 Tab 退出。详见[组件说明](cs/mini-games-plugin/README.md)。 |
 
 规则轮盘、非对称竞技和随机乱斗的房间选项仅在服务器报告对应插件已加载后显示。轮盘没有配套画面资源时，仍可在聊天里看结果。
 
-2.9 的两种玩法共用「娱乐图鉴」。进服前在客户端房间查看，进服后可用 `/cm` 或 `/atlas` 搜索名称和效果。首次参与每种模式时最多读 30 秒，读完或跳过后另算正常冻结时间。赛后用 `/results` 查看本场回合与荣誉。
+随机乱斗和规则轮盘共用「娱乐图鉴」。在桌面客户端登录并关联 Steam 后，可在房间里筛选没玩过的强化、轮盘玩法和小修改，查看强化最高等级及相关战绩。进服后可用 `/ccmenu` 或 `/atlas` 搜索名称和效果。首次参与每种模式时最多读 30 秒，读完或跳过后另算正常冻结时间。赛后用 `/results` 查看本场回合与荣誉。
 
 生化的玩家玩法与主持入口见[玩法说明](docs/gameplay.md#生化模式待验收)；可用地图见玩法说明和房间提示。
 
@@ -62,34 +62,37 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ### 菜单与玩家工具
 
-- **游戏内帮助**：`/helpall` 打开总导航，`/mod` 查规则与效果指令，`/cm` 默认打开「本局与常用」，只显示当前模式可用的操作。管理员用 `/ca` 的「快捷指令」按用途管理服务器，用 `/combat` 调整战斗参数。
+- **游戏内帮助**：`/helpall` 打开总导航，`/mod` 查规则与效果指令，`/ccmenu` 默认打开「本局与常用」，只显示当前模式可用的操作。管理员用 `/ccmenu_admin` 的「快捷指令」按用途管理服务器，用 `/combat` 调整战斗参数。
+- **伤害查询**：用 `/cchp` 或 `.hp` 查看本回合造成的伤害，结果只发给本人，需符合本局设置。
 - **换肤**：游戏内及客户端换肤入口，武器、手套、探员等配置由换肤组件管理。
 - **音频与显示**：全服音效、个人音量、雷达颜色与血量显示等工具。
 - **网站服务**：支持客户端登录、比赛房间、身份与任务面板、战绩和积分展示。
 - **Windows 桌面客户端**：首次使用时阅读 2 分钟公约，确认后进入首页。右上角「使用指引」介绍登录、绑定和参赛流程，房间可直接打开本局玩法手册。详见[客户端说明](desktop-client/README.md)。
 
-源码、组件划分与测试入口见 [CS README](cs/README.md)；功能与常用指令见[玩法说明](docs/gameplay.md)和[命令清单](docs/caoren-game-commands.csv)。
+源码、组件划分与测试入口见 [CS README](cs/README.md)；功能与常用指令见[玩法说明](docs/gameplay.md)和[常用命令清单](docs/caoren-game-commands.csv)。
 
 ## 草台杯 MC
 
-在公共大厅用指南针找计时跑酷、弹射板和 30 秒打靶。跑酷与打靶只记个人最佳。进入游戏后，按 Esc 查看当前玩法菜单。详见 [MC 大厅与网络版玩法](mc/platform/README.md#大厅娱乐)。
+使用 Minecraft Java 26.4.1 正版账号进入大厅。右键指南针选择游戏，绿宝石打开个人设置。大厅跑酷和 30 秒打靶只记录个人最佳。局中按 Esc 查看菜单，点木门或输入 `/l` 回厅；需要退赛时先确认。
+
+**九款竞技玩法**都有三张内置地图。地形武器、爆破球支持 2～12 人，其余七款支持 2～10 人。一个人时可在候场点靶子练习。管理员可选图，未指定时逐局轮换。详见[玩法、人数与指令](mc/README.md#2100-游玩入口)。
 
 | 玩法 | 简介 | 当前状态 |
 |---|---|---|
-| [经典起床战争](mc/bedwars/README.md) | 守床、收集资源并淘汰其他队伍。通过指南针或 Esc 开启菜单。 | 26.4.1 大厅默认玩法，六图扩展独立安装。 |
-| [复古起床战争](mc/bedwars/README.md#复古模式) | 采集铜、银、金，升级铜炉，用箱墙保护床。 | 服主安装兼容地图后，在等待区指南针里切换。按已装地图开放 2、4、8 队，复古地图不随包分发。 |
+| [地形武器](mc/terrain/README.md)、[爆破球](mc/blastball/README.md) | 用地形枪拆地搭桥、救回队友，或把倒计时中的球打到对方半场。 | 可选，每款独立安装。 |
+| [七款竞技玩法](mc/platform/arena/README.md) | 连锁爆破、引力战争、有生命的灾难、弹射竞技、飞钩大乱斗、方块吞噬者、重力竞技场。 | 可选，每款独立安装。 |
+| [经典起床战争](mc/bedwars/README.md) | 守床、收集资源并淘汰其他队伍。右键羊毛选队、染料准备，至少两人分属两队，由管理员开局。 | 大厅默认玩法，六图扩展独立安装。 |
+| [复古起床战争](mc/bedwars/README.md#复古模式) | 采集铜、银、金，升级铜炉，用箱墙保护床。 | 服主安装兼容地图后，管理员在候场右键比较器切换。按已装地图开放 2、4、8 队，复古地图不随包分发。 |
 | [坐垫战争 A：回合制](mc/cushion-wars/cushion-wars-a/README.md) | 围绕坐垫、行动点、战斗与缩圈展开的红蓝对抗；支持人数调整和地图模板编辑，玩法与棋盘由插件管理。 | 已有服务端运行记录，真人完整对局仍待验收。 |
 | [坐垫战争 B：即时制](mc/cushion-wars/cushion-wars-b/README.md) | 双方同时行动，使用个人行动点与限时缩圈规则，支持 1v1～8v8。 | 本地验证完成，真实服务端与玩家试玩待验收。 |
 | [灵空战锋](mc/spirit-sky/README.md) | 4v4 五职业对抗，包含基地、哨站、兵线与快乐恶魂载具，支持管理员少人数测试。 | 首版粗模，真实八人对局、长期性能与平衡待验收。 |
-| [跨时代 PvP](mc/cross-era-pvp/combat/README.md) | 基于 OldCombatMechanics 的战斗规则管理与观察原型，探索旧版和现代近战规则。 | 实验阶段，默认关闭，仍待真实客户端及原版对照验收。 |
+| [跨时代 PvP](mc/cross-era-pvp/README.md) | 在练习场对比连续出剑和现代蓄力近战。 | 实验，默认关闭。另备适配的 OldCombatMechanics 和地图。 |
 
-2.9 使用 Minecraft Java 正版 26.4.1。通过 [Velocity 入口与常驻大厅](mc/platform/README.md) 进入默认的[经典起床战争](mc/bedwars/README.md)。等待区第 1 格选队、第 8 格准备，第 9 格指南针或 Esc 打开菜单。两队、四队、八队按已安装的地图开放，经典六图扩展单独提供。
+在起床战争的「战绩与排行」里可分别查看经典和复古；没有记录模式的旧局只计入总战绩。复古地图由服主另备，经典六图扩展按 AGPL-3.0-only 单独提供。
 
-服主可另启用灵空战锋、坐垫战争回合制和即时制。指南针首页列出已启用的玩法，玩家可进入当前玩法，管理员点选其他玩法并确认后带队切换。一次只运行一个游戏后端。26.3 独立入口和原存档保留，跨时代与小游戏合集未接入大厅。
+[公共大厅](mc/platform/README.md#大厅与玩法入口)常驻，同一时间只连接一个按需启动的游戏服。管理员从大厅选择其他已启用的玩法即可带队切换。分类大厅版由管理员开局；普通大厅按各玩法的准备条件开局。[灵空战锋与坐垫战争的选队、重连和战绩](mc/platform/README.md#网络版玩家指南)与旧版独立入口分开。
 
-这三个网络版都可用第 8 格准备、第 9 格打开菜单。全员准备且人数符合要求后，倒数 5 秒开局。战绩和榜单按玩法分开；只有回合制坐垫可在回合间暂停。[准备、重连与战绩](mc/platform/README.md#网络版玩家指南)
-
-经典起床六图按 AGPL-3.0-only 单独提供，含来源、修改脚本和许可。私人试玩地图不随仓库和发行包分发。MC 内容、辅助数据包与来源说明见 [MC README](mc/README.md)。
+同机 CS 和 MC 可分别启动、停止或同时运行。服主请按[MC 安装说明](mc/INSTALL.md)选择所需模块，独立版 26.3 的世界和存档另行保留。
 
 ## 部署与下载
 
@@ -100,6 +103,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | CS 服务器插件 | `CaorenCupServer-服务器插件合集-vX.Y.Z.zip` | [CS 开服与组件安装](docs/deployment/04-cs.md) |
 | 共用网站 | `CaorenCupWeb-网页端-vX.Y.Z.zip` | [网站部署](docs/deployment/03-web.md) |
 | MC 服务器内容 | `CaorenCupMC-服务器内容-vX.Y.Z.zip` | [MC 开服](docs/deployment/05-mc.md) · [组件安装范围](mc/INSTALL.md) |
+| Windows 客户端 | 自建服 MSI，另行安装 | [站点设置](desktop-client/SERVER-SETUP.md) · [玩家使用](desktop-client/README.md#玩家使用) |
 
 CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端本体按指南单独准备。2.8 的管理员功能和贪吃蛇随仓库构建，不必单独安装 SimpleAdmin、其配套菜单组件或 CS2Snake。选择同版配套组件，升级前备份配置、数据库和玩家存档。
 
@@ -136,9 +140,26 @@ CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端
 
 ### 许可证
 
-CS2 核心插件 [CaorenCupCore](cs/game-plugin/PluginSplit/CaorenCupCore/README.md) 采用 [GPL-3.0-only](cs/game-plugin/PluginSplit/CaorenCupCore/LICENSE)。此前按 MIT 发布的版本仍适用原许可。
+游戏内输入 `/ccsource`，或访问[源码与许可](https://caorencup.icu/source)查看各服务的版本与下载入口。服主请参阅[运行版本源码配置](docs/source-access.md)。
 
-其余自研部分默认采用 [MIT License](LICENSE)，包括共享契约、共用配置、网页端、桌面客户端和 MC 自研模块。第三方组件保留各自许可：
+Copyright (c) 2026 Caoren Cup Contributors
+
+自 2.10 起，公开自研代码默认采用 [GPL-3.0-only](LICENSE)。各模块的具体许可如下。
+
+| 模块 | 适用许可 |
+|---|---|
+| [CS2](cs/README.md#许可证) 自研服务端插件（含 Core、玩法、菜单、QOL、对决和桥接）及原生服务端组件 | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
+| CS2 共享契约 `CaorenCupContracts` 和共享配置 `ModeConfigs/` | [GPL-3.0-only](LICENSE) |
+| [网站](web-command-center/LICENSING.md)后端（`src/`） | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
+| 网站前端（`pages/`、`public/` 中的自研代码）、桌面客户端和通用工具 | [GPL-3.0-only](LICENSE) |
+| [MC 公开玩法](mc/publication.json)的自研代码 | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
+| [MC 平台框架和公共接口](mc/LICENSING.md) | [MPL-2.0](mc/platform/LICENSE) |
+
+MC 玩法的授权按[逐项清单](mc/publication.json)确认，仅标为 `public` 的玩法纳入公开发行。
+
+分发二进制时，请随附适用的许可声明，并按相应条款提供对应源码。运行修改过的 AGPL 服务时，须向所有通过网络与其交互的用户显著提供免费获取实际运行版本对应源码的入口，包括所需的构建和安装脚本。
+
+此前按 MIT 发布的版本仍适用[原许可](LICENSES/Legacy-MIT.txt)。第三方组件保留各自许可：
 
 - CS2MiniGames（含 CS2Snake 派生功能）使用 [GPL-3.0](cs/mini-games-plugin/LICENSE)，见[贪吃蛇来源](cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)。
 - SimpleAdmin 与 FunCommands 派生组件使用 [GPL-3.0](cs/admin-plugin/LICENSE)，见[管理员组件来源](cs/admin-plugin/UPSTREAM.md)。

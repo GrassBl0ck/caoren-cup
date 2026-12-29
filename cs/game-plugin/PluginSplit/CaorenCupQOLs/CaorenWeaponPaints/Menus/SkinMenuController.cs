@@ -113,7 +113,7 @@ public sealed class SkinMenuController
 
     private void OpenTeamMenu(CCSPlayerController player, SkinCommandTarget target)
     {
-        var menu = CreateMenu("草人杯皮肤：选择阵营");
+        var menu = CreateMenu("草台杯皮肤：选择阵营");
         menu.AddMenuOption("T 阵营", (p, _) => OpenTarget(p, TeamSide.Terrorist, target));
         menu.AddMenuOption("CT 阵营", (p, _) => OpenTarget(p, TeamSide.CounterTerrorist, target));
         menu.Open(player);
@@ -150,7 +150,7 @@ public sealed class SkinMenuController
 
     private void OpenMainMenu(CCSPlayerController player, TeamSide team)
     {
-        var menu = CreateMenu($"草人杯皮肤：{TeamName(team)}");
+        var menu = CreateMenu($"草台杯皮肤：{TeamName(team)}");
         menu.AddMenuOption("枪械与高级属性", (p, _) => OpenWeaponList(p, team));
         menu.AddMenuOption("刀", (p, _) => OpenKnifeMenu(p, team));
         menu.AddMenuOption("手套", (p, _) => PromptSearch(p, team, CatalogCategory.Glove, "输入手套名称关键词"));

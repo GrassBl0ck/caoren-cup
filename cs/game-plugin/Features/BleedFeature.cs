@@ -18,6 +18,8 @@ public partial class BleedFeature : ICaorenFeature
 
     private CounterStrikeSharp.API.Modules.Timers.Timer? _healthTimer = null;
     private bool _isRunning = false;
+    private bool _freezeEnded;
+    private int _timerGeneration;
 
     // 保留原插件里的音效路径
     private const string PainSoundPath = "sounds/player/damage/male/pain01.vsnd";
@@ -30,6 +32,7 @@ public partial class BleedFeature : ICaorenFeature
         plugin.AddCommand("css_bleed", "流血/回血设置: css_bleed <t/ct/all/0> <秒> <数值>，上下限由 /hpcap 控制", OnCommandBleed);
 
         // 事件保持原有的优秀设计：冻结结束才开始，回合结束/开始时停止
+        plugin.RegisterListener<Listeners.OnMapEnd>(OnUnload);
         plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
         plugin.RegisterEventHandler<EventRoundFreezeEnd>(OnFreezeEnd);
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
@@ -42,13 +45,15 @@ public partial class BleedFeature : ICaorenFeature
 
     public void OnUnload()
     {
+        _freezeEnded = false;
         StopTimer();
     }
 
     public void SetEnabled(bool enabled)
     {
         _settings.Enabled = enabled;
-        if (!enabled) StopTimer();
+        if (enabled) StartTimer();
+        else StopTimer();
     }
 
     // --- 核心指令逻辑 ---
@@ -138,7 +143,7 @@ public partial class BleedFeature : ICaorenFeature
         string capText = CaorenCupUtils.IsHpCapEnabled(_plugin)
             ? $"全局范围:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}HP"
             : "未启用 /hpcap，使用默认范围:1-100HP";
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs((long)amount)}HP ({capText})");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs((long)amount)}HP ({capText})");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
@@ -148,12 +153,15 @@ public partial class BleedFeature : ICaorenFeature
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        _freezeEnded = false;
         StopTimer();
         return HookResult.Continue;
     }
 
     private HookResult OnFreezeEnd(EventRoundFreezeEnd @event, GameEventInfo info)
     {
+        if (_freezeEnded) return HookResult.Continue;
+        _freezeEnded = true;
         if (_settings.Enabled)
         {
             StartTimer();
@@ -164,19 +172,25 @@ public partial class BleedFeature : ICaorenFeature
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
+        _freezeEnded = false;
         StopTimer();
         return HookResult.Continue;
     }
 
     private void StartTimer()
     {
-        if (_isRunning || !_settings.Enabled) return;
+        if (!_freezeEnded || _isRunning || !_settings.Enabled) return;
 
         float safeInterval = Math.Max(0.1f, _settings.Interval);
         _isRunning = true;
+        int generation = ++_timerGeneration;
         _healthTimer = _plugin.AddTimer(
             safeInterval,
-            () => _plugin.MeasurePerformance("Bleed.Timer", OnTimerTick),
+            () =>
+            {
+                if (_isRunning && generation == _timerGeneration)
+                    _plugin.MeasurePerformance("Bleed.Timer", OnTimerTick);
+            },
             TimerFlags.REPEAT);
         PublishNext(safeInterval);
     }
@@ -221,7 +235,7 @@ public partial class BleedFeature : ICaorenFeature
 
     private bool IsTarget(CCSPlayerController player)
     {
-        if (_settings.TargetTeam == "all") return true;
+        if (_settings.TargetTeam == "all") return player.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist;
         if (_settings.TargetTeam == "t" && player.Team == CsTeam.Terrorist) return true;
         if (_settings.TargetTeam == "ct" && player.Team == CsTeam.CounterTerrorist) return true;
         return false;
@@ -234,7 +248,7 @@ public partial class BleedFeature : ICaorenFeature
 
         int currentHp = pawn.Health;
         int delta = _settings.Amount;
-        int newHp = currentHp + delta;
+        int newHp = (int)Math.Min(int.MaxValue, (long)currentHp + delta);
 
         // 限制检查：/bleed 的极限值已统一移到 /hpcap。
         // 未启用 /hpcap 时，为了兼容旧玩法，回血默认最高 100，扣血默认最低 1。

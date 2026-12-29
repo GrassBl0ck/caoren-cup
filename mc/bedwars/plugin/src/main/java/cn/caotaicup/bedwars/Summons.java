@@ -84,7 +84,7 @@ final class Summons implements Listener {
                 .append(Component.text("▌".repeat(bars), color))
                 .append(Component.text("▌".repeat(10 - bars), NamedTextColor.DARK_GRAY))
                 .append(Component.text(" " + hp + "/" + max, color))
-                .append(Component.text(" · " + seconds + " 秒", seconds <= 5 ? NamedTextColor.RED : NamedTextColor.GOLD)));
+                .append(Component.text("  " + seconds + " 秒", seconds <= 5 ? NamedTextColor.RED : NamedTextColor.GOLD)));
     }
 
     void clear() {

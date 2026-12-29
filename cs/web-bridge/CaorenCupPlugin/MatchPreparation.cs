@@ -96,6 +96,22 @@ public sealed partial class CaorenCupPlugin : IWarmupParticipant
         // Same converters and payloads, no queue, disk, network or callbacks.
         RecordOutbox.Serialize(Stream.Null, packet);
         RecordOutbox.Serialize(Stream.Null, recovery!);
+        RecordOutbox.Serialize(Stream.Null, RehearseAbilityHistory());
         RehearseInfectionHistory();
+    }
+
+    internal static object RehearseAbilityHistory()
+    {
+        var abilities = new HistoryGame(new Guid(1, 0, 0, new byte[8]), "ability", "de_dust2") { Number = 1 };
+        var abilityRound = new HistoryRound(1, 0) { Winner = 2 };
+        abilityRound.Players.Add("warmup", new("warmup", "warmup", 2, 3, false));
+        abilityRound.Players.Add("other", new("other", "warmup", 2, 3, false));
+        abilityRound.Players.Add("missing", new("missing", "missing", 3, 2, false));
+        RecordAbilities(abilityRound.Players.Values, new Dictionary<string, AbilityRoundUsage>
+        {
+            ["warmup"] = new("medic", "医师", true, false),
+            ["other"] = new("tank", "坦克", false, true)
+        });
+        return ProjectPacket(abilities, ProjectRound(abilities, abilityRound, 20), "playing", "warmup").Packet;
     }
 }

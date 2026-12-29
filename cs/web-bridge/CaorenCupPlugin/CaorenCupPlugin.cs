@@ -23,10 +23,10 @@ namespace CaorenCupPlugin;
 [MinimumApiVersion(367)]
 public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchAdministration
 {
-    public override string ModuleName => "CaorenCup Command Center Bridge";
-    public override string ModuleVersion => "2.9.2";
-    public override string ModuleAuthor => "CaorenCup";
-    public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaorenCup web command center.";
+    public override string ModuleName => "Caotai Cup Command Center Bridge";
+    public override string ModuleVersion => "2.10.0";
+    public override string ModuleAuthor => "Caotai Cup";
+    public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the Caotai Cup web command center.";
 
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false });
     private bool _observedLocalMatchActive;
@@ -142,6 +142,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         LoadConfig();
         _http.BaseAddress = BridgeServerCommandPolicy.ParseBackendAddress(_config.CommandCenterBaseUrl);
         CaorenCupMatchAdministration.PublishHosted(this);
+        CaorenCupGameAbilityMenuAccess.Publish(this);
         _practiceRuntime = new PracticeRuntime();
         _practiceLineups = new PracticeLineupStore(Path.Combine(ModuleDirectory, "practice-lineups"));
         AddCommand(AbilitySyncProtocol.AckCommandName, "内部异能同步确认", OnAbilitySyncAckCommand);
@@ -154,14 +155,15 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
         AddCommand("css_ccbind", "请在客户端登录。绑定 Steam 请点「绑定此账号」。", OnGameBindCommand);
         AddCommand("css_ccreg", "查看客户端注册指引。用法：/ccreg", OnGameRegistrationCommand);
-        AddCommand("css_ccstate", "查看草人杯指挥台连接状态", OnStateCommand);
-        AddCommand("css_ccsnapshot", "手动向草人杯指挥台推送一次战绩快照", OnSnapshotCommand);
-        AddCommand("css_notice", "向草人杯玩家发送醒目提示。用法：/notice all|undercover|und|detective|det|task|nor [内容]", OnNoticeCommand);
+        AddCommand("css_ccstate", "查看草台杯指挥台连接状态", OnStateCommand);
+        AddCommand("css_ccsnapshot", "手动向草台杯指挥台推送一次战绩快照", OnSnapshotCommand);
+        AddCommand("css_notice", "向草台杯玩家发送醒目提示。用法：/notice all|undercover|und|detective|det|task|nor [内容]", OnNoticeCommand);
         AddCommand("css_lobbyreminder", "控制大厅验证提醒。用法：/lobbyreminder 0|1|2", OnLobbyReminderCommand);
         LoadJournal();
         RegisterEventHandler<EventRoundStart>(CaptureLocalMatchAtRoundStart, HookMode.Pre);
         RegisterListener<Listeners.OnTick>(OnTick);
         RegisterListener<Listeners.OnMapStart>(OnMapStart);
+        RegisterListener<Listeners.OnMapEnd>(StopPracticeOnMapEnd);
         RegisterListener<Listeners.OnMapEnd>(StopDemoRecordingIfNeeded);
         RegisterEventHandler<EventCsWinPanelMatch>((_, _) =>
         {
@@ -224,6 +226,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _timers.Add(AddTimer(1.0f, () =>
         {
             if (_isUnloading || !RuntimeOwnsMatch) return;
+            TickHostedTacticalPause();
             RefreshRuntimeRosterPlayers();
             TryStartReadyMatch();
         }, TimerFlags.REPEAT));
@@ -247,6 +250,9 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         StopDemoRecordingIfNeeded();
         CaorenCupMatchAuthority.BridgeCompatibilityCommandsEnabled = false;
         _isUnloading = true;
+        CaorenCupGameAbilityMenuAccess.Withdraw(this);
+        _gameAbilityMenu = null;
+        _pendingGameAbilityActions.Clear();
         CaorenCupMatchAdministration.WithdrawHosted(this);
         _arrivals.Clear();
         _nextBindingReminder.Clear();
@@ -267,7 +273,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             }
             catch (Exception ex)
             {
-                Logger.LogDebug(ex, "Failed to stop CaorenCup plugin timer");
+                Logger.LogDebug(ex, "Failed to stop Caotai Cup plugin timer");
             }
         }
 
@@ -339,13 +345,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         if (text.Equals("cancel", StringComparison.OrdinalIgnoreCase))
         {
             CancelRegistration(steamId);
-            ReplyToPlayer(player, "[草人杯] 已取消注册。密码输入不会被记录到服务器日志。");
+            ReplyToPlayer(player, "[草台杯] 已取消注册。密码输入不会被记录到服务器日志。");
             return HookResult.Handled;
         }
         if (text.Length == 0)
         {
             ArmRegistrationTimeout(draft);
-            ReplyToPlayer(player, draft.WaitingForPassword ? "[草人杯] 密码不能为空，请重新输入；输入 cancel 取消。" : "[草人杯] 账号名不能为空，请重新输入；输入 cancel 取消。");
+            ReplyToPlayer(player, draft.WaitingForPassword ? "[草台杯] 密码不能为空，请重新输入；输入 cancel 取消。" : "[草台杯] 账号名不能为空，请重新输入；输入 cancel 取消。");
             return HookResult.Handled;
         }
 
@@ -354,7 +360,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             draft.LoginName = text;
             draft.WaitingForPassword = true;
             ArmRegistrationTimeout(draft);
-            ReplyToPlayer(player, "[草人杯] 请输入密码（8-128位）；输入 cancel 取消。密码不会写入服务器日志。");
+            ReplyToPlayer(player, "[草台杯] 请输入密码（8-128位）；输入 cancel 取消。密码不会写入服务器日志。");
             return HookResult.Handled;
         }
 
@@ -384,7 +390,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (_registrationDrafts.Remove(draft.SteamId))
             {
                 var player = FindPlayerBySteamId(draft.SteamId);
-                if (player != null) ReplyToPlayer(player, "[草人杯] 注册输入超时，已取消。");
+                if (player != null) ReplyToPlayer(player, "[草台杯] 注册输入超时，已取消。");
             }
         }, TimerFlags.STOP_ON_MAPCHANGE);
     }
@@ -410,7 +416,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             if (response.IsSuccessStatusCode)
             {
                 var result = JsonSerializer.Deserialize<PluginAccountRegisterResponse>(body, _jsonOptions);
-                ReplyToPlayer(player, $"[草人杯] 注册成功。账号：{result?.LoginName ?? draft.LoginName}。请用这个账号登录草台杯客户端。");
+                ReplyToPlayer(player, $"[草台杯] 注册成功。账号：{result?.LoginName ?? draft.LoginName}。请用这个账号登录草台杯客户端。");
                 return;
             }
             var error = ExtractErrorMessage(body);
@@ -423,11 +429,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 "password_invalid" => "密码长度必须为 8-128 位，请重新执行 /ccreg。",
                 _ => "注册失败，请稍后重新执行 /ccreg。",
             };
-            ReplyToPlayer(player, $"[草人杯] {message}");
+            ReplyToPlayer(player, $"[草台杯] {message}");
         }
         catch
         {
-            if (ShouldProcessPluginContinuation(_isUnloading)) ReplyToPlayer(player, "[草人杯] 注册失败，请稍后在客户端重试。");
+            if (ShouldProcessPluginContinuation(_isUnloading)) ReplyToPlayer(player, "[草台杯] 注册失败，请稍后在客户端重试。");
         }
     }
 
@@ -505,7 +511,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
     private void OnStateCommand(CCSPlayerController? player, CommandInfo command)
     {
-        ReplyToPlayer(player, "[草人杯] 正在检查指挥台连接状态，请稍等...");
+        ReplyToPlayer(player, "[草台杯] 正在检查指挥台连接状态，请稍等...");
         _ = SendHeartbeatAsync(null);
     }
 
@@ -519,7 +525,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             return;
         }
 
-        ReplyToPlayer(player, "[草人杯] 正在推送当前快照，请稍等...");
+        ReplyToPlayer(player, "[草台杯] 正在推送当前快照，请稍等...");
         _ = SendSnapshotAsync(null);
     }
 
@@ -527,13 +533,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            ReplyToPlayer(player, "[草人杯] 你没有权限使用 /notice。");
+            ReplyToPlayer(player, "[草台杯] 你没有权限使用 /notice。");
             return;
         }
 
         if (command.ArgCount < 2)
         {
-            ReplyToPlayer(player, "[草人杯] 用法：/notice all|undercover|und|detective|det|task|nor [提示内容]");
+            ReplyToPlayer(player, "[草台杯] 用法：/notice all|undercover|und|detective|det|task|nor [提示内容]");
             return;
         }
 
@@ -552,7 +558,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
         if (!AdminManager.PlayerHasPermissions(player!, "@css/root"))
         {
-            ReplyToPlayer(player, "[草人杯] 你没有权限使用 /lobbyreminder。");
+            ReplyToPlayer(player, "[草台杯] 你没有权限使用 /lobbyreminder。");
             return;
         }
 
@@ -969,6 +975,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         try
         {
             var currentMap = SafeMapName();
+            var ability = CaorenCupAbilityAccess.TryGet();
             var response = await _http.PostAsJsonAsync("api/plugin/heartbeat", new
             {
                 heartbeatInstanceId = _heartbeatInstanceId,
@@ -978,8 +985,10 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 bindingCheckSteamIds = GetConnectedRealPlayerSteamIds().ToArray(),
                 playerProfileProtocolVersion = 1,
                 formalHostMatchId = Environment.GetEnvironmentVariable("CAOREN_FORMAL_MATCH_ID"),
+                gameAbilityBpVersion = 1,
                 matchRuntimeProtocolVersion = _matchRuntimeBridge is null ? 0 : 1,
-                abilitySyncProtocolVersion = CaorenCupAbilityAccess.TryGet() is null ? 0 : 1,
+                abilitySyncProtocolVersion = ability is null ? 0 : 1,
+                abilityAvailableRoleIds = ability?.Roles.Where(role => role.Enabled).Select(role => role.AbilityId).ToArray(),
                 matchController = _currentMatchController,
                 matchRuntimeEnabled,
                 matchRuntime = formalMatch?.HeartbeatSnapshot,
@@ -1040,8 +1049,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                         heartbeatRequest.Sequence,
                         state?.MatchId);
                 }
-                if (state?.PlayerProfiles is null) LogDebug("Heartbeat OK: {Text}", text);
-                else LogDebug("Heartbeat OK: player profile response received.");
+                LogDebug("Heartbeat OK. MatchId={MatchId}", state?.MatchId);
             }
             else
             {
@@ -1097,6 +1105,8 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         var ownsHostedMatch = _matchRuntimeBridge?.RequiresAuthority == true;
         var localMatchLive = CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle == GameModeLifecycleState.Live;
         if (ownsHostedMatch && state?.MatchId != _matchRuntimeBridge!.Snapshot.MatchId) return;
+        _gameAbilityMenu = state?.GameAbilityMenu;
+        _gameAbilityMenuReceivedAt = DateTimeOffset.UtcNow;
         ApplyPlayerProfilesOnGameThread(state, ownsHostedMatch && localMatchLive);
         if (!ownsHostedMatch)
         {
@@ -1108,7 +1118,11 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _abilitySyncConfirmed = state?.AbilitySyncConfirmed == true;
         RecoverRuntime(state);
         var heartbeatMatchId = string.IsNullOrWhiteSpace(state?.MatchId) ? null : state.MatchId.Trim();
-        if (_currentMatchId != heartbeatMatchId) { _pendingAbilitySyncDigests.Clear();_confirmedAbilityRuntimeIdentity=null; }
+        if (_currentMatchId != heartbeatMatchId)
+        {
+            _pendingAbilitySync.Clear();
+            _confirmedAbilityRuntimeIdentity = null;
+        }
         if (heartbeatMatchId != null && heartbeatMatchId != _currentMatchId)
         {
             _currentMatchId = heartbeatMatchId;
@@ -1368,7 +1382,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 now,
                 LobbyStateMaxAge,
                 lobbySteamIds)) continue;
-            ReplyToPlayer(player, "[草人杯] 请打开草台杯客户端，登录后加入本场比赛。");
+            ReplyToPlayer(player, "[草台杯] 请打开草台杯客户端，登录后加入本场比赛。");
         }
     }
 
@@ -1378,20 +1392,20 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         if (!ShouldProcessPluginContinuation(_isUnloading)) return;
         if (!refreshed)
         {
-            ReplyToPlayer(caller, "[草人杯] 无法读取比赛状态，/notice 未发送。");
+            ReplyToPlayer(caller, "[草台杯] 无法读取比赛状态，/notice 未发送。");
             return;
         }
 
         var recipients = SelectNoticeRecipients(target, out var targetLabel);
         if (targetLabel == null)
         {
-            ReplyToPlayer(caller, "[草人杯] 目标无效。可用：all / undercover / und / detective / det / task / nor");
+            ReplyToPlayer(caller, "[草台杯] 目标无效。可用：all / undercover / und / detective / det / task / nor");
             return;
         }
 
         if (recipients.Count == 0)
         {
-            ReplyToPlayer(caller, $"[草人杯] 没有找到可提示的在线玩家：{targetLabel}。");
+            ReplyToPlayer(caller, $"[草台杯] 没有找到可提示的在线玩家：{targetLabel}。");
             return;
         }
 
@@ -1401,10 +1415,10 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             SendNoticeToPlayer(recipient, targetLabel, message);
         }
 
-        ReplyToPlayer(caller, $"[草人杯] /notice 已发送给 {recipients.Count} 名在线玩家：{targetLabel}。");
+        ReplyToPlayer(caller, $"[草台杯] /notice 已发送给 {recipients.Count} 名在线玩家：{targetLabel}。");
         if (_lastNoticeMissingTargets.Count > 0)
         {
-            ReplyToPlayer(caller, $"[草人杯] 这些玩家未绑定或不在线，未能提示：{string.Join("、", _lastNoticeMissingTargets.Select(p => p.Name))}");
+            ReplyToPlayer(caller, $"[草台杯] 这些玩家未绑定或不在线，未能提示：{string.Join("、", _lastNoticeMissingTargets.Select(p => p.Name))}");
         }
     }
 
@@ -1472,7 +1486,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             CaorenCup.Contracts.CaorenCupChat.PrintToGroup([player],
                 $"[重要提醒] {targetLabel}\n{message}");
             var audio = CaorenCup.Contracts.CaorenCupAudioAccess.Play("bridge.notice", [player]);
-            if (!audio.Success) Console.WriteLine("[草人杯] " + audio.Message);
+            if (!audio.Success) Console.WriteLine("[草台杯] " + audio.Message);
         });
     }
 
@@ -1882,7 +1896,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             }
 
             ResetLiveMatchStats(currentRound);
-            Logger.LogInformation("CaorenCup official stats reset. Current round is now {Round}.", _currentRound);
+            Logger.LogInformation("Caotai Cup official stats reset. Current round is now {Round}.", _currentRound);
             _ = SendSnapshotAsync();
         }
         else if (string.Equals(command.Type, "EXECUTE_SERVER_COMMAND", StringComparison.OrdinalIgnoreCase))
@@ -1918,8 +1932,13 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
             var internalCommand = AbilityRuntimeProtocol.BuildInternalCommand(command);
             Server.ExecuteCommand($"{internalCommand.Name} {internalCommand.Argument}");
         }
-        else if (string.Equals(command.Type, "ABILITY_SYNC_CLEAR", StringComparison.OrdinalIgnoreCase))
+        else if (string.Equals(command.Type, AbilitySyncProtocol.WebClearCommandType, StringComparison.OrdinalIgnoreCase))
         {
+            if (heartbeatCommand.HeartbeatMatchId != _currentMatchId) return Task.FromResult(true);
+            if (command.Payload.ValueKind == JsonValueKind.Object
+                && command.Payload.TryGetProperty("matchId", out var clearMatch)
+                && (clearMatch.ValueKind != JsonValueKind.String || clearMatch.GetString() != _currentMatchId))
+                return Task.FromResult(true);
             ResetEntertainmentAbilitySyncState(null);
         }
         else if (string.Equals(command.Type, FormalMatchRuntime.WebCommandType, StringComparison.OrdinalIgnoreCase))
@@ -1932,7 +1951,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         }
         else
         {
-            Logger.LogWarning("Unknown CaorenCup plugin command: {Type}", command.Type);
+            Logger.LogWarning("Unknown Caotai Cup plugin command: {Type}", command.Type);
         }
 
         return Task.FromResult(true);
@@ -1992,7 +2011,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
         _teamAssignments.Clear();
         _teamAssignmentBypass.Clear();
         _teamLockEnabled = false;
-        Logger.LogInformation("Cleared CaorenCup team assignments.");
+        Logger.LogInformation("Cleared Caotai Cup team assignments.");
     }
 
     private void EnforceTeamAssignments()
@@ -2090,7 +2109,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
 
         if (string.IsNullOrWhiteSpace(serverCommand))
         {
-            Logger.LogWarning("Rejected empty web command from CaorenCup command center.");
+            Logger.LogWarning("Rejected empty web command from Caotai Cup command center.");
             return Task.FromResult(true);
         }
 
@@ -2119,7 +2138,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                 ObserveLocalMatchOnGameThread,
                 () =>
                 {
-                    Logger.LogInformation("Executing CaorenCup web command: {Command}", serverCommand);
+                    Logger.LogInformation("Executing Caotai Cup web command: {Command}", serverCommand);
                     Server.ExecuteCommand(serverCommand);
                     if (!BridgeServerCommandPolicy.ShouldBroadcast(serverCommand)) return;
                     try
@@ -2128,7 +2147,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, ICaorenCupHostedMatchA
                     }
                     catch (Exception ex)
                     {
-                        Logger.LogWarning(ex, "Failed to announce executed CaorenCup web command: {Command}", serverCommand);
+                        Logger.LogWarning(ex, "Failed to announce executed Caotai Cup web command: {Command}", serverCommand);
                     }
                 });
             if (!executed)
@@ -2579,6 +2598,7 @@ public sealed class PluginCommand
 
 public sealed class PluginHeartbeatResponse
 {
+    [JsonPropertyName("gameAbilityMenu")] public GameAbilityMenuSnapshot? GameAbilityMenu { get; set; }
     [JsonPropertyName("bindingStatus")] public Dictionary<string, bool>? BindingStatus { get; set; }
     [JsonPropertyName("playerProfiles")] public PlayerProfileHeartbeat? PlayerProfiles { get; set; }
     [JsonPropertyName("matchController")] public string? MatchController { get; set; }

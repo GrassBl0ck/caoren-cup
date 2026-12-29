@@ -1,0 +1,15 @@
+{
+  "medic": "medicEnabled",
+  "berserker": "berserkerEnabled",
+  "assassin": "assassinEnabled",
+  "tank": "tankEnabled",
+  "istaru": "istaruEnabled",
+  "capitalist": "capitalistEnabled",
+  "balance": "balanceEnabled",
+  "glass_cannon": "glassCannonEnabled",
+  "utility_specialist": "utilitySpecialistEnabled",
+  "commander": "commanderEnabled",
+  "sky_courier": "skyCourierEnabled",
+  "snow_golem": "snowGolemEnabled",
+  "witch": "witchEnabled"
+}

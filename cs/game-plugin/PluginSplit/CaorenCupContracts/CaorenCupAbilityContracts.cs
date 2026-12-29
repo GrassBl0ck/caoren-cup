@@ -36,6 +36,27 @@ public interface ICaorenCupAbilityApi
     IReadOnlyList<CaorenCupAbilitySeatInfo> AssignedPlayers { get; }
 }
 
+public sealed record CaorenCupConfirmedAbilityRoster(string MatchId, int Revision, string ContentDigest);
+
+/// <summary>Optional read-only confirmation from the ability plugin, including after a reload.</summary>
+public interface IConfirmedAbilityRosterSource
+{
+    CaorenCupConfirmedAbilityRoster? ConfirmedRoster { get; }
+}
+
+public interface IAbilityRoleCatalogSource
+{
+    IReadOnlyList<GameAbilityRole> AbilityCatalog { get; }
+}
+
+/// <summary>只读取当前回合的最终技能状态，不从待生效分配或禁选意向推断。</summary>
+public sealed record AbilityRoundUsage(string Id, string Name, bool Used, bool BoughtCharge);
+
+public interface IAbilityHistorySource
+{
+    IReadOnlyDictionary<string, AbilityRoundUsage>? ReadRoundUsage(string? formalMatchId, string? roundKey);
+}
+
 /// <summary>
 /// 契约程序集持有稳定供应者，避免异能插件热重载后 Capability 指向旧实例。
 /// </summary>
@@ -52,12 +73,12 @@ public static class CaorenCupAbilityAccess
     {
         ArgumentNullException.ThrowIfNull(ability);
         if (ability.ContractVersion != CurrentContractVersion)
-            throw new ArgumentException("CaorenCup Ability contract version mismatch.", nameof(ability));
+            throw new ArgumentException("Caotai Cup Ability contract version mismatch.", nameof(ability));
 
         lock (Gate)
         {
             if (_current is not null && !ReferenceEquals(_current, ability))
-                throw new InvalidOperationException("Another CaorenCup Ability is already active.");
+                throw new InvalidOperationException("Another Caotai Cup Ability is already active.");
 
             if (!_registered)
             {

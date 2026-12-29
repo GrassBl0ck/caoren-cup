@@ -310,6 +310,7 @@ public sealed partial class CaorenCupRandomPlugin
             var repel = key == "repulsor";
             var ownerTeam = device.TeamNum;
             var source = _generatedProjectiles.GetValueOrDefault(handle.Raw)?.Owner ?? "";
+            var generation = _match.Usage(source, key).Generation;
             device.Remove();
             WarnArea(center, repel ? 240 : 220, repel ? 1 : 1.6f,
                 repel ? System.Drawing.Color.Red : System.Drawing.Color.Cyan, repel ? 1 : -1);
@@ -318,7 +319,7 @@ public sealed partial class CaorenCupRandomPlugin
                 if (!_match.Complete(reservation, () => DetonateDevice(repel, center, ownerTeam, source, handle.Raw), Server.CurrentTime) || repel) return;
                 AddTimer(.6f, () =>
                 {
-                    if (_match.RoundId == round) DetonateDevice(false, center, ownerTeam, source, handle.Raw);
+                    if (_match.CanRepeatPull(source, round, generation)) DetonateDevice(false, center, ownerTeam, source, handle.Raw);
                 }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
             }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
         }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);

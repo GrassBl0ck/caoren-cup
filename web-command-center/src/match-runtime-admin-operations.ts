@@ -45,12 +45,17 @@ export class MatchRuntimeConfirmationStore {
     }
 
     issue(actorId: string, action: MatchRuntimeAdminAction, payload: unknown): string {
+        const now = this.clock();
+        // A dismissed dialog never calls consume, so collect abandoned requests here.
+        for (const [key, entry] of this.entries) {
+            if (entry.expiresAt < now) this.entries.delete(key);
+        }
         const token = randomUUID();
         this.entries.set(token, {
             actorId,
             action,
             payloadDigest: JSON.stringify(payload ?? {}),
-            expiresAt: this.clock() + 60_000,
+            expiresAt: now + 60_000,
         });
         return token;
     }
@@ -58,9 +63,12 @@ export class MatchRuntimeConfirmationStore {
     consume(token: unknown, actorId: string, action: MatchRuntimeAdminAction, payload: unknown): boolean {
         if (typeof token !== 'string' || !token) return false;
         const entry = this.entries.get(token);
-        if (!entry
-            || entry.expiresAt < this.clock()
-            || entry.actorId !== actorId
+        if (!entry) return false;
+        if (entry.expiresAt < this.clock()) {
+            this.entries.delete(token);
+            return false;
+        }
+        if (entry.actorId !== actorId
             || entry.action !== action
             || entry.payloadDigest !== JSON.stringify(payload ?? {})) return false;
         this.entries.delete(token);
@@ -108,7 +116,7 @@ export const applyMatchRuntimeAdminAction = (
     const payload = rawPayload && typeof rawPayload === 'object' && !Array.isArray(rawPayload)
         ? rawPayload as Record<string, unknown>
         : {};
-    if (session.matchOptions.matchRuntimeEnabled !== true || session.matchOptions.matchController !== 'caoren') return response(false, 'NOT_CAOREN_CONTROLLER', '当前比赛不由草人杯运行时控制。');
+    if (session.matchOptions.matchRuntimeEnabled !== true || session.matchOptions.matchController !== 'caoren') return response(false, 'NOT_CAOREN_CONTROLLER', '当前比赛不由草台杯运行时控制。');
 
     if (typedAction === 'MATCH_RUNTIME_PREPARE') {
         return session.phase === GamePhase.PreGameSetup

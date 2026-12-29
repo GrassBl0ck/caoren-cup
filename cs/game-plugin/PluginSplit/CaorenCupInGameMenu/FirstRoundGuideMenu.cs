@@ -54,7 +54,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 [
                     new("赚强化券", "直接击杀 +2，被敌方击杀、助攻、安包或拆包各 +1。实际余额和表现上限看左下角。", Heading: "强化券的获取"),
                     new("买牌与升级", "再买同名牌即可升级。定向回合在「我的构筑」中点亮的卡可直接升级。", Heading: "数值和机制规范"),
-                    new("/randombuffs、/cm", "打开商店或查看构筑。输入 /atlas 可查图鉴，不花券。", Heading: "按键和指令"),
+                    new("/randombuffs、/ccmenu", "打开商店或查看构筑。输入 /atlas 可查图鉴，不花券。", Heading: "按键和指令"),
                     new("/rbkeys", "查看三个主动技能键。")
                 ], "技能最多三个。第四张主动牌需选择替换或放弃；键位可在客户端「账户中心 → 游戏键位」设置。"),
             ["ability"] = new("异能模式",
@@ -83,6 +83,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
     internal readonly record struct GuideWindow(string ModeId, long? Sequence, bool ReturnToDraft = false)
     {
         public bool IsReplay => Sequence is null;
+
+        internal bool ShouldReturnToDraft(bool exitAll) =>
+            !exitAll && ModeId == "random" && ReturnToDraft && IsReplay;
 
         internal bool Confirm(ulong player, ICaorenCupFirstRoundGuide? service)
         {
@@ -261,13 +264,13 @@ public sealed partial class CaorenCupInGameMenuPlugin
         return true;
     }
 
-    private void DismissGuide(CCSPlayerController player)
+    private void DismissGuide(CCSPlayerController player, bool exitAll = false)
     {
         if (!_openFirstGuides.TryGetValue(player.SteamID, out var window) ||
             !window.Confirm(player.SteamID, CaorenCupFirstRoundGuideAccess.TryGet())) return;
         if (!window.IsReplay) GuideTips.Remember(player, window.ModeId, "start");
         CloseFirstGuide(player.SteamID, player);
-        if (window.ModeId == "random" && window.ReturnToDraft && window.IsReplay)
+        if (window.ShouldReturnToDraft(exitAll))
             OpenRoundRandomMenus(player);
     }
 

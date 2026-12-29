@@ -680,6 +680,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (VoteNow < _nextRandomMenuRefresh) return;
         _nextRandomMenuRefresh = VoteNow + 1;
+        if (_personalViews.Count == 0 && _voteReturnViews.Count == 0) return;
         var available = RandomMenuAvailable;
         foreach (var player in VoteHumans())
         {

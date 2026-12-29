@@ -19,7 +19,7 @@ final class MusicPack {
     record Clip(String key, long ticks) {}
 
     private static final String ROOT = "assets/caotaicup/";
-    // 2.9.2 exposes sound effects only. An optional pack must not enable music.
+    // This release exposes sound effects only. An optional pack must not enable music.
     private static final boolean MUSIC_ENABLED = false;
 
     static Map<MusicScene, Clip> forCurrentRelease(Path path, Logger logger) {

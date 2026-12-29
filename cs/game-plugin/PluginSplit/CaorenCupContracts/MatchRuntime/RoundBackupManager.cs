@@ -142,11 +142,19 @@ public sealed class RoundBackupManager
                 CurrentRoundKey = null,
             };
             target.RestoreMatchState(restoredSnapshot);
-            target.RestoreAbility(plan.Target.AbilityCheckpointId, plan.NewRuntimeEpoch);
-            target.ReapplyRosterAndCvars();
-            target.EnterTechnicalPause();
+            ClearStopWindow();
+            // The engine and scoreboard have already rewound, even if reapplying settings fails.
             foreach (var round in _restorePoints.Keys.Where(round => round > plan.Target.RoundNumber).ToArray())
                 _restorePoints.Remove(round);
+            try
+            {
+                target.RestoreAbility(plan.Target.AbilityCheckpointId, plan.NewRuntimeEpoch);
+                target.ReapplyRosterAndCvars();
+            }
+            finally
+            {
+                target.EnterTechnicalPause();
+            }
             return new(true, "RESTORED");
         }
         catch (Exception ex)

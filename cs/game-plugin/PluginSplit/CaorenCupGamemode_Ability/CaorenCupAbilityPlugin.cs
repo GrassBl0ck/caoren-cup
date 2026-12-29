@@ -10,7 +10,8 @@ using System.Text.Json;
 
 namespace CaorenCup.Gamemodes.Ability;
 
-public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbilityApi, ICombatAbilityHud
+public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbilityApi, ICombatAbilityHud, IAbilityPersonalMenu,
+    IConfirmedAbilityRosterSource, IAbilityRoleCatalogSource, IAbilityHistorySource
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
@@ -21,14 +22,19 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
     private AbilitySyncConfig? _activeConfig;
 
     public int ContractVersion => CaorenCupAbilityAccess.CurrentContractVersion;
+    public IReadOnlyList<GameAbilityRole> AbilityCatalog { get; private set; } = [];
 
-    public override string ModuleName => "CaorenCup Ability";
-    public override string ModuleVersion => "2.2.3";
+    public override string ModuleName => "Caotai Cup Ability";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)
     {
         _roleSettings = LoadRoleSettings();
+        var catalogRegistry = AbilityRoleRegistry.Create(_roleSettings);
+        AbilityCatalog = Array.AsReadOnly(AbilityCatalogContract.Roles.Select(role => new GameAbilityRole(
+            role.Id, role.Name, role.PassiveDescription, role.ActiveDescription, catalogRegistry.IsEnabled(role.Id),
+            role.GlobalUnique)).ToArray());
 
         _assignments = new AbilitySeatAssignmentStore(Path.Combine(ModuleDirectory, "ability-assignments.json"));
         _assignments.Load();
@@ -38,9 +44,10 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
             _roleSettings,
             Path.Combine(ModuleDirectory, "ability-runtime-state.json"));
         // 中途分配不下发即时生效，而是在下一个回合开始时按分配表重建席位。
-        _adapter.SeatConfigProvider = () => _activeConfig ?? BuildConfig(keepMatchId: true);
+        _adapter.SeatConfigProvider = BuildPendingLocalConfig;
         _adapter.Register();
         AddCommand("css_ability_sync_begin", "内部异能配置开始", OnAbilitySyncBeginCommand);
+        AddCommand("css_ability_sync_bans", "内部异能配置禁用名单", OnAbilitySyncBansCommand);
         AddCommand("css_ability_sync_seat", "内部异能配置席位", OnAbilitySyncSeatCommand);
         AddCommand("css_ability_sync_commit", "内部异能配置提交", OnAbilitySyncCommitCommand);
         AddCommand("css_ability_sync_reset", "内部异能配置重置", OnAbilitySyncResetCommand);
@@ -56,25 +63,25 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
             "ability",
             "异能模式 (Ability)",
             "AbilityMode",
-            () => $" {ChatColors.Green}/ability{ChatColors.Default} : 选择并启动异能模式（管理员）；{ChatColors.Green}/ability_role <玩家> <职业>{ChatColors.Default} : 分配职业；{ChatColors.Green}/ult{ChatColors.Default} : 释放主动技能；{ChatColors.Green}/charge buy{ChatColors.Default} : 购买充能",
+            () => $" {ChatColors.Green}/ability{ChatColors.Default} : 查看异能指令；管理员先 /gm ability 再 /ability start；{ChatColors.Green}/ability_role <玩家> <职业>{ChatColors.Default} : 分配职业；{ChatColors.Green}/ult{ChatColors.Default} : 释放主动技能；{ChatColors.Green}/charge buy{ChatColors.Default} : 购买充能",
             () => _adapter.Controller.Runtime.State is { } state
                 ? $"Ability: {state.Lifecycle} | 席位 {state.Seats.Count} | 回合 {state.CurrentRoundKey ?? "-"}"
                 : "Ability: 尚未启动",
-            () => "异能模式由统一 Gamemode Runtime 管理，职业与充能规则由 CaorenCupGamemode_Ability 独立插件执行。",
+            () => "异能模式由统一 Gamemode Runtime 管理，职业与充能规则由异能模式插件执行。",
             () => null,
             null));
 
         foreach (var prefix in new[] { "css_", string.Empty })
         {
-            AddCommand($"{prefix}ability", "选择并启动异能模式", OnAbilityCommand);
-            AddCommand($"{prefix}ability_role", "为玩家分配异能职业：/ability_role <玩家> <职业>", OnAssignCommand);
+            AddCommand($"{prefix}ability_role", "为玩家分配异能职业：/ability_role <玩家> <职业>", (player, info) => RunAssignmentCommand(player, () => OnAssignCommand(player, info)));
             AddCommand($"{prefix}ability_roles", "查看异能职业分配", OnListCommand);
             AddCommand($"{prefix}ability_me", "查看自己当前的异能职业", OnMyRoleCommand);
-            AddCommand($"{prefix}ability_role_clear", "清除单个玩家的异能职业：/ability_role_clear <玩家>", OnClearOneCommand);
-            AddCommand($"{prefix}ability_roles_clear", "清空异能职业分配", OnClearCommand);
+            AddCommand($"{prefix}ability_role_clear", "清除单个玩家的异能职业：/ability_role_clear <玩家>", (player, info) => RunAssignmentCommand(player, () => OnClearOneCommand(player, info)));
+            AddCommand($"{prefix}ability_roles_clear", "清空异能职业分配", (player, info) => RunAssignmentCommand(player, () => OnClearCommand(player, info)));
         }
 
         CaorenCupAbilityAccess.Publish(this);
+        Server.ExecuteCommand("css_ability_runtime_ready");
     }
 
     public override void Unload(bool hotReload)
@@ -87,9 +94,46 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
 
     public CombatAbilityView? GetHud(CCSPlayerController player) => _adapter.ReadHud(player);
 
+    public PersonalAbilityMenuView? ReadPersonalAbility(CCSPlayerController player)
+    {
+        var state = _adapter.Controller.Runtime.State;
+        var ability = _adapter.ReadHud(player, includeHidden: true);
+        var seat = _adapter.FindSeat(player);
+        return ability is null || state is null || seat is null
+            ? null : new(ability, state.MatchId, state.CurrentRoundKey, seat.NextChargePrice);
+    }
+
+    public void PurchaseCharge(CCSPlayerController player, string matchId, string roundKey, int expectedPrice)
+    {
+        var state = _adapter.Controller.Runtime.State;
+        if (state is null || state.MatchId != matchId || state.CurrentRoundKey != roundKey
+            || _adapter.FindSeat(player)?.NextChargePrice != expectedPrice)
+        {
+            CaorenCupChat.PrintToChat(player, "回合或价格已变化，请重新确认购买。");
+            return;
+        }
+        _adapter.BuyCharge(player);
+    }
+
     public bool IsRuntimeRunning => _adapter.Controller.Runtime.State is not null;
 
     public bool IsRunning => IsRuntimeRunning;
+
+    public IReadOnlyDictionary<string, AbilityRoundUsage>? ReadRoundUsage(string? formalMatchId, string? roundKey)
+    {
+        var state = _adapter.Controller.Runtime.State;
+        if (state?.Lifecycle != AbilityRuntimeLifecycle.Running || state.CurrentRoundKey is null) return null;
+        if (_adapter.LocalRoundAuthority ? formalMatchId != null
+            : state.MatchId != formalMatchId || state.CurrentRoundKey != roundKey) return null;
+        return state.Seats.Values.ToDictionary(s => s.CurrentSteamId,
+            s => new AbilityRoundUsage(s.AbilityId, s.Definition.Name, s.AbilityUsedThisRound, s.ChargePurchasedThisRound),
+            StringComparer.Ordinal);
+    }
+
+    public CaorenCupConfirmedAbilityRoster? ConfirmedRoster =>
+        !_adapter.LocalRoundAuthority && _activeConfig is { AbilityModeEnabled: true } config && _adapter.Controller.Runtime.State is { } state
+        && state.MatchId == config.MatchId && state.Revision == config.Revision && state.ContentDigest == config.ContentDigest
+            ? new(config.MatchId, config.Revision, config.ContentDigest) : null;
 
     public string StatusText => _adapter.Controller.Runtime.State is { } state
         ? $"运行中 | 席位 {state.Seats.Count} | 回合 {state.CurrentRoundKey ?? "-"}"
@@ -111,6 +155,14 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
         }
     }
 
+    private string? CurrentRole(CCSPlayerController player)
+    {
+        // While a match is armed or running, the live seat is authoritative.
+        // A manual assignment may still be pending for a future round.
+        if (IsRuntimeRunning) return _adapter.FindSeat(player)?.AbilityId;
+        return _assignments.TryGet(AbilityIdentity.KeyFor(player), out var role) ? role : null;
+    }
+
     public IReadOnlyList<CaorenCupAbilitySeatInfo> OnlinePlayers
     {
         get
@@ -121,7 +173,7 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
                 if (player is null || !player.IsValid || player.IsHLTV) continue;
                 if (player.TeamNum != (int)CsTeam.Terrorist && player.TeamNum != (int)CsTeam.CounterTerrorist) continue;
                 var key = AbilityIdentity.KeyFor(player);
-                _assignments.TryGet(key, out var abilityId);
+                var abilityId = CurrentRole(player);
                 result.Add(new CaorenCupAbilitySeatInfo(key, player.PlayerName, abilityId ?? string.Empty, player.IsBot, player.UserId ?? 0));
             }
 
@@ -138,7 +190,7 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
             {
                 if (player is null || !player.IsValid || player.IsHLTV) continue;
                 var key = AbilityIdentity.KeyFor(player);
-                if (_assignments.TryGet(key, out var abilityId))
+                if (CurrentRole(player) is { } abilityId)
                     result.Add(new CaorenCupAbilitySeatInfo(key, player.PlayerName, abilityId, player.IsBot, player.UserId ?? 0));
             }
 
@@ -172,15 +224,17 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
 
         _activeConfig = config;
         _adapter.SaveConfirmedConfig(config);
-        Console.WriteLine($"[草人杯] 异能运行时已启动，席位 {config.Seats.Count}，比赛 {config.MatchId}。");
+        Console.WriteLine($"[草台杯] 异能运行时已启动，席位 {config.Seats.Count}，比赛 {config.MatchId}。");
         return GameModeResult.Ok($"异能运行时已启动，共 {config.Seats.Count} 名玩家。");
     }
+
+    internal void PrepareLocalWarmup(TimeSpan remaining) => _adapter.PrepareLocalWarmup(remaining);
 
     public GameModeResult StopRuntime()
     {
         if (_adapter.Controller.Runtime.State is not null) _adapter.ClearRuntime();
         _activeConfig = null;
-        Console.WriteLine("[草人杯] 异能运行时已停止。");
+        Console.WriteLine("[草台杯] 异能运行时已停止。");
         return GameModeResult.Ok("异能运行时已停止。");
     }
 
@@ -215,6 +269,27 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
         return registry.IsEnabled(abilityId);
     }
 
+    private AbilitySyncConfig? BuildPendingLocalConfig()
+    {
+        // A web roster is locked by its BP digest, not the local admin assignment file.
+        if (!_adapter.LocalRoundAuthority || _adapter.Controller.Runtime.State is not { } state) return null;
+        var config = BuildConfig(keepMatchId: true);
+        var current = state.Seats.Values.ToDictionary(seat => seat.CurrentSteamId, StringComparer.Ordinal);
+        config.Seats.RemoveAll(seat => current.ContainsKey(seat.SteamId));
+        foreach (var seat in current.Values)
+        {
+            // A disconnected player keeps their seat. A side swap is not a roster change.
+            if (!_assignments.TryGet(seat.CurrentSteamId, out var abilityId)) continue;
+            config.Seats.Add(new AbilitySyncSeat
+            {
+                PlayerId = seat.SeatId, SteamId = seat.CurrentSteamId, RosterTeam = seat.RosterTeam,
+                InitialSide = seat.InitialSide, AbilityId = abilityId
+            });
+        }
+        config.ContentDigest = AbilitySyncDigest.Compute(config);
+        return config;
+    }
+
     private AbilitySyncConfig BuildConfig(bool keepMatchId)
     {
         var seats = new List<AbilitySyncSeat>();
@@ -232,7 +307,7 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
                 PlayerId = seatKey,
                 SteamId = seatKey,
                 RosterTeam = rosterTeam,
-                InitialSide = rosterTeam,
+                InitialSide = rosterTeam == "A" ? "CT" : "T",
                 AbilityId = abilityId,
             });
         }
@@ -256,7 +331,7 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
         return config;
     }
 
-    private static string AbilityCatalogVersion => "1.12.0";
+    private static string AbilityCatalogVersion => AbilityCatalogContract.Version;
 
     private static int ResolveRoundSequence()
     {
@@ -282,7 +357,7 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] 异能职业开关配置读取失败，使用默认值：{ex.Message}");
+            Console.WriteLine($"[草台杯] 异能职业开关配置读取失败，使用默认值：{ex.Message}");
             return new AbilityRoleSettings();
         }
     }
@@ -290,18 +365,14 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
     private static bool HasRoot(CCSPlayerController? player) =>
         player is null || AdminManager.PlayerHasPermissions(player, "@css/root");
 
-    private void OnAbilityCommand(CCSPlayerController? player, CommandInfo info)
+    private static void RunAssignmentCommand(CCSPlayerController? player, Action command)
     {
-        if (!HasRoot(player))
+        try { command(); }
+        catch (IOException ex)
         {
-            CaorenCupChat.PrintToChat(player!, "你没有权限切换异能模式。");
-            return;
+            Console.WriteLine($"[草台杯] {ex.Message}：{ex.InnerException?.Message}");
+            Reply(player, "职业分配保存失败，原分配未变。请检查插件目录写入权限和可用空间后重试。");
         }
-
-        Server.ExecuteCommand("gamemode ability");
-        Server.ExecuteCommand("gamemode start");
-        if (player is not null) CaorenCupChat.PrintToChat(player, "已请求选择并启动异能模式，实际结果请看模式通知。");
-        else CaorenCupChat.PrintToConsole("已请求选择并启动异能模式，实际结果请看模式通知。");
     }
 
     private void OnAssignCommand(CCSPlayerController? player, CommandInfo info)
@@ -347,18 +418,20 @@ public sealed partial class CaorenCupAbilityPlugin : BasePlugin, ICaorenCupAbili
 
     /// <summary>运行时进行中时的席位同步提示（分配不会当场生效）。</summary>
     private string SeatSyncHint() =>
-        _adapter.IsRuntimeRunning ? "将在下一回合开始时生效。" : "将在下次异能模式启动时生效。";
+        _adapter.LocalRoundAuthority && _adapter.IsRuntimeRunning
+            ? "将在下一回合开始时生效。" : "将在下次手动启动异能模式时生效。";
 
     /// <summary>玩家自查当前异能职业；绿色消息，仅执行者本人可见。</summary>
     private void OnMyRoleCommand(CCSPlayerController? player, CommandInfo info)
     {
         if (player is null || !player.IsValid)
         {
-            Console.WriteLine("[草人杯] 该命令需要由游戏内玩家执行。");
+            Console.WriteLine("[草台杯] 该命令需要由游戏内玩家执行。");
             return;
         }
 
-        if (!_assignments.TryGet(AbilityIdentity.KeyFor(player), out var abilityId) || string.IsNullOrWhiteSpace(abilityId))
+        var abilityId = CurrentRole(player);
+        if (string.IsNullOrWhiteSpace(abilityId))
         {
             Reply(player, "你还没有异能职业，请联系管理员分配。");
             return;
@@ -474,7 +547,7 @@ public sealed class AbilityGameModeProvider(CaorenCupAbilityPlugin plugin) : ICa
             new GameModeCvarDefinition("mp_maxrounds", GameModeCvarType.Integer, "24", "1", "100"),
             new GameModeCvarDefinition("mp_halftime", GameModeCvarType.Boolean, "1"),
             new GameModeCvarDefinition("mp_warmuptime", GameModeCvarType.Integer, "20", "1", "300", WarmupOnly: true),
-            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "0", WarmupOnly: true),
+            new GameModeCvarDefinition("mp_warmup_pausetimer", GameModeCvarType.Boolean, "1", WebEditable: false, GameEditable: false, WarmupOnly: true),
             new GameModeCvarDefinition("mp_startmoney", GameModeCvarType.Integer, "800", "0", "65535"),
             new GameModeCvarDefinition("mp_buytime", GameModeCvarType.Decimal, "20", "0", "99999"),
             new GameModeCvarDefinition("mp_buy_anywhere", GameModeCvarType.Boolean, "0"),
@@ -490,8 +563,11 @@ public sealed class AbilityGameModeProvider(CaorenCupAbilityPlugin plugin) : ICa
 
     public GameModeResult OnWarmupStarted(GameModeRuntimeContext context)
     {
+        var entry = System.Diagnostics.Stopwatch.GetTimestamp();
         var started = plugin.StartRuntime();
-        context.Notify($"[草人杯] {started.Message}");
+        if (started.Success)
+            plugin.PrepareLocalWarmup(TimeSpan.FromSeconds(context.WarmupSeconds) - System.Diagnostics.Stopwatch.GetElapsedTime(entry));
+        context.Notify($"[草台杯] {started.Message}");
         return started;
     }
 

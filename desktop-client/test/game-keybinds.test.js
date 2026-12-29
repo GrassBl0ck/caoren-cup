@@ -154,23 +154,47 @@ test('move and clear restore the original command, including after another actio
   const f = await fixture(t);
   await f.select('inspect', 'MOUSE4');
   const first = await f.cold();
-  assert.match(first.text, /alias "\+crc_inspect" "css_crchud_open"/);
-  assert.match(first.text, /alias "-crc_inspect" "css_crchud_close"/);
-  assert.match(first.text, /bind "MOUSE4" "\+crc_inspect"/);
-  await f.setKeys('"mouse4" "+crc_inspect"');
+  assert.match(first.text, /alias "\+cc_inspect" "css_cchud_open"/);
+  assert.match(first.text, /alias "-cc_inspect" "css_cchud_close"/);
+  assert.match(first.text, /bind "MOUSE4" "\+cc_inspect"/);
+  await f.setKeys('"mouse4" "+cc_inspect"');
   assert.equal((await f.review('vote', 'MOUSE4')).occupiedBy, '查看战斗 HUD');
   await f.select('vote', 'MOUSE4');
-  assert.match((await f.cold()).text, /bind "MOUSE4" "css_crcvote"/);
-  await f.setKeys('"mouse4" "css_crcvote"');
+  assert.match((await f.cold()).text, /bind "MOUSE4" "css_ccvote"/);
+  await f.setKeys('"mouse4" "css_ccvote"');
   await f.select('vote', 'F8');
   const moved = await f.cold();
   assert.match(moved.text, /bind "MOUSE4" "\+voicerecord"/);
-  assert.match(moved.text, /bind "F8" "css_crcvote"/);
-  await f.setKeys('"mouse4" "+voicerecord" "F8" "css_crcvote"');
+  assert.match(moved.text, /bind "F8" "css_ccvote"/);
+  await f.setKeys('"mouse4" "+voicerecord" "F8" "css_ccvote"');
   await f.select('vote', null);
   assert.match((await f.cold()).text, /unbind "F8"/);
   await f.setKeys('"F8" "<unbound>"');
   assert.equal((await f.cold()).file, undefined);
+});
+
+test('old menu bindings upgrade on cold start and still restore the original key', async t => {
+  for (const version of [1, 2]) {
+    const f = await fixture(t);
+    const keys = {
+      MOUSE4: { original: '+voicerecord', action: 'inspect', actions: ['inspect'],
+        managed: [version === 1 ? 'inspect' : '+crc_inspect'] },
+      F8: { original: '', action: 'vote', actions: ['vote'],
+        managed: [version === 1 ? 'vote' : 'css_crcvote'] },
+    };
+    await f.write(f.service.file(f.steam.steamId), JSON.stringify({ version, keys }));
+    await f.setKeys('"mouse4" "+crc_inspect" "F8" "css_crcvote"');
+    const migrated = await f.cold();
+    assert.match(migrated.text, /bind "MOUSE4" "\+cc_inspect"/);
+    assert.match(migrated.text, /bind "F8" "css_ccvote"/);
+    assert.doesNotMatch(migrated.text, /crc/);
+    await f.setKeys('"mouse4" "+cc_inspect" "F8" "css_crcvote"');
+    await f.select('inspect', null);
+    await f.select('vote', null);
+    const restored = await f.cold();
+    assert.match(restored.text, /bind "MOUSE4" "\+voicerecord"/);
+    assert.match(restored.text, /unbind "F8"/);
+  }
 });
 
 test('an intervening manual rebind is preserved; re-selecting it requests fresh consent', async t => {
@@ -182,7 +206,7 @@ test('an intervening manual rebind is preserved; re-selecting it requests fresh 
   assert.match(launch.notice, /F8/);
   assert.equal((await f.review('match', 'F8')).label, '跳跃');
   await f.select('match', 'F8');
-  assert.match((await f.cold()).text, /css_crcadmin_hold_close/);
+  assert.match((await f.cold()).text, /css_ccadmin_hold_close/);
   await f.setKeys('"F8" "third_party"');
   await f.select('match', null);
   assert.equal((await f.cold()).file, undefined);
@@ -201,7 +225,7 @@ test('bad configuration or a foreign file cannot be overwritten', async t => {
 
 test('cold launch receives the generated config; a running game does not get new bindings', async t => {
   const f = await fixture(t);
-  for (const [action, cmd] of [['menu','css_cm'],['admin','css_ca'],['ultimate','css_cckey ultimate'],['menu','css_cm'],['buffs','css_cckey buffs']]) {
+  for (const [action, cmd] of [['menu','css_ccmenu'],['admin','css_ccmenu_admin'],['ultimate','css_cckey ultimate'],['menu','css_ccmenu'],['buffs','css_cckey buffs']]) {
     await f.select(action, 'F8');
     assert.ok((await f.cold()).text.includes('bind "F8" "' + cmd + '"'));
   }

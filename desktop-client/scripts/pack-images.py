@@ -4,6 +4,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from PIL import Image
@@ -24,8 +25,13 @@ digest = stamp.hexdigest()
 index_file = target / 'index.json'
 pack = target / 'images.pack'
 if index_file.exists() and pack.exists():
-    old = json.loads(index_file.read_text(encoding='utf8'))
-    if old.get('source') == digest and old.get('size') == pack.stat().st_size:
+    try:
+        old = json.loads(index_file.read_text(encoding='utf8'))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        old = None
+    if (isinstance(old, dict) and old.get('source') == digest
+            and old.get('size') == pack.stat().st_size and isinstance(old.get('images'), dict)
+            and len(old['images']) == len(paths)):
         print(f'{len(paths)} local images ready')
         sys.exit(0)
 
@@ -51,15 +57,31 @@ def encode(p):
                     return 'image/webp', buf.getvalue()
     return types[p.suffix.lower()], raw
 
-index = {}
-with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool, (target / 'images.tmp').open('wb') as out:
-    for i in range(0, len(paths), 32):
-        batch = paths[i:i+32]
-        for p, (mime, data) in zip(batch, pool.map(encode, batch)):
-            index['/' + p.relative_to(root).as_posix()] = [out.tell(), len(data), mime]
-            out.write(data)
-    size = out.tell()
-(target / 'index.tmp').write_text(json.dumps(dict(source=digest, size=size, images=index), separators=(',',':')), encoding='utf8')
-os.replace(target / 'images.tmp', pack)
-os.replace(target / 'index.tmp', index_file)
+# Keep incomplete output private. Publish the index last: a missing index
+# forces a rebuild even if an interrupted replacement kept the same pack size.
+with tempfile.TemporaryDirectory(dir=target) as directory:
+    staging = Path(directory)
+    next_pack = staging / 'images.pack'
+    next_index = staging / 'index.json'
+    index = {}
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool, next_pack.open('wb') as out:
+        for i in range(0, len(paths), 32):
+            batch = paths[i:i+32]
+            for p, (mime, data) in zip(batch, pool.map(encode, batch)):
+                index['/' + p.relative_to(root).as_posix()] = [out.tell(), len(data), mime]
+                out.write(data)
+        size = out.tell()
+    next_index.write_text(json.dumps(dict(source=digest, size=size, images=index), separators=(',', ':')),
+                          encoding='utf8')
+
+    previous_index = staging / 'previous.json'
+    if index_file.exists():
+        index_file.replace(previous_index)
+    try:
+        next_pack.replace(pack)
+    except OSError:
+        if previous_index.exists():
+            previous_index.replace(index_file)
+        raise
+    next_index.replace(index_file)
 print(f'{len(paths)} local images, {size} bytes')

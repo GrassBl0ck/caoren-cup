@@ -39,11 +39,11 @@
 推荐直接运行：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source
+# 从当前仓库根目录运行
 .\scripts\test-duel-mode-local.ps1
 ```
 
-如果本次也改了 `game-plugin/`，运行：
+如果本次也改了 `cs/game-plugin/`，运行：
 
 ```powershell
 .\scripts\test-duel-mode-local.ps1 -IncludeGamePlugin
@@ -57,18 +57,16 @@ npm run typecheck
 npm run test:duel-runtime
 node --check public\js\lobby-app.js
 
-cd CaorenCupPlugin.Tests
-dotnet test
-
-cd CaorenCupPlugin
-dotnet build -c Release
+cd ..
+dotnet test cs/web-bridge/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
+dotnet build cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
 ```
 
 如果包含娱乐插件本体，还会执行：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\game-plugin
-dotnet build
+# 从当前仓库根目录运行
+dotnet build cs/game-plugin/CaorenCup.csproj
 ```
 
 通过后再打测试包，不使用旧的 `release-output` 包。

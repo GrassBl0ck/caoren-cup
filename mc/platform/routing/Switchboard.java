@@ -72,6 +72,30 @@ public final class Switchboard {
         return fields[1];
     }
 
+    /** Only the proxy issues these, immediately before it connects a particular player. */
+    public void issueArcade(UUID player, Slot slot, String key) throws IOException {
+        if (!"partyhub".equals(slot.mode()) || !slot.running()) throw new IOException("小游戏未启动");
+        write("arcade." + player, slot.epoch() + " " + (System.currentTimeMillis() + 60_000) + " " + key);
+    }
+
+    public String takeArcade(UUID player, String instance) throws IOException {
+        String name = "arcade." + player;
+        Path claim = root.resolve(name + "." + token());
+        try {
+            Files.move(root.resolve(name), claim, StandardCopyOption.ATOMIC_MOVE);
+        } catch (NoSuchFileException missing) {
+            return "";
+        }
+        try {
+            String[] fields = Files.readString(claim, StandardCharsets.US_ASCII).split(" ", -1);
+            if (fields.length != 3 || !fields[0].equals(instance) || !fields[1].matches("[0-9]{13}")
+                    || Long.parseLong(fields[1]) < System.currentTimeMillis()) return "";
+            return fields[2];
+        } finally {
+            Files.deleteIfExists(claim);
+        }
+    }
+
     public static String token() {
         return UUID.randomUUID().toString().replace("-", "");
     }

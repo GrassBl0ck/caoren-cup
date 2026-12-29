@@ -4,14 +4,19 @@
 <body data-page="mc"><div class="portal-shell">
   <header class="portal-header"><a class="portal-brand" href="/"><span class="brand-symbol">草</span><span>草台杯<small>CAOTAI CUP · MC</small></span></a><nav class="board-navigation" aria-label="板块切换"><a href="/">板块选择</a><a href="/profile">个人资料</a><a href="/cs">CS</a><a href="/mc" aria-current="page">MC</a></nav></header>
   <main class="mc-main">
-    <section class="mc-hero"><span class="eyebrow">WELCOME TO OUR BLOCK WORLD</span><h1>方块世界，<br><span>换个玩法。</span></h1><p>进入大厅，右键指南针查看当前玩法。等人时可以去跑酷、踩弹射板或打靶。管理员切换玩法时，原游戏服玩家先回大厅，再一起进入新玩法。</p><div class="intro-tags"><span>Java 版</span><span>仅正版验证玩家</span><span>原版客户端即可参与</span></div></section>
+    <section class="mc-hero"><span class="eyebrow">WELCOME TO OUR BLOCK WORLD</span><h1>方块世界，<br><span>换个玩法。</span></h1><p>在大厅右键指南针或按 Esc 选游戏，右键绿宝石改个人设置。如果看到分类，左键查看游戏，右键前往主题厅。管理员切换玩法时，原游戏服的玩家先回大厅，再一起进入新玩法。</p><div class="intro-tags"><span>Java 版</span><span>仅正版验证玩家</span></div></section>
     <div class="content-grid">
       <section class="content-card" aria-labelledby="games-title"><span class="eyebrow">玩什么</span><h2 id="games-title">今天的游戏清单</h2>
         <span class="status-pill">默认玩法</span><h3>经典起床战争</h3>
         <p>守住自己的床，收集资源购买装备，摧毁对方的床后再淘汰对手。可选队数取决于当前地图。</p>
-        <ol><li>进入等待区，第 1 格选队，第 8 格准备。</li><li>使用第 9 格指南针或按 Esc 打开菜单。</li></ol>
+        <ol><li>在等待区右键羊毛选队，右键染料准备或取消准备。</li><li>用指南针或 Esc 打开菜单。至少两人分属两队，由管理员点「开始本局」。</li></ol>
         <div class="mc-game-list">
-          <article class="game-row"><h3>复古起床战争</h3><p>按已安装的地图开放 2、4、8 队。管理员可从等待区指南针切换到复古模式。收集铜、银、金，升级铜炉，在村民商店购买装备和特殊道具。</p></article>
+          <article class="game-row"><h3>复古起床战争</h3><p>按已安装的地图开放 2、4、8 队。管理员在等待区右键比较器，选「模式、队数与地图」切换到复古模式。收集铜、银、金，升级铜炉，在村民商店购买装备和特殊道具。「战绩与排行」可查看总计，也能按经典或复古分开看。</p></article>
+          <article class="game-row"><h3>地形武器与爆破球</h3><p>地形武器可以拆掉对手脚下的方块，也能给队友铺桥。玩爆破球时，把球打到对方半场上空，倒计时归零时球在那里爆炸，你们就得一分。</p></article>
+          <article class="game-row"><h3>连锁爆破与引力战争</h3><p>连锁爆破可以把飞来的炸弹打回去，炸开对手脚下的地板。引力战争可以推开对手，也可以抓住矿石投出去。</p></article>
+          <article class="game-row"><h3>弹射竞技与飞钩大乱斗</h3><p>弹射竞技直接命中得一分，借墙反弹命中得两分。飞钩大乱斗可以钩住金柱飞回场内，也可以拉走对手。</p></article>
+          <article class="game-row"><h3>方块吞噬者与重力竞技场</h3><p>方块吞噬者吃掉方块就能变大，趁机撞飞对手。重力竞技场可以在六个面之间切换，独占目标区域得分。</p></article>
+          <article class="game-row"><h3>有生命的灾难</h3><p>引走风暴，切断腐化蔓延的路线。坚持到救援的玩家一起获胜。</p></article>
           <article class="game-row"><h3>公共大厅娱乐</h3><p>北侧踩绿色弹射板去跑酷，依次踩过 17 座浮岛的金块，跌落不停表。南侧站上蓝色标记，空手左键打亮靶，限时 30 秒。两项只记个人最佳。</p></article>
           <article class="game-row"><h3>灵空战锋</h3><p>正式 4v4。加入准备区，选队、选职业后准备。临时掉线可以重连归队。</p></article>
           <article class="game-row"><h3>坐垫战争</h3><p>回合制轮流行动，可在回合间暂停；即时制选好出生点后同时行动。两种玩法掉线都算淘汰，重连后可旁观。</p></article>
@@ -20,11 +25,15 @@
       <aside class="content-card" aria-labelledby="join-title"><span class="eyebrow">怎么加入</span><h2 id="join-title">准备好，进入服务器</h2><p>需要 Minecraft Java 版正版账号。连接服务器时由游戏进行正版验证，网站账户不替代游戏账号。</p>
         <ol><li>在启动器中登录正版账号，选择 <strong id="mc-version">正在读取版本……</strong>。</li><li>进入“多人游戏”，选择“添加服务器”。</li><li>粘贴下面的服务器地址，然后连接。</li></ol>
         <code id="mc-address" class="server-address">正在读取服务器地址……</code><button id="copy-mc-address" class="primary-button" type="button" disabled>复制服务器地址</button><p id="mc-message" class="form-message" role="status" aria-live="polite"></p>
-        <p class="small-note">灵空和两种坐垫网络版用第 8 格准备、第 9 格打开菜单。满足条件且全员准备后倒数 5 秒。局中按 Esc 可切换聊天、调整音效、查看战绩或确认回厅。计分局主动退赛记负。</p>
+        <h3>先练一局</h3>
+        <p>从地形武器到有生命的灾难，这九款竞技玩法都支持单人练习。独自候场时打开指南针，点靶子开始练习，点规则书查看玩法。每款有三张地图，管理员可以选图，没选就轮换。</p>
+        <h3>准备和开局</h3>
+        <p>分类大厅里，竞技玩法、灵空战锋和两种坐垫战争都由管理员开局。灵空和坐垫的网络版在未启用分类大厅时，人数和阵容符合要求、全员准备后倒数 5 秒开局。</p>
+        <p>局中按 Esc 可以查看当前玩法的菜单或返回大厅。参加灵空或坐垫的计分局时，主动退赛记负。</p>
         <p class="small-note">可选玩法、地图和大厅娱乐以服主配置为准。</p>
         <p class="small-note">想切回 CS？直接使用页面顶部的 CS 入口，账户无需重新登录。</p>
       </aside>
     </div>
   </main>
-  <footer class="portal-footer"><span>草台杯 2.9.2 · MC 板块</span><div><a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">冀ICP备2026043660号-1</a><a href="https://beian.mps.gov.cn/#/query/webSearch?code=13102402000558" target="_blank" rel="noreferrer">冀公网安备13102402000558号</a></div></footer>
+  <footer class="portal-footer"><span>草台杯 2.10.0 · MC 板块</span><div><a href="/source">源码与许可</a><a href="https://beian.miit.gov.cn/" target="_blank" rel="noreferrer">冀ICP备2026043660号-1</a><a href="https://beian.mps.gov.cn/#/query/webSearch?code=13102402000558" target="_blank" rel="noreferrer">冀公网安备13102402000558号</a></div></footer>
 </div></body></html>

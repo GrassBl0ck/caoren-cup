@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_blastball
+version: '2.10.0'
+main: cn.caotaicup.blastball.BlastBallPlugin
+api-version: '26.4'
+depend: [CaotaiCupPlayers, CaotaiCupMenu, CaotaiCupCore]
+commands:
+  blastball:
+    description: 爆破球菜单与比赛指令
+    usage: /blastball

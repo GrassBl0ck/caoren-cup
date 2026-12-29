@@ -22,11 +22,22 @@ public partial class KbFeature : ICaorenFeature
     {
         _plugin = plugin;
         _plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post);
+        _plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            _lastKbTime.Clear();
+            return HookResult.Continue;
+        });
+        _plugin.RegisterEventHandler<EventPlayerSpawn>((spawn, _) =>
+        {
+            if (spawn.Userid is { IsValid: true } player) _lastKbTime.Remove(player.Index);
+            return HookResult.Continue;
+        });
         _plugin.AddCommand("css_kb", "控制动能击退效果", OnKbCommand);
     }
 
     public void OnConfigParsed(CaorenCupConfig config)
     {
+        _lastKbTime.Clear();
         _config = config;
     }
 
@@ -37,6 +48,7 @@ public partial class KbFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
+        if (!enabled) _lastKbTime.Clear();
         _config.Kb.Enabled = enabled;
         _plugin.SaveConfig();
     }
@@ -121,6 +133,11 @@ public partial class KbFeature : ICaorenFeature
         CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/kb");
 
     // --- 核心：三维击退矢量计算 ---
+    internal static bool MatchesAttacker(string target, CCSPlayerController attacker) =>
+        target == "all" ||
+        (target == "t" && attacker.TeamNum == (byte)CsTeam.Terrorist) ||
+        (target == "ct" && attacker.TeamNum == (byte)CsTeam.CounterTerrorist);
+
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
     {
         if (!_config.Kb.Enabled) return HookResult.Continue;
@@ -136,27 +153,19 @@ public partial class KbFeature : ICaorenFeature
         if (victimPawn == null || victimPawn.Health <= 0) return HookResult.Continue;
 
         // 阵营验证：开枪者是否拥有“动能弹”权限
-        bool isMatch = _config.Kb.Target == "all" ||
-                      (_config.Kb.Target == "t" && attacker.TeamNum == (byte)CsTeam.Terrorist) ||
-                      (_config.Kb.Target == "ct" && attacker.TeamNum == (byte)CsTeam.CounterTerrorist);
-        if (!isMatch) return HookResult.Continue;
+        if (!MatchesAttacker(_config.Kb.Target, attacker)) return HookResult.Continue;
 
         // 友军与自我伤害验证
         if (!_config.Kb.Friendly && attacker.TeamNum == victim.TeamNum)
             return HookResult.Continue;
 
         // 霰弹枪/手雷多重判定冷却 (0.05秒内只受一次力)
-        if (_lastKbTime.TryGetValue(victim.Index, out float lastTime))
-        {
-            if (Server.CurrentTime - lastTime < _hitCooldown) return HookResult.Continue;
-        }
-        _lastKbTime[victim.Index] = Server.CurrentTime;
-
-        // === 【数学换算区】 ===
-
-        // 1. 伤害倍率缩放 (完全还原你提供的算法)
-        // 以 25 伤害为 1 倍基准。伤害 / 50.0 * 乘数 = 最终倍率
         int damage = @event.DmgHealth;
+        if (damage <= 0) return HookResult.Continue;
+        float now = Server.CurrentTime;
+        if (_lastKbTime.TryGetValue(victim.Index, out float lastTime)
+            && now >= lastTime && now - lastTime < _hitCooldown) return HookResult.Continue;
+
         float scale = (damage / 50.0f) * _config.Kb.Multiplier;
 
         // 2. 向量方向计算
@@ -173,7 +182,8 @@ public partial class KbFeature : ICaorenFeature
         // 如果距离极近（或者炸弹炸自己），强制让他们往“自己面向的反方向”飞
         if (length < 1.0f)
         {
-            float yaw = victimPawn.EyeAngles!.Y * (float)(Math.PI / 180.0);
+            if (victimPawn.EyeAngles is not { } facing) return HookResult.Continue;
+            float yaw = facing.Y * (float)(Math.PI / 180.0);
             pushDir = new Vector(-(float)Math.Cos(yaw), -(float)Math.Sin(yaw), 0);
         }
         else
@@ -192,8 +202,11 @@ public partial class KbFeature : ICaorenFeature
         );
 
         // 4. 施加动能 (通过 Teleport 设置速度矢量)
+        if (!float.IsFinite(newVelocity.X) || !float.IsFinite(newVelocity.Y) || !float.IsFinite(newVelocity.Z))
+            return HookResult.Continue;
         victimPawn.Teleport(null, null, newVelocity);
-        if (damage > 0 && attacker.TeamNum != victim.TeamNum && finalHorizontal == 0 && newVelocity.Z > 0)
+        _lastKbTime[victim.Index] = now;
+        if (attacker.TeamNum != victim.TeamNum && finalHorizontal == 0 && newVelocity.Z > 0)
             _plugin.Visuals?.KnockUp(victim);
 
         return HookResult.Continue;

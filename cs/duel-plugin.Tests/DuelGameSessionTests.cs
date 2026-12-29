@@ -5,6 +5,39 @@ namespace CaorenDuel.Tests;
 
 public sealed class DuelGameSessionTests
 {
+    [Fact]
+    public void Replacing_a_primary_cancels_only_the_requesters_pending_awp()
+    {
+        var pending = new Dictionary<string, string> { ["t1"] = "weapon_ak47" };
+        var requests = new Dictionary<string, PendingAwpRequest>
+        {
+            ["t1"] = new() { RequesterSteamId = "t1", Approvals = { "ct1" } },
+            ["t2"] = new() { RequesterSteamId = "t2" }
+        };
+
+        DuelRuntimePolicy.QueuePrimary(pending, requests, "t1", "weapon_mp9");
+
+        Assert.Equal("weapon_mp9", pending["t1"]);
+        Assert.False(requests.ContainsKey("t1"));
+        Assert.True(requests.ContainsKey("t2"));
+    }
+
+    [Fact]
+    public void Weapon_selection_respects_stage_boundaries_and_the_last_round()
+    {
+        var config = new DuelGameConfig(2, 3, 2);
+        Assert.Equal(DuelStage.Pistol, DuelRuntimePolicy.SelectionStage(new(1, 0, 0), 0));
+        Assert.Equal(DuelStage.Rifle, DuelRuntimePolicy.SelectionStage(new(0, 1, 0), 0));
+        Assert.Equal(DuelStage.Sniper, DuelRuntimePolicy.SelectionStage(new(0, 0, 1), 0));
+        Assert.Equal(DuelStage.Pistol, DuelRuntimePolicy.SelectionStage(config, 2));
+        Assert.Equal(DuelStage.Rifle, DuelRuntimePolicy.SelectionStage(config, 4));
+        Assert.Equal(DuelStage.Sniper, DuelRuntimePolicy.SelectionStage(config, 5));
+        Assert.Equal(DuelStage.Sniper, DuelRuntimePolicy.SelectionStage(config, 6));
+        Assert.Null(DuelRuntimePolicy.SelectionStage(config, 7));
+        Assert.Null(DuelRuntimePolicy.SelectionStage(new(0, 1, 0), 1));
+        Assert.Equal(DuelStage.Sniper, DuelRuntimePolicy.SelectionStage(new(1, 0, 1), 1));
+    }
+
     private static DuelParticipant T(string id = "t1") => new(id, "T玩家", DuelTeam.Terrorist);
     private static DuelParticipant Ct(string id = "ct1") => new(id, "CT玩家", DuelTeam.CounterTerrorist);
 
@@ -263,6 +296,23 @@ public sealed class DuelGameSessionTests
 
         Assert.False(session.TryUpdateConfig(new DuelGameConfig(0, 30, 0, 0.25, "random3"), out var error));
         Assert.False(string.IsNullOrWhiteSpace(error));
+    }
+
+    [Fact]
+    public void Reset_cannot_extend_an_active_or_paused_duel()
+    {
+        var session = new DuelGameSession();
+        var config = new DuelGameConfig(1, 0, 0);
+        Assert.True(session.TryUpdateConfig(config, out _));
+        Assert.True(session.TryStart([T(), Ct()], false, out _));
+        session.ResetConfig();
+        Assert.Equal(config, session.Config);
+        session.Pause("test");
+        session.ResetConfig();
+        Assert.Equal(config, session.Config);
+        Assert.True(session.TryResume(out _));
+        session.MarkRoundStarted();
+        Assert.True(session.RecordRoundEnd(DuelTeam.Terrorist).Finished);
     }
 
     [Fact]

@@ -297,11 +297,10 @@ public final class MatchManager {
                 player.setHealth(PlayerState.INITIAL_HEALTH);
                 items.giveKit(player, state.side(), state);
                 hud.apply(player);
-                Messages.title(player, "比赛开始", "90 秒 · 占满中央或歼灭对手", 40);
+                Messages.title(player, "比赛开始", "占满中央九格或淘汰对方全队", 40);
             }
             if (network != null) network.started();
-            Messages.broadcast(arena.world(), "比赛开始：红蓝各 " + engine.teamSize()
-                    + " 人，首次缩圈 20 秒，90 秒硬截止。");
+            Messages.broadcast(arena.world(), "20 秒后开始缩圈，90 秒后结算。");
             hud.update(engine);
         } catch (RuntimeException exception) {
             host.logger().severe(Messages.PREFIX + "开局失败：" + exception.getMessage());
@@ -319,14 +318,16 @@ public final class MatchManager {
         if (!arena.inWorld(player.getLocation())) {
             return "请先回到坐垫战争地图。";
         }
-        MatchEngine.ActionResult result = engine.addPlayer(player.getUniqueId().toString(),
-                player.getName(), side);
+        var id = player.getUniqueId().toString();
+        MatchEngine.ActionResult result = network == null
+                ? engine.addPlayer(id, player.getName(), side)
+                : engine.selectSide(id, player.getName(), side);
         if (!result.ok()) {
             return result.message();
         }
-        Messages.personal(player, result.message());
+        Messages.commonReply(player, result.message());
         if (network != null) network.changed(player);
-        sendSpawnButtons(player, side);
+        else sendSpawnButtons(player, side);
         return null;
     }
 
@@ -337,7 +338,7 @@ public final class MatchManager {
         }
         items.clear(player);
         if (network != null) network.changed(player);
-        Messages.personal(player, result.message());
+        Messages.commonReply(player, result.message());
         return null;
     }
 
@@ -347,7 +348,7 @@ public final class MatchManager {
             return result.message();
         }
         Messages.personal(player, result.message());
-        sendSpawnButtons(player, engine.player(player.getUniqueId().toString()).side());
+        if (network == null) sendSpawnButtons(player, engine.player(player.getUniqueId().toString()).side());
         return null;
     }
 
@@ -479,7 +480,7 @@ public final class MatchManager {
                 beginMatch();
                 return running() ? null : "开局失败，请检查场地与恢复状态。";
             }
-            Messages.broadcast(arena.world(), "准备开始：5 秒后比赛，双方同时行动。");
+            Messages.announceCommon(arena.world(), "准备开始：5 秒后比赛，双方同时行动。");
             for (PlayerState state : engine.players().values()) {
                 Player player = Bukkit.getPlayer(UUID.fromString(state.id()));
                 if (player != null) {
@@ -520,8 +521,8 @@ public final class MatchManager {
             return "当前没有进行中的比赛。";
         }
         engine.abort(reason);
-        Messages.broadcast(arena.world(), "管理员中止比赛：" + reason + "，本局无胜负。");
-        cleanupAfterMatch(true, "对局中止 · " + reason);
+        Messages.broadcast(arena.world(), reason + "，本局无胜负。");
+        cleanupAfterMatch(true, "对局中止：" + reason);
         return null;
     }
 
@@ -536,7 +537,7 @@ public final class MatchManager {
             restoreCaptured(player);
         }
         hud.clearAll();
-        Messages.broadcast(arena.world(), "准备取消：" + reason + "。仍在场者的出生点选择保留。");
+        Messages.announceCommon(arena.world(), "准备取消：" + reason + "。仍在场者的出生点选择保留。");
         prepEndServerTick = 0;
     }
 
@@ -550,14 +551,7 @@ public final class MatchManager {
 
     private String resultText(MatchEngine.MatchResult result) {
         String winner = result.winner() == null ? "平局" : result.winner().label() + "获胜";
-        String kind = switch (result.kind()) {
-            case ANNIHILATION -> "歼灭";
-            case CENTER -> "中央占领";
-            case DEADLINE -> "90 秒截止";
-            case DRAW -> "平局";
-            case ABORT -> "中止";
-        };
-        return winner + " · " + kind + " · " + result.reason();
+        return winner + "：" + result.reason();
     }
 
     private void cleanupAfterMatch(boolean aborted, String summary) {
@@ -604,7 +598,8 @@ public final class MatchManager {
             if (aborted) {
                 Messages.title(player, "对局中止", "本局无胜负", 60);
             } else {
-                Messages.title(player, "对局结束", summary, 60);
+                int detail = summary.indexOf('：');
+                Messages.title(player, detail < 0 ? summary : summary.substring(0, detail), "", 60);
             }
         }
         matchStartServerTick = Bukkit.getCurrentTick();
@@ -887,6 +882,7 @@ public final class MatchManager {
         if (!arena.inWorld(player.getLocation())) {
             return false;
         }
+        if (network != null && items.menuItem(item)) return false;
         if (!advanceMatch()) {
             if (items.owned(item) || isOurDoor(clicked) || inMatch(player)) {
                 Messages.error(player, "当前不在比赛进行阶段。");
@@ -905,7 +901,7 @@ public final class MatchManager {
         if (MatchItems.ROLE_CONTROL.equals(role)) {
             MatchEngine.ActionResult result = engine.activateTempAp(state.id(), matchTick());
             if (result.ok()) {
-                Messages.personal(player, "已激活 1 点即时 AP（剩余 "
+                Messages.personal(player, "已获得 1 点临时行动点（剩余 "
                         + state.ap().activationsLeft() + " 次）。");
             } else {
                 Messages.error(player, result.message());

@@ -66,7 +66,7 @@ export function roomActionReminder(room: GameSession, player?: Player, now = Dat
         }
         case GamePhase.AbilityBan: {
             const ban = room.abilityBanState;
-            if (team && ban && ban.timeoutAt > now && ban.orderedPlayers[team].includes(playerId) &&
+            if (team && ban && !ban.resolvedAbilityIds && ban.timeoutAt > now && ban.orderedPlayers[team].includes(playerId) &&
                 !ban.confirmedPlayerIds.includes(playerId)) return 'ability-ban';
             break;
         }

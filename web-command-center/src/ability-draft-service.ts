@@ -13,9 +13,11 @@ import {
 export interface SafeBanLimitInput {
     teamSizeA: number;
     teamSizeB: number;
+    availableAbilityIds?: readonly AbilityId[];
 }
 
 export interface CreateAbilityBanStateInput {
+    availableAbilityIds?: readonly AbilityId[];
     orderedA: string[];
     orderedB: string[];
     banCountPerTeam: number;
@@ -23,6 +25,7 @@ export interface CreateAbilityBanStateInput {
 }
 
 export interface CreateAbilityDraftStateInput {
+    availableAbilityIds?: readonly AbilityId[];
     firstTeam: RosterTeam;
     orderedA: string[];
     orderedB: string[];
@@ -33,60 +36,24 @@ export interface CreateAbilityDraftStateInput {
 const abilities = getAbilityCatalog();
 const abilityIds = abilities.map((ability) => ability.id);
 const globalUniqueIds = new Set(abilities.filter((ability) => ability.globalUnique).map((ability) => ability.id));
-const knownAbilityIds = new Set(abilityIds);
 
 const otherTeam = (team: RosterTeam): RosterTeam => team === 'A' ? 'B' : 'A';
 
-const canAssignAllSeats = (
-    teamSizeA: number,
-    teamSizeB: number,
-    bannedAbilityIds: ReadonlySet<AbilityId>,
-): boolean => {
-    const available = abilityIds.filter((abilityId) => !bannedAbilityIds.has(abilityId));
-    const normalCount = available.filter((abilityId) => !globalUniqueIds.has(abilityId)).length;
-
-    if (teamSizeA === 0 || teamSizeB === 0) {
-        return Math.max(teamSizeA, teamSizeB) <= available.length;
-    }
-
-    // 双方都有人时，任一方可能先拿走全场唯一职业。另一方仍须能只靠
-    // 普通职业填满全部席位，才能保证之后任意合法选择都不会制造死局。
-    return Math.max(teamSizeA, teamSizeB) <= normalCount;
-};
-
-export const calculateSafeBanLimit = (input: SafeBanLimitInput): number => {
+export const assessAbilityBanCapacity = (input: SafeBanLimitInput) => {
     const teamSizeA = Math.max(0, Math.floor(input.teamSizeA));
     const teamSizeB = Math.max(0, Math.floor(input.teamSizeB));
     const votingTeamCount = Number(teamSizeA > 0) + Number(teamSizeB > 0);
-    let safeLimit = 0;
-
-    for (let limit = 0; limit <= abilityIds.length; limit += 1) {
-        const maxDistinctBans = Math.min(abilityIds.length, limit * votingTeamCount);
-        let safe = true;
-
-        for (let mask = 0; mask < (1 << abilityIds.length); mask += 1) {
-            let count = 0;
-            for (let bit = 0; bit < abilityIds.length; bit += 1) {
-                count += (mask >> bit) & 1;
-            }
-            if (count > maxDistinctBans) continue;
-
-            const banned = new Set<AbilityId>();
-            for (let bit = 0; bit < abilityIds.length; bit += 1) {
-                if ((mask & (1 << bit)) !== 0) banned.add(abilityIds[bit]);
-            }
-            if (!canAssignAllSeats(teamSizeA, teamSizeB, banned)) {
-                safe = false;
-                break;
-            }
-        }
-
-        if (!safe) break;
-        safeLimit = limit;
-    }
-
-    return safeLimit;
+    const available = input.availableAbilityIds ?? abilityIds;
+    // 两队都有人时，全场唯一职业可能被对方先选，普通职业必须足以填满每队。
+    const assignable = votingTeamCount === 2 ? available.filter(id => !globalUniqueIds.has(id)).length : available.length;
+    const spare = assignable - Math.max(teamSizeA, teamSizeB);
+    return {
+        canFill: spare >= 0,
+        safeLimit: votingTeamCount === 0 ? available.length : Math.max(0, Math.floor(spare / votingTeamCount)),
+    };
 };
+
+export const calculateSafeBanLimit = (input: SafeBanLimitInput): number => assessAbilityBanCapacity(input).safeLimit;
 
 export const buildAbilityDraftBatches = (
     firstTeam: RosterTeam,
@@ -112,6 +79,7 @@ export const buildAbilityDraftBatches = (
 };
 
 export const createAbilityBanState = (input: CreateAbilityBanStateInput): AbilityBanState => ({
+    availableAbilityIds: input.availableAbilityIds && [...input.availableAbilityIds],
     orderedPlayers: {
         A: [...input.orderedA],
         B: [...input.orderedB],
@@ -148,8 +116,8 @@ export const updateAbilityBanSelection = (
     if (!Array.isArray(selectedAbilityIds)) {
         return failure('INVALID_ABILITY', '职业选择格式无效。');
     }
-    if (selectedAbilityIds.some((abilityId) => !knownAbilityIds.has(abilityId))) {
-        return failure('INVALID_ABILITY', '选择中包含不存在的职业。');
+    if (selectedAbilityIds.some(abilityId => !(state.availableAbilityIds ?? abilityIds).includes(abilityId))) {
+        return failure('INVALID_ABILITY', '选择中包含本场未开放的职业。');
     }
     if (new Set(selectedAbilityIds).size !== selectedAbilityIds.length) {
         return failure('DUPLICATE_ABILITY', '同一职业不能重复选择。');
@@ -184,13 +152,14 @@ const resolveTeamBans = (
     votes: Partial<Record<AbilityId, number>>,
     limit: number,
     random: () => number,
+    available: readonly AbilityId[],
 ): AbilityId[] => {
     const selected: AbilityId[] = [];
     const voteCounts = [...new Set(Object.values(votes).filter((value): value is number => typeof value === 'number'))]
         .sort((left, right) => right - left);
 
     for (const voteCount of voteCounts) {
-        const tied = abilityIds.filter((abilityId) => votes[abilityId] === voteCount);
+        const tied = available.filter((abilityId) => votes[abilityId] === voteCount);
         while (tied.length > 0 && selected.length < limit) {
             if (tied.length <= limit - selected.length) {
                 selected.push(...tied);
@@ -210,17 +179,19 @@ export const resolveAbilityBans = (
     random: () => number,
 ): AbilityBanResolution => {
     const votes: AbilityBanResolution['votes'] = { A: {}, B: {} };
+    const available = state.availableAbilityIds ?? abilityIds;
     for (const playerId of state.confirmedPlayerIds) {
         const team = getPlayerTeam(state.orderedPlayers, playerId);
         if (!team) continue;
         for (const abilityId of state.selections[playerId] ?? []) {
+            if (!available.includes(abilityId)) continue;
             votes[team][abilityId] = (votes[team][abilityId] ?? 0) + 1;
         }
     }
 
     const teamBans: AbilityBanResolution['teamBans'] = {
-        A: resolveTeamBans(votes.A, state.banCountPerTeam, random),
-        B: resolveTeamBans(votes.B, state.banCountPerTeam, random),
+        A: resolveTeamBans(votes.A, state.banCountPerTeam, random, available),
+        B: resolveTeamBans(votes.B, state.banCountPerTeam, random, available),
     };
 
     return {
@@ -231,9 +202,10 @@ export const resolveAbilityBans = (
 };
 
 export const createAbilityDraftState = (input: CreateAbilityDraftStateInput): AbilityDraftState => ({
+    availableAbilityIds: input.availableAbilityIds && [...input.availableAbilityIds],
     batches: buildAbilityDraftBatches(input.firstTeam, input.orderedA, input.orderedB),
     currentBatchIndex: 0,
-    bannedAbilityIds: [...new Set(input.bannedAbilityIds.filter((abilityId) => knownAbilityIds.has(abilityId)))],
+    bannedAbilityIds: [...new Set(input.bannedAbilityIds.filter(abilityId => (input.availableAbilityIds ?? abilityIds).includes(abilityId)))],
     choices: {},
     confirmedPlayerIds: [],
     assignments: [],
@@ -266,8 +238,8 @@ const validateAbilityChoice = (
     abilityId: AbilityId,
     assignments: AbilityAssignment[] = state.assignments,
 ): RuleResult | null => {
-    if (!knownAbilityIds.has(abilityId)) {
-        return failure('INVALID_ABILITY', '选择了不存在的职业。');
+    if (!(state.availableAbilityIds ?? abilityIds).includes(abilityId)) {
+        return failure('INVALID_ABILITY', '所选职业在本场未开放。');
     }
     if (state.bannedAbilityIds.includes(abilityId)) {
         return failure('ABILITY_BANNED', '该职业已经被 Ban，不能选择。');
@@ -318,7 +290,7 @@ const getLegalAbilityIds = (
     state: AbilityDraftState,
     team: RosterTeam,
     assignments: AbilityAssignment[],
-): AbilityId[] => abilityIds.filter((abilityId) => (
+): AbilityId[] => (state.availableAbilityIds ?? abilityIds).filter((abilityId) => (
     validateAbilityChoice(state, team, abilityId, assignments) === null
 ));
 

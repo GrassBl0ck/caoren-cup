@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { cancelPluginCommands } from './plugin-command-queue';
+import { ackPluginCommand, cancelPluginCommands, takeQueuedPluginCommands } from './plugin-command-queue';
 import {
     MATCH_RUNTIME_COMMAND_TYPE,
     enqueueMatchRuntimeCommand,
@@ -114,4 +114,40 @@ test('incomplete caoren definitions cannot enqueue runtime commands', () => {
     const incomplete = session();
     incomplete.selectedSide = null;
     assert.equal(enqueueMatchRuntimeCommand(incomplete, 'load'), null);
+});
+
+test('only consecutive undelivered identical ready requests can share a command', () => {
+    cancelPluginCommands(() => true);
+    const current = session();
+    current.matchRuntime = {
+        matchId: 'match-web', revision: 3, runtimeEpoch: 7, stage: 'readyCheck', pauseState: 'running',
+        scoreA: 0, scoreB: 0, completedRounds: 0, overtimeIndex: 0, overtimeRoundInStage: 0,
+        teamAEngineSide: 'counterTerrorist', sideSwapPending: false, currentRoundKey: null, lastEventSequence: 4,
+    };
+    const ready = (steamId = '76561198000000001', value = true) =>
+        enqueueMatchRuntimeCommand(current, 'set_ready_from_web', { steamId, ready: value })!.id;
+
+    const first = ready();
+    assert.equal(ready(), first);
+    assert.deepEqual(takeQueuedPluginCommands().map(command => command.id), [first]);
+    const retry = ready();
+    assert.notEqual(retry, first);
+    assert.equal(ackPluginCommand(retry), true);
+    const next = ready();
+    assert.notEqual(next, retry);
+    const teammate = ready('76561198100000001');
+    assert.notEqual(teammate, next);
+    const cancel = ready(undefined, false);
+    const repeat = ready();
+    assert.notEqual(repeat, cancel);
+    assert.notEqual(repeat, next);
+    current.matchRuntime.runtimeEpoch++;
+    const restored = ready();
+    assert.notEqual(restored, repeat);
+    current.matchRuntime.revision++;
+    const revised = ready();
+    assert.notEqual(revised, restored);
+    current.matchId = current.matchRuntime.matchId = 'match-next';
+    assert.notEqual(ready(), revised);
+    cancelPluginCommands(() => true);
 });

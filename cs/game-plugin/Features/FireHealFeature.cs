@@ -86,7 +86,7 @@ public class FireHealFeature : ICaorenFeature
             _ => $"{ChatColors.Default}未知效果"
         };
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 效果:{effectDesc}{ChatColors.Default}");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 效果:{effectDesc}{ChatColors.Default}");
     }
 
     private void PrintUsage(CCSPlayerController? player)
@@ -110,11 +110,14 @@ public class FireHealFeature : ICaorenFeature
         var scale = personal?.FireScale ?? _settings.Scale;
         if (scale < 0 && damage.Damage > 0)
         {
-            var healed = pawn.Health + (int)Math.Round(damage.Damage * -scale);
-            if (!CaorenCupUtils.IsHpCapEnabled(_plugin)) healed = Math.Min(healed, pawn.MaxHealth);
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, healed);
+            int limit = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth);
+            if (pawn.Health > 0 && pawn.Health < limit)
+            {
+                double healed = pawn.Health + Math.Round(damage.Damage * -scale);
+                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(healed, limit));
+            }
         }
-        damage.Damage = Math.Max(0, damage.Damage * scale);
+        damage.Damage = Math.Clamp(damage.Damage * scale, 0f, float.MaxValue);
         return HookResult.Continue;
     }
 
@@ -126,12 +129,9 @@ public class FireHealFeature : ICaorenFeature
         return false;
     }
 
-    private bool IsFireDamage(string? weaponName)
-    {
-        if (string.IsNullOrEmpty(weaponName)) return false;
-        string w = weaponName.ToLower();
-        return w.Contains("molotov") || w.Contains("inc") || w.Contains("inferno");
-    }
+    private static bool IsFireDamage(string? weaponName) =>
+        weaponName?.ToLowerInvariant() is "inferno" or "molotov_projectile" or "incgrenade_projectile"
+            or "molotov" or "weapon_molotov" or "incgrenade" or "weapon_incgrenade";
 
     // --- 接口实现 ---
 

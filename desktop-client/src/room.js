@@ -56,6 +56,7 @@ let room;
 let account;
 let inRoom = false;
 let viewEpoch = 0;
+let roomEpoch = 0;
 let resumeSeats = false;
 let entryRole = 'room';
 let server;
@@ -422,7 +423,7 @@ function render() {
   setVisible('skins', !!account);
   byId('account').textContent = account ? '账户资料' : '登录或注册';
   setVisible('history', !!account);
-  window.CupRecords?.session(account?.identityId, steam?.steamId, waiting || !inRoom);
+  window.CupRecords?.session(account?.identityId, steam?.steamId, waiting || !inRoom, bindings?.profileSteamIds);
   setVisible('join-player', entryRole !== 'host' && !!waiting && !me && activeSteamBound);
   setVisible('join-host', room?.canHost && !room?.hosting && activeSteamBound);
   setVisible('host-view', room?.canHost);
@@ -446,9 +447,11 @@ function render() {
     'ability-ban': '去禁用职业', 'ability-draft': '去选职业' };
   byId('phase-page').textContent = forHost ? '管理比赛'
     : nextLabel[room?.actionReminder?.split(':')[0]] || (state?.phase === 'Scoreboard' ? '查看结果' : '打开比赛页面');
-  setVisible('open-server', forHost && state?.phase === 'PreGameSetup' && !!state.formalServerAvailable &&
+  const canOpenServer = state?.formalServerCanOpen ?? (state?.phase === 'PreGameSetup' && !!state.formalServerAvailable &&
     (!state.formalServer || state.formalServer.stage === 'error'));
-  const mayJoin = canMatch && ['PreGameSetup', 'LiveGame', 'MidGameQA'].includes(state?.phase);
+  setVisible('open-server', forHost && canOpenServer);
+  const earlyConnection = state?.formalServerEarlyConnection === true;
+  const mayJoin = canMatch && (earlyConnection ? activeSteamBound : ['PreGameSetup', 'LiveGame', 'MidGameQA'].includes(state?.phase));
   const seat = state?.matchRuntime?.readySeats?.find(value => value.seatId === me?.playerId);
   setVisible('game-ready', canMatch && state?.phase === 'PreGameSetup' && !!seat?.connected && !!seat.onExpectedSide && !seat.confirmed);
   if (byId('feedback').dataset.source === 'confirm' && (state?.phase !== 'PreGameSetup' || seat?.confirmed || !seat?.connected)) feedback('');
@@ -457,11 +460,13 @@ function render() {
     receivedGameConnection = true;
     pendingJoin = false;
   }
-  const serverReady = !!server?.online && !!server?.joinAllowed;
+  const serverReady = !!server?.online && !!server?.joinAllowed
+    && (!earlyConnection || (server.matchId === state.matchId && state.formalServer?.matchId === state.matchId
+      && state.formalServer.stage === 'ready'));
   setVisible('connect', mayJoin && serverReady && !seat?.connected);
   byId('connect').disabled = pendingJoin;
   byId('connect').textContent = receivedGameConnection || requestedConnectionAt ? '重新连接' : '进入 CS2';
-  setVisible('copy-connect', mayJoin && !!server?.connectUrl && !seat?.connected);
+  setVisible('copy-connect', mayJoin && (!earlyConnection || serverReady) && !!server?.connectUrl && !seat?.connected);
   setVisible('auto-join-label', canMatch && !!state && state.phase !== 'Scoreboard' && !serverReady);
   byId('auto-join').checked = !!state?.matchId && autoJoinMatch === state.matchId;
 
@@ -635,6 +640,15 @@ function resetIdentity() {
   if (byId('keybinds-dialog').open) byId('keybinds-dialog').close();
 }
 
+let retryAccount = false;
+const accountRetryMessage = '暂时无法读取账号状态，正在重试。';
+function setAccountRetry(retry) {
+  retryAccount = retry;
+  const message = byId('entry-message');
+  if (retry && !message.textContent) message.textContent = accountRetryMessage;
+  if (!retry && message.textContent === accountRetryMessage) message.textContent = '';
+}
+
 let refreshQueued = false;
 async function refresh() {
   if (updating) { refreshQueued = true; return; }
@@ -642,8 +656,13 @@ async function refresh() {
   const epoch = viewEpoch;
   try {
     if (!inRoom) {
-      const result = await desktop.roomRequest('account');
+      const result = await desktop.roomRequest('account').catch(() => null);
       if (epoch !== viewEpoch) return;
+      if (!result?.body?.success && result?.status !== 401) {
+        setAccountRetry(true);
+        return;
+      }
+      setAccountRetry(false);
       if (result.body.success) {
         const changed = account?.identityId !== result.body.identityId;
         if (changed) resetIdentity();
@@ -693,17 +712,22 @@ async function refresh() {
       nextBindings = bindingSnapshot(roomReply.body);
     }
     if (byId('feedback').dataset.source === 'refresh') feedback('');
-    if (room?.state.matchId !== roomReply.body.state?.matchId) {
+    const changedRoom = room?.state.sessionId !== roomReply.body.state?.sessionId ||
+      room?.state.matchId !== roomReply.body.state?.matchId;
+    if (changedRoom) {
+      roomEpoch++;
       if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
       pendingJoin = false;
       receivedGameConnection = false;
       requestedConnectionAt = undefined;
-      if (autoJoinMatch !== roomReply.body.state?.matchId) autoJoinMatch = undefined;
+      autoJoinMatch = undefined;
     }
     const previousRoom = room;
     room = roomReply.body;
-    if (previousRoom?.state?.phase !== room.state?.phase || previousRoom?.state?.matchId !== room.state?.matchId)
+    if (changedRoom || previousRoom?.state?.phase !== room.state?.phase) {
+      closeRoomConfirmations();
       feedback('');
+    }
     // A restored roster entry can outlive the account's actual match membership.
     if (room && joined === false) room.playerId = undefined;
     if (previousRoom?.playerId && !room.playerId) void desktop.openRoomPage('close-player');
@@ -725,7 +749,7 @@ async function refresh() {
       void connect();
     }
   } catch {
-    feedback('连接草台杯失败，正在重试。', 'refresh');
+    if (epoch === viewEpoch) feedback('连接草台杯失败，正在重试。', 'refresh');
   } finally {
     updating = false;
     if (refreshQueued) {
@@ -752,32 +776,42 @@ async function finishBinding() {
 
 async function act(operation, body) {
   if (busy || !room || !steam?.ok) return;
+  const epoch = roomEpoch;
+  let result;
   busy = true;
   try {
     const reply = await desktop.roomRequest(operation, {
       steamId: steam.steamId, sessionId: room.state.sessionId, ...body,
     });
+    if (epoch !== roomEpoch) return;
     if (!reply.body.success) {
       const fallback = operation === 'join' ? '暂时没能加入，请核对 Steam 账号后重试。'
         : '房间没有确认这次操作，请查看最新状态后重试。';
       feedback(reply.body.error === 'mode_failed' ? reply.body.message || fallback : errors[reply.body.error] || fallback);
       return;
     }
-    return reply.body;
-  } catch { feedback('请求失败，请稍后重试。'); }
-  finally { busy = false; await refresh(); }
+    result = reply.body;
+  } catch {
+    if (epoch === roomEpoch) feedback('请求失败，请稍后重试。');
+  } finally {
+    busy = false;
+    await refresh();
+  }
+  // Refresh itself can move us to another room before a follow-up action.
+  if (epoch === roomEpoch) return result;
 }
 
 async function connect() {
   if (pendingJoin || !server?.connectUrl || byId('connect').hidden) return;
-  const matchId = room.state.matchId;
+  const epoch = roomEpoch;
+  const sameRoom = () => epoch === roomEpoch;
   pendingJoin = true;
   requestedConnectionAt = undefined;
-  feedback('正在检查地图资源，需要时会自动下载。', 'connect');
+  feedback('正在准备进服。菜单资源需要更新时，会交给 Steam 下载。', 'connect');
   render();
   try {
     const result = await desktop.connectGameServer(server.connectUrl, room.selectedSteamId, account?.identityId);
-    if (matchId !== room?.state.matchId) return;
+    if (!sameRoom()) return;
     if (result.ok) {
       requestedConnectionAt = Date.now();
       void updateSteam();
@@ -787,7 +821,7 @@ async function connect() {
     pendingJoin = false;
     if (result.reason !== 'game_connect_cancelled') feedback(result.message || errors[result.reason] || '连接请求失败，请重试。');
   } catch {
-    if (matchId !== room?.state.matchId) return;
+    if (!sameRoom()) return;
     pendingJoin = false;
     feedback('无法连接，试试复制控制台指令。');
   }
@@ -802,7 +836,17 @@ function selectView(view) {
   render();
 }
 
+function closeRoomConfirmations() {
+  forceToken = leaveSeat = undefined;
+  for (const id of ['force-dialog', 'leave-dialog']) {
+    const dialog = byId(id);
+    if (dialog.open) dialog.close();
+  }
+}
+
 function leaveRoomView(closeWindows = true) {
+  roomEpoch++;
+  closeRoomConfirmations();
   resetQuickHelp();
   if (pendingJoin && requestedConnectionAt === undefined) desktop.cancelGameConnection();
   if (byId('profile-dialog').open) byId('profile-dialog').close();
@@ -816,11 +860,15 @@ function leaveRoomView(closeWindows = true) {
   bindingFlow = undefined;
   autoJoinMatch = undefined;
   pendingJoin = false;
+  receivedGameConnection = false;
+  requestedConnectionAt = undefined;
   if (closeWindows) void desktop.openRoomPage('close-roles');
   selectView('room');
 }
 async function openBothViews() {
+  const epoch = roomEpoch;
   await desktop.openRoomPage('phase');
+  if (epoch !== roomEpoch) return;
   await desktop.openRoomPage('host', 'overview');
 }
 async function openEntryViews() {
@@ -1113,6 +1161,8 @@ async function checkClientVersion() {
   } catch { versionMessage('暂时无法检查更新，请重试。'); }
   finally { check.disabled = false; }
 }
+byId('source-info').onclick = () => byId('source-dialog').showModal();
+byId('source-close').onclick = () => byId('source-dialog').close();
 byId('about').onclick = () => {
   byId('about-dialog').showModal();
   void checkClientVersion();
@@ -1431,19 +1481,19 @@ byId('leave-confirm').onclick = async () => {
   const seat = leaveSeat;
   leaveDialog.close();
   if (busy || !seat) return;
-  const epoch = viewEpoch;
+  const epoch = roomEpoch;
   busy = true;
   render();
   try {
     const { status, body } = await desktop.roomRequest('leave', seat);
-    if (epoch !== viewEpoch) return;
+    if (epoch !== roomEpoch) return;
     if (status === 404) return feedback('本站暂不支持在这里退出，请到参赛视图取消参赛。');
     if (!body.success) return feedback(errors[body.error] || '退出失败，请重试。');
     if (room?.state.matchId === seat.matchId && room.playerId === seat.playerId) {
       void desktop.openRoomPage('close-player');
       feedback('已退出本场，账号仍保持登录。');
     }
-  } catch { if (epoch === viewEpoch) feedback('退出失败，请重试。'); }
+  } catch { if (epoch === roomEpoch) feedback('退出失败，请重试。'); }
   finally { busy = false; await refresh(); render(); }
 };
 byId('start').onclick = () => {
@@ -1471,7 +1521,7 @@ byId('copy-connect').onclick = async () => {
 };
 byId('force').onclick = async () => {
   const response = await act('action', { action: 'force-ready-preview' });
-  if (!response) return;
+  if (!response || room?.state.phase !== 'Lobby' || byId('force').hidden) return;
   forceToken = response.token;
   byId('force-players').replaceChildren(...response.players.map(player => textElement('li', player.name)));
   byId('force-dialog').showModal();
@@ -1549,7 +1599,9 @@ setInterval(() => { if (account && (!document.hidden || inRoom || steam?.cs2Runn
 void refresh();
 setInterval(() => { if (inRoom) void refresh(); }, 2500);
 setInterval(() => {
-  if (inRoom || !account) return;
+  if (inRoom) return;
+  if (retryAccount) return void refresh();
+  if (!account) return;
   const id = steam?.steamId;
   if (bindingFlow || isPending(id) || (isBound(id) && !bindings.linkedSteamIds.includes(id))) void refresh();
 }, 10_000);

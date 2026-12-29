@@ -121,6 +121,10 @@
 .rc-scroll tr:hover {
   background: #ffffff07;
 }
+.rc-chaos-stats {
+  display: block;
+  min-width: 178px;
+}
 #records-page article,
 .rc-edit {
   padding: 14px 18px;

@@ -99,4 +99,20 @@ test('authenticated bridge → permanent record → verified player; unrelated a
   assert.equal(response.match.players[0].stats.kills, 1);
   assert.equal(response.match.players[0].result, 'win');
   assert.equal((await post(route, details, { ...session, origin: 'https://unrelated.invalid' })).status, 403);
+  const chaos = {
+    ...packet, mode: 'chaos', id: randomUUID(),
+    round: { ...packet.round, gameId: 'F06', title: '瞎子战争', modifierIds: ['H01'] },
+  };
+  assert.equal((await post('plugin/records', chaos, header)).status, 200);
+  const atlas = { action: 'atlas', section: 'games', key: 'F06' };
+  assert.equal((await post(route, { ...atlas, owner: player }, other)).status, 400);
+  assert.equal((await post(route, { ...atlas, player }, other)).status, 400);
+  assert.notEqual((await post(route, atlas)).status, 200);
+  const own: any = await (await post(route, atlas, session)).json();
+  assert.equal(own.owner, player);
+  assert.equal(own.history[0].id, chaos.id);
+  assert.deepEqual(own.progress.games.F06, { matches: 1, rounds: 1 });
+  const theirs: any = await (await post(route, atlas, other)).json();
+  assert.deepEqual(theirs.history, []);
+  assert.deepEqual(theirs.progress.games, {});
 });

@@ -1,69 +1,133 @@
-using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 
 namespace Caoren.AbilityMode;
 
+public sealed record WitchStrike(AbilitySeatState Target, int Damage);
+public sealed record WitchPoisonTick(string CasterSeatId, int Damage);
+
 public sealed class WitchRoleHandler
 {
-    private const string DamageKey = "witch.poison.damage";
-    private const string LifeKey = "witch.poison.life";
-    private const string ActiveKey = "witch.ultimate";
-    private const string UltimateLifeKey = "witch.ultimate.life";
-    public sealed record WitchUltimateResult(int GeneratedDamageEvents, int TotalTrueDamage);
-    public AbilityEffectResult ActivateUltimate(AbilitySeatState seat, int charge)
+    public const string MovementSource = "witch.poison";
+    private const string PoisonKey = "witch.poison.state";
+    private readonly ConditionalWeakTable<AbilitySeatState, CachedPoison> _cache = new();
+
+    private sealed record Layer(string CasterSeatId, string? PeriodicSource);
+    private sealed record Poison(string LifeKey, Layer[] Layers, DateTimeOffset Expires, DateTimeOffset NextTick);
+    private sealed record CachedPoison(string Saved, Poison State);
+
+    public AbilityEffectResult CanActivate(AbilitySeatState seat, int charge)
     {
-        if (charge < 10) return AbilityEffectResult.Failed("INSUFFICIENT_CHARGE", "女巫主动至少需要 10 点充能。");
-        if (!seat.RoundTemporaryState.TryAdd(ActiveKey, "1")) return AbilityEffectResult.Failed("ALREADY_ACTIVE", "女巫主动本回合已使用。");
-        return AbilityEffectResult.Succeeded();
+        if (seat.AbilityId != "witch") return AbilityEffectResult.Failed("WRONG_ROLE", "当前职业不是女巫。");
+        return charge < 10 ? AbilityEffectResult.Failed("INSUFFICIENT_CHARGE", "女巫主动需要 10 点充能。")
+            : AbilityEffectResult.Succeeded();
     }
-    public bool ApplyPoison(AbilitySeatState target, int damage, string lifeKey)
+
+    public bool ObserveHit(AbilitySeatState caster, AbilitySeatState target, int actualLifeDamage,
+        string? periodicSource, DateTimeOffset now)
     {
-        if (target.RoundTemporaryState.TryGetValue(LifeKey, out var existing) && existing == lifeKey) return false;
-        target.RoundTemporaryState[LifeKey] = lifeKey;
-        target.RoundTemporaryState[DamageKey] = Math.Max(0, damage).ToString(CultureInfo.InvariantCulture);
+        if (caster.AbilityId != "witch" || actualLifeDamage <= 0 || !target.IsAlive || target.CurrentLifeKey is null) return false;
+        AddLayer(caster, target, periodicSource, now);
         return true;
     }
-    public int GetPoisonDamage(AbilitySeatState target) => target.RoundTemporaryState.TryGetValue(DamageKey, out var raw)
-        && int.TryParse(raw, out var value) ? value : 0;
 
-    public WitchUltimateResult ApplyUltimate(
-        AbilitySeatState caster,
-        IEnumerable<AbilitySeatState> targets,
-        Vector3 casterPosition,
-        float radius)
+    public bool Deepen(AbilitySeatState caster, AbilitySeatState target, DateTimeOffset now)
     {
-        if (!caster.RoundTemporaryState.ContainsKey(ActiveKey)) return new(0, 0);
-        var generated = 0;
-        var total = 0;
-        foreach (var target in targets)
-        {
-            if (target.RosterTeam == caster.RosterTeam || !target.RoundTemporaryState.ContainsKey(LifeKey)) continue;
-            if (Vector3.Distance(casterPosition, ParsePosition(target)) > Math.Max(0, radius)) continue;
-            var lifeKey = target.RoundTemporaryState[LifeKey];
-            var operationKey = $"{caster.SeatId}:{lifeKey}";
-            if (!caster.RoundTemporaryState.TryAdd(UltimateLifeKey + ":" + operationKey, "1")) continue;
-            var damage = Math.Max(1, GetPoisonDamage(target));
-            target.RoundTemporaryState[DamageKey] = checked(damage * 2).ToString(CultureInfo.InvariantCulture);
-            generated++;
-            total += damage;
-        }
-        return new(generated, total);
+        if (!target.IsAlive || !IsPoisonedBy(caster, target, now)) return false;
+        AddLayer(caster, target, periodicSource: null, now);
+        return true;
     }
+
+    private void AddLayer(AbilitySeatState caster, AbilitySeatState target, string? periodicSource, DateTimeOffset now)
+    {
+        var previous = Read(target);
+        var active = previous is { } poison && poison.Expires > now ? poison : null;
+        var layers = active?.Layers ?? [];
+        var isDuplicate = periodicSource is not null
+            && layers.Any(layer => layer.CasterSeatId == caster.SeatId && layer.PeriodicSource == periodicSource);
+        if (layers.Length < 2 && !isDuplicate) layers = [..layers, new Layer(caster.SeatId, periodicSource)];
+        Save(target, new(target.CurrentLifeKey!, layers, now.AddSeconds(10), active?.NextTick ?? now.AddSeconds(1)));
+    }
+
+    public bool IsPoisonedBy(AbilitySeatState caster, AbilitySeatState target, DateTimeOffset now) =>
+        Read(target) is { } poison && poison.Expires > now && poison.Layers.Any(layer => layer.CasterSeatId == caster.SeatId);
+
+    public double GetMovementMultiplier(AbilitySeatState target, DateTimeOffset now) =>
+        Read(target) is { } poison && poison.Expires > now ? 1 - poison.Layers.Length * 0.15 : 1;
+
+    public IReadOnlyList<WitchStrike> PlanUltimate(AbilityRolePlayer caster, IEnumerable<AbilityRolePlayer> targets,
+        DateTimeOffset now, Func<AbilityRolePlayer, bool> canSee)
+    {
+        return targets.Where(target => target.IsAlive && target.Seat.RosterTeam != caster.Seat.RosterTeam
+                && Vector3.DistanceSquared(caster.Position, target.Position) <= 1200 * 1200
+                && IsPoisonedBy(caster.Seat, target.Seat, now) && canSee(target))
+            .Select(target =>
+            {
+                var lost = Math.Max(0, target.RoleMaxHealth - target.BaseHealth);
+                return new WitchStrike(target.Seat, lost == 0 ? 0 : Math.Max(1, (int)Math.Round(lost * 0.2, MidpointRounding.AwayFromZero)));
+            }).ToArray();
+    }
+
+    public IReadOnlyList<WitchPoisonTick> TakeDueTicks(AbilitySeatState target, DateTimeOffset now)
+    {
+        if (Read(target) is not { } initial) return [];
+        var next = initial.NextTick;
+        if (next > now && initial.Expires > now) return [];
+        var effects = new List<WitchPoisonTick>();
+        while (next <= now && next <= initial.Expires)
+        {
+            effects.AddRange(initial.Layers.GroupBy(layer => layer.CasterSeatId, StringComparer.Ordinal)
+                .Select(group => new WitchPoisonTick(group.Key, group.Count() * 2)));
+            next = next.AddSeconds(1);
+        }
+        if (initial.Expires <= now) Clear(target);
+        else Save(target, initial with { NextTick = next });
+        return effects;
+    }
+
     public void Clear(AbilitySeatState target)
     {
-        target.RoundTemporaryState.Remove(DamageKey);
-        target.RoundTemporaryState.Remove(LifeKey);
-        target.RoundTemporaryState.Remove(ActiveKey);
-        foreach (var key in target.RoundTemporaryState.Keys.Where(key => key.StartsWith(UltimateLifeKey + ":", StringComparison.Ordinal)).ToArray())
-            target.RoundTemporaryState.Remove(key);
+        target.RoundTemporaryState.Remove(PoisonKey);
+        _cache.Remove(target);
     }
 
-    private static Vector3 ParsePosition(AbilitySeatState seat)
+    private Poison? Read(AbilitySeatState target)
     {
-        if (!seat.RoundTemporaryState.TryGetValue("witch.position", out var raw)) return Vector3.Zero;
-        var parts = raw.Split(',');
-        return parts.Length == 3 && float.TryParse(parts[0], out var x) && float.TryParse(parts[1], out var y) && float.TryParse(parts[2], out var z)
-            ? new(x, y, z)
-            : Vector3.Zero;
+        if (!target.RoundTemporaryState.TryGetValue(PoisonKey, out var raw)) return null;
+        if (_cache.TryGetValue(target, out var cached) && cached.Saved == raw)
+            return cached.State.LifeKey == target.CurrentLifeKey ? cached.State : null;
+        var parsed = ReadPoison(raw);
+        if (parsed is null || parsed.LifeKey != target.CurrentLifeKey) return null;
+        _cache.AddOrUpdate(target, new(raw, parsed));
+        return parsed;
+    }
+
+    internal static void RebasePoisonClock(Dictionary<string, string> temporary, TimeSpan offset)
+    {
+        if (!temporary.TryGetValue(PoisonKey, out var raw) || ReadPoison(raw) is not { } poison) return;
+        temporary[PoisonKey] = JsonSerializer.Serialize(poison with
+        {
+            Expires = AbilityRewindRoleClock.Shift(poison.Expires, offset),
+            NextTick = AbilityRewindRoleClock.Shift(poison.NextTick, offset),
+        });
+    }
+
+    private static Poison? ReadPoison(string raw)
+    {
+        try
+        {
+            var parsed = JsonSerializer.Deserialize<Poison>(raw);
+            return parsed is { Layers: { Length: > 0 and <= 2 } }
+                && parsed.Expires - parsed.NextTick <= TimeSpan.FromSeconds(10) ? parsed : null;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    private void Save(AbilitySeatState target, Poison state)
+    {
+        var raw = JsonSerializer.Serialize(state);
+        target.RoundTemporaryState[PoisonKey] = raw;
+        _cache.AddOrUpdate(target, new(raw, state));
     }
 }

@@ -53,33 +53,39 @@ internal class PlayerManager
                 await _loadPlayerSemaphore.WaitAsync();
                 if (!CS2_SimpleAdmin.PlayersInfo.ContainsKey(steamId))
                 {
-                    var isBanned = CS2_SimpleAdmin.Instance.Config.OtherSettings.BanType switch
+                    bool IsBanned() => CS2_SimpleAdmin.Instance.CacheManager is { } cache && CS2_SimpleAdmin.Instance.Config.OtherSettings.BanType switch
                     {
-                        0 => CS2_SimpleAdmin.Instance.CacheManager.IsPlayerBanned(playerName, steamId, null),
+                        0 => cache.IsPlayerBanned(playerName, steamId, null),
                         _ => CS2_SimpleAdmin.Instance.Config.OtherSettings.CheckMultiAccountsByIp
-                            ? CS2_SimpleAdmin.Instance.CacheManager.IsPlayerOrAnyIpBanned(playerName, steamId,
+                            ? cache.IsPlayerOrAnyIpBanned(playerName, steamId,
                                 ipAddress)
-                            : CS2_SimpleAdmin.Instance.CacheManager.IsPlayerBanned(playerName, steamId, ipAddress)
+                            : cache.IsPlayerBanned(playerName, steamId, ipAddress)
                     };
 
-                    // CS2_SimpleAdmin._logger?.LogInformation($"Player {playerName} ({steamId} - {ipAddress}) is banned? {isBanned.ToString()}");
-
-                    if (isBanned)
+                    if (IsBanned())
                     {
+                        var rejected = false;
                         await Server.NextWorldUpdateAsync(() =>
                         {
-                            // CS2_SimpleAdmin._logger?.LogInformation($"Kicking {playerName}");
+                            if (!player.IsValid || player.UserId != userId || player.SteamID != steamId ||
+                                !IsBanned()) return;
                             Helper.KickPlayer(userId, NetworkDisconnectionReason.NETWORK_DISCONNECT_REJECT_BANNED);
+                            rejected = true;
                         });
-
-                        return;
+                        if (rejected) return;
                     }
                 }
 
                 if (fullConnect)
                 {
                     var playerInfo = new PlayerInfo(userId, slot, new SteamID(steamId), playerName, ipAddress);
-                    CS2_SimpleAdmin.PlayersInfo[steamId] = playerInfo;
+                    await Server.NextWorldUpdateAsync(() =>
+                    {
+                        if (player.IsValid && player.UserId == userId && player.SteamID == steamId)
+                            CS2_SimpleAdmin.PlayersInfo[steamId] = playerInfo;
+                    });
+                    if (!CS2_SimpleAdmin.PlayersInfo.TryGetValue(steamId, out var loaded) ||
+                        !ReferenceEquals(loaded, playerInfo)) return;
                     
                     if (_config.OtherSettings.CheckMultiAccountsByIp && ipAddress != null &&
                         CS2_SimpleAdmin.PlayersInfo[steamId] != null)
@@ -132,67 +138,34 @@ internal class PlayerManager
                         if (CS2_SimpleAdmin.PlayersInfo.TryGetValue(steamId, out PlayerInfo? value)) // Temp skip
                         {
                             var warns = await CS2_SimpleAdmin.Instance.WarnManager.GetPlayerWarns(value, false);
-                            var (totalMutes, totalGags, totalSilences) =
-                                await CS2_SimpleAdmin.Instance.MuteManager.GetPlayerMutes(value);
+                            var manager = CS2_SimpleAdmin.Instance.MuteManager;
+                            await manager.Queue.Enqueue(async () =>
+                            {
+                                var totals = await manager.GetPlayerMutes(value);
+                                var active = await manager.IsPlayerMuted(steamId.ToString());
+                                await Server.NextWorldUpdateAsync(() =>
+                                {
+                                    if (!CS2_SimpleAdmin.PlayersInfo.TryGetValue(steamId, out var current) ||
+                                        !ReferenceEquals(current, playerInfo)) return;
+                                    current.TotalMutes = totals.TotalMutes;
+                                    current.TotalGags = totals.TotalGags;
+                                    current.TotalSilences = totals.TotalSilences;
+                                    MuteManager.Restore(steamId, userId, slot, active);
+                                });
+                            });
                             value.TotalBans = CS2_SimpleAdmin.Instance.CacheManager
                                 ?.GetPlayerBansBySteamId(value.SteamId.SteamId64)
                                 .Count ?? 0;
-                            value.TotalMutes = totalMutes;
-                            value.TotalGags = totalGags;
-                            value.TotalSilences = totalSilences;
                             value.TotalWarns = warns.Count;
-
-                            var activeMutes =
-                                await CS2_SimpleAdmin.Instance.MuteManager.IsPlayerMuted(value.SteamId.SteamId64
-                                    .ToString());
-
-                            if (activeMutes.Count > 0)
-                            {
-                                foreach (var mute in activeMutes)
-                                {
-                                    string muteType = mute.type;
-                                    DateTime ends = mute.ends;
-                                    int duration = mute.duration;
-                                    switch (muteType)
-                                    {
-                                        // Apply mute penalty based on mute type
-                                        case "GAG":
-                                            PlayerPenaltyManager.AddPenalty(
-                                                CS2_SimpleAdmin.PlayersInfo[steamId].Slot,
-                                                PenaltyType.Gag, ends, duration);
-                                            // if (CS2_SimpleAdmin._localizer != null)
-                                            // 	mutesList[PenaltyType.Gag].Add(CS2_SimpleAdmin._localizer["sa_player_penalty_info_active_gag", ends.ToLocalTime().ToString(CultureInfo.CurrentCulture)]);
-                                            break;
-                                        case "MUTE":
-                                            PlayerPenaltyManager.AddPenalty(
-                                                CS2_SimpleAdmin.PlayersInfo[steamId].Slot,
-                                                PenaltyType.Mute, ends, duration);
-                                            await Server.NextWorldUpdateAsync(() =>
-                                            {
-                                                player.VoiceFlags = VoiceFlags.Muted;
-                                            });
-                                            // if (CS2_SimpleAdmin._localizer != null)
-                                            // 	mutesList[PenaltyType.Mute].Add(CS2_SimpleAdmin._localizer["sa_player_penalty_info_active_mute", ends.ToLocalTime().ToString(CultureInfo.InvariantCulture)]);
-                                            break;
-                                        default:
-                                            PlayerPenaltyManager.AddPenalty(
-                                                CS2_SimpleAdmin.PlayersInfo[steamId].Slot,
-                                                PenaltyType.Silence, ends, duration);
-                                            await Server.NextWorldUpdateAsync(() =>
-                                            {
-                                                player.VoiceFlags = VoiceFlags.Muted;
-                                            });
-                                            // if (CS2_SimpleAdmin._localizer != null)
-                                            // 	mutesList[PenaltyType.Silence].Add(CS2_SimpleAdmin._localizer["sa_player_penalty_info_active_silence", ends.ToLocalTime().ToString(CultureInfo.CurrentCulture)]);
-                                            break;
-                                    }
-                                }
-                            }
 
                             if (CS2_SimpleAdmin.Instance.Config.OtherSettings.NotifyPenaltiesToAdminOnConnect)
                             {
                                 await Server.NextWorldUpdateAsync(() =>
                                 {
+                                    if (!player.IsValid || player.UserId != userId || player.SteamID != steamId ||
+                                        !CS2_SimpleAdmin.PlayersInfo.TryGetValue(steamId, out var info) ||
+                                        !ReferenceEquals(info, playerInfo)) return;
+
                                     foreach (var admin in Helper.GetValidPlayers()
                                                  .Where(p => (AdminManager.PlayerHasPermissions(
                                                                   new SteamID(p.SteamID),
@@ -291,6 +264,17 @@ internal class PlayerManager
             var pluginInstance = CS2_SimpleAdmin.Instance;
             var config = _config.OtherSettings; // Cache config access
 
+            var manager = pluginInstance.MuteManager;
+            _ = manager.Queue.Enqueue(async () =>
+            {
+                if (config.TimeMode == 0 && tempPlayers.Count > 0)
+                {
+                    var online = tempPlayers.Select(p => (p.SteamID, p.UserId, p.Slot)).ToList();
+                    await manager.CheckOnlineModeMutes(online);
+                }
+                await manager.ExpireOldMutes();
+            });
+
             _ = Task.Run(async () =>
             {
                 try
@@ -298,10 +282,13 @@ internal class PlayerManager
                     // Run all expire tasks in parallel
                     var expireTasks = new[]
                     {
-                        pluginInstance.BanManager.ExpireOldBans(),
-                        pluginInstance.MuteManager.ExpireOldMutes(),
-                        pluginInstance.WarnManager.ExpireOldWarns(),
-                        pluginInstance.CacheManager?.RefreshCacheAsync() ?? Task.CompletedTask,
+                        pluginInstance.Penalties.Enqueue(async () =>
+                        {
+                            await pluginInstance.BanManager.ExpireOldBans();
+                            await pluginInstance.WarnManager.ExpireOldWarns();
+                            if (pluginInstance.CacheManager != null)
+                                await pluginInstance.CacheManager.RefreshCacheAsync();
+                        }),
                         pluginInstance.PermissionManager.DeleteOldAdmins()
                     };
 
@@ -327,57 +314,27 @@ internal class PlayerManager
                 var banType = config.BanType;
                 var checkMultiAccounts = config.CheckMultiAccountsByIp;
 
-                var bannedPlayers = new List<(string PlayerName, ulong SteamID, string? IpAddress, int? UserId, int Slot)>();
-
-                // Manual loop instead of LINQ - better performance
                 foreach (var player in tempPlayers)
                 {
-                    var playerName = player.PlayerName;
-                    var steamId = player.SteamID;
+                    if (!player.UserId.HasValue) continue;
                     var ip = player.IpAddress?.Split(':')[0];
-
-                    bool isBanned = banType switch
+                    bool IsBanned() => pluginInstance.CacheManager is { } cache && banType switch
                     {
-                        0 => pluginInstance.CacheManager.IsPlayerBanned(playerName, steamId, null),
+                        0 => cache.IsPlayerBanned(player.PlayerName, player.SteamID, null),
                         _ => checkMultiAccounts
-                            ? pluginInstance.CacheManager.IsPlayerOrAnyIpBanned(playerName, steamId, ip)
-                            : pluginInstance.CacheManager.IsPlayerBanned(playerName, steamId, ip)
+                            ? cache.IsPlayerOrAnyIpBanned(player.PlayerName, player.SteamID, ip)
+                            : cache.IsPlayerBanned(player.PlayerName, player.SteamID, ip)
                     };
 
-                    if (isBanned)
+                    if (!IsBanned()) continue;
+                    await Server.NextWorldUpdateAsync(() =>
                     {
-                        bannedPlayers.Add(player);
-                    }
-                }
-
-                if (bannedPlayers.Count > 0)
-                {
-                    foreach (var player in bannedPlayers)
-                    {
-                        if (!player.UserId.HasValue) continue;
-                        await Server.NextWorldUpdateAsync(() =>
-                        {
-                            if (Helper.GetPlayerFromSteamid64(player.SteamID) != null)
-                                Helper.KickPlayer((int)player.UserId,
-                                    NetworkDisconnectionReason.NETWORK_DISCONNECT_REJECT_BANNED);
-                        });
-                    }
+                        if (Helper.GetPlayerFromSteamid64(player.SteamID)?.UserId == player.UserId && IsBanned())
+                            Helper.KickPlayer(player.UserId.Value,
+                                NetworkDisconnectionReason.NETWORK_DISCONNECT_REJECT_BANNED);
+                    });
                 }
                 
-                if (config.TimeMode == 0)
-                {
-                    // Optimization: Manual projection instead of LINQ
-                    var onlinePlayers = new List<(ulong, int?, int)>(tempPlayers.Count);
-                    foreach (var player in tempPlayers)
-                    {
-                        onlinePlayers.Add((player.SteamID, player.UserId, player.Slot));
-                    }
-
-                    if (onlinePlayers.Count > 0)
-                    {
-                        await pluginInstance.MuteManager.CheckOnlineModeMutes(onlinePlayers);
-                    }
-                }
             });
 
             try

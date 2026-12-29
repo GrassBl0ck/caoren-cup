@@ -4,7 +4,7 @@ import unittest
 from patch_mapctl import render, PRELUDE, PATCHED_WORLD
 
 HERE = Path(__file__).resolve().parent
-SOURCE = HERE.parents[2] / 'cushion-wars-a/deploy/server/mapctl'
+SOURCE = HERE.parents[2] / 'cushion-wars/cushion-wars-a/deploy/server/mapctl'
 
 class DeploymentTest(unittest.TestCase):
     def test_known_launcher_gets_only_one_optional_map_plugin_argument(self):
@@ -18,12 +18,19 @@ class DeploymentTest(unittest.TestCase):
         text = render(SOURCE.read_text(encoding='utf-8'))
         self.assertEqual(render(text), text)
 
+    def test_previous_launcher_and_previously_patched_copy_still_work(self):
+        original = SOURCE.read_text(encoding='utf-8').replace('草台杯', '草人杯')
+        patched = render(original)
+        self.assertEqual(render(patched), patched)
+        self.assertEqual(patched.count(PRELUDE), 1)
+
     def test_unknown_launcher_is_never_overwritten(self):
         with self.assertRaises(ValueError):
             render(SOURCE.read_text(encoding='utf-8') + '# external change\n')
 
     def test_menu_keeps_existing_maps_and_adds_cross_era(self):
         menu = json.loads((HERE / 'menu/data/cw_menu/dialog/menu.json').read_text(encoding='utf-8'))
+        self.assertEqual(menu['title'], '[草台杯] 地图传送')
         commands = {action['action']['command'] for action in menu['actions']}
         self.assertEqual(commands, {'/maps goto cushion-wars', '/maps goto minigames', '/maps goto cross-era', '/maps list'})
         tag = json.loads((HERE / 'menu/data/minecraft/tags/dialog/pause_screen_additions.json').read_text())

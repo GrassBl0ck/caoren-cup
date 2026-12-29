@@ -189,10 +189,16 @@ function Assert-ServerReleaseSource {
 function Copy-ReleaseWebTree {
     param([string]$RepoRoot, [string]$Destination, [string]$Version)
     $source = Resolve-ReleasePath $RepoRoot 'web-command-center'
+    $testOnly = @(
+        'src/fixtures/authoritative-round-telemetry.json'
+        'src/identity/test-account-helper.ts'
+        'docs/ability-bp-manual-test.md'
+    )
     foreach ($entry in Get-ReleaseTrackedPaths $RepoRoot 'web-command-center') {
         $relative = $entry.Substring('web-command-center/'.Length)
         if (-not (Test-ReleaseEntry $relative) -or $relative -match '^(CaorenCupPlugin|CaorenCupPlugin.Tests|scripts|public/weaponpaints)/' -or
             $relative -match '\.test\.[jt]s$|postmatch-mock-test\.html$' -or
+            $relative -in $testOnly -or
             ($Version -match '^v1\.10\.' -and $relative -match '(^|/)steam-(auth|openid)[^/]*\.ts$')) { continue }
         $itemPath = Resolve-ReleasePath $source $relative
         $target = Resolve-ReleasePath $Destination $relative

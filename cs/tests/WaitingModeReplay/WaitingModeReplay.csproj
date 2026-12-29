@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Split>../../game-plugin/PluginSplit</Split>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Split)/CaorenCupGamemode_Deathmatch/*.cs" />
+    <Compile Include="$(Split)/CaorenCupGamemode_Warmup/WarmupPlugin.cs" />
+    <Compile Include="$(Split)/CaorenCupContracts/CaorenCupWeaponAmmo.cs" />
+    <Compile Include="$(Split)/CaorenCupContracts/CaorenCupDamageSources.cs" />
+    <Compile Include="$(Split)/CaorenCupContracts/GameModeContracts.cs" />
+    <Compile Include="$(Split)/CaorenCupCore/WaitingModeSession.cs" />
+    <Compile Include="$(Split)/CaorenCupCore/ModeCvarLayers.cs" />
+    <Compile Include="$(Split)/../Features/ManagedCvarScope.cs" />
+  </ItemGroup>
+</Project>

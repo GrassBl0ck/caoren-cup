@@ -151,8 +151,8 @@ public class SqliteDatabaseProvider(string filePath) : IDatabaseProvider
 
     public string GetUnbanRetrieveBansQuery(bool multiServer) =>
         multiServer
-            ? "SELECT id FROM sa_bans WHERE (player_steamid = @pattern OR player_name = @pattern OR player_ip = @pattern) AND status = 'ACTIVE'"
-            : "SELECT id FROM sa_bans WHERE (player_steamid = @pattern OR player_name = @pattern OR player_ip = @pattern) AND status = 'ACTIVE' AND server_id = @serverid";
+            ? "SELECT id FROM sa_bans WHERE ((@byId = 1 AND player_steamid = @pattern) OR (@byId = 0 AND (player_name = @pattern OR player_ip = @pattern))) AND status = 'ACTIVE'"
+            : "SELECT id FROM sa_bans WHERE ((@byId = 1 AND player_steamid = @pattern) OR (@byId = 0 AND (player_name = @pattern OR player_ip = @pattern))) AND status = 'ACTIVE' AND server_id = @serverid";
 
     public string GetUnbanAdminIdQuery() =>
         "SELECT id FROM sa_admins WHERE player_steamid = @adminSteamId";
@@ -163,12 +163,12 @@ public class SqliteDatabaseProvider(string filePath) : IDatabaseProvider
             : "INSERT INTO sa_unbans (ban_id, admin_id) VALUES (@banId, @adminId); SELECT last_insert_rowid();";
 
     public string GetUpdateBanStatusQuery() =>
-        "UPDATE sa_bans SET status = 'UNBANNED', unban_id = @unbanId WHERE id = @banId";
+        "UPDATE sa_bans SET status = 'UNBANNED', updated_at = CURRENT_TIMESTAMP, unban_id = @unbanId WHERE id = @banId";
 
     public string GetExpireBansQuery(bool multiServer) =>
         multiServer
-            ? "UPDATE sa_bans SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND duration > 0 AND ends <= @currentTime"
-            : "UPDATE sa_bans SET status = 'EXPIRED' WHERE status = 'ACTIVE' AND duration > 0 AND ends <= @currentTime AND server_id = @serverid";
+            ? "UPDATE sa_bans SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP WHERE status = 'ACTIVE' AND duration > 0 AND ends <= @currentTime"
+            : "UPDATE sa_bans SET status = 'EXPIRED', updated_at = CURRENT_TIMESTAMP WHERE status = 'ACTIVE' AND duration > 0 AND ends <= @currentTime AND server_id = @serverid";
 
     public string GetExpireIpBansQuery(bool multiServer) =>
         multiServer
@@ -296,8 +296,8 @@ public class SqliteDatabaseProvider(string filePath) : IDatabaseProvider
 
     public string GetRetrieveMutesQuery(bool multiServer) =>
         multiServer
-            ? "SELECT id FROM sa_mutes WHERE (player_steamid = @pattern OR player_name = @pattern) AND type = @muteType AND status = 'ACTIVE'"
-            : "SELECT id FROM sa_mutes WHERE (player_steamid = @pattern OR player_name = @pattern) AND type = @muteType AND status = 'ACTIVE' AND server_id = @serverid";
+            ? "SELECT id, player_steamid FROM sa_mutes WHERE ((@byId = 1 AND player_steamid = @pattern) OR (@byId = 0 AND player_name = @pattern)) AND type = @muteType AND status = 'ACTIVE'"
+            : "SELECT id, player_steamid FROM sa_mutes WHERE ((@byId = 1 AND player_steamid = @pattern) OR (@byId = 0 AND player_name = @pattern)) AND type = @muteType AND status = 'ACTIVE' AND server_id = @serverid";
 
     public string GetUnmuteAdminIdQuery() =>
         "SELECT id FROM sa_admins WHERE player_steamid = @adminSteamId";
@@ -308,7 +308,7 @@ public class SqliteDatabaseProvider(string filePath) : IDatabaseProvider
             : "INSERT INTO sa_unmutes (mute_id, admin_id) VALUES (@muteId, @adminId); SELECT last_insert_rowid();";
 
     public string GetUpdateMuteStatusQuery() =>
-        "UPDATE sa_mutes SET status = 'UNMUTED', unmute_id = @unmuteId WHERE id = @muteId";
+        "UPDATE sa_mutes SET status = 'UNMUTED', unmute_id = @unmuteId WHERE id = @muteId AND status = 'ACTIVE'";
 
     public string GetExpireMutesQuery(bool multiServer, int timeMode) =>
         multiServer
@@ -361,23 +361,8 @@ public class SqliteDatabaseProvider(string filePath) : IDatabaseProvider
 
     public string GetUnwarnLastQuery(bool multiServer) =>
         multiServer
-            ? """
-              UPDATE sa_warns
-              SET status = 'EXPIRED'
-              WHERE status = 'ACTIVE'
-              AND player_steamid = @steamid
-              ORDER BY id DESC
-              LIMIT 1
-              """
-            : """
-              UPDATE sa_warns
-              SET status = 'EXPIRED'
-              WHERE status = 'ACTIVE'
-              AND player_steamid = @steamid
-              AND server_id = @serverid
-              ORDER BY id DESC
-              LIMIT 1
-              """;
+            ? "UPDATE sa_warns SET status = 'EXPIRED' WHERE id = (SELECT MAX(id) FROM sa_warns WHERE status = 'ACTIVE' AND player_steamid = @steamid)"
+            : "UPDATE sa_warns SET status = 'EXPIRED' WHERE id = (SELECT MAX(id) FROM sa_warns WHERE status = 'ACTIVE' AND player_steamid = @steamid AND server_id = @serverid)";
 
     public string GetExpireWarnsQuery(bool multiServer) =>
         multiServer

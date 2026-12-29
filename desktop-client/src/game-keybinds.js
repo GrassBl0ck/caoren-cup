@@ -7,8 +7,8 @@ const { createHash, randomUUID } = require('node:crypto');
 const { inspectConfig, supported, visibleKeys } = require('./cs2-key-config');
 
 const actions = new Map([
-  ['inspect', ['查看战斗 HUD', '+crc_inspect', 'css_crchud_open', 'css_crchud_close']],
-  ['menu', ['打开玩家菜单', 'css_cm']],
+  ['inspect', ['查看战斗 HUD', '+cc_inspect', 'css_cchud_open', 'css_cchud_close']],
+  ['menu', ['打开玩家菜单', 'css_ccmenu']],
   ['ultimate', ['释放职业主动技能', 'css_ult', null, null, 'ability']],
   ['buffs', ['打开随机乱斗强化菜单', 'css_randombuffs', null, null, 'random']],
   ['rb-1', ['主动强化 1', 'css_rbcast 1', null, null, 'random']],
@@ -17,11 +17,11 @@ const actions = new Map([
   ['chaos-info', ['查看本轮规则', 'css_chaosinfo', null, null, 'chaos']],
   ['duel-guns', ['查看单挑可选枪械', 'css_guns', null, null, 'duel']],
   ['unbalanced-sp', ['查看技能点', 'css_sp', null, null, 'unbalanced']],
-  ['vote', ['打开投票', 'css_crcvote']],
-  ['back', ['菜单返回', 'css_crcmenu_back']],
-  ['exit', ['关闭草台杯菜单', 'css_crcmenu_exit']],
-  ['admin', ['打开管理员菜单', 'css_ca']],
-  ['match', ['呼出比赛快捷菜单', '+crc_admin_menu', 'css_crcadmin_hold_open', 'css_crcadmin_hold_close']],
+  ['vote', ['打开投票', 'css_ccvote']],
+  ['back', ['菜单返回', 'css_ccmenu_back']],
+  ['exit', ['关闭草台杯菜单', 'css_ccmenu_exit']],
+  ['admin', ['打开管理员菜单', 'css_ccmenu_admin']],
+  ['match', ['呼出比赛快捷菜单', '+cc_admin_menu', 'css_ccadmin_hold_open', 'css_ccadmin_hold_close']],
 ]);
 const labels = new Map(Object.entries({
   '+attack': '开火', '+attack2': '辅助开火', '+jump': '跳跃', '+duck': '蹲下', '+sprint': '静步',
@@ -36,7 +36,14 @@ const labels = new Map(Object.entries({
 }));
 const important = new Set(['+attack', '+attack2', '+jump', '+duck', '+sprint', '+forward', '+back', '+left',
   '+right', '+use', '+reload', '+voicerecord', '+showscores', 'toggleconsole', 'messagemode', 'messagemode2']);
+// Older profiles store action IDs (v1) or the exact commands last bound (v2).
+const legacyBindings = new Map([
+  ['menu', 'css_cm'], ['admin', 'css_ca'], ['vote', 'css_crcvote'],
+  ['back', 'css_crcmenu_back'], ['exit', 'css_crcmenu_exit'],
+  ['inspect', '+crc_inspect'], ['match', '+crc_admin_menu'],
+]);
 for (const [name, command] of actions.values()) labels.set(command, name);
+for (const [id, command] of legacyBindings) labels.set(command, actions.get(id)[0]);
 
 const modeFor = id => actions.get(id)[4] || null;
 const needsHold = id => Boolean(actions.get(id)[2]);
@@ -45,7 +52,7 @@ const modeCommandPrefix = 'css_cckey ';
 const managedCommand = ids => ids.length === 1 && !modeFor(ids[0])
   ? actions.get(ids[0])[1] : modeCommandPrefix + [...ids].sort().join(' ');
 const retiredDeathmatchAction = 'deathmatch-guns';
-const knownActionCommands = new Set(['css_dmguns', ...[...actions.values()].map(action => action[1])]);
+const knownActionCommands = new Set(['css_dmguns', ...legacyBindings.values(), ...[...actions.values()].map(action => action[1])]);
 const actionNames = ids => ids.map(id => actions.get(id)[0]).join('、');
 
 function modeCommandActions(command) {
@@ -180,7 +187,9 @@ class GameKeybinds {
       const isLegacy = data.version === 1;
       const stored = isLegacy ? (row.action === null ? [] : [row.action]) : row.actions;
       const selected = Array.isArray(stored) ? stored.filter(id => id !== retiredDeathmatchAction) : null;
-      const managed = isLegacy ? row.managed.map(id => id === retiredDeathmatchAction ? 'css_dmguns' : actions.get(id)?.[1]) : row.managed;
+      const managed = isLegacy
+        ? row.managed.map(id => id === retiredDeathmatchAction ? 'css_dmguns' : legacyBindings.get(id) ?? actions.get(id)?.[1])
+        : row.managed;
       if (selected === null || managed.some(command => !isManagedCommand(command)) ||
           selected.some(id => !actions.has(id) || assigned.has(id)) ||
           selected.some((id, index) => selected.slice(0, index).some(other => !canShare(id, other)))) {

@@ -14,6 +14,7 @@ import org.bukkit.Difficulty;
 import org.bukkit.GameRules;
 import org.bukkit.SoundCategory;
 import org.bukkit.World;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -29,6 +30,17 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
         return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
     }
 
+    /** Shared operations (ready, voting, etc.) keep the cup even on a game backend. */
+    public static void commonReply(CommandSender recipient, String text) {
+        recipient.sendMessage(recipient instanceof Player
+                ? ChatIcon.CUP.line(NamedTextColor.GREEN, text) : notice(NamedTextColor.GREEN, text));
+    }
+
+    public static void commonAnnouncement(Iterable<? extends Player> recipients, String text) {
+        Component message = ChatIcon.CUP.line(NamedTextColor.RED, text);
+        for (Player recipient : recipients) recipient.sendMessage(message);
+    }
+
     public enum MusicScene { SILENT, LOBBY, WAITING, START, DECISIVE, END }
 
     public enum Role {
@@ -42,11 +54,12 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     private final Map<UUID, Role> roles = new HashMap<>();
     private final Map<UUID, PermissionAttachment> permissions = new HashMap<>();
     private Preferences preferences;
+    private GameEffects gameEffects;
     private final Map<UUID, MusicPlayback> music = new HashMap<>();
     private Map<MusicScene, MusicPack.Clip> clips = Map.of();
     private static final String CHAT = "caotaicup:chat";
     private final ChatRouter chat = new ChatRouter(this::sendGlobal,
-            (player, message) -> player.sendMessage(notice(NamedTextColor.GREEN, message)));
+            CaotaiCupCore::commonReply);
 
     public static void configureMinigame(World world) {
         world.setDifficulty(Difficulty.NORMAL);
@@ -61,6 +74,8 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
         world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
         world.setGameRule(GameRules.SHOW_DEATH_MESSAGES, false);
         world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+        world.setGameRule(GameRules.ADVANCE_TIME, false);
+        world.setTime(6000);
         world.setStorm(false);
         world.setThundering(false);
     }
@@ -80,6 +95,7 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
                 }
             }
             preferences = new Preferences(this, Files.createDirectories(shared.resolve("preferences")));
+            gameEffects = new GameEffects(this, preferences);
             clips = MusicPack.forCurrentRelease(shared.resolve("caotaicup.zip"), getLogger());
             Bukkit.getMessenger().registerOutgoingPluginChannel(this, CHAT);
             Bukkit.getPluginManager().registerEvents(this, this);
@@ -119,6 +135,8 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void chat(io.papermc.paper.event.player.AsyncChatEvent event) {
+        // The third-party collection owns local team and spectator routing.
+        if ("partyhub".equals(System.getProperty("caotaicup.mode"))) return;
         Player sender = event.getPlayer();
         var intent = chat.capture(sender.getUniqueId());
         event.setCancelled(true);
@@ -128,13 +146,14 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTask(this, () -> chat.deliver(sender, intent, input));
     }
 
-    private void sendGlobal(Player sender, String text) {
+    /** Main-thread entry for a mode which already checked the sender's current chat phase. */
+    public void sendGlobal(Player sender, String text) {
         if (sender.getListeningPluginChannels().contains(CHAT)) {
             sender.sendPluginMessage(this, CHAT, text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } else if (Bukkit.getOnlineMode()) {
             Bukkit.broadcast(notice(NamedTextColor.RED, sender.getName() + " » " + text));
         } else {
-            sender.sendMessage(notice(NamedTextColor.GREEN, "全局聊天尚未连接，请重试"));
+            commonReply(sender, "全局聊天尚未连接，请重试");
         }
     }
 
@@ -146,8 +165,19 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
         preferences.open(player);
     }
 
+    public GameEffects effects() { return gameEffects; }
+
+    public void lobbyToys(java.util.function.Consumer<Player> open) {
+        preferences.lobbyToys(open);
+    }
+
+    /** A backend may offer its own voice check without affecting settings in any other game. */
+    public void voiceCheck(java.util.function.Function<Player, String> status) {
+        preferences.voiceCheck(status);
+    }
+
     public boolean ownsSettings(InventoryHolder holder) {
-        return Preferences.owns(holder);
+        return Preferences.owns(holder) || EffectMenu.owns(holder);
     }
 
     /** Called on the server thread by the backend that currently owns this player. */
@@ -187,6 +217,7 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
 
     @Override public void onDisable() {
         chat.close();
+        if (gameEffects != null) gameEffects.close();
         music.values().forEach(MusicPlayback::stop);
         music.clear();
     }
@@ -216,10 +247,14 @@ public final class CaotaiCupCore extends JavaPlugin implements Listener {
     }
 
     @EventHandler(priority = EventPriority.LOWEST) public void join(PlayerJoinEvent event) {
+        // A backend transfer is not a new login. Let each game announce its own state changes.
+        if (System.getProperty("caotaicup.instance") != null) event.joinMessage(null);
         assign(event.getPlayer());
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {
+        if (System.getProperty("caotaicup.instance") != null) event.quitMessage(null);
+        gameEffects.clear(event.getPlayer());
         chat.quit(event.getPlayer());
         music(event.getPlayer(), MusicScene.SILENT);
         UUID id = event.getPlayer().getUniqueId();

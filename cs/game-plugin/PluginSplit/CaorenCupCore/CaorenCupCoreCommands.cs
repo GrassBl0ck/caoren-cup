@@ -15,6 +15,7 @@ public sealed partial class CaorenCupCorePlugin
 
     private void RegisterCoreCommands()
     {
+        AddCommand("css_ccsource", "查看草台杯源码与许可", OnCommandSource);
         AddCommand("helpall", "查看所有指令入口", OnCommandHelp);
         AddCommand("modifications", "查看规则与效果目录", OnCommandModifications);
         AddCommand("mod", "查看规则与效果目录（简写）", OnCommandModifications);
@@ -79,6 +80,14 @@ public sealed partial class CaorenCupCorePlugin
         }, TaskScheduler.Default);
     }
 
+    private void OnCommandSource(CCSPlayerController? player, CommandInfo info)
+    {
+        if (player is null) return;
+        CaorenCupChat.PrintHelpToChat(player, "CS 自研服务端 · AGPL-3.0-only");
+        CaorenCupChat.PrintHelpToChat(player, "对应源码与许可 https://caorencup.icu/source#cs");
+        CaorenCupChat.PrintHelpToChat(player, "GitHub https://github.com/GrassBl0ck/caoren-cup");
+    }
+
     private void OnCommandHelp(CCSPlayerController? player, CommandInfo info)
     {
         if (player is null) return;
@@ -86,12 +95,14 @@ public sealed partial class CaorenCupCorePlugin
         CaorenCupChat.PrintHelpToChat(player, "用 / 开头隐藏指令原文，改用英文句点 . 则保留在当前聊天频道。");
         CaorenCupChat.PrintHelpToChat(player, "/mod（/mods、/modifications）：规则与效果指令目录");
         CaorenCupChat.PrintHelpToChat(player, "/gm（/gamemode）：比赛模式帮助；模式操作仅限管理员");
-        CaorenCupChat.PrintHelpToChat(player, "/crhp：查询本回合造成的伤害");
-        CaorenCupChat.PrintHelpToChat(player, "/cm（/crcmenu）：打开玩家菜单");
+        CaorenCupChat.PrintHelpToChat(player, "/cchp（.hp）：查询本回合造成的伤害");
+        CaorenCupChat.PrintHelpToChat(player, "/ccmenu（/cm）：打开玩家菜单");
+        CaorenCupChat.PrintHelpToChat(player, "/ccvote（/cv）：打开投票；/ccvote A 投给 A 项");
         CaorenCupChat.PrintHelpToChat(player, "/status [模块名]：查看模块状态；不填列出已加载的模块");
         CaorenCupChat.PrintHelpToChat(player, "/save_plu：保存配置");
         CaorenCupChat.PrintHelpToChat(player, "/reset_plu：一键重置");
         CaorenCupChat.PrintHelpToChat(player, "提示：部分配置指令支持用 - 保持数值不变，具体见该指令的用法。");
+        CaorenCupChat.PrintHelpToChat(player, "/ccsource：查看源码、开源许可和 GitHub 仓库");
         CaorenCupChat.PrintHelpToChat(player, "/rules：查看草台杯当前服务器规则");
         CaorenCupChat.PrintHelpToChat(player, "/info <模块名>：查看功能用法；模块名见 /status");
         CaorenCupChat.PrintHelpToChat(player, "/info_cast <模块名>：向全服广播玩法说明（管理员）");
@@ -101,7 +112,7 @@ public sealed partial class CaorenCupCorePlugin
         CaorenCupChat.PrintHelpToChat(player, "/ccsnapshot : 手动推送一次网页比赛快照");
         if (HasRoot(player))
         {
-            CaorenCupChat.PrintHelpToChat(player, "/ca（/crcmenu_admin）：打开管理员菜单");
+            CaorenCupChat.PrintHelpToChat(player, "/ccmenu_admin（/ca）：打开管理员菜单");
             CaorenCupChat.PrintHelpToChat(player, "/ps <音效>：向全服播放音效；/caudio status 查询音频状态");
             CaorenCupChat.PrintHelpToChat(player, "/notice <范围> <内容> : 向玩家发送醒目提示（管理员）");
             CaorenCupChat.PrintHelpToChat(player, "/lobbyreminder 0|1|2 : 关闭提醒、软提醒或绑定候场（管理员）");
@@ -159,7 +170,7 @@ public sealed partial class CaorenCupCorePlugin
         if (info.ArgCount < 2) { if (player is not null) Reply(player, "用法: /info_cast <模块名>"); return; }
         var module = CaorenCupModuleRegistry.Find(info.GetArg(1));
         if (module is null) { if (player is not null) Reply(player, "未找到该模块。"); return; }
-        CaorenCupChat.PrintToChatAll($" \x10========== [草人杯] {module.FeatureName} 玩法介绍 ==========\x01");
+        CaorenCupChat.PrintToChatAll($" \x10========== [草台杯] {module.FeatureName} 玩法介绍 ==========\x01");
         foreach (string line in module.Description().Split('\n'))
             CaorenCupChat.PrintToChatAll(line);
         CaorenCupChat.PrintToChatAll(" \x10==================================================\x01");
@@ -170,10 +181,10 @@ public sealed partial class CaorenCupCorePlugin
         var rules = CaorenCupModuleRegistry.CurrentRules(Config.HpCap);
         if (rules.Count == 0)
         {
-            Reply(player, " [草人杯] 当前服务器运行默认竞技规则，未开启特殊修改。");
+            Reply(player, " [草台杯] 当前服务器运行默认竞技规则，未开启特殊修改。");
             return;
         }
-        Reply(player, " \x10========== [草人杯] 当前特殊规则 ==========\x01");
+        Reply(player, " \x10========== [草台杯] 当前特殊规则 ==========\x01");
         foreach (string? rule in rules)
             Reply(player, $" {ChatColors.Green}>{ChatColors.Default} {rule}");
         Reply(player, " \x10===========================================\x01");
@@ -290,7 +301,7 @@ public sealed partial class CaorenCupCorePlugin
         if (pawn is { IsValid: true } && (pawn.MoveType == MoveType_t.MOVETYPE_NOCLIP || pawn.ActualMoveType == MoveType_t.MOVETYPE_NOCLIP))
             return HookResult.Continue;
         Reply(player, "服务器已禁用 noclip，避免误触飞行。");
-        Console.WriteLine($"[草人杯] Blocked noclip from player {player.PlayerName} (slot {player.Slot}).");
+        Console.WriteLine($"[草台杯] Blocked noclip from player {player.PlayerName} (slot {player.Slot}).");
         return HookResult.Handled;
     }
 
@@ -316,7 +327,7 @@ public sealed partial class CaorenCupCorePlugin
                     : $"玩家 noclip 已禁止，已恢复 {restored} 名玩家；另有 {failed} 名玩家恢复失败，请管理员检查日志。");
                 break;
             case "status": ReplyNoclipStatus(player); break;
-            default: Reply(player, "[草人杯] 用法：/noclip <1允许/0禁止/status>"); break;
+            default: Reply(player, "[草台杯] 用法：/noclip <1允许/0禁止/status>"); break;
         }
     }
 
@@ -347,12 +358,12 @@ public sealed partial class CaorenCupCorePlugin
 
     private void ReplyNoclipChanged(CCSPlayerController? player)
     {
-        string message = $"[草人杯] 玩家 noclip 已设置为：{(_allowPlayerNoclip ? "允许" : "禁止")}。";
+        string message = $"[草台杯] 玩家 noclip 已设置为：{(_allowPlayerNoclip ? "允许" : "禁止")}。";
         CaorenCupChat.PrintToChatAll(message);
     }
 
     private void ReplyNoclipStatus(CCSPlayerController? player) =>
-        Reply(player, $"[草人杯] 当前玩家 noclip：{(_allowPlayerNoclip ? "允许" : "禁止")}。用法：/noclip <1允许/0禁止/status>");
+        Reply(player, $"[草台杯] 当前玩家 noclip：{(_allowPlayerNoclip ? "允许" : "禁止")}。用法：/noclip <1允许/0禁止/status>");
 
     private HookResult OnTeamChatForSpectators(EventPlayerChat @event, GameEventInfo info)
     {

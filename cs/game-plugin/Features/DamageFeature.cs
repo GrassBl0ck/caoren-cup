@@ -108,7 +108,7 @@ public class DamageFeature : ICaorenFeature
         string multStr = multiplier == 1.0f ? "正常" : $"{multiplier}x";
         string capStr = cap == 0 ? "无限制" : $"{cap}HP / {window}秒";
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
         CaorenCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 易伤:{multStr} | 锁血上限:{capStr}");
     }
 
@@ -132,6 +132,9 @@ public class DamageFeature : ICaorenFeature
             "Damage.OnPlayerTakeDamagePre",
             () => OnPlayerTakeDamagePreCore(pawn, info));
 
+    internal static float ScaledDamage(float damage, float multiplier) =>
+        Math.Min(float.MaxValue, damage * multiplier);
+
     private HookResult OnPlayerTakeDamagePreCore(CCSPlayerPawn pawn, CTakeDamageInfo info)
     {
         if (!_settings.Enabled) return HookResult.Continue;
@@ -143,7 +146,7 @@ public class DamageFeature : ICaorenFeature
         if (Math.Abs(_settings.Multiplier - 1.0f) > 0.01f)
         {
             float baseDamage = info.Damage;
-            float scaledDamage = baseDamage * _settings.Multiplier;
+            float scaledDamage = ScaledDamage(baseDamage, _settings.Multiplier);
 
             if (CaorenCupUtils.IsHpCapEnabled(_plugin) && _settings.Multiplier > 1.0f)
             {
@@ -214,7 +217,8 @@ public class DamageFeature : ICaorenFeature
 
             if (excess > 0 && pawn.Health > 0)
             {
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, pawn.Health + excess);
+                int restored = (int)Math.Min(int.MaxValue, (long)pawn.Health + excess);
+                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, restored);
             }
 
             // 累积量封顶
@@ -231,7 +235,7 @@ public class DamageFeature : ICaorenFeature
 
     private bool IsTarget(CCSPlayerController player)
     {
-        if (_settings.Target == "all") return true;
+        if (_settings.Target == "all") return player.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist;
         if (_settings.Target == "t" && player.Team == CsTeam.Terrorist) return true;
         if (_settings.Target == "ct" && player.Team == CsTeam.CounterTerrorist) return true;
         return false;

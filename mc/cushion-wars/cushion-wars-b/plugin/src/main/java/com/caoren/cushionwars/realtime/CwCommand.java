@@ -70,19 +70,17 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
     }
 
     private void help(CommandSender sender) {
-        Messages.personal(sender, "坐垫战争 · 即时制 B 命令：");
-        Messages.personal(sender, "/cwb help、status — 帮助与公共战况");
-        Messages.personal(sender, "/cwb join red|blue、leave — 加入/离开队伍");
-        Messages.personal(sender, "/cwb spawn <1-N>、spawn clear — 选择/取消己方出生点");
+        StringBuilder text = new StringBuilder("坐垫战争（即时制）")
+                .append("\n选队 /cwb join red|blue，离队 /cwb leave")
+                .append("\n选出生点 /cwb spawn <编号>，取消 /cwb spawn clear")
+                .append("\n查看战况 /cwb status，查看缩圈时间 /cwb config show");
         if (manager(sender)) {
-            Messages.personal(sender, "/cwb start、stop — 管理员开局/中止");
-            Messages.personal(sender, "/cwb size <1-8> — 候场设置人数并恢复模板");
+            text.append("\n开局 /cwb start，中止 /cwb stop，设置每队人数 /cwb size <1-8>");
         }
         if (sender.hasPermission(PERM_ADMIN)) {
-            Messages.personal(sender, "/cwb build [1-8] — 恢复已保存模板");
-            Messages.personal(sender, "/cwb edit begin <1-8>、edit save、edit exit — 地图编辑");
+            text.append("\n恢复地图 /cwb build [1-8]\n地图编辑 /cwb edit begin <1-8>、edit save、edit exit");
         }
-        Messages.personal(sender, "/cwb config show — 当前设置与缩圈时间");
+        Messages.personal(sender, text.toString());
     }
 
     private void status(CommandSender sender) {
@@ -90,26 +88,26 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
         String phase = switch (engine.phase()) {
             case WAITING -> "候场";
             case PREPARE -> "准备";
-            case RUNNING -> "进行中 " + (engine.tick() / 20) + "s / 90s";
+            case RUNNING -> "剩余 " + Math.ceilDiv(Timeline.DEADLINE_TICK - engine.tick(), 20) + " 秒";
             case ENDED -> "已结束";
             case ABORTED -> "已中止";
         };
-        Messages.personal(sender, "阶段：" + phase + " · 人数 " + engine.teamSize() + "v"
-                + engine.teamSize() + " · 棋盘 " + (engine.currentHalf() * 2 + 1) + "×"
-                + (engine.currentHalf() * 2 + 1));
-        Messages.personal(sender, "红 " + engine.aliveCount(Side.RED) + "/" + engine.teamSize()
-                + " 中央 " + engine.centerCount(Side.RED) + " · 蓝 "
-                + engine.aliveCount(Side.BLUE) + "/" + engine.teamSize()
-                + " 中央 " + engine.centerCount(Side.BLUE));
-        if (!manager.get().lastResult().isEmpty()) {
-            Messages.personal(sender, "上局结果：" + manager.get().lastResult());
+        boolean waiting = engine.phase() == MatchEngine.Phase.WAITING;
+        var text = new StringBuilder(phase).append("，每队 ").append(engine.teamSize()).append(" 人");
+        for (Side side : Side.values()) {
+            text.append("\n").append(side.label());
+            if (waiting) text.append("已加入 ").append(engine.sideCount(side)).append(" 人");
+            else text.append("存活 ").append(engine.aliveCount(side)).append(" 人，占领中央 ")
+                    .append(engine.centerCount(side)).append(" 格");
         }
         if (sender instanceof Player player) {
             int index = engine.spawnIndex(player.getUniqueId().toString());
-            if (index > 0) {
-                Messages.personal(sender, "你的出生点：" + index + " 号（仅自己可见）。");
-            }
+            if (index > 0) text.append("\n你的出生点：").append(index).append(" 号");
         }
+        if (waiting && !manager.get().lastResult().isEmpty()) {
+            text.append("\n上局结果：").append(manager.get().lastResult());
+        }
+        Messages.personal(sender, text.toString());
     }
 
     private void join(CommandSender sender, String[] args) {
@@ -308,8 +306,8 @@ public final class CwCommand implements CommandExecutor, TabCompleter {
             return;
         }
         CwConfig config = configuration.get();
-        Messages.personal(sender, "世界 " + config.worldName() + " · 原点 " + config.centerX() + ","
-                + config.groundY() + "," + config.centerZ() + " · 人数 " + config.teamSize()
+        Messages.personal(sender, "世界 " + config.worldName() + "，原点 " + config.centerX() + ","
+                + config.groundY() + "," + config.centerZ() + "，人数 " + config.teamSize()
                 + "v" + config.teamSize());
         Messages.personal(sender, "缩圈时点（秒）：" + Hud.timelineText(config.teamSize()));
         Messages.personal(sender, "补给 5—85 秒每 5 秒；45 秒开始每秒衰减；90 秒硬截止。");

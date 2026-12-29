@@ -4,13 +4,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createInitialSession, setSession } from './session-manager';
 import { GamePhase } from './types';
-import { applyMatchRuntimeHeartbeat, applyMatchRuntimeSnapshot } from './match-runtime-projection';
+import { applyMatchCombatBatch, applyMatchRuntimeHeartbeat, applyMatchRuntimeSnapshot } from './match-runtime-projection';
 import { MatchRuntimeEvent, MatchRuntimeSnapshot } from './match-runtime-types';
 import { applyPluginTelemetryBatch, registerPluginRoutes } from './plugin-api';
 import { updateMatchFinishState } from './game-flow-manager';
 import { calculateScores } from './scoring';
 import { sanitizeForPublic } from './player-utils';
 import { formalMatchResult } from './formal-server-lifecycle';
+import { lobbyIdentityService } from './identity/identity-runtime';
 
 const players = [
     { steamId: '76561198000000001', team: 'CT', isAlive: true, health: 100 },
@@ -354,4 +355,202 @@ test('next-round combat leading the periodic old snapshot waits for its own auth
     assert.equal(session.players.a.stats.damage, 30);
     assert.equal(session.players.a.stats.roundsPlayed, 2);
     assert.equal(session.players.a.stats.kastRounds, 1);
+});
+
+test('hosted scoreboard waits for the missing final round before settling', () => {
+    const session = setup();
+    session.formalServer = { matchId: session.matchId, stage: 'ready', mapName: 'de_mirage' };
+    session.matchOptions.undercoverModeEnabled = false;
+    send(session, [event(1, 'match_started'), event(2, 'round_started')], snapshot({ lastEventSequence: 2 }));
+    const heartbeat = routes().get('/api/plugin/heartbeat')!;
+    const finish = (events: MatchRuntimeEvent[]) => heartbeat({ body: {
+        formalHostMatchId: session.matchId, matchRuntimeEnabled: true, matchRuntimeProtocolVersion: 1,
+        matchRuntime: snapshot({ stage: 'completed', lastEventSequence: 4, completedRounds: 13,
+            scoreA: 13, currentRoundKey: null }), matchRuntimeEvents: events,
+    } }, response());
+    const done = event(4, 'match_completed');
+    finish([done]);
+    assert.equal(session.phase, GamePhase.LiveGame);
+    finish([done, event(3, 'round_completed')]);
+    assert.equal(session.phase, GamePhase.Scoreboard);
+    assert.equal(session.players.a.stats.kastRounds, 1);
+});
+
+test('a new definition clears retired player and scoreboard counters but keeps the server observation', () => {
+    const session = setup();
+    send(session, [event(1, 'match_started'), event(2, 'round_started'), event(3, 'round_completed')]);
+    assert.equal(session.players.a.stats.roundsPlayed, 1);
+    Object.assign(session.liveGameData!, { mapName: 'de_mirage', lastPluginHeartbeatAt: 222000,
+        formalTelemetryPending: true, demoSegments: ['retired.dem'] });
+    const next = snapshot({ revision: 2, stage: 'warmup', currentRoundKey: null, lastEventSequence: 1 });
+    send(session, [{ ...event(1, 'warmup_started'), revision: 2 }], next);
+    assert.equal(session.liveGameData!.mapName, 'de_mirage');
+    assert.equal(session.liveGameData!.lastPluginHeartbeatAt, 222000);
+    assert.notEqual(session.liveGameData!.formalStatsStarted, true);
+    assert.notEqual(session.liveGameData!.formalTelemetryPending, true);
+    assert.equal(session.liveGameData!.demoSegments, undefined);
+    send(session, [event(2, 'match_started'), event(3, 'round_started')].map(e => ({ ...e, revision: 2 })),
+        snapshot({ revision: 2, lastEventSequence: 3 }));
+    assert.equal(session.players.a.stats.roundsPlayed, 1);
+    assert.equal(session.players.a.sideStats.CT.roundsPlayed, 1);
+    assert.equal(session.players.a.stats.kastRounds, 0);
+});
+
+test('late restored start after a partial heartbeat replaces the old round, not the latest server observation', () => {
+    const session = setup();
+    send(session, [event(1, 'match_started'), event(2, 'round_started'), event(3, 'round_completed')],
+        snapshot({ completedRounds: 1, scoreA: 1, currentRoundKey: null, lastEventSequence: 3 }));
+    assert.equal(session.players.b.stats.lostRoundsPlayed, 1);
+    const replay = snapshot({ runtimeEpoch: 2, completedRounds: 1, scoreB: 1,
+        currentRoundKey: null, lastEventSequence: 4 });
+    const previous = [event(1, 'pause_started', 1, 2), event(2, 'pause_ended', 1, 2)];
+    const end = { ...event(4, 'round_completed', 1, 2), winningEngineSide: 'terrorist' as const };
+    send(session, [...previous, end], replay);
+    assert.equal(session.matchRuntimeLastEventSequence, 2);
+    session.liveGameData!.lastPluginHeartbeatAt = 222000;
+    const damage = { ...event(3, 'player_hurt', 1, 2), eventId: 'c'.repeat(32), occurredAtUnixMs: 105000,
+        attackerSteamId: players[0].steamId, victimSteamId: players[1].steamId, attackerTeam: 'CT',
+        victimTeam: 'T', damage: 30, rawDamage: 30, health: 70, weapon: 'ak47' };
+    applyPluginTelemetryBatch(session, [{ type: 'player_hurt', payload: damage }]);
+    for (let repeat = 0; repeat < 2; repeat++)
+        send(session, [...previous, event(3, 'round_started', 1, 2), end], replay);
+    assert.equal(session.matchRuntimeStatsJournal?.[1].completed?.runtimeEpoch, 2);
+    assert.equal(session.liveGameData!.lastPluginHeartbeatAt, 222000);
+    assert.equal(session.liveGameData!.scoreB, 1);
+    assert.equal(session.players.a.stats.damage, 30);
+    assert.equal(session.players.a.stats.lostRoundsPlayed, 1);
+    assert.equal(session.players.a.stats.roundsPlayed, 1);
+});
+
+test('旧比赛外层编号的快照和事件不能先推进新比赛再返回失败', async t => {
+    const presence = t.mock.method(lobbyIdentityService, 'confirmLongTermPresence', async () => []);
+    const handlers = routes();
+    for (const path of ['/api/plugin/snapshot', '/api/plugin/event']) {
+        const room = setup();
+        const res = response();
+        await handlers.get(path)!({ body: {
+            matchId: 'previous-room', matchRuntimeEnabled: true, matchRuntimeProtocolVersion: 1,
+            matchRuntime: snapshot(), matchRuntimeEvents: [event(1, 'match_started')], players: [],
+        } }, res);
+        assert.equal(res.code, 409);
+        assert.equal(room.phase, GamePhase.PreGameSetup);
+        assert.equal(room.matchRuntime, undefined);
+        assert.equal(room.matchRuntimeLastEventSequence, undefined);
+    }
+    assert.equal(presence.mock.callCount(), 0);
+});
+
+test('异步确认后只应用最后成功的同场快照，不能覆写新局、结束阶段或新快照', async t => {
+    let release: () => void;
+    let slow = false;
+    t.mock.method(lobbyIdentityService, 'confirmLongTermPresence', async () => {
+        if (slow) await new Promise<void>(resolve => { release = resolve; });
+        return [];
+    });
+    const handler = routes().get('/api/plugin/snapshot')!;
+    const live = () => {
+        const session = setup();
+        session.phase = GamePhase.LiveGame;
+        session.matchOptions.matchRuntimeEnabled = false;
+        return session;
+    };
+    for (const next of ['latest', 'replaced', 'closed', 'rotated']) {
+        const session = live();
+        slow = true;
+        const old = response();
+        const waiting = handler({ body: { mapName: 'old', scoreCT: 1, players: [] } }, old);
+        slow = false;
+        if (next === 'latest') {
+            const res = response();
+            await handler({ body: { mapName: 'current', scoreCT: 3, players: [] } }, res);
+            assert.equal(res.body.success, true);
+        } else if (next === 'replaced') live();
+        else if (next === 'closed') session.phase = GamePhase.Scoreboard;
+        else session.matchId = 'rotated';
+        release!();
+        await waiting;
+        assert.equal(old.body.ignored, true, next);
+        assert.notEqual(session.liveGameData?.mapName, 'old');
+        if (next === 'latest') {
+            assert.equal(session.liveGameData?.scoreCT, 3);
+            assert.equal(session.liveGameData?.mapName, 'current');
+        }
+    }
+});
+
+test('当在线记录写入失败时快照请求有明确响应，重试后仍可更新', async t => {
+    const session = setup();
+    session.phase = GamePhase.LiveGame;
+    session.matchOptions.matchRuntimeEnabled = false;
+    let fail = true;
+    t.mock.method(lobbyIdentityService, 'confirmLongTermPresence', async () => {
+        if (fail) throw Error('temporary store failure');
+        return [];
+    });
+    const handler = routes().get('/api/plugin/snapshot')!;
+    const req = { body: { mapName: 'Mirage', scoreCT: 2, players: [] } };
+    const res = response();
+    await handler(req, res);
+    assert.equal(res.code, 503);
+    assert.equal(res.body.success, false);
+    assert.equal(session.liveGameData, undefined);
+    fail = false;
+    const retry = response();
+    await handler(req, retry);
+    assert.equal(retry.code, 200);
+    assert.equal(session.liveGameData?.scoreCT, 2);
+});
+
+const jump = (sequence: number, round: number) => {
+    const start = event(sequence, 'player_jump', round);
+    return { type: start.type, payload: {
+        ...start, eventId: sequence.toString(16).padStart(32, '0'), eventSequence: sequence,
+        occurredAtUnixMs: start.occurredAtUnixMs! + 100, steamId: players[0].steamId, team: 'CT',
+    } };
+};
+
+const combatBatch = (events: ReturnType<typeof jump>[]) => ({
+    matchId: 'runtime-stats', revision: 1, runtimeEpoch: 1,
+    through: events.at(-1)!.payload.eventSequence, incomplete: false, events,
+});
+
+test('未收到回合开始且缓冲已满时不确认整批；补齐开局后重传每个事件只计一次', () => {
+    const session = setup();
+    send(session, [event(1, 'match_started')]);
+    const pending = combatBatch(Array.from({ length: 17 }, (_, i) => jump(i + 1, i + 1)));
+    assert.equal(applyMatchCombatBatch(session, pending), 0);
+    assert.equal(Object.keys(session.matchRuntimeStatsJournal!).length, 16);
+    assert.equal(session.liveGameData!.formalTelemetryPending, true);
+    send(session, [event(2, 'round_started')]);
+    assert.equal(applyMatchCombatBatch(session, pending), 17);
+    assert.equal(applyMatchCombatBatch(session, pending), 17);
+    assert.equal(session.players.a.stats.jumpCount, 1);
+    assert.equal(session.matchRuntimeStatsJournal![17].combat.length, 1);
+    assert.equal(Object.values(session.matchRuntimeStatsJournal!).flatMap(entry => entry.combat).length, 17);
+});
+
+test('满缓存仍能确认已经收下的重试包，但不能丢掉同回合新事件', () => {
+    const session = setup();
+    send(session, [event(1, 'match_started')]);
+    const first = jump(1, 1);
+    const entry = { roundKey: first.payload.roundKey!, combat: Array(4096).fill(first) };
+    session.matchRuntimeStatsJournal = { 1: entry };
+    assert.equal(applyMatchCombatBatch(session, combatBatch([first])), 1);
+    assert.equal(applyMatchCombatBatch(session, combatBatch([jump(2, 1)])), 0);
+    assert.equal(entry.combat.length, 4096);
+});
+
+test('同一批跨回合、先后乱序的迟到事件按最早变化回放，重投不改变比分与统计', () => {
+    const session = setup();
+    const events = [event(1, 'match_started'), event(2, 'round_started'), event(3, 'round_completed'),
+        event(4, 'round_started', 2)];
+    send(session, events, snapshot({ scoreA: 1, completedRounds: 1, currentRoundKey: events[3].roundKey }));
+    const batch = combatBatch([jump(1, 2), jump(2, 1), jump(3, 2), jump(4, 3)]);
+    for (let i = 0; i < 2; i++) {
+        assert.equal(applyMatchCombatBatch(session, batch), 4);
+        assert.equal(session.players.a.stats.jumpCount, 3);
+        assert.equal(session.liveGameData!.scoreA, 1);
+    }
+    send(session, [event(5, 'round_started', 3)]);
+    assert.equal(session.players.a.stats.jumpCount, 4);
 });

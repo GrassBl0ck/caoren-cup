@@ -163,6 +163,44 @@ public sealed class ModeCvarLayerTests
         Assert.Empty(_commands);
     }
 
+    [Fact]
+    public void Rejected_mode_reload_keeps_active_settings_and_does_not_queue_common_commands()
+    {
+        var layers = new ModeCvarLayers(Execute) { KeepCheatsEnabled = true };
+        Connect(layers);
+        layers.Begin("default_deathmatch.cfg");
+        var preset = layers.ModePreset.ToArray();
+        layers.CaptureMapEnd();
+        _commands.Clear();
+        layers.Load = file => file == "default_deathmatch.cfg" ? ["SV_CHEATS 0"] : Shipped(file);
+
+        Assert.Throws<InvalidDataException>(() => layers.Reapply());
+        Assert.Empty(_commands);
+        Assert.Equal(preset, layers.ModePreset.ToArray());
+        Assert.Equal("31536000", _values["mp_buytime"]);
+
+        layers.Load = Shipped;
+        layers.Reapply();
+        layers.FinishMapChange();
+        Assert.Equal("31536000", _values["mp_buytime"]);
+        Assert.Equal("true", _values["sv_cheats"]);
+        while (_checks.TryDequeue(out var check)) check();
+        Assert.Empty(_warnings);
+    }
+
+    [Fact]
+    public void Paced_warmup_fills_missing_official_intro_and_backup_fields_but_not_custom_files()
+    {
+        var current = Shipped("default_common.cfg").Select(line => line.Trim())
+            .Where(line => line.Length > 0 && !line.StartsWith("//")).ToArray();
+        var legacy = current.Where(line => !CommonTeamIntro.IsSetting(line.Split(' ')[0])).ToArray();
+
+        Assert.Equal(current, ChaosWarmupBaseline.ShippedCommands(legacy));
+        Assert.Equal(current, ChaosWarmupBaseline.ShippedCommands(current.SkipLast(3)));
+        Assert.Equal(current, ChaosWarmupBaseline.ShippedCommands(legacy.SkipLast(3)));
+        Assert.Null(ChaosWarmupBaseline.ShippedCommands(legacy.Append("mp_team_intro_time 4")));
+    }
+
     private sealed class Waiting(GameModeDescriptor descriptor) : ICaorenCupWaitingModeProvider
     {
         public GameModeDescriptor Descriptor => descriptor;

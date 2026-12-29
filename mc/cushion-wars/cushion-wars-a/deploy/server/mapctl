@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# 草人杯 MC 分杯服 · 地图（世界）切换工具
+# 草台杯 MC 分杯服 · 地图（世界）切换工具
 #
 # 设计：一个地图 = 一个独立世界容器（maps/<id>/world）。
 #      启动时用 --universe maps/<id> --world world 指定加载哪张地图，
@@ -36,7 +36,7 @@ meta() { # meta <id> <key>
 
 usage() {
     cat <<'EOF'
-草人杯 MC 分杯服 · 地图切换
+草台杯 MC 分杯服 · 地图切换
 
   mapctl list                        列出全部地图（* 为当前启用）
   mapctl status                      当前地图、服务状态、世界大小

@@ -25,9 +25,9 @@ internal class BanManager(IDatabaseProvider? databaseProvider)
         DateTime now = Time.ActualDateTime();
         DateTime futureTime = now.AddMinutes(time);
 
-        await using var connection = await databaseProvider.CreateConnectionAsync();
         try
         {
+            await using var connection = await databaseProvider.CreateConnectionAsync();
             var sql = databaseProvider.GetAddBanQuery();
             var banId = await connection.ExecuteScalarAsync<int?>(sql, new
             {
@@ -99,11 +99,9 @@ internal class BanManager(IDatabaseProvider? databaseProvider)
     /// <param name="issuer">The admin issuing the ban. Can be null if issued from console.</param>
     /// <param name="reason">The reason for the ban.</param>
     /// <param name="time">Ban duration in minutes. If 0, the ban is permanent.</param>
-    public async Task AddBanByIp(string playerIp, PlayerInfo? issuer, string reason, int time = 0)
+    public async Task<bool> AddBanByIp(string playerIp, PlayerInfo? issuer, string reason, int time = 0)
     {
-        if (databaseProvider == null) return;
-
-        if (string.IsNullOrEmpty(playerIp)) return;
+        if (databaseProvider == null || string.IsNullOrEmpty(playerIp)) return false;
 
         DateTime now = Time.ActualDateTime();
         DateTime futureTime = now.AddMinutes(time);
@@ -113,7 +111,7 @@ internal class BanManager(IDatabaseProvider? databaseProvider)
             await using var connection = await databaseProvider.CreateConnectionAsync();
 
             var sql = databaseProvider.GetAddBanByIpQuery();
-            await connection.ExecuteAsync(sql, new
+            return await connection.ExecuteAsync(sql, new
             {
                 playerIp,
                 adminSteamid = issuer?.SteamId.SteamId64 ?? 0,
@@ -123,9 +121,13 @@ internal class BanManager(IDatabaseProvider? databaseProvider)
                 ends = futureTime,
                 created = now,
                 serverid = CS2_SimpleAdmin.ServerId
-            });
+            }) > 0;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            CS2_SimpleAdmin._logger?.LogError(ex, "IP ban failed.");
+            return false;
+        }
     }
 
 //     public async Task<bool> IsPlayerBanned(PlayerInfo player)
@@ -308,7 +310,7 @@ internal class BanManager(IDatabaseProvider? databaseProvider)
     /// <param name="playerPattern">Pattern to match against player identifiers (e.g., partial SteamID).</param>
     /// <param name="adminSteamId">SteamID64 of the admin performing the unban.</param>
     /// <param name="reason">Optional reason for the unban. If null or empty, the unban reason is not stored.</param>
-public async Task<int> UnbanPlayer(string playerPattern, string adminSteamId, string reason)
+public async Task<int> UnbanPlayer(string playerPattern, string adminSteamId, string reason, bool byId = true)
 {
     if (databaseProvider == null) return 0;
 
@@ -323,7 +325,7 @@ public async Task<int> UnbanPlayer(string playerPattern, string adminSteamId, st
         var sqlRetrieveBans = databaseProvider.GetUnbanRetrieveBansQuery(CS2_SimpleAdmin.Instance.Config.MultiServerMode);
 
         var bans = (await connection.QueryAsync<int>(sqlRetrieveBans,
-            new { pattern = playerPattern, serverid = CS2_SimpleAdmin.ServerId }, transaction)).ToArray();
+            new { pattern = playerPattern, byId, serverid = CS2_SimpleAdmin.ServerId }, transaction)).ToArray();
         if (bans.Length == 0) return 0;
 
         var sqlAdminId = databaseProvider.GetUnbanAdminIdQuery();
@@ -337,6 +339,14 @@ public async Task<int> UnbanPlayer(string playerPattern, string adminSteamId, st
             await connection.ExecuteAsync(sqlUpdateBan, new { unbanId, banId }, transaction);
         }
         await transaction.CommitAsync();
+        try
+        {
+            CS2_SimpleAdmin.Instance.CacheManager?.MarkUnbanned(bans);
+        }
+        catch (Exception error)
+        {
+            CS2_SimpleAdmin._logger?.LogError(error, "Unable to invalidate committed unbans in cache.");
+        }
         return bans.Length;
     }
     catch (Exception error)

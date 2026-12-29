@@ -46,7 +46,7 @@ public sealed partial class RandomMatch
             var old = replaced.Card.Key;
             int slot = Array.IndexOf(player.ActiveSlots, old);
             RecordTrade(player, RoundEventKind.Sale, replaced.Refund, old);
-            RemoveSoldCard(player, old);
+            RemoveSoldCard(player, old, replacing: true);
             player.ActiveSlots[slot] = card.Key;
             player.Journal.Add($"出售返还 +{replaced.Refund}");
             player.Refunded += replaced.Refund;
@@ -97,7 +97,18 @@ public sealed partial class RandomMatch
             TradeStats(p, card, receipt.Level, receipt.Paid, receipt.Directed, -1);
             SetLevel(p, card, receipt.Level - 1);
             if (receipt.Level == 1) p.Growth.Remove(key);
-            if (key == RandomCatalog.OldEra) _oldEraSpent = false;
+            if (key == RandomCatalog.OldEra)
+            {
+                _oldEraSpent = false;
+                // The global purchase may have left other shops short in a small pool.
+                foreach (var other in _players.Values)
+                {
+                    if (other == p || other.Offers.Length >= 3) continue;
+                    var count = other.Offers.Length;
+                    ReconcileOffers(other);
+                    if (other.Offers.Length != count) other.Revision = ++_revision;
+                }
+            }
             if (receipt.Replaced is { } old)
             {
                 var oldKey = old.Card.Key;
@@ -126,7 +137,7 @@ public sealed partial class RandomMatch
         }
     }
 
-    private void RemoveSoldCard(Player player, string key)
+    private void RemoveSoldCard(Player player, string key, bool replacing = false)
     {
         Archive(player, key, "已出售");
         CancelCardTasks(player.Id, key);
@@ -134,6 +145,6 @@ public sealed partial class RandomMatch
         player.Growth.Remove(key);
         player.Receipts.Remove(key);
         player.Sold.Add(key);
-        ReconcileOffers(player);
+        ReconcileOffers(player, replacing);
     }
 }

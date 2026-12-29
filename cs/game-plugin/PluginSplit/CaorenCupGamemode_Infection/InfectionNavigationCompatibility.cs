@@ -13,13 +13,16 @@ internal static class InfectionNavigationCompatibility
         InfectionMapGate.Allows(map, currentMap, navigationSha256, _ =>
         {
             var native = readNative();
-            if (expectedCount <= 0 || native.Count != expectedCount) return false;
+            if (expectedCount <= 0 || native.Count < expectedCount) return false;
             uint nativeBase = native.ContainsKey(0) ? 0u : 1u;
             var fileAreas = new Dictionary<uint, T>(expectedCount);
-            for (uint i = 0; i < (uint)expectedCount; ++i)
+            // The engine can append round-only areas after the first guide.
+            // Require an unbroken ID sequence, but never assign the new areas
+            // to territories. Verify the entire stock prefix again each round.
+            for (uint i = 0; i < (uint)native.Count; ++i)
             {
                 if (!native.TryGetValue(i + nativeBase, out var area)) return false;
-                fileAreas.Add(i + 1, area);
+                if (i < expectedCount) fileAreas.Add(i + 1, area);
             }
             if (!matchesTopology(fileAreas)) return false;
             verified = fileAreas;

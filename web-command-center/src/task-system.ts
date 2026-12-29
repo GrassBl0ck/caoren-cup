@@ -26,6 +26,25 @@ export const getDefaultTaskTemplate = (): TaskTemplate => {
     return template;
 };
 
+// A malformed line can otherwise erase the previous grid and fail only at scoring time.
+export const isTaskTemplate = (input: unknown): input is TaskTemplate => {
+    const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+    if (!record(input)) return false;
+    const { cells, lines, replacementTask } = input as TaskTemplate;
+    return record(cells) && Object.keys(cells).length > 0 && Object.values(cells).every(record)
+        && Array.isArray(lines) && lines.every(line => Array.isArray(line) && line.length > 0
+            && line.every(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(cells, id)))
+        && record(replacementTask);
+};
+
+// Only stored data may predate the replacement slot. Do not repair a new submission silently.
+export const readStoredTaskTemplate = (input: unknown): TaskTemplate | undefined => {
+    const candidate = input && typeof input === 'object' && 'cells' in input && !('replacementTask' in input)
+        ? { ...input, replacementTask: getDefaultTaskTemplate().replacementTask }
+        : input;
+    return isTaskTemplate(candidate) ? candidate : undefined;
+};
+
 export const assignTaskGridToPlayer = (player: Player, template: TaskTemplate): void => {
     const grid: Record<string, TaskCell> = {};
     for (const [cellId, cell] of Object.entries(template.cells)) {

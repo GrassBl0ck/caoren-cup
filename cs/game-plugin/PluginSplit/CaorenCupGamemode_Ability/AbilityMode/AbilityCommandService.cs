@@ -76,6 +76,7 @@ public sealed class AbilityCommandService
             if (_charges.Add(seat, 1, ChargeReason.Purchase) != 1)
                 throw new InvalidOperationException("购买后未能增加 1 点充能。");
             seat.MarkChargePurchased();
+            SeatEconomyLedger.WriteBalance(seat, money.Balance);
             persistImmediately();
             return new(true, "OK", $"充能 +1，花费 ${price}，下次购买需要 ${seat.NextChargePrice}。");
         }
@@ -83,7 +84,9 @@ public sealed class AbilityCommandService
         {
             _charges.Restore(seat, previousCharge);
             seat.UndoChargePurchase();
-            return money.TryCredit(price)
+            var refunded = money.TryCredit(price);
+            SeatEconomyLedger.WriteBalance(seat, money.Balance);
+            return refunded
                 ? AbilityCommandResult.Fail("PURCHASE_ROLLED_BACK", "购买失败，扣款和充能已经回滚。")
                 : AbilityCommandResult.Fail("PURCHASE_CONSISTENCY_ERROR", "购买失败且退款未确认，需要管理员检查经济状态。");
         }
@@ -207,15 +210,12 @@ public sealed class AbilityHudService
             ? cModelPreview(seat.Charge)
             : string.Empty;
         var durationParts = new List<string>();
-        foreach (var pair in seat.RecoverableUntil.ToArray())
+        // A past timestamp can mean ready, or still be needed by the role's expiry logic.
+        foreach (var (name, timestamp) in seat.RecoverableUntil)
         {
-            var remaining = pair.Value - now;
-            if (remaining <= TimeSpan.Zero)
-            {
-                seat.RecoverableUntil.Remove(pair.Key);
-                continue;
-            }
-            durationParts.Add($"{pair.Key}剩余 {remaining.TotalSeconds:0.0} 秒");
+            var remaining = timestamp - now;
+            if (remaining > TimeSpan.Zero)
+                durationParts.Add($"{TimerName(name)}剩余 {remaining.TotalSeconds:0.0} 秒");
         }
         var cooldown = durationParts.Count == 0
             ? "技能计时/CD：无"
@@ -242,6 +242,19 @@ public sealed class AbilityHudService
             seat.AbilityUsedThisRound,
             hasActiveHandler);
     }
+
+    // Display names are separate from the keys persisted for reconnects and rewinds.
+    private static string TimerName(string key) => key switch
+    {
+        AssassinRoleHandler.ActiveStateKey => "完全隐身",
+        AssassinRoleHandler.StillReady => "隐身准备",
+        AssassinRoleHandler.Revealed => "被动隐身冷却",
+        SnowGolemRoleHandler.UltimateStateKey => "射击伤害生效",
+        UtilitySpecialistRoleHandler.ActiveKey => "道具返还",
+        UtilitySpecialistRoleHandler.FlashPenaltyKey => "闪光干扰",
+        AbilityRewindRules.ProtectionKey => "回溯保护",
+        _ => key
+    };
 
     public string Render(
         AbilitySeatState seat,

@@ -107,6 +107,21 @@ function requireTrustedIpc(event) {
   if (!isTrustedIpcEvent(event)) throw new Error('IPC_SOURCE_NOT_ALLOWED');
 }
 
+// Reload replaces the document without destroying its WebContents. In-page
+// navigation, on the other hand, keeps the same renderer and its requests.
+function onDocumentEnd(sender, stop) {
+  const events = ['did-navigate', 'render-process-gone', 'destroyed'];
+  function dispose() {
+    for (const name of events) sender.removeListener(name, finish);
+  }
+  function finish() {
+    dispose();
+    stop();
+  }
+  for (const name of events) sender.once(name, finish);
+  return dispose;
+}
+
 function registerDesktopIpc() {
   const demoDownloads = new DemoDownloads({
     reveal: saved => shell.showItemInFolder(saved),
@@ -183,13 +198,13 @@ function registerDesktopIpc() {
     if (watching.has(sender)) return void watching.get(sender)();
     let pending = false;
     async function poll() {
-      if (pending || sender.isDestroyed()) return;
+      if (pending || sender.isDestroyed() || watching.get(sender) !== poll) return;
       pending = true;
       let status;
       try { status = await readCasualStatus(sender, AbortSignal.timeout(1900)); }
       catch { status = null; }
       finally { pending = false; }
-      if (sender.isDestroyed()) return;
+      if (sender.isDestroyed() || watching.get(sender) !== poll) return;
       sender.send('caoren:game:quick-play-state', status?.success === true ? {
         open: status.quickPlayOpen ?? (status.joinAllowed === true),
         revision: status.quickPlayRevision,
@@ -200,7 +215,10 @@ function registerDesktopIpc() {
     }
     watching.set(sender, poll);
     const interval = setInterval(poll, 2000);
-    sender.once('destroyed', () => clearInterval(interval));
+    onDocumentEnd(sender, () => {
+      clearInterval(interval);
+      watching.delete(sender);
+    });
     void poll();
   });
   ipcMain.handle('caoren:game:copy-casual', async event => {
@@ -234,9 +252,8 @@ function registerDesktopIpc() {
       return { ok: false, reason: 'game_connect_in_progress', message: '进服准备正在进行，请稍等。' };
     }
     const controller = new AbortController();
-    const cancel = () => controller.abort();
+    const dispose = onDocumentEnd(sender, () => controller.abort());
     gameConnections.set(sender, controller);
-    sender.once('destroyed', cancel);
     try {
       const steam = {
         inspect: inspectWindowsSteam, prepareKeys: state => keybinds.prepare(state), launchWorldwide, waitForGame: waitForCs2Window,
@@ -252,7 +269,7 @@ function registerDesktopIpc() {
       return await connectGameServer(shell, payload?.connectUrl, steam,
         isLocalRoomEvent(event) ? payload?.expectedSteamId : undefined, controller.signal);
     } finally {
-      if (!sender.isDestroyed()) sender.removeListener('destroyed', cancel);
+      dispose();
       gameConnections.delete(sender);
     }
   });
@@ -407,6 +424,10 @@ function createCommandCenterWindow() {
   mainWindow.webContents.setUserAgent(`${mainWindow.webContents.getUserAgent()} ${DESKTOP_CLIENT_USER_AGENT_TOKEN}`);
 
   function openRoomLink(url) {
+    if (url === 'https://caorencup.icu/source#cs') {
+      void shell.openExternal(url).catch(() => showNotice(mainWindow, '无法打开源码页', '请访问 https://caorencup.icu/source'));
+      return;
+    }
     if (isSameCommandCenterUrl(url)) {
       const target = new URL(url);
       if (popups.returnsToRoom(target)) { mainWindow.focus(); return; }

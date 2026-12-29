@@ -18,6 +18,44 @@ public sealed class AbilityRoleAdapterTests
     }
 
     [Theory]
+    [InlineData("weapon_usp_silencer", "weapon_hkp2000", 61)]
+    [InlineData("usp_silencer_off", "weapon_hkp2000", 61)]
+    [InlineData("m4a1_silencer", "weapon_m4a1", 60)]
+    [InlineData("weapon_m4a1_silencer_off", "weapon_m4a1", 60)]
+    [InlineData("weapon_mp5sd", "weapon_mp7", 23)]
+    [InlineData("weapon_cz75a", "weapon_p250", 63)]
+    [InlineData("revolver", "weapon_deagle", 64)]
+    [InlineData("ak47", "weapon_ak47", 7)]
+    [InlineData("weapon_hkp2000", "weapon_hkp2000", 32)]
+    public void Shot_matches_the_equipped_firearm_variant(string fired, string entity, ushort item)
+    {
+        Assert.True(CounterStrikeRoleAdapterRules.MatchesFirearm(fired, entity, item));
+    }
+
+    [Theory]
+    [InlineData("weapon_usp_silencer", "weapon_hkp2000", 32)]
+    [InlineData("weapon_m4a1_silencer", "weapon_m4a1", 16)]
+    [InlineData("weapon_deagle", "weapon_ak47", 7)]
+    [InlineData("weapon_taser", "weapon_taser", 31)]
+    [InlineData("weapon_knife", "weapon_knife", 42)]
+    [InlineData("hegrenade", "weapon_hegrenade", 44)]
+    [InlineData("weapon_c4", "weapon_c4", 49)]
+    public void Unrelated_events_and_non_firearms_never_receive_shot_bonuses(string fired, string entity, ushort item)
+    {
+        Assert.False(CounterStrikeRoleAdapterRules.MatchesFirearm(fired, entity, item));
+    }
+
+    [Theory]
+    [InlineData(110, 108)]
+    [InlineData(101, 101)]
+    [InlineData(95, 95)]
+    [InlineData(int.MaxValue, int.MaxValue)]
+    public void Shot_interval_is_scaled_from_firing_tick_and_never_unlocks_a_blocked_weapon(int engineTick, int expected)
+    {
+        Assert.Equal(expected, CounterStrikeRoleAdapterRules.ScaleFireDelay(100, engineTick, 1.3));
+    }
+
+    [Theory]
     [InlineData(10, 0, 0)]
     [InlineData(5, 8.660254f, 60)]
     [InlineData(-10, 0, 180)]

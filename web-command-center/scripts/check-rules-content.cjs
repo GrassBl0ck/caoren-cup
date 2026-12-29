@@ -27,6 +27,7 @@ for (const text of [
   '`/random reset`',
   '`/chaos reset`',
   '`/helpall`',
+  '`/cchp`（`.hp`）',
   '`/mod`',
   '`/gm duel`',
   '`/preset list scoped`',

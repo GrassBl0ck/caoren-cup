@@ -118,7 +118,7 @@ public sealed partial class CaorenCupRandomPlugin
         if (command.ArgCount < 2 || command.GetArg(1) == "help")
         {
             CaorenCupChat.Reply(administrator, "/rbdebug list | give/set <玩家> <卡牌> [等级] | remove/reset <玩家> [卡牌] | clear <玩家> [team]");
-            CaorenCupChat.Reply(administrator, "/rbdebug coupons <玩家> <增减券数>；全员发放和紧急禁牌请用 /ca。");
+            CaorenCupChat.Reply(administrator, "/rbdebug coupons <玩家> <增减券数>；全员发放和紧急禁牌请用 /ccmenu_admin。");
             CaorenCupChat.Reply(administrator, "/rbdebug trigger <玩家> <卡牌>：试放主动技能、执行被动效果或准备实测。");
             CaorenCupChat.Reply(administrator, "玩家可用@me（自己）、完整名字、SteamID、bot会话标识或#用户编号，卡牌可用编号、名称或内部键。team明确影响全队。");
             return;

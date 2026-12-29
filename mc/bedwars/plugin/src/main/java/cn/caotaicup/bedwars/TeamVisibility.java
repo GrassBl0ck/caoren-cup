@@ -110,7 +110,7 @@ final class TeamVisibility {
         return name.equals("court") ? "四合院" : name;
     }
 
-    void waiting(Player viewer) {
+    void waiting(Player viewer, BedWarsMatch.LobbyStatus status) {
         if (running) return;
         var match = plugin.match();
         var member = match.participant(viewer.getUniqueId());
@@ -122,23 +122,25 @@ final class TeamVisibility {
                 : member.ready() ? Component.text("已准备", NamedTextColor.GREEN)
                 : Component.text("未准备", NamedTextColor.GRAY);
         display.line(0, Component.empty());
-        display.line(1, Component.text("地图  ", NamedTextColor.WHITE)
+        var rotation = plugin.rotation().mode();
+        boolean fixed = rotation == MapRotation.Mode.FIXED;
+        display.line(1, Component.text(fixed ? "地图  " : "预览  ", NamedTextColor.WHITE)
                 .append(Component.text(mapLabel(), NamedTextColor.GREEN)));
         display.line(2, Component.text("模式  ", NamedTextColor.WHITE)
-                .append(Component.text((plugin.retro() ? "复古 · " : "经典 · ") + plugin.map().bases().size() + " 队", NamedTextColor.AQUA)));
-        display.line(3, Component.empty());
+                .append(Component.text((plugin.retro() ? "复古  " : "经典  ") + plugin.map().bases().size() + " 队", NamedTextColor.AQUA)));
+        display.line(3, fixed ? Component.empty() : Component.text("开局" + rotation.label + "选图", NamedTextColor.YELLOW));
         display.line(4, watching ? state : Component.text("队伍  ", NamedTextColor.WHITE).append(team));
         display.line(5, watching ? Component.empty() : Component.text("状态  ", NamedTextColor.WHITE).append(state));
-        display.line(6, Component.empty());
-        display.line(7, match.phase() == BedWarsMatch.Phase.COUNTDOWN
-                ? Component.text(match.secondsRemaining(null) + " 秒后开局", NamedTextColor.GOLD)
-                : Component.text("等待开局…", NamedTextColor.WHITE));
+        display.line(6, "参赛 " + status.entrants() + " 人  已准备 " + status.prepared() + " 人", NamedTextColor.WHITE);
+        if (!status.canStart()) display.line(7, status.startHint(), NamedTextColor.YELLOW);
+        else if (viewer.hasPermission("caotaicup.manage.match")) display.line(7, "可用指南针开局", NamedTextColor.GREEN);
+        else display.line(7, "等待管理员开局", NamedTextColor.WHITE);
         display.line(8, Component.empty());
         display.line(9, FOOTER);
     }
 
     void start() {
-        clear(); // The vote may have selected a map with different team colours.
+        clear(); // Automatic rotation may have changed the team colours.
         running = true;
     }
 
@@ -282,9 +284,9 @@ final class TeamVisibility {
                 && (eroding || remaining <= 60);
         if (show) {
             int left = eroding ? 1770 - seconds : remaining;
-            String label = eroding ? "虚空侵蚀 · 向中岛撤离" : EVENTS.get(stage - 4);
+            String label = eroding ? "虚空侵蚀，向中岛撤离" : EVENTS.get(stage - 4);
             display.alert.name(Component.text(label, NamedTextColor.GOLD)
-                    .append(Component.text(" · " + format(left), left <= 10 ? NamedTextColor.RED : NamedTextColor.WHITE)));
+                    .append(Component.text("  " + format(left), left <= 10 ? NamedTextColor.RED : NamedTextColor.WHITE)));
             display.alert.progress(Math.clamp(left / (eroding ? 270f : 60f), 0f, 1f));
         }
         if (show != display.visible) {

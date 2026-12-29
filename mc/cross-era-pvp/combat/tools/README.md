@@ -1,4 +1,4 @@
-# [草人杯] 离线证据完整性校验器
+# [草台杯] 离线证据完整性校验器
 
 这是本地Python标准库工具，不是Minecraft插件。读取显式指定的证据副本，检查结构、哈希、关联和缺口；不连接服务器、不扫描其他目录、不改变原始文件，不计算伤害或决定玩法/用户验收。
 
@@ -12,7 +12,7 @@
 python -B mc/cross-era-pvp/combat/tools/check_evidence.py --manifest runtime/cross-era-stage04/<runId>/manifest.json --output runtime/cross-era-stage04/<runId>/report.json
 ```
 
-先在获准的私有runtime运行目录准备清单和证据副本。报告父目录须已存在、目标须尚不存在且位于清单所在目录内；已有输出和任何原始文件均不能覆盖。省略 `--output` 时仅向终端输出JSON，简短中文状态写stderr并带`[草人杯]`前缀。
+先在获准的私有runtime运行目录准备清单和证据副本。报告父目录须已存在、目标须尚不存在且位于清单所在目录内；已有输出和任何原始文件均不能覆盖。省略 `--output` 时仅向终端输出JSON，简短中文状态写stderr并带`[草台杯]`前缀。
 
 [manifest.example.json](manifest.example.json)是空白起点：NOT_RUN、PENDING、版本与哈希为null，没有造任何实测数值。复制后按实际证据填写；直接检查空白模板会报告缺失/格式问题，不应返回完整。实际UUID、控制台日志、录像及配置只放私有目录，不提交源码。
 
@@ -59,7 +59,7 @@ environment中的构建/配置哈希只检查格式；实际文件哈希通过fi
 }
 ```
 
-`drain.line`为显式console文件的1基行号，必须包含本插件原文 ` [草人杯] 日志收尾完成：{...}`。工具读取accepted、rejected、errors、queued、writtenToBuffer、workerAlive，核对最终排空及会话记录总数；同一行不能为两个会话重复背书。未知格式不会猜测转换。
+`drain.line`为显式console文件的1基行号，必须包含本插件原文 ` [草台杯] 日志收尾完成：{...}`。工具读取accepted、rejected、errors、queued、writtenToBuffer、workerAlive，核对最终排空及会话记录总数；同一行不能为两个会话重复背书。未知格式不会猜测转换。
 
 JSONL里的 `shutdown.journalBeforeDrain` 是关闭前快照，不能代替最终控制台结果。最终行与会话的对应关系由采集者声明，仍须人工核对时间和上下文。少shutdown、缺最后排空、拒绝记录、I/O错误、队列/worker未结束均不能判完整；也不因此自动判战斗错误。
 

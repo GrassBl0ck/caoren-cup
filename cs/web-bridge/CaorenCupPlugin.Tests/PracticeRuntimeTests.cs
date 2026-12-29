@@ -188,6 +188,79 @@ public sealed class PracticeRuntimeTests
         Assert.Equal("UNKNOWN_COMMAND", PracticeCommandParser.Parse(".rcon quit").Code);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Practice_clears_temporary_bot_and_god_settings_on_each_exit(bool hosted)
+    {
+        var runtime = CreateRuntime(out var commands);
+        for (var round = 0; round < 2; round++)
+        {
+            commands.Clear();
+            Assert.True(runtime.Start("de_mirage", false, () => hosted).Ok);
+            Assert.True(runtime.AddBot(true).Ok);
+            Assert.True(runtime.SetGodMode(true).Ok);
+            Assert.True(runtime.Stop().Ok);
+            Assert.Equal("ALREADY_INACTIVE", runtime.Stop().Code);
+            Assert.Single(commands, command => command == "bot_crouch 0");
+            Assert.Single(commands, command => command == "god 0");
+        }
+    }
+
+    [Fact]
+    public async Task Rapid_lineup_saves_and_deletes_preserve_each_acknowledged_change()
+    {
+        using var temp = new TemporaryDirectory();
+        var store = new PracticeLineupStore(temp.Path);
+        const string player = "76561198000000001";
+        const string map = "de_mirage";
+        var saves = Enumerable.Range(1, 8).Select(index => store.SaveAsync(player, map,
+            new PracticeLineup($"spot-{index}", "A 点烟", null, "smokegrenade", index, 2, 3, 4, 5)));
+        await Task.WhenAll(saves);
+        Assert.Equal(8, (await store.ListAsync(player, map)).Count);
+        var deletes = Enumerable.Range(1, 8).Select(index => store.DeleteAsync(player, map, $"spot-{index}"));
+        Assert.All(await Task.WhenAll(deletes), Assert.True);
+        Assert.Empty(await store.ListAsync(player, map));
+    }
+
+    [Fact]
+    public void Delayed_lineups_require_the_same_session_map_and_connection()
+    {
+        var runtime = CreateRuntime(out _);
+        Assert.True(runtime.Start("de_mirage", false).Ok);
+        var target = new PracticeLineupTarget(runtime.Session!, "de_mirage", 76561198000000001, 5, 10);
+        Assert.Equal("ALREADY_ACTIVE", runtime.Start("de_mirage", false).Code);
+        bool CanDeliver() => target.IsCurrent(runtime, "de_mirage", target.SteamId, 5, 10);
+        Assert.True(CanDeliver());
+        Assert.False(target.IsCurrent(runtime, "de_mirage", 76561198000000002, 5, 10));
+        Assert.False(target.IsCurrent(runtime, "de_mirage", target.SteamId, 6, 10));
+        Assert.False(target.IsCurrent(runtime, "de_mirage", target.SteamId, 5, 11));
+        Assert.False(target.IsCurrent(runtime, "de_dust2", target.SteamId, 5, 10));
+        Assert.True(runtime.SetImpacts(false).Ok);
+        Assert.True(runtime.SetTrajectory(false).Ok);
+        Assert.True(runtime.Stop().Ok);
+        Assert.False(CanDeliver());
+        Assert.True(runtime.Start("de_mirage", false).Ok);
+        Assert.False(CanDeliver());
+        Assert.True(runtime.ImpactsEnabled);
+        Assert.True(runtime.TrajectoryEnabled);
+    }
+
+    [Fact]
+    public void Switching_bot_posture_and_removing_bots_restores_the_original_setting()
+    {
+        var commands = new List<string>();
+        var runtime = new PracticeRuntime((name, fallback) => name == "bot_crouch" ? "1" : fallback, commands.Add);
+        Assert.True(runtime.Start("de_mirage", false).Ok);
+        commands.Clear();
+        Assert.True(runtime.AddBot(true).Ok);
+        Assert.True(runtime.AddBot(false).Ok);
+        Assert.True(runtime.RemoveBots().Ok);
+        Assert.True(runtime.Stop().Ok);
+        Assert.Equal(["bot_crouch 1", "bot_crouch 0", "bot_crouch 1"],
+            commands.Where(command => command.StartsWith("bot_crouch ")));
+    }
+
     private static PracticeRuntime CreateRuntime(out List<string> commands)
     {
         commands = [];

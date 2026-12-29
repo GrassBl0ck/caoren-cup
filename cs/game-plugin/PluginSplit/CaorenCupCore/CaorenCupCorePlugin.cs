@@ -11,8 +11,8 @@ namespace CaorenCup.Core;
 /// <summary>拆分第一阶段的最小核心插件；玩法及旧命令仍在原插件中。</summary>
 public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi, ICaorenCupMatchAdministration, ICaorenCupFormalMatch, ICaorenCupFirstRoundGuide
 {
-    public override string ModuleName => "CaorenCup Core";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Core";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
     private CaorenCupConfigStore _configStore = null!;
@@ -39,7 +39,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"[草人杯] Fatal config load error; using defaults: {ex.Message}");
+                Console.WriteLine($"[草台杯] Fatal config load error; using defaults: {ex.Message}");
                 _configStore.UseDefaults();
             }
             CaorenCupCoreAccess.RetainRuntimeState(
@@ -133,9 +133,9 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
             try
             {
                 var result = FormalMatch.Cleanup("core unload");
-                if (!result.Ok) Console.Error.WriteLine($"[草人杯] {result.Message}");
+                if (!result.Ok) Console.Error.WriteLine($"[草台杯] {result.Message}");
             }
-            catch (Exception ex) { Console.Error.WriteLine($"[草人杯] 正式比赛清理失败：{ex.Message}"); }
+            catch (Exception ex) { Console.Error.WriteLine($"[草台杯] 正式比赛清理失败：{ex.Message}"); }
             finally { CaorenCupMatchAuthority.Release(FormalMatch); }
         }
         CaorenCupPreferencesAccess.Withdraw(_preferences);
@@ -182,7 +182,7 @@ public sealed partial class CaorenCupCorePlugin : BasePlugin, ICaorenCupCoreApi,
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Failed to save config: {ex.Message}");
+            Console.WriteLine($"[草台杯] Failed to save config: {ex.Message}");
         }
     }
 }

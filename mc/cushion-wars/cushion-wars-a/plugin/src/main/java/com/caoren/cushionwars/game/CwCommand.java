@@ -22,7 +22,7 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
                 case "help"->help(sender);
                 case "join"->{if(!(sender instanceof Player p)){say(sender,"只有玩家可入队。");break;}Side side=Side.parse(args.length>1?args[1]:null);if(side==null)say(sender,"/cw join red|blue");else error(sender,plugin.game().join(p,side));}
                 case "leave"->{if(sender instanceof Player p)error(sender,plugin.game().leave(p));}
-                case "status"->{say(sender,plugin.state().teamSize()+"v"+plugin.state().teamSize()+" · "+plugin.game().phase()+" · 第 "+plugin.game().round()+" 回合 · "+plugin.game().remainingSeconds()+"秒 · 结果 "+plugin.game().result());say(sender,"存活 红 "+plugin.game().aliveCount(Side.RED)+" / 蓝 "+plugin.game().aliveCount(Side.BLUE));}
+                case "status" -> status(sender);
                 case "start"->error(sender,plugin.game().start());
                 case "stop"->plugin.game().stop("管理员手动中止");
                 case "skip" -> {
@@ -72,15 +72,26 @@ public final class CwCommand implements CommandExecutor,TabCompleter {
         if (plugin.networked()) plugin.game().broadcast(applied);
         else say(sender, applied);
     }
+    private void status(CommandSender sender) {
+        var game = plugin.game();
+        String detail = game.running() ? "，第 " + game.round() + " 回合，还剩 " + game.remainingSeconds() + " 秒"
+                : game.resultLabel().isEmpty() ? "" : "，上局" + game.resultLabel();
+        String count = game.running() ? "存活" : "已入队";
+        say(sender, game.stage() + detail + "\n每队 " + plugin.state().teamSize() + " 人，"
+                + count + "：红队 " + game.aliveCount(Side.RED) + " 人，蓝队 " + game.aliveCount(Side.BLUE) + " 人");
+    }
+
     private void help(CommandSender sender){
-        say(sender,"/cw join red|blue · /cw leave · /cw status");
-        if (manager(sender) && !sender.isOp()) say(sender,"/cw size <1-8> · /cw start · /cw stop · /cw skip");
-        if(sender.isOp()){say(sender,"/cw size <1-8>（切换人数并恢复地图） · /cw build [1-8]（重新恢复模板） · /cw start · /cw stop · /cw skip");
+        say(sender,"选队 /cw join red|blue\n离队 /cw leave，查看战况 /cw status");
+        if (manager(sender) && !sender.isOp()) say(sender,"每队人数 /cw size <1-8>\n开局 /cw start，中止 /cw stop，跳过介绍 /cw skip");
+        if(sender.isOp()){say(sender,"设置人数 /cw size <1-8>，恢复地图 /cw build [1-8]\n开局 /cw start，中止 /cw stop，跳过介绍 /cw skip");
             say(sender,"/cw config show | set <参数> <数值>（下一局生效）");
             say(sender,"/cw edit begin <1-8> | save | exit（exit 放弃未保存棋盘修改）");}
     }
     private void error(CommandSender sender,String text){if(text!=null)say(sender,text);}
-    private void say(CommandSender sender,String text){sender.sendMessage(ProbeText.prefix(text));}
+    private void say(CommandSender sender, String text) {
+        sender.sendMessage(sender instanceof Player ? ProbeText.prefix(text) : ProbeText.console(text));
+    }
     @Override public List<String> onTabComplete(CommandSender sender,Command command,String alias,String[] args){
         List<String> options=new ArrayList<>();
         if (args.length == 1) {

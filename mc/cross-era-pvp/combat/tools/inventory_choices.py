@@ -1,4 +1,5 @@
-"""[草人杯] MIT. Read-only OCM choice inventory, never a migration writer.
+"""[草台杯] SPDX-License-Identifier: AGPL-3.0-only
+ Read-only OCM choice inventory, never a migration writer.
 
 The BSON document/string subset is independently implemented from BSON spec 1.1.
 The expected shape is documented by the pinned OCM 2.8.0 storage classes.
@@ -320,7 +321,7 @@ def main():
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
-    parser = argparse.ArgumentParser(description="[草人杯] OCM选择只读清单；不执行迁移。")
+    parser = argparse.ArgumentParser(description="[草台杯] OCM选择只读清单；不执行迁移。")
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
@@ -334,9 +335,9 @@ def main():
             json.dump(report, stream, ensure_ascii=False, indent=2)
             stream.write("\n")
     except (OSError, ValueError, RuntimeError):
-        print("[草人杯] 输出失败：必须是清单目录内的新文件，不能覆盖或越界。", file=sys.stderr)
+        print("[草台杯] 输出失败：必须是清单目录内的新文件，不能覆盖或越界。", file=sys.stderr)
         return 2
-    print(f"[草人杯] {report['inventoryStatus']}; players={report['counts']['players']}; "
+    print(f"[草台杯] {report['inventoryStatus']}; players={report['counts']['players']}; "
           f"choices={report['counts']['choices']}; migrationExecuted=false")
     return {"COMPLETE": 0, "REVIEW_REQUIRED": 1, "FORMAT_ERROR": 2}[report["inventoryStatus"]]
 

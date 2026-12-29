@@ -62,7 +62,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         try { PlayerStatsCsvExporter.PruneExpired(Path.Combine(ModuleDirectory, "data", "player-stats"), DateTimeOffset.UtcNow); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine("[草人杯] 正式比赛统计归档清理失败。");
+            Console.WriteLine("[草台杯] 正式比赛统计归档清理失败。");
         }
     }
 
@@ -72,11 +72,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
         {
             var directory = Path.Combine(ModuleDirectory, "data", "player-stats");
             var path = PlayerStatsCsvExporter.Export(export, directory);
-            Console.WriteLine($"[草人杯] 正式比赛统计已导出：{path}");
+            Console.WriteLine($"[草台杯] 正式比赛统计已导出：{path}");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            Console.WriteLine($"[草人杯] 正式比赛统计导出失败：{ex.Message}");
+            Console.WriteLine($"[草台杯] 正式比赛统计导出失败：{ex.Message}");
         }
     }
 

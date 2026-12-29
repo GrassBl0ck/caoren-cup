@@ -1,5 +1,5 @@
 import { WeaponPaintsCatalog } from './catalog';
-import type { CosmeticKind, CosmeticUpdate, LoadoutRepository, SkinAuditEntry, SkinGroupScope } from './repository';
+import type { CosmeticKind, CosmeticUpdate, LoadoutRepository, SkinAuditEntry, SkinGroupScope, WeaponWrite } from './repository';
 import type { ResolvedSkinActor } from './permissions';
 import { isWeaponAvailableForTeam } from './team-policy';
 import { validateTeam, validateWeaponUpdate } from './validation';
@@ -26,11 +26,16 @@ export class WeaponPaintsService {
     }
 
     async saveWeapon(actor: ResolvedSkinActor, raw: Record<string, any>, scope?: SkinGroupScope, refreshIds?: string[], expectedCount?: number) {
-        const update = validateWeaponUpdate(raw);
+        const update: WeaponWrite = validateWeaponUpdate(raw);
         if (!this.catalog.hasWeaponPaint(update.weaponDefIndex, update.paintId)) {
             throw new Error('所选武器皮肤不在服务器本地目录中。');
         }
         const isGun = this.catalog.isGunDefIndex(update.weaponDefIndex);
+        if (raw.knifeKey !== undefined) {
+            if (isGun || typeof raw.knifeKey !== 'string' || !this.catalog.hasKnifeKey(raw.knifeKey, update.weaponDefIndex))
+                throw new Error('所选刀型与涂装不匹配，请重新选择。');
+            update.knifeKey = raw.knifeKey;
+        }
         if (isGun && !isWeaponAvailableForTeam(update.weaponDefIndex, update.team)) {
             throw new Error('所选枪械不可用于当前阵营。');
         }

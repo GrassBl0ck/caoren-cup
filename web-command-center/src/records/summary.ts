@@ -1,4 +1,4 @@
-import { type Metrics, sum, rating } from './model';
+import { type Metrics, sum, rating, chaosMetrics } from './model';
 import { type RecordStore } from './store';
 
 function table() {
@@ -114,7 +114,14 @@ export async function summary(
         damage: l.damage,
         stars: +(r.star === id),
       };
-      if (m.mode === 'chaos' && r.title) games.add(r.title, score);
+      if (m.mode === 'chaos' && (r.title || r.gameId)) {
+        const specific = chaosMetrics(r.gameId, l.metrics);
+        games.add(r.title || r.gameId, {
+          ...score,
+          ...specific,
+          measuredRounds: +!!Object.keys(specific).length,
+        });
+      }
       if (m.mode === 'infection') {
         for (const s of l.segments || []) {
           sides.add(s.side === 3 ? '守卫' : '感染者', {

@@ -7,6 +7,7 @@ import { isLoopbackAddress, isSocketAuthTransportSecure } from './identity/auth-
 import { createServer } from 'http';
 import path from 'node:path';
 import express from 'express';
+import { registerSourcePage } from './source-page';
 import { Server as SocketIOServer } from 'socket.io';
 import {
     GamePhase,
@@ -96,6 +97,8 @@ app.use((req, res, next) => {
     return res.status(403).set('Cache-Control', 'no-store').send('请通过 HTTPS 访问草台杯。');
 });
 app.use(express.json({ limit: '1mb' }));
+// Public downloads still go through the origin and HTTPS checks above.
+registerSourcePage(app);
 registerBoardPages(app, {
     service: lobbyIdentityService,
     sessions: playerCenterSessionStore,
@@ -135,9 +138,6 @@ app.get(/^\/weaponpaints\/(base|stickers)\/images\/([\w-]+\.(?:png|jpe?g|webp))$
         if (err && !res.headersSent) next();
     });
 });
-const restoredSessionSnapshot = restoreSessionSnapshot();
-loadTaskPresets();
-
 const httpServer = createServer(app);
 const io = new SocketIOServer(httpServer, {
     cors: { origin: configuredSite?.origin ?? '*', methods: ['GET', 'POST'] },
@@ -338,7 +338,7 @@ const broadcastAnnouncement = (announcement: LobbyAnnouncement) => {
 
 injectFlowBroadcast(broadcastState);
 injectNotify(notifyMessage);
-if (restoredSessionSnapshot) {
+const resumeRestoredRoom = () => {
     resumeRestoredPregameFlow();
     const restoredSession = getSession();
     if (restoredSession.phase === GamePhase.PreGameSetup
@@ -351,7 +351,7 @@ if (restoredSessionSnapshot) {
             console.error('[AbilitySync] 恢复同步队列失败：', error);
         }
     }
-}
+};
 
 const ensureMatchOptions = () => {
     const session = getSession();
@@ -491,11 +491,11 @@ const gameInactivityMonitor = new GameInactivityMonitor(
     scheduleSessionSnapshotSave,
 );
 
-setInterval(() => {
+const checkInactivity = () => {
     void gameInactivityMonitor.tick().catch((error) => {
         console.error('[GameInactivity] 自动结束无操作比赛失败：', error);
     });
-}, GAME_INACTIVITY_CHECK_INTERVAL_MS);
+};
 
 io.on('connection', (socket) => {
     if (socket.data.playerCenterSessionInvalid) socket.emit('PLAYER_CENTER_SESSION_INVALID');
@@ -509,8 +509,7 @@ io.on('connection', (socket) => {
 
 registerGameCodeLogin(app, { quickPlay });
 
-// 定时器轮询
-setInterval(() => {
+const pollPhaseDeadlines = () => {
     const session = getSession();
     const now = Date.now();
     if (session.phase === GamePhase.PlayerDraft && session.draftPickTimeoutAt && now > session.draftPickTimeoutAt) {
@@ -523,12 +522,7 @@ setInterval(() => {
         finishSideVote('timeout');
     }
     pollAbilityFlowTimeouts(now);
-}, 1000);
-
-setInterval(() => {
-    formalServerLifecycle.poll(getSession(), broadcastState);
-}, 2500);
-
+};
 
 const enforceRetention = () => {
     void pruneFormalArchives().catch(() => console.warn('[Retention] 正式比赛归档清理失败。'));
@@ -542,16 +536,26 @@ Promise.all([
     updateAnnouncementService.initialize(),
 ])
     .then(async () => {
-        configuredSite?.start(identityStore, playerCenterSessionStore, {
-            revoke: invalidatePlayerCenterSockets, erase: detachRemovedAccount,
+        const restored = restoreSessionSnapshot();
+        try { loadTaskPresets(); }
+        catch (error) { console.warn('[TaskPresetStore] 预设暂不可用，打开列表时将重试。', error); }
+        const namesChanged = restored && await restoreRoomNames(getSession(), identityStore);
+        const host = process.env.WEB_BIND_HOST || '127.0.0.1';
+        // An instance that failed to start must never advance or save the room.
+        httpServer.listen({ port: Number(PORT), host }, () => {
+            configuredSite?.start(identityStore, playerCenterSessionStore, {
+                revoke: invalidatePlayerCenterSockets, erase: detachRemovedAccount,
+            });
+            if (restored) resumeRestoredRoom();
+            if (namesChanged) saveSessionSnapshotNow();
+            setInterval(checkInactivity, GAME_INACTIVITY_CHECK_INTERVAL_MS);
+            setInterval(pollPhaseDeadlines, 1000);
+            setInterval(() => formalServerLifecycle.poll(getSession(), broadcastState), 2500);
+            enforceRetention();
+            setInterval(enforceRetention, 24 * 60 * 60 * 1000).unref();
+            console.log(`草台杯指挥台已启动: http://${host}:${PORT}`);
         });
-        if (restoredSessionSnapshot && await restoreRoomNames(getSession(), identityStore)) saveSessionSnapshotNow();
     })
-    .then(() => httpServer.listen({ port: Number(PORT), host: process.env.WEB_BIND_HOST || '127.0.0.1' }, () => {
-        console.log(`草人杯指挥台已启动: http://${process.env.WEB_BIND_HOST || 'localhost'}:${PORT}`);
-        enforceRetention();
-        setInterval(enforceRetention, 24 * 60 * 60 * 1000).unref();
-    }))
     .catch((error) => {
         console.error('[Startup] 核心服务初始化失败，服务未启动：', error);
         process.exitCode = 1;

@@ -74,7 +74,7 @@ export function registerSteamAuthRoutes(app: express.Express, dependencies: Stea
         const steamId = await verify(query, callbackUrl(id), provider.send);
         if (!steamId || flows.complete(id, steamId) !== mode) return failure(res, 'verification_failed');
         if (mode === 'desktop') {
-            return res.type('html').send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>草人杯 Steam 验证</title><p>Steam 验证完成，请返回草人杯客户端。此页面可以关闭。</p></html>');
+            return res.type('html').send('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>草台杯 Steam 验证</title><p>Steam 验证完成，请返回草台杯客户端。此页面可以关闭。</p></html>');
         }
         res.clearCookie(FLOW_COOKIE, { httpOnly: true, secure: true, sameSite: 'lax', path: '/api/steam-auth' });
         const handoff = flows.consumeWeb(id, webCookie.slice(id.length + 1));

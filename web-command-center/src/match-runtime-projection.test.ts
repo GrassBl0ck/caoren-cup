@@ -7,9 +7,11 @@ import {
     applyMatchRuntimeEvent,
     applyMatchRuntimeSnapshot,
 } from './match-runtime-projection';
+import { applyRuntimeCombatStatistics } from './match-runtime-statistics';
 import type { MatchRuntimeEvent, MatchRuntimeSnapshot } from './match-runtime-types';
 import { buildSessionSnapshotPayload, deserializeSessionSnapshot } from './session-persistence';
 import { createInitialSession } from './session-manager';
+import { clearFlowUndoHistory, exportFlowUndoState, pushFlowUndoCheckpoint } from './flow-undo-manager';
 import { GamePhase } from './types';
 
 const snapshot = (overrides: Partial<MatchRuntimeSnapshot> = {}): MatchRuntimeSnapshot => ({
@@ -46,6 +48,23 @@ const event = (sequence: number, type = 'match_started', runtimeEpoch = 4): Matc
     revision: 2,
     runtimeEpoch,
     roundKey: 'match-projection:4:round-1',
+});
+
+test('an early formal ability host cannot publish readiness or a live match during the draft', () => {
+    const current = session();
+    current.matchOptions.gameModeId = 'ability';
+    current.matchOptions.abilityModeEnabled = true;
+    for (const phase of [GamePhase.AbilityBan, GamePhase.AbilityDraft]) {
+        current.phase = phase;
+        const result = applyMatchRuntimeHeartbeat(current, {
+            matchRuntimeEnabled: true,
+            matchRuntime: snapshot(),
+            matchRuntimeEvents: [event(1)],
+        });
+        assert.deepEqual(result, { snapshotApplied: false, eventsApplied: 0 });
+        assert.equal(current.phase, phase);
+        assert.equal(current.matchRuntime, undefined);
+    }
 });
 
 test('snapshot projects score and identity without guessing that the match started', () => {
@@ -231,4 +250,139 @@ test('new epoch snapshot restores the full web stats checkpoint for its target r
     assert.equal(current.players.a1.stats.damage, 450);
     assert.equal(current.players.a1.stats.firstDeaths, 1);
     assert.equal(current.players.a1.sideStats.CT.kills, 3);
+});
+
+test('late heartbeats cannot reopen a finished match or roll back its restore points', () => {
+    const current = session();
+    const send = (state: MatchRuntimeSnapshot) => applyMatchRuntimeHeartbeat(current, {
+        matchRuntimeEnabled: true, matchRuntime: state, restorePoints: [state.scoreA],
+    });
+    const final = snapshot({ stage: 'completed', lastEventSequence: 50, scoreA: 13, scoreB: 8 });
+    assert.equal(send(final).snapshotApplied, true);
+    assert.equal(send(snapshot({ lastEventSequence: 49, scoreA: 12 })).snapshotApplied, false);
+    assert.equal(current.liveGameData?.scoreA, 13);
+    assert.equal(current.liveGameData?.matchFinished, true);
+    assert.equal(current.liveGameData?.statsLocked, true);
+    assert.deepEqual(current.matchRestorePoints, [13]);
+    assert.equal(send(snapshot({ runtimeEpoch: 5, lastEventSequence: 0 })).snapshotApplied, true);
+    assert.equal(current.liveGameData?.matchFinished, false);
+});
+
+test('a newer definition restarts its epoch and event cursor; a retired definition cannot return', () => {
+    const current = session();
+    applyMatchRuntimeSnapshot(current, snapshot());
+    applyMatchRuntimeEvent(current, event(8, 'match_aborted'));
+    current.matchRestorePoints = [{ roundNumber: 1 }];
+    current.matchRuntimeStatsJournal = { 1: { roundKey: 'old', combat: [] } };
+    const next = snapshot({ revision: 3, runtimeEpoch: 1, stage: 'warmup', lastEventSequence: 1 });
+    assert.deepEqual(applyMatchRuntimeHeartbeat(current, {
+        matchRuntimeEnabled: true, matchRuntime: next,
+        matchRuntimeEvents: [{ ...event(1, 'warmup_started', 1), revision: 3 }],
+    }), { snapshotApplied: true, eventsApplied: 1 });
+    assert.equal(current.matchRuntimeLastEventSequence, 1);
+    assert.equal(current.matchRuntimeStatsJournal, undefined);
+    assert.equal(current.matchRestorePoints, undefined);
+    assert.equal(applyMatchRuntimeSnapshot(current, snapshot({ runtimeEpoch: 9 })).applied, false);
+    assert.equal(current.matchRuntimeRevision, 3);
+    assert.equal(current.matchRuntimeEventEpoch, 1);
+});
+
+test('a changed match id retires the old event cursor even when the epoch is reused', () => {
+    const current = session();
+    applyMatchRuntimeSnapshot(current, snapshot());
+    applyMatchRuntimeEvent(current, event(8, 'match_aborted'));
+    current.matchId = 'next';
+    assert.equal(applyMatchCombatBatch(current, {
+        matchId: 'match-projection', revision: 2, runtimeEpoch: 4, through: 0, events: [], incomplete: true,
+    }), 0);
+    assert.notEqual(current.liveGameData?.formalTelemetryIncomplete, true);
+    assert.equal(applyRuntimeCombatStatistics(current, 'player_hurt', {
+        ...event(9), eventId: 'a'.repeat(32), occurredAtUnixMs: 100,
+    }), false);
+    assert.equal(applyMatchRuntimeSnapshot(current, snapshot({ matchId: 'next', revision: 1 })).applied, true);
+    assert.equal(current.matchRuntimeLastEventSequence, 0);
+    assert.equal(applyMatchRuntimeEvent(current, { ...event(1), matchId: 'next', revision: 1 }).applied, true);
+    assert.equal(current.phase, GamePhase.LiveGame);
+});
+
+test('a cleared controller still rejects a retired revision before the replacement loads', () => {
+    const current = session();
+    current.matchRuntimeRevision = 3;
+    assert.equal(applyMatchRuntimeSnapshot(current, snapshot()).applied, false);
+    assert.equal(current.matchRuntime, undefined);
+
+    // Ability definitions use their confirmed sync revision, not the controller toggle counter.
+    current.matchOptions.abilityModeEnabled = true;
+    current.abilitySyncState = { matchId: current.matchId, revision: 2, status: 'confirmed',
+        syncId: 'sync', catalogVersion: 'v1', contentDigest: 'digest', seatCount: 2 };
+    assert.equal(applyMatchRuntimeSnapshot(current, snapshot()).applied, true);
+});
+
+test('a cumulative heartbeat waits for missing start, then replays pauses once without rolling back the score', () => {
+    const current = session();
+    const start = event(1);
+    const round = event(2, 'round_started');
+    const pause = event(3, 'pause_started');
+    const resume = event(4, 'pause_ended');
+    const send = (events: MatchRuntimeEvent[], lastEventSequence = 4) => applyMatchRuntimeHeartbeat(current, {
+        matchRuntimeEnabled: true,
+        matchRuntime: snapshot({ lastEventSequence, scoreA: lastEventSequence }),
+        matchRuntimeEvents: events,
+    });
+    assert.equal(send([pause, round]).eventsApplied, 0);
+    assert.equal(current.matchRuntimeLastEventSequence, 0);
+    assert.deepEqual(send([pause, round, start], 3), { snapshotApplied: false, eventsApplied: 3 });
+    assert.equal(current.liveGameData?.scoreA, 4);
+    assert.equal(current.phase, GamePhase.LiveGame);
+    assert.equal(send([resume, pause, round, start, resume]).eventsApplied, 1);
+    assert.equal(current.matchRuntimeLastEventSequence, 4);
+    assert.equal(send([event(99, 'match_aborted')]).eventsApplied, 0);
+    assert.equal(current.liveGameData?.statsLocked, false);
+});
+
+test('overtime updates the published target and round cap, including after rollback', () => {
+    const current = session();
+    for (const index of [1, 2, 0]) {
+        applyMatchRuntimeSnapshot(current, snapshot({ stage: index ? 'overtime' : 'secondHalf',
+            runtimeEpoch: index ? index : 3, overtimeIndex: index, teamAEngineSide: 'terrorist',
+            completedRounds: 20 + 6 * index, scoreA: 11 + 3 * index, scoreB: 9 + 3 * index }));
+        const live = current.liveGameData!;
+        assert.equal(live.roundLimit, 24 + 6 * index);
+        assert.equal(live.winTarget, 13 + 3 * index);
+    }
+});
+
+test('after an outage restore uses the first replayed round, not the latest heartbeat score', () => {
+    const current = session();
+    applyMatchRuntimeSnapshot(current, snapshot({ lastEventSequence: 3 }));
+    applyMatchRuntimeEvent(current, event(1));
+    applyMatchRuntimeEvent(current, event(2, 'round_started'));
+    applyMatchRuntimeEvent(current, event(3, 'round_completed'));
+    const replay = (sequence: number, type: string) => ({
+        ...event(sequence, type, 5), roundKey: 'match-projection:5:round-1',
+    });
+    applyMatchRuntimeHeartbeat(current, {
+        matchRuntimeEnabled: true,
+        matchRuntime: snapshot({ runtimeEpoch: 5, completedRounds: 1, scoreA: 1, scoreB: 0,
+            currentRoundKey: null, lastEventSequence: 4 }),
+        matchRuntimeEvents: [replay(4, 'round_completed'), replay(3, 'round_started'),
+            replay(1, 'pause_started'), replay(2, 'pause_ended')],
+    });
+    assert.equal(current.matchRuntimeStatsJournal?.[1].completed?.runtimeEpoch, 5);
+    assert.equal(current.liveGameData?.scoreA, 1);
+});
+
+test('a formal start frees only its own pregame snapshots, even on delayed delivery', t => {
+    t.after(() => clearFlowUndoHistory());
+    const retired = session();
+    const current = session();
+    pushFlowUndoCheckpoint(current, {
+        actionType: 'ADVANCE_PHASE', actorId: 'host', actorName: 'Host', summary: 'Ready',
+    });
+    const start = { matchRuntimeEnabled: true, matchRuntime: snapshot(), matchRuntimeEvents: [event(1)] };
+    assert.equal(applyMatchRuntimeHeartbeat(retired, start).eventsApplied, 1);
+    assert.equal(exportFlowUndoState().entries.length, 1);
+    assert.equal(applyMatchRuntimeHeartbeat(current, start).eventsApplied, 1);
+    assert.equal(current.phase, GamePhase.LiveGame);
+    assert.equal(exportFlowUndoState().entries.length, 0);
 });

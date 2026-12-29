@@ -133,3 +133,33 @@ test('all field guide entries are accepted by the matching server pool', () => {
   assert.ok(validPool('css_chaos_games', games.map(game => game.id).join('.')));
   assert.ok(validPool('css_chaos_mods', modifiers.map(mod => mod.id).join('.')));
 });
+
+test('older competitive rooms marked as duel use duel round and halftime rules', () => {
+  const rules = getGameModeRoundRules('competitive', { gameModeId: 'competitive', matchMode: 'duel' });
+  assert.deepEqual(rules, getGameModeRoundRules('duel', {}));
+  assert.equal(getRoundOutcome(rules, 13, 0, 13).finished, false);
+});
+
+test('all editable numeric options reject empty and non-decimal input, preserve bounds and round-trip', () => {
+  for (const mode of Object.values(GAME_MODE_MANIFESTS)) {
+    const values: Record<string, string> = {};
+    for (const field of mode.cvars.filter(c => c.webEditable)) {
+      if (field.type !== 'integer' && field.type !== 'decimal') continue;
+      for (const value of ['', '  ', '0x1', 'NaN', 'Infinity']) {
+        assert.equal(validateModeCvar(field, value), false, field.name + ':' + value);
+      }
+      if (field.type === 'integer') assert.equal(validateModeCvar(field, '1e0'), false);
+      if (field.min !== undefined) {
+        assert.equal(validateModeCvar(field, String(field.min)), true);
+        assert.equal(validateModeCvar(field, String(field.min - 1)), false);
+      }
+      if (field.max !== undefined) {
+        assert.equal(validateModeCvar(field, String(field.max)), true);
+        assert.equal(validateModeCvar(field, String(field.max + 1)), false);
+      }
+      values[field.name] = field.defaultValue;
+    }
+    assert.deepEqual(normalizeGameModeOverrides(mode.id, values), values);
+  }
+  assert.deepEqual(normalizeGameModeOverrides('competitive', { mp_halftime: 'TRUE' }), { mp_halftime: 'true' });
+});

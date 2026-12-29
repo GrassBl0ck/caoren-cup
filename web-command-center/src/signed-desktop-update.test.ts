@@ -56,7 +56,12 @@ test('the updater serves only matching signed metadata and executable; stale coo
     await writeFile(exe, Buffer.alloc(bytes.length, 1));
     assert.equal((await get(route)).status, 503);
     assert.equal((await get(download)).status, 503);
+    assert.doesNotMatch(await (await get('/')).text(), /href="\/desktop-update"/);
+    const fallback = await (await get('/desktop-update')).text();
+    assert.doesNotMatch(fallback, /caotai-cup-update\.exe|outdated\.exe/);
+    assert.match(fallback, /caotai-cup-setup\.msi/);
     await writeFile(exe, bytes);
+    assert.match(await (await get('/desktop-update')).text(), /caotai-cup-update\.exe/);
     await writeFile(manifest, JSON.stringify({ ...metadata, patch: { ...patch, signature: 'invalid' } }));
     assert.equal((await get(route)).status, 503);
     await writeFile(manifest, JSON.stringify({ ...metadata, minimumVersion: '2.8.9' }));

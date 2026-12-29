@@ -43,7 +43,7 @@ public final class MusicTests {
     private static void preferences() throws Exception {
         var config = new YamlConfiguration();
         assert Preferences.effectsVolume(config) == 1f;
-        assert Preferences.edit(config, 49, 10);
+        assert Preferences.edit(config, Preferences.RESET, 10);
         assert !config.contains("music") && !config.contains("lobbyMusic") && !config.contains("gameMusic");
         assert Preferences.musicVolume(config, LOBBY) == .30f;
         assert Preferences.musicVolume(config, WAITING) == .30f;
@@ -57,7 +57,7 @@ public final class MusicTests {
                 extra: retained
                 """);
         String before = config.saveToString();
-        for (int slot : new int[]{12, 14, 16, 33}) {
+        for (int slot : new int[]{12, 14, 16, 33, 49}) {
             assert !Preferences.edit(config, slot, 10);
             assert !Preferences.edit(config, slot, -10);
             assert config.saveToString().equals(before);
@@ -69,13 +69,17 @@ public final class MusicTests {
         assert config.getInt("effects") == 100 && Preferences.effectsVolume(config) == 1f;
         for (int i = 0; i < 12; i++) Preferences.edit(config, 10, -10);
         assert config.getInt("effects") == 0 && Preferences.effectsVolume(config) == 0;
-        for (int slot : new int[]{52, 46, 29, 31, 49}) {
+        for (int slot : new int[]{52, 46, 29, 31, Preferences.RESET}) {
             assert Preferences.edit(config, slot, 10);
             assert config.getInt("music") == 70;
             assert Boolean.FALSE.equals(config.get("lobbyMusic"));
             assert Boolean.TRUE.equals(config.get("gameMusic"));
-            assert Preferences.effectsVolume(config) == (slot == 49 ? 1f : 0f);
+            assert Preferences.effectsVolume(config) == (slot == Preferences.RESET ? 1f : 0f);
         }
+        assert !config.contains("effects") && !config.contains("visual") && !config.contains("celebrate");
+        var legacy = new YamlConfiguration();
+        legacy.set("effects", 120);
+        assert Preferences.edit(legacy, 10, -10) && legacy.getInt("effects") == 90;
         var rejoined = new YamlConfiguration();
         rejoined.loadFromString(config.saveToString());
         assert Preferences.musicVolume(rejoined, LOBBY) == 0;

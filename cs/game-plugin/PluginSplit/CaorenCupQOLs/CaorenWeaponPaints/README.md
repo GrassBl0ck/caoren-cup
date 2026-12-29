@@ -1,8 +1,8 @@
-# CaorenWeaponPaints / 草人杯皮肤插件
+# CaorenWeaponPaints / 草台杯皮肤插件
 
-这是 Caoren Cup v1.9 Step 1 的独立 CounterStrikeSharp 插件。它在游戏内提供枪皮、刀、手套、人物、音乐盒、徽章、StatTrak、五槽印花、挂件、磨损、Seed 和名称标签配置，并分别保存 CT/T 配置。
+这是 Caotai Cup v1.9 Step 1 的独立 CounterStrikeSharp 插件。它在游戏内提供枪皮、刀、手套、人物、音乐盒、徽章、StatTrak、五槽印花、挂件、磨损、Seed 和名称标签配置，并分别保存 CT/T 配置。
 
-本组件使用 **GPL-3.0**，不适用仓库根目录的 MIT 许可证。详情见本目录的 `LICENSE` 和 `UPSTREAM.md`。
+本组件使用 **GPL-3.0**，保留上游许可与署名。详情见本目录的 `LICENSE` 和 `UPSTREAM.md`。
 
 ## 运行边界
 

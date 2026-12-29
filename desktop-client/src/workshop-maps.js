@@ -59,7 +59,8 @@ async function readManifest(apps) {
 
 async function installed(apps, manifest, map) {
   const entry = manifest.workshopitemsinstalled?.[map.id];
-  if (!entry?.manifest || Number(entry.size) <= 0) return false;
+  const expected = Number(entry?.size);
+  if (!entry?.manifest || !Number.isSafeInteger(expected) || expected <= 0) return false;
   const detail = manifest.workshopitemdetails?.[map.id];
   if (detail?.latest_manifest && entry.manifest !== detail.latest_manifest) return false;
   if (map.manifest && entry.manifest !== map.manifest) return false;
@@ -69,10 +70,19 @@ async function installed(apps, manifest, map) {
     const vpk = files.find(file => file.isFile() && file.name.toLowerCase().endsWith('.vpk'));
     if (!vpk || !(await fs.stat(path.join(directory, vpk.name))).size) return false;
     // Workshop maps normally have a VPK and publish_data.txt. Catch partial local copies.
-    if (files.some(file => file.isDirectory())) return true;
     let size = 0;
-    for (const file of files.filter(file => file.isFile())) size += (await fs.stat(path.join(directory, file.name))).size;
-    return size >= Number(entry.size);
+    const pending = [{ directory, files }];
+    while (pending.length) {
+      const current = pending.pop();
+      const entries = current.files ?? await fs.readdir(current.directory, { withFileTypes: true });
+      for (const file of entries) {
+        const target = path.join(current.directory, file.name);
+        if (file.isDirectory()) pending.push({ directory: target });
+        if (file.isFile()) size += (await fs.stat(target)).size;
+        if (size >= expected) return true;
+      }
+    }
+    return false;
   } catch (error) {
     if (error.code === 'ENOENT') return false;
     throw error;
@@ -81,30 +91,27 @@ async function installed(apps, manifest, map) {
 
 // Steam can report a current manifest while a previous directory or an
 // incomplete archive is still on disk. Check the resources CS2 will read.
-async function checkCarnivalResources(directory, index, names) {
-  const required = new Set([
-    'panorama/layout/custom_game/caoren_binding_hud.vxml_c',
-    'panorama/layout/custom_game/caoren_player_menu.vxml_c',
-    'panorama/styles/custom_game/caoren_player_menu.vcss_c',
-    'panorama/layout/custom_game/caoren_carnival.vxml_c',
-    'panorama/layout/custom_game/caoren_atlas.vxml_c',
-    'panorama/layout/custom_game/caoren_results.vxml_c',
-    'panorama/layout/custom_game/caoren_chaos_hud.vxml_c',
-    'panorama/layout/custom_game/caoren_chaos_reveal.vxml_c',
-    'panorama/styles/custom_game/caoren_carnival.vcss_c',
-    'panorama/styles/custom_game/caoren_atlas.vcss_c',
-    'panorama/styles/custom_game/caoren_results.vcss_c',
-    'panorama/styles/custom_game/caoren_chaos_hud.vcss_c',
-    'panorama/styles/custom_game/caoren_chaos_reveal.vcss_c',
-    'models/caoren/chaos/barricade_full.vmdl_c',
-    'models/caoren/chaos/barricade_half.vmdl_c',
-  ]);
+const menuLayouts = [
+  'ability_hud', 'admin_menu', 'atlas', 'binding_hud', 'carnival', 'chaos_hud', 'chaos_reveal',
+  'combat_hud', 'first_round_guide', 'hud_effects', 'infection_hud', 'match_menu', 'player_menu', 'results', 'vote',
+];
+const menuStyles = [...menuLayouts, 'buff_icons', 'compact_menus', 'hud_positions', 'roulette_icons'];
+const menuResources = new Set([
+  ...menuLayouts.map(name => 'panorama/layout/custom_game/caoren_' + name + '.vxml_c'),
+  ...menuStyles.map(name => 'panorama/styles/custom_game/caoren_' + name + '.vcss_c'),
+  'models/caoren/chaos/barricade_full.vmdl_c',
+  'models/caoren/chaos/barricade_half.vmdl_c',
+]);
+
+async function checkMenuResources(directory, index, names) {
+  const required = new Set(menuResources);
   const file = path.join(directory, index);
   if ((await fs.stat(file)).size > 16 * 1024 * 1024) return false;
   const data = await fs.readFile(file);
   if (data.length < 28 || data.readUInt32LE(0) !== 0x55aa1234 || data.readUInt32LE(4) !== 2) return false;
   const end = 28 + data.readUInt32LE(8);
-  if (end > data.length) return false;
+  const embeddedSize = data.readUInt32LE(12);
+  if (end + embeddedSize > data.length) return false;
   let pos = 28;
   function next() {
     const zero = data.indexOf(0, pos);
@@ -127,7 +134,9 @@ async function checkCarnivalResources(directory, index, names) {
         const volume = menuResourceId + '_' + String(archive).padStart(3, '0') + '.vpk';
         if (archive !== 0x7fff && !names.has(volume)) return false;
         const resource = folder + '/' + stem + '.' + ext;
-        if (!required.has(resource)) continue;
+        if (!menuResources.has(resource)) continue;
+        if (!required.delete(resource)) return false;
+        if (archive === 0x7fff && offset + size > embeddedSize) return false;
         if (size + preload === 0 || size + preload > 16 * 1024 * 1024) return false;
         const bytes = Buffer.alloc(size + preload);
         data.copy(bytes, 0, pos - preload, pos);
@@ -136,7 +145,6 @@ async function checkCarnivalResources(directory, index, names) {
           const at = archive === 0x7fff ? end + offset : offset;
           if ((await handle.read(bytes, preload, size, at)).bytesRead !== size || crc32(bytes) !== crc) return false;
         } finally { await handle.close(); }
-        required.delete(resource);
       }
     }
   }
@@ -154,7 +162,7 @@ async function menuPackageOnDisk(apps, expected) {
   if (!names.has(index) || !names.has(menuResourceId + '_000.vpk') || entries.some(file => !file.isFile())) return;
   const files = await Promise.all(entries.map(entry => fs.stat(path.join(directory, entry.name))));
   if (files.some(file => file.size <= 0) || files.reduce((sum, file) => sum + file.size, 0) !== expected.bytes) return;
-  if (!await checkCarnivalResources(directory, index, names)) return;
+  if (!await checkMenuResources(directory, index, names)) return;
   const recheck = await readManifest(apps);
   const latest = recheck.workshopitemdetails?.[menuResourceId]?.latest_manifest;
   if (recheck.workshopitemsinstalled?.[menuResourceId]?.manifest !== expected.manifest ||
@@ -196,6 +204,11 @@ async function checkSteamResult(job, id) {
   finally { if (handle) await handle.close(); }
 }
 
+function sameTarget(job, context, manifest) {
+  return job.exe === context.exe && job.apps === context.apps && job.steamId === context.steamId &&
+    (!job.manifest || !manifest || job.manifest === manifest);
+}
+
 class WorkshopMaps {
   constructor({ managed = false, inspect = inspectWindowsSteam, locate = findCs2Install, request = requestSteamDownload, fetchMetadata = fetch, now = Date.now, wait = delay } = {}) {
     this.managed = managed;
@@ -230,7 +243,7 @@ class WorkshopMaps {
       this.steamContext = this.inspect().then(async steam => {
         if (!steam.ok) return { error: '请打开 Steam 并登录，在 Steam 库中安装 CS2 后重试。' };
         const { apps } = await this.locate(path.dirname(steam.steamExe));
-        return { apps, exe: steam.steamExe };
+        return { apps, exe: steam.steamExe, steamId: steam.steamId };
       }).catch(() => ({ error: '找不到 CS2 的 Steam 游戏库，请检查安装位置后重试。' }));
     }
     return this.steamContext;
@@ -248,11 +261,12 @@ class WorkshopMaps {
     const rows = await Promise.all(this.maps.map(async map => {
       let state = 'available';
       const job = this.jobs.get(map.id);
+      const current = job && sameTarget(job, context, map.manifest);
       const ready = !error && await installed(context.apps, manifest, map).catch(() => false);
       if (ready) {
-        this.jobs.delete(map.id);
+        if (current && this.jobs.get(map.id) === job) this.jobs.delete(map.id);
         state = 'ready';
-      } else if (job) {
+      } else if (current) {
         await checkSteamResult(job, map.id);
         state = job.failed || this.now() - job.started >= 10 * 60_000 ? 'retry' : 'pending';
       }
@@ -262,25 +276,28 @@ class WorkshopMaps {
   }
 
   async download(id) {
-    if (!this.maps.some(map => map.id === id)) return { error: '这张地图不在本期清单中。' };
+    const map = this.maps.find(row => row.id === id);
+    if (!map) return { error: '这张地图不在本期清单中。' };
     const context = await this.context();
     if (context.error) return { error: context.error };
     try {
-      await this.requestDownload(context.exe, id, 10 * 60_000);
+      await this.requestDownload(context, map, 10 * 60_000);
       return { ok: true };
     } catch {
       return { error: '无法把地图交给 Steam，请确认 Steam 已打开后重试。' };
     }
   }
 
-  async requestDownload(exe, id, maxAge) {
+  async requestDownload(context, { id, manifest }, maxAge, signal) {
+    const { exe } = context;
     const logPath = path.join(path.dirname(exe), 'logs', 'workshop_log.txt');
     let job = this.jobs.get(id);
-    if (!job || job.failed || job.logPath !== logPath || this.now() - job.started >= maxAge) {
-      job = { started: this.now(), logPath };
+    if (!job || job.failed || !sameTarget(job, context, manifest) || this.now() - job.started >= maxAge) {
+      job = { ...context, manifest, started: this.now(), logPath };
       const current = job;
       current.requested = (async () => {
         current.logOffset = await fs.stat(logPath).then(stat => stat.size, () => 0);
+        signal?.throwIfAborted();
         await this.request(exe, id);
       })();
       this.jobs.set(id, current);
@@ -307,19 +324,35 @@ class WorkshopMaps {
     try { ({ apps } = await this.locate(path.dirname(steam.steamExe))); }
     catch { return workshopFailure('library_unavailable', '找不到 CS2 的 Steam 游戏库。请确认已安装 CS2，再点进服。'); }
     signal?.throwIfAborted();
+    const context = { apps, exe: steam.steamExe, steamId: steam.steamId };
+    const previous = this.jobs.get(menuResourceId);
+    const reuse = previous && sameTarget(previous, context, expected.manifest);
     const local = await menuPackageOnDisk(apps, expected).catch(() => undefined);
-    if (steam.running && (!local || !steam.gameStartedAt || local.changedAt > steam.gameStartedAt)) {
+    signal?.throwIfAborted();
+    if (local) {
+      if (reuse && this.jobs.get(menuResourceId) === previous) this.jobs.delete(menuResourceId);
+      if (!steam.running || (steam.gameStartedAt && local.changedAt <= steam.gameStartedAt)) return { ok: true };
+      return workshopFailure('close_cs2', '无法确认当前游戏已加载新版菜单。请退出 CS2，保持 Steam 打开，再点一次进服。');
+    }
+    if (steam.running) {
       return workshopFailure('close_cs2', '菜单资源需要更新。请退出 CS2，保持 Steam 打开，再点一次进服。');
     }
-    if (local) return { ok: true };
 
     const timeout = 120_000;
+    // Leaving the room cancels our wait, not Steam's download. Reuse only a still-pending request.
+    if (reuse) await checkSteamResult(previous, menuResourceId);
+    signal?.throwIfAborted();
     let job;
-    try { job = await this.requestDownload(steam.steamExe, menuResourceId, timeout); }
-    catch { return workshopFailure('update_failed', '没能请求 Steam 更新菜单资源。请确认 Steam 已打开，再点进服。'); }
+    try { job = await this.requestDownload(context, expected, timeout, signal); }
+    catch {
+      signal?.throwIfAborted();
+      return workshopFailure('update_failed', '没能请求 Steam 更新菜单资源。请确认 Steam 已打开，再点进服。');
+    }
     do {
       signal?.throwIfAborted();
-      if (await menuPackageOnDisk(apps, expected).catch(() => undefined)) {
+      const updated = await menuPackageOnDisk(apps, expected).catch(() => undefined);
+      signal?.throwIfAborted();
+      if (updated) {
         if (this.jobs.get(menuResourceId) === job) this.jobs.delete(menuResourceId);
         return { ok: true };
       }

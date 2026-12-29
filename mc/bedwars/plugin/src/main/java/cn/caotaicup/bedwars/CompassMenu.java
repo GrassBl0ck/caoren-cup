@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.menu.MenuIcon;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,11 +15,12 @@ import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemStack;
 
 import static cn.caotaicup.bedwars.BedWarsMatch.State.*;
 
@@ -32,17 +34,22 @@ final class CompassMenu implements Listener {
     private final boolean teamOnly;
     private int ticks;
 
+    private static final int PAGE_SIZE = 45;
+    private static final int PREVIOUS = 45, NEXT = 53, BACK = 49, STOP_TRACKING = 51;
+
     private static final class Page implements InventoryHolder {
         final UUID match;
         final boolean spectator;
+        final int index;
         final Map<Integer, UUID> targets = new HashMap<>();
         final Map<Integer, String> sides = new HashMap<>();
         final Inventory inventory;
 
-        Page(UUID match, boolean spectator) {
+        Page(UUID match, boolean spectator, int index) {
+            this.index = index;
             this.match = match;
             this.spectator = spectator;
-            inventory = Bukkit.createInventory(this, 54, Component.text(spectator ? "旁观 · 选择队员" : "阵营追踪"));
+            inventory = Bukkit.createInventory(this, 54, Component.text(spectator ? "选择旁观目标" : "阵营追踪"));
         }
         @Override public Inventory getInventory() { return inventory; }
 
@@ -51,9 +58,7 @@ final class CompassMenu implements Listener {
         }
 
         void icon(int slot, Material type, Component label) {
-            var icon = new ItemStack(type);
-            icon.editMeta(meta -> meta.itemName(label));
-            inventory.setItem(slot, icon);
+            inventory.setItem(slot, MenuIcon.of(type, label));
         }
     }
 
@@ -99,7 +104,7 @@ final class CompassMenu implements Listener {
         return plugin.retro() ? Material.GOLD_INGOT : Material.EMERALD;
     }
 
-    private boolean canTrack(Player player) {
+    boolean canTrack(Player player) {
         var game = plugin.match();
         var member = game.participant(player.getUniqueId());
         var beds = game.beds();
@@ -107,59 +112,108 @@ final class CompassMenu implements Listener {
                 && (beds.isEmpty() || beds.size() == 1 && beds.contains(member.team()));
     }
 
-    void open(Player viewer) {
+    void open(Player viewer) { open(viewer, 0); }
+
+    private void open(Player viewer, int index) {
+        var game = plugin.match();
+        if (game.phase() != BedWarsMatch.Phase.PLAYING) return;
+        var member = game.participant(viewer.getUniqueId());
+        boolean spectator = member.state() != ALIVE;
+        if (!spectator && !canTrack(viewer)) {
+            plugin.menu().show(viewer);
+            return;
+        }
+        Page page = new Page(game.id(), spectator, index);
+        if (spectator) spectators(viewer, page);
+        else tracking(viewer, page);
+        page.icon(BACK, Material.ARROW, "返回玩家菜单");
+        viewer.openInventory(page.inventory);
+    }
+
+    private void spectators(Player viewer, Page page) {
+        var choices = plugin.world().getPlayers().stream().filter(player -> canSee(viewer, player))
+                .sorted(Comparator.comparing(Player::getName)).toList();
+        int first = page.index * PAGE_SIZE;
+        for (int i = first; i < choices.size() && i < first + PAGE_SIZE; i++) {
+            var player = choices.get(i);
+            String team = plugin.match().participant(player.getUniqueId()).team();
+            String status = plugin.menu().label(team) + "  " + player.getName();
+            if (!player.isSneaking() && !player.isInvisible()) {
+                status += "  " + (int) Math.ceil(player.getHealth() + player.getAbsorptionAmount()) + " 生命";
+            }
+            page.icon(i - first, Material.PLAYER_HEAD, Component.text(status, TeamVisibility.color(team)));
+            page.targets.put(i - first, player.getUniqueId());
+        }
+        if (page.targets.isEmpty()) page.icon(22, Material.CLOCK, "暂无旁观目标");
+        if (first > 0) page.icon(PREVIOUS, Material.ARROW, "上一页");
+        if (choices.size() > first + PAGE_SIZE) page.icon(NEXT, Material.ARROW, "下一页");
+    }
+
+    private void tracking(Player viewer, Page page) {
         UUID id = viewer.getUniqueId();
         var game = plugin.match();
         var member = game.participant(id);
-        boolean spectator = member.state() != ALIVE;
-        Page page = new Page(game.id(), spectator);
         int slot = 0;
-        if (spectator) {
-            for (Player player : plugin.world().getPlayers()) {
-                if (!canSee(viewer, player) || slot >= 54) continue;
-                String status = plugin.menu().label(game.participant(player.getUniqueId()).team()) + " · "
-                        + player.getName() + " · " + (int) Math.ceil(player.getHealth()) + " 生命";
-                page.icon(slot, Material.PLAYER_HEAD, status);
-                page.targets.put(slot++, player.getUniqueId());
-            }
-            if (slot == 0) page.icon(22, Material.CLOCK, "暂无旁观目标");
-        } else {
-            if (!canTrack(viewer)) {
-                Messages.tell(viewer, "仅己方有床或全场无床时可追踪");
-                return;
-            }
-            for (var base : plugin.map().bases()) {
-                String team = base.team();
-                if (team.equals(member.team()) || !game.contending(team)) continue;
-                boolean paid = purchased.getOrDefault(id, Set.of()).contains(team);
-                page.sides.put(slot, team);
-                Component label = Component.text(plugin.menu().label(team), TeamVisibility.color(team));
-                page.icon(slot++, Material.COMPASS, label.append(paid
-                        ? Component.text(" · 追踪", NamedTextColor.WHITE)
-                        : Component.text(" · ", NamedTextColor.GRAY).append(Messages.amount(trackingCurrency(), TRACKING_COST))));
-            }
+        for (var base : plugin.map().bases()) {
+            String team = base.team();
+            if (team.equals(member.team()) || !game.contending(team)) continue;
+            boolean paid = purchased.getOrDefault(id, Set.of()).contains(team);
+            boolean active = team.equals(following.get(id));
+            Component label = Component.text(plugin.menu().label(team), TeamVisibility.color(team));
+            Component cost = paid ? Component.text(active ? "（正在追踪）" : "（已购买）", NamedTextColor.WHITE)
+                    : Component.text("  ", NamedTextColor.GRAY).append(Messages.amount(trackingCurrency(), TRACKING_COST));
+            if (!active) page.sides.put(slot, team);
+            page.icon(slot, Material.COMPASS, label.append(cost));
+            if (!paid) page.inventory.getItem(slot).lore(Messages.lore(
+                    Component.text("点击购买并追踪，死亡后失效", NamedTextColor.YELLOW)));
+            slot++;
         }
-        viewer.openInventory(page.inventory);
+        if (slot == 0) page.icon(22, Material.CLOCK, "暂无可追踪的敌队");
+        if (following.containsKey(id)) page.icon(STOP_TRACKING, Material.BARRIER, "停止追踪，保留已购买的队伍");
+    }
+
+    @EventHandler public void drag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder(false) instanceof Page) event.setCancelled(true);
     }
 
     @EventHandler public void click(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof Page page)) return;
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || !event.isLeftClick()) return;
+        if (!(event.getWhoClicked() instanceof Player player) || event.getClick() != ClickType.LEFT) return;
         int slot = event.getRawSlot();
+        if (slot < 0 || slot >= page.inventory.getSize() || page.inventory.getItem(slot) == null) return;
+        if (!page.targets.containsKey(slot) && !page.sides.containsKey(slot)
+                && slot != NEXT && slot != PREVIOUS && slot != BACK && slot != STOP_TRACKING) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!plugin.active(player) || !plugin.ready() || player.getOpenInventory().getTopInventory() != page.inventory
-                    || !plugin.match().id().equals(page.match)) return;
+                    || !plugin.match().id().equals(page.match) || plugin.match().phase() != BedWarsMatch.Phase.PLAYING) return;
             player.closeInventory();
-            if (page.spectator && page.targets.containsKey(slot)) {
+            if (slot == BACK) {
+                plugin.menu().show(player);
+            } else if (slot == PREVIOUS || slot == NEXT) {
+                open(player, page.index + (slot == NEXT ? 1 : -1));
+            } else if (page.spectator) {
                 var target = Bukkit.getPlayer(page.targets.get(slot));
                 if (target != null && plugin.match().participant(player.getUniqueId()).state() != ALIVE && canSee(player, target)) {
                     visit(player, target);
+                } else {
+                    Messages.tell(player, "旁观目标已变化，请重新选择");
+                    open(player);
                 }
-            } else if (canTrack(player) && page.sides.containsKey(slot)) {
-                String team = page.sides.get(slot);
+            } else if (canTrack(player)) {
                 UUID id = player.getUniqueId();
-                if (!plugin.match().contending(team) || team.equals(plugin.match().participant(id).team())) return;
+                String own = plugin.match().participant(id).team();
+                if (slot == STOP_TRACKING) {
+                    following.remove(id);
+                    player.setCompassTarget(plugin.map().base(own).spawn(plugin.world()));
+                    Messages.tell(player, "已停止追踪");
+                    return;
+                }
+                String team = page.sides.get(slot);
+                if (!plugin.match().contending(team) || team.equals(own)) {
+                    open(player);
+                    return;
+                }
                 Set<String> bought = purchased.computeIfAbsent(id, key -> new HashSet<>());
                 if (!bought.contains(team) && !Purchase.charge(player.getInventory(), trackingCurrency(), TRACKING_COST)) {
                     Messages.insufficient(plugin, player);

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import type { Request, Express } from 'express';
 import { sanitizeAnnouncementHtml } from '../announcement-html';
+import { writePrivateFile } from '../identity/private-store-files';
 
 export type LobbyAnnouncement = {
   enabled: boolean;
@@ -53,8 +54,7 @@ export const readLobbyAnnouncement = (): LobbyAnnouncement => {
 };
 
 const saveLobbyAnnouncement = (announcement: LobbyAnnouncement) => {
-  fs.mkdirSync(ANNOUNCEMENT_DIR, { recursive: true });
-  fs.writeFileSync(ANNOUNCEMENT_PATH, JSON.stringify(announcement, null, 2), 'utf8');
+  writePrivateFile(fs, ANNOUNCEMENT_PATH, JSON.stringify(announcement, null, 2));
 };
 
 export function registerLobbyAnnouncementRoutes(app: Express, deps: RegisterLobbyAnnouncementRoutesDeps) {
@@ -74,7 +74,11 @@ export function registerLobbyAnnouncementRoutes(app: Express, deps: RegisterLobb
     }
 
     const announcement = normalizeAnnouncement(req.body?.announcement || {});
-    saveLobbyAnnouncement(announcement);
+    try {
+      saveLobbyAnnouncement(announcement);
+    } catch {
+      return res.status(503).json({ success: false, error: '大厅公告未能保存，原公告不变，请稍后重试。' });
+    }
     deps.notify(announcement.enabled ? '大厅公告已更新。' : '大厅公告已隐藏。');
     deps.broadcastAnnouncement(announcement);
 

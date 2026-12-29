@@ -261,9 +261,11 @@ export class WeaponPaintsCatalog {
         return (this.categories.get(category) || []).some((item) => item.key === key && (!team || !item.team || item.team === team));
     }
 
-    hasKnifeKey(key: string): boolean {
-        if (!key) return true;
-        return (this.categories.get('skin') || []).some((item) => item.id === 0 && item.weaponKey === key && /knife|bayonet/i.test(key));
+    hasKnifeKey(key: string, defIndex?: number): boolean {
+        if (!key) return defIndex === undefined;
+        return (this.categories.get('skin') || []).some(item =>
+            item.id === 0 && item.weaponKey === key && isKnifeItem(item)
+            && (defIndex === undefined || item.defIndex === defIndex));
     }
 
     summary(): Record<CatalogCategory, number> {

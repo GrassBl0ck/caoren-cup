@@ -90,6 +90,31 @@ public sealed class AbilityRolePersistenceTests
         Assert.Empty(seat.RoundTemporaryState);
     }
 
+    [Fact]
+    public void A_pending_reconnect_cannot_replace_the_saved_wallet_with_the_initial_engine_balance()
+    {
+        var runtime = new AbilityMatchRuntime(AbilityDefinitionCatalog.CreateProduction());
+        Assert.True(runtime.ApplyConfirmed(Config()).Activated);
+        Assert.True(runtime.Start(new("match-1", 1, Digest)).Ok);
+        var seat = runtime.State!.Seats["A4"];
+        var ledger = new SeatEconomyLedger();
+        ledger.Write(seat, 7_750, 16_000);
+        var player = Coordinator(runtime.State.Seats.Values).GetPlayer(seat.SeatId)!;
+        Assert.True(runtime.Disconnect(seat.CurrentSteamId));
+
+        // The new controller can be enumerated by HUD or prestart before the spawn bind.
+        ledger.ObserveBalance(player, 800, 16_000);
+
+        Assert.Equal(7_750, player.Money);
+        Assert.True(runtime.Reconnect(seat.CurrentSteamId));
+        Assert.True(ledger.TryRestore(player));
+        Assert.Equal(7_750, player.Money);
+
+        ledger.ObserveBalance(player, 7_000, 16_000);
+        Assert.Equal(7_000, player.Money);
+        Assert.Equal("7000", seat.CrossRoundState[SeatEconomyLedger.BalanceStateKey]);
+    }
+
     private static AbilityRoleCoordinator Coordinator(IEnumerable<AbilitySeatState> seats)
     {
         var coordinator = new AbilityRoleCoordinator(

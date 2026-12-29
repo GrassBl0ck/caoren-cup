@@ -18,6 +18,16 @@ public enum EconomySource
 
 public sealed record EconomyBalanceChange(string SeatId, int OriginalBalance, int FinalBalance);
 
+internal readonly record struct CapitalistKillRewardObservation(int InitialKillReward, int LastObservedKillReward)
+{
+    public int EarnedSince(int currentKillReward) =>
+        (int)Math.Clamp((long)currentKillReward - InitialKillReward, 0, int.MaxValue);
+
+    public int BalanceBeforeOtherReward(int lastObservedBalance, int currentKillReward) =>
+        (int)Math.Clamp((long)lastObservedBalance + Math.Max(0L, (long)currentKillReward - LastObservedKillReward),
+            0, int.MaxValue);
+}
+
 public sealed record CapitalistTransferPlan(
     bool Ok,
     string CasterSeatId,
@@ -36,6 +46,13 @@ public sealed class SeatEconomyLedger
         Write(player.Seat, player.Money, maximumMoney);
     }
 
+    internal void ObserveBalance(AbilityRolePlayer player, int engineBalance, int maximumMoney)
+    {
+        if (!player.Seat.IsConnected) return;
+        player.Money = Math.Max(0, engineBalance);
+        Synchronize(player, maximumMoney);
+    }
+
     public bool TryRestore(AbilityRolePlayer player)
     {
         if (!player.Seat.CrossRoundState.TryGetValue(BalanceStateKey, out var raw)
@@ -47,9 +64,12 @@ public sealed class SeatEconomyLedger
 
     public void Write(AbilitySeatState seat, int balance, int maximumMoney)
     {
-        seat.CrossRoundState[BalanceStateKey] = Math.Clamp(balance, 0, maximumMoney).ToString(CultureInfo.InvariantCulture);
+        WriteBalance(seat, Math.Clamp(balance, 0, maximumMoney));
         seat.CrossRoundState[MaximumStateKey] = maximumMoney.ToString(CultureInfo.InvariantCulture);
     }
+
+    internal static void WriteBalance(AbilitySeatState seat, int balance) =>
+        seat.CrossRoundState[BalanceStateKey] = Math.Max(0, balance).ToString(CultureInfo.InvariantCulture);
 }
 
 public sealed class CapitalistRoleHandler
@@ -78,11 +98,13 @@ public sealed class CapitalistRoleHandler
         AbilityRolePlayer player,
         int previousConfirmedBalance,
         EconomySource source,
-        int maximumMoney)
+        int maximumMoney) =>
+        ApplyEngineRewardBonus(player, Math.Max(0, player.Money - Math.Max(0, previousConfirmedBalance)), source, maximumMoney);
+
+    internal int ApplyEngineRewardBonus(AbilityRolePlayer player, int observedReward, EconomySource source, int maximumMoney)
     {
         if (player.Seat.AbilityId != "capitalist" || !IsNormalReward(source)) return 0;
-        var observedReward = Math.Max(0, player.Money - Math.Max(0, previousConfirmedBalance));
-        var bonus = Math.Min(observedReward, Math.Max(0, maximumMoney - player.Money));
+        var bonus = Math.Min(Math.Max(0, observedReward), Math.Max(0, maximumMoney - player.Money));
         player.Money += bonus;
         _ledger.Write(player.Seat, player.Money, maximumMoney);
         return bonus;

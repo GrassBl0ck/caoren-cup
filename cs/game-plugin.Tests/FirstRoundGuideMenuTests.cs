@@ -10,6 +10,16 @@ namespace CaorenCup.GamePlugin.Tests;
 public sealed class FirstRoundGuideMenuTests
 {
     [Fact]
+    public void Exiting_all_menus_does_not_reopen_the_shop_after_reviewing_a_guide()
+    {
+        var review = new CaorenCupInGameMenuPlugin.GuideWindow("random", null, ReturnToDraft: true);
+        Assert.True(review.ShouldReturnToDraft(exitAll: false));
+        Assert.False(review.ShouldReturnToDraft(exitAll: true));
+        Assert.False((review with { Sequence = 2 }).ShouldReturnToDraft(exitAll: false));
+        Assert.False((review with { ReturnToDraft = false }).ShouldReturnToDraft(exitAll: false));
+    }
+
+    [Fact]
     public void Guide_titles_match_the_six_modes_and_only_advertise_a_registered_alias()
     {
         foreach (var id in new[] { "unbalanced", "chaos", "undercover", "random", "ability", "infection" })

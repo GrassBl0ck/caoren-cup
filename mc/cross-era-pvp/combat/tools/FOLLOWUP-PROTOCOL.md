@@ -1,4 +1,4 @@
-# [草人杯] 后续采样能力：connection-world-life-v1
+# [草台杯] 后续采样能力：connection-world-life-v1
 
 日期：2026-11-05。04-005本地候选新增观察保护，未部署。事件仍为schemaVersion=1；startup的能力声明区分新旧日志，不能从插件版本字符串或当前工具版本推断历史日志已有保护。
 

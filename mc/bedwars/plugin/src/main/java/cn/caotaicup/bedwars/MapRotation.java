@@ -1,23 +1,26 @@
 package cn.caotaicup.bedwars;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.UUID;
 import java.util.random.RandomGenerator;
 
-/** Operates on map identities only. The current team count defines the entire candidate pool. */
+/** Operates on map identities only. Both the ruleset and team count must match. */
 final class MapRotation {
     enum Mode {
-        FIXED("固定"), RANDOM("随机"), SEQUENCE("顺序"), VOTE("投票");
+        FIXED("固定"), RANDOM("随机"), SEQUENCE("顺序");
 
         final String label;
         Mode(String label) { this.label = label; }
     }
-    record Entry(String id, int teams) {}
+    record Format(boolean retro, int teams) {
+        String label() { return (retro ? "复古" : "经典") + " " + teams + " 队"; }
+    }
+
+    record Entry(String id, Format format) {}
+    record Page(Format format, int index, int total, List<String> entries) {}
+
+    private static final int PAGE_SIZE = 36;
 
     private final List<Entry> maps;
-    private final Map<UUID, String> votes = new HashMap<>();
     private Mode mode = Mode.FIXED;
 
     MapRotation(List<Entry> maps) {
@@ -28,37 +31,26 @@ final class MapRotation {
 
     void setMode(Mode mode) {
         this.mode = mode;
-        votes.clear();
     }
 
-    List<String> compatible(int teams) {
-        return maps.stream().filter(map -> map.teams() == teams).map(Entry::id).toList();
+    Page page(Format format, int index) {
+        var matches = compatible(format);
+        int total = Math.max(1, Math.ceilDiv(matches.size(), PAGE_SIZE));
+        int page = Math.clamp(index, 0, total - 1);
+        int start = page * PAGE_SIZE;
+        return new Page(format, page, total, matches.subList(start, Math.min(matches.size(), start + PAGE_SIZE)));
     }
 
-    boolean vote(UUID voter, String id, int teams) {
-        if (mode != Mode.VOTE || !compatible(teams).contains(id)) return false;
-        votes.put(voter, id);
-        return true;
+    List<String> compatible(Format format) {
+        return maps.stream().filter(map -> map.format().equals(format)).map(Entry::id).toList();
     }
 
-    void clearVotes() { votes.clear(); }
-
-    void remove(UUID voter) { votes.remove(voter); }
-
-    int count(String id) {
-        return (int) votes.values().stream().filter(id::equals).count();
-    }
-
-    String choose(String current, int teams, RandomGenerator random) {
-        List<String> pool = compatible(teams);
+    String choose(String current, Format format, RandomGenerator random) {
+        List<String> pool = compatible(format);
         int index = pool.indexOf(current);
         if (index < 0) throw new IllegalArgumentException("当前地图不匹配");
         if (mode == Mode.FIXED) return current;
         if (mode == Mode.SEQUENCE) return pool.get((index + 1) % pool.size());
-        if (mode == Mode.VOTE) {
-            int highest = pool.stream().mapToInt(this::count).max().orElseThrow();
-            pool = pool.stream().filter(id -> count(id) == highest).toList();
-        }
         return pool.get(random.nextInt(pool.size()));
     }
 }

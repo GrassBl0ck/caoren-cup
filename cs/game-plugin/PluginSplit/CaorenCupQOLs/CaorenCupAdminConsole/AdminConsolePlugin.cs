@@ -8,7 +8,7 @@ namespace CaorenCup.QOL.AdminConsole;
 
 public sealed class AdminConsolePlugin : BasePlugin
 {
-    public override string ModuleName => "CaorenCup Admin Console";
+    public override string ModuleName => "Caotai Cup Admin Console";
     public override string ModuleVersion => "2.8.7";
 
     public override void Load(bool hotReload)

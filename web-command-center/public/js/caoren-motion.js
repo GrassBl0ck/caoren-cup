@@ -1,5 +1,5 @@
 ﻿/*
- * Caoren Cup motion layer
+ * Caotai Cup motion layer
  * 只负责页面动效与轻量展示增强，不修改比赛状态，不拦截 socket，不发送任何请求。
  */
 (function () {

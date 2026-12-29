@@ -1,4 +1,6 @@
 using CaorenCup.Contracts;
+using CaorenCup.Features;
+using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
 namespace CaorenCup.GamePlugin.Tests;
@@ -70,6 +72,36 @@ public class ModificationCommandTests
     [InlineData("147", "10", "2", "extra")]
     public void Bomb_quiz_rejects_invalid_input_instead_of_enabling_type_one(params string[] args) =>
         Assert.False(CaorenCup.Features.BombQuizFeature.TryParseQuiz(args, out _, out _, out _));
+
+    [Theory]
+    [InlineData(CsTeam.Terrorist, false)]
+    [InlineData(CsTeam.CounterTerrorist, true)]
+    public void Bomb_quiz_accepts_only_the_first_correct_team_answer(CsTeam winner, bool survival)
+    {
+        var attempt = new BombQuizFeature.Attempt("12");
+        Assert.False(attempt.TryAnswer(CsTeam.Spectator, "12"));
+        Assert.False(attempt.TryAnswer(CsTeam.None, "12"));
+        Assert.False(attempt.TryAnswer(winner, "10"));
+        Assert.True(attempt.Pending);
+        Assert.True(attempt.TryAnswer(winner, " 12 "));
+        Assert.False(attempt.Pending);
+        Assert.False(attempt.TryAnswer(CsTeam.CounterTerrorist, "12"));
+        Assert.False(attempt.TryExpire());
+        Assert.Equal(survival, attempt.Survival);
+    }
+
+    [Fact]
+    public void Bomb_quiz_timeout_closes_only_its_own_attempt()
+    {
+        var first = new BombQuizFeature.Attempt("2");
+        var second = new BombQuizFeature.Attempt("2");
+        Assert.True(first.TryExpire());
+        Assert.False(first.TryExpire());
+        Assert.False(first.TryAnswer(CsTeam.Terrorist, "2"));
+        Assert.True(first.Survival);
+        Assert.True(second.TryAnswer(CsTeam.Terrorist, "2"));
+        Assert.False(second.Survival);
+    }
 
     [Fact]
     public void Bomb_quiz_keeps_the_actual_type_combination_and_times()

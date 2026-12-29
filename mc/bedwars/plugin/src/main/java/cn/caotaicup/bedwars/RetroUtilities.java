@@ -53,7 +53,15 @@ final class RetroUtilities implements Listener {
         var held = player.getInventory().getItem(event.getHand());
         if (held.getType() != type) return;
         if (type == Material.SLIME_BALL) {
-            if (player.isOnGround() || player.hasCooldown(type) || !rescue(player)) return;
+            if (player.hasCooldown(type)) return;
+            if (player.isOnGround()) {
+                player.sendActionBar(Messages.personal("跳起或下落时才能展开救援平台"));
+                return;
+            }
+            if (!rescue(player)) {
+                player.sendActionBar(Messages.personal("脚下没有可放置平台的空间"));
+                return;
+            }
             held.setAmount(held.getAmount() - 1);
             player.setCooldown(type, 100);
         } else if (clicked != null) {

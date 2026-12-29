@@ -44,6 +44,10 @@
                         <Panel id="player_random_open_host" class="CaorenButtonHost CaorenNavHost Hidden">
                             <Button class="CaorenNavTab CaorenMenuButton" id="player_random_open"><Label text="随机乱斗" /></Button><Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看强化与概览" /></Panel>
                         </Panel>
+                        <Panel id="player_ability_open_host" class="CaorenButtonHost CaorenNavHost Hidden">
+                            <Button class="CaorenNavTab CaorenMenuButton" id="player_ability_open"><Label text="异能" /></Button>
+                            <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看异能禁选、职业资料和充能" /></Panel>
+                        </Panel>
                         <Panel id="player_settings_open_host" class="CaorenButtonHost CaorenNavHost">
                             <Button class="CaorenNavTab CaorenMenuButton" id="player_settings_open">
                                 <Label text="个人设置" />
@@ -91,6 +95,85 @@
                             <Button id="player_home_vote" class="CaorenMenuButton PlayerHomeAction"><Label text="打开投票" /></Button>
                             <Button id="player_home_minigames" class="CaorenMenuButton PlayerHomeAction"><Label text="查看小游戏" /></Button>
                         </Panel>
+                        <Panel id="player_ability" class="CaorenMenuSection Hidden">
+                            <Panel class="CaorenAbilityActions">
+                                <Panel id="player_ability_draft_host" class="CaorenButtonHost CaorenAbilityActionHost">
+                                    <Button id="player_ability_draft" class="CaorenMenuButton"><Label text="本局禁选" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看或继续本局禁选" /></Panel>
+                                </Panel>
+                                <Panel id="player_ability_catalog_host" class="CaorenButtonHost CaorenAbilityActionHost">
+                                    <Button id="player_ability_catalog" class="CaorenMenuButton"><Label text="职业图鉴" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看职业的被动和主动技能" /></Panel>
+                                </Panel>
+                                <Panel id="player_ability_mine_host" class="CaorenButtonHost CaorenAbilityActionHost">
+                                    <Button id="player_ability_mine" class="CaorenMenuButton"><Label text="我的异能" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看本人职业和充能" /></Panel>
+                                </Panel>
+                            </Panel>
+                            <Label class="CaorenAbilityStatus" text="{s:pability_status}" />
+                            <Panel id="player_ability_row_0_host" class="CaorenButtonHost CaorenAbilityRoleHost Hidden">
+                                <Button id="player_ability_row_0" class="CaorenGuideItem CaorenMenuButton">
+                                    <Label class="CaorenGuideName" text="{s:pability_row0}" /><Label class="CaorenGuideSummary" text="{s:pability_tag0}" />
+                                </Button>
+                                <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:pability_tip0}" /></Panel>
+                            </Panel>
+                            <Panel id="player_ability_row_1_host" class="CaorenButtonHost CaorenAbilityRoleHost Hidden">
+                                <Button id="player_ability_row_1" class="CaorenGuideItem CaorenMenuButton">
+                                    <Label class="CaorenGuideName" text="{s:pability_row1}" /><Label class="CaorenGuideSummary" text="{s:pability_tag1}" />
+                                </Button>
+                                <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:pability_tip1}" /></Panel>
+                            </Panel>
+                            <Panel id="player_ability_row_2_host" class="CaorenButtonHost CaorenAbilityRoleHost Hidden">
+                                <Button id="player_ability_row_2" class="CaorenGuideItem CaorenMenuButton">
+                                    <Label class="CaorenGuideName" text="{s:pability_row2}" /><Label class="CaorenGuideSummary" text="{s:pability_tag2}" />
+                                </Button>
+                                <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:pability_tip2}" /></Panel>
+                            </Panel>
+                            <Panel id="player_ability_row_3_host" class="CaorenButtonHost CaorenAbilityRoleHost Hidden">
+                                <Button id="player_ability_row_3" class="CaorenGuideItem CaorenMenuButton">
+                                    <Label class="CaorenGuideName" text="{s:pability_row3}" /><Label class="CaorenGuideSummary" text="{s:pability_tag3}" />
+                                </Button>
+                                <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:pability_tip3}" /></Panel>
+                            </Panel>
+                            <Panel id="player_ability_row_4_host" class="CaorenButtonHost CaorenAbilityRoleHost Hidden">
+                                <Button id="player_ability_row_4" class="CaorenGuideItem CaorenMenuButton">
+                                    <Label class="CaorenGuideName" text="{s:pability_row4}" /><Label class="CaorenGuideSummary" text="{s:pability_tag4}" />
+                                </Button>
+                                <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="{s:pability_tip4}" /></Panel>
+                            </Panel>
+                            <Panel class="CaorenAbilityActions">
+                                <Panel id="player_ability_prev_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_prev" class="CaorenMenuButton"><Label text="上一页" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看上一页职业" /></Panel>
+                                </Panel>
+                                <Label class="CaorenAbilityPage" text="{s:pability_page}" />
+                                <Panel id="player_ability_next_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_next" class="CaorenMenuButton"><Label text="下一页" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看下一页职业" /></Panel>
+                                </Panel>
+                                <Panel id="player_ability_confirm_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_confirm" class="CaorenMenuButton"><Label text="确认并锁定" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="锁定当前选择" /></Panel>
+                                </Panel>
+                            </Panel>
+                            <Label class="CaorenAbilityDetail" text="{s:pability_detail}" />
+                            <Label class="CaorenAbilityDetail" text="{s:pability_team}" />
+                            <Panel class="CaorenAbilityActions">
+                                <Panel id="player_ability_buy_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_buy" class="CaorenMenuButton"><Label text="购买充能" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="查看购买价格并确认" /></Panel>
+                                </Panel>
+                                <Panel id="player_ability_buy_yes_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_buy_yes" class="CaorenMenuButton"><Label text="确认购买" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="按确认价格购买 1 点充能" /></Panel>
+                                </Panel>
+                                <Panel id="player_ability_buy_no_host" class="CaorenButtonHost CaorenAbilityActionHost Hidden">
+                                    <Button id="player_ability_buy_no" class="CaorenMenuButton"><Label text="取消购买" /></Button>
+                                    <Panel class="CaorenHoverHint HintBelow" hittest="false"><Label hittest="false" class="CaorenHoverHintText" text="返回，不会扣钱" /></Panel>
+                                </Panel>
+                            </Panel>
+                        </Panel>
+
                         <Panel id="player_commands" class="CaorenMenuSection Hidden">
                             <Label text="玩家指令" class="SettingsSectionTitleLabel" />
                             <Label text="{s:player_commands_page}" class="CaorenGuidePage" />
@@ -960,7 +1043,7 @@
                                     </Panel>
                                 </Panel>
                             </Panel>
-                            <Label text="其他键：/crchud_bind 键名" class="CaorenGuidePage"/>
+                            <Label text="其他键：/cchud_bind 键名" class="CaorenGuidePage"/>
                             <Label text="菜单外观与声音" class="CaorenGuidePage"/>
                             <Panel class="CaorenPreferencesRow">
                                 <Panel class="CaorenPreferenceDescription">
@@ -1005,8 +1088,8 @@
                             </Panel>
                             <Panel class="CaorenPreferencesRow">
                                 <Panel class="CaorenPreferenceDescription">
-                                    <Label text="草人杯音量" class="CaorenSettingName" />
-                                    <Label text="控制已接入统一音频服务的草人杯声音。" class="CaorenSettingScope" />
+                                    <Label text="草台杯音量" class="CaorenSettingName" />
+                                    <Label text="控制已接入统一音频服务的草台杯声音。" class="CaorenSettingScope" />
                                 </Panel>
                                 <Panel class="CaorenNumberSteps">
                                     <Panel id="settings_volume_minus5_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1014,7 +1097,7 @@
                                             <Label text="−5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草台杯音量5%" />
                                         </Panel>
                                     </Panel>
                                     <Panel id="settings_volume_minus1_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1022,7 +1105,7 @@
                                             <Label text="−1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草台杯音量1%" />
                                         </Panel>
                                     </Panel>
                                     <Label class="CaorenPreferenceValue" text="{s:settings_volume}" hittest="false" />
@@ -1031,7 +1114,7 @@
                                             <Label text="+1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草台杯音量1%" />
                                         </Panel>
                                     </Panel>
                                     <Panel id="settings_volume_plus5_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1039,7 +1122,7 @@
                                             <Label text="+5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草台杯音量5%" />
                                         </Panel>
                                     </Panel>
                                 </Panel>
@@ -1081,7 +1164,7 @@
                         </Panel>
                         <Panel id="player_random" class="CaorenMenuSection Hidden">
                             <Panel class="CaorenRandomHeader" hittest="false">
-                                <Label text="[草人杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" hittest="false" />
+                                <Label text="[草台杯] 随机乱斗" class="SettingsSectionTitleLabel RbDefault" hittest="false" />
                                 <Panel class="RbTicketBalance" hittest="false">
                                     <Label class="RbWallet" text="{s:random_wallet}" hittest="false" />
                                     <Image class="RbTicketIcon" src="s2r://panorama/images/custom_game/random_coupon.vsvg" hittest="false" />
@@ -7478,7 +7561,7 @@
                         <Label hittest="false" class="CaorenHoverHintText" text="退出菜单，返回游戏" />
                     </Panel>
                 </Panel>
-                <Label class="CaorenBottomBrand" text="CAORENCUP · 玩家" />
+                <Label class="CaorenBottomBrand" text="CAOTAI CUP · 玩家" />
             </Panel>
         </Panel>
     </Panel>

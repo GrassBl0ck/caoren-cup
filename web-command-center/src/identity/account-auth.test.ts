@@ -81,8 +81,11 @@ test('account login is case-sensitive and unifies missing-account and wrong-pass
     if (!success.ok) throw new Error('account login should succeed');
     assert.equal(success.identity.identityId, provisioned.identity.identityId);
 
+    // The random suffix can already be entirely lowercase. The fixed cc_ prefix cannot be uppercase.
+    const differentCase = account.loginName.toUpperCase();
+    assert.notEqual(differentCase, account.loginName);
     assert.deepEqual(await service.authenticateLoginAccount({
-        loginName: account.loginName.toLowerCase(),
+        loginName: differentCase,
         password: 'correct-pass',
     }), { ok: false, reason: 'invalid_credentials' });
     assert.deepEqual(await service.authenticateLoginAccount({

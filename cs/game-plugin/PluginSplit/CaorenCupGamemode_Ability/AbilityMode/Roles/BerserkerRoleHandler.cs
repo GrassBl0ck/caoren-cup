@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Numerics;
 
 namespace Caoren.AbilityMode;
 
@@ -58,6 +59,9 @@ public sealed class BerserkerRoleHandler
             : 1;
 
     public double GetPerShotRecoilMultiplier(AbilitySeatState seat) => 1 / GetFireRateMultiplier(seat);
+
+    internal static Vector3 ScaleShotRecoil(Vector3 before, Vector3 after, float multiplier) =>
+        before + (after - before) * multiplier;
 
     public bool ShouldPreserveAmmo(AbilitySeatState seat, WeaponUseKind weaponKind) =>
         IsUltimateActive(seat) && weaponKind == WeaponUseKind.MagazineFirearm;

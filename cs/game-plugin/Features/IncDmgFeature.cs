@@ -36,6 +36,7 @@ public class IncDmgFeature : ICaorenFeature
 
     public void OnConfigParsed(CaorenCupConfig config)
     {
+        _shownInterval = -1;
         _config = config;
     }
 
@@ -46,6 +47,7 @@ public class IncDmgFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
+        _shownInterval = -1;
         _config.IncDmg.Enabled = enabled;
         _plugin.SaveConfig();
     }
@@ -109,6 +111,7 @@ public class IncDmgFeature : ICaorenFeature
         _plugin.TakeOverTemporary("ramp");
         _config.IncDmg.Enabled = true;
         _config.IncDmg.Target = targetArg;
+        _shownInterval = -1;
         _config.IncDmg.Rate = rate;
         _plugin.SaveConfig();
 
@@ -172,37 +175,23 @@ public class IncDmgFeature : ICaorenFeature
         int originalDamage = @event.DmgHealth;
         if (originalDamage <= 0) return HookResult.Continue;
 
-        // 计算需要补偿调整的血量
-        int diff = (int)Math.Round(originalDamage * multiplier);
+        // 先按方向限幅再转整数，避免大倍率溢出或越界血量被反向调整。
+        double diff = Math.Round(originalDamage * multiplier);
         if (diff == 0) return HookResult.Continue;
-
         var pawn = victim.PlayerPawn?.Value;
-        if (pawn == null) return HookResult.Continue;
+        if (pawn == null || !victim.PawnIsAlive || pawn.Health <= 0) return HookResult.Continue;
 
-        // 【增伤】diff 为正，需要进一步扣除血量
         if (diff > 0)
         {
-            if (!victim.PawnIsAlive || pawn.Health <= 0) return HookResult.Continue;
-
-            int newHealth = pawn.Health - diff;
-
-            // 为了防止强行扣血导致模型卡死为僵尸，不在此将其强行处死。开启 /hpcap 时使用全局下限，否则保留 1 HP。
             int minHealth = CaorenCupUtils.GetHpCapMin(_plugin, 1);
-            if (newHealth < minHealth) newHealth = minHealth;
-
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHealth);
+            if (pawn.Health > minHealth)
+                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Max(minHealth, pawn.Health - diff));
         }
-        // 【减伤】diff 为负，需要补回减免的血量
         else
         {
-            // 如果已经被一枪致死(如爆头)，减伤机制无法复活他，只能跳过
-            if (!victim.PawnIsAlive || pawn.Health <= 0) return HookResult.Continue;
-
-            int healAmount = -diff; // 变为正数
-            int maxHealth = pawn.MaxHealth > 0 ? pawn.MaxHealth : 100;
-            maxHealth = CaorenCupUtils.GetHpCapMax(_plugin, maxHealth);
-            int newHealth = Math.Min(pawn.Health + healAmount, maxHealth);
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHealth);
+            int maxHealth = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
+            if (pawn.Health < maxHealth)
+                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(maxHealth, pawn.Health - diff));
         }
 
         return HookResult.Continue;

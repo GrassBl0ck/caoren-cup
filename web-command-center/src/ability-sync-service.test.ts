@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { ABILITY_CATALOG_VERSION } from './ability-catalog';
 import {
+    ABILITY_SYNC_CATALOG_VERSION,
     AbilitySyncApplier,
     AbilitySyncConfig,
     AbilitySyncValidationContext,
@@ -47,6 +49,14 @@ test('validates a complete structured ability sync configuration', () => {
     config.contentDigest = computeAbilityContentDigest(config);
     assert.equal(config.contentDigest, 'ac32f1ad66252e7db94ea1373461f14bc7aaadefc271415346acf6a8afbf9189');
     assert.equal(validateAbilitySyncConfig(config, context), null);
+});
+
+test('uses the same catalog version and ordinal seat digest as the game plugin', () => {
+    const config = validConfig();
+    config.catalogVersion = ABILITY_SYNC_CATALOG_VERSION;
+    config.seats[0].playerId = 'a1';
+    assert.equal(config.catalogVersion, ABILITY_CATALOG_VERSION);
+    assert.equal(computeAbilityContentDigest(config), 'd2c10f48d4bec2cee0c791e642dc589b8e5a8350cab5a493bd0719f73942d445');
 });
 
 test('rejects duplicate SteamIDs as one complete configuration', () => {
@@ -173,4 +183,24 @@ test('disabled match rejects a late final confirmation', () => {
         appliedSeatCount: config.seats.length,
     });
     assert.equal(final.accepted, false);
+});
+
+test('late progress cannot reopen a failed delivery and an old failure cannot undo confirmation', () => {
+    const config = validConfig();
+    const state = {
+        status: 'waiting_bridge' as const, commandId: 'send-one',
+        syncId: config.syncId, matchId: config.matchId, revision: config.revision,
+        catalogVersion: config.catalogVersion, contentDigest: computeAbilityContentDigest(config), seatCount: config.seats.length,
+    };
+    const ack = { ...state, status: 'success' as const, appliedSeatCount: state.seatCount };
+    const failed = { ...ack, status: 'failed' as const, appliedSeatCount: 0 };
+    const failure = applyAbilitySyncFinalAck(state, failed, 100);
+    assert.equal(markAbilitySyncPluginValidating(failure.state, state, 101), failure.state);
+    const confirmed = applyAbilitySyncFinalAck(state, ack, 100).state;
+    assert.equal(applyAbilitySyncFinalAck(confirmed, ack, 102).state, confirmed);
+    for (const stale of [failed, { ...ack, appliedSeatCount: 0 }]) {
+        const result = applyAbilitySyncFinalAck(confirmed, stale, 103);
+        assert.equal(result.accepted, false);
+        assert.equal(result.state, confirmed);
+    }
 });

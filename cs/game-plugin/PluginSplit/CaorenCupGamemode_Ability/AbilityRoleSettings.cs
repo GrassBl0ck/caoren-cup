@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace CaorenCup.Gamemodes.Ability;
 
-/// <summary>异能职业开关。第一版正式放行 6 个职业，其余保持关闭，等待原型门禁验收。</summary>
+/// <summary>2.10 默认开放全部 13 个职业。配置只需列出要关闭的职业。</summary>
 public sealed class AbilityRoleSettings
 {
     [JsonPropertyName("medicEnabled")]
@@ -24,20 +24,23 @@ public sealed class AbilityRoleSettings
     public bool CommanderEnabled { get; set; } = true;
 
     [JsonPropertyName("assassinEnabled")]
-    public bool AssassinEnabled { get; set; } = false;
+    public bool AssassinEnabled { get; set; } = true;
+
+    [JsonPropertyName("istaruEnabled")]
+    public bool IstaruEnabled { get; set; } = true;
 
     [JsonPropertyName("glassCannonEnabled")]
-    public bool GlassCannonEnabled { get; set; } = false;
+    public bool GlassCannonEnabled { get; set; } = true;
 
     [JsonPropertyName("utilitySpecialistEnabled")]
-    public bool UtilitySpecialistEnabled { get; set; } = false;
+    public bool UtilitySpecialistEnabled { get; set; } = true;
 
     [JsonPropertyName("skyCourierEnabled")]
-    public bool SkyCourierEnabled { get; set; } = false;
+    public bool SkyCourierEnabled { get; set; } = true;
 
     [JsonPropertyName("snowGolemEnabled")]
-    public bool SnowGolemEnabled { get; set; } = false;
+    public bool SnowGolemEnabled { get; set; } = true;
 
     [JsonPropertyName("witchEnabled")]
-    public bool WitchEnabled { get; set; } = false;
+    public bool WitchEnabled { get; set; } = true;
 }

@@ -190,6 +190,46 @@ public sealed class GameModeAnnouncementTests
         finally { CaorenCupGameModeRegistry.Unregister(provider); }
     }
 
+    [Theory]
+    [InlineData("random")]
+    [InlineData("chaos")]
+    [InlineData("competitive")]
+    public void Queued_warmup_failure_does_not_announce_a_successful_start(string mode)
+    {
+        CaorenCupPracticeState.EnterSleep();
+        var provider = new Provider(mode) { RejectWarmup = true };
+        var messages = new List<string>();
+        var pending = new Queue<Action>();
+        Action? expire = null;
+        void Schedule(float delay, Action callback)
+        {
+            if (delay < 1) pending.Enqueue(callback);
+            else expire = callback;
+        }
+
+        using var runtime = new GameModeRuntime(new ManagedCvarScope(), Schedule,
+            _ => { }, () => "de_ancient", messages.Add)
+        {
+            LoadChaosBaseline = () => null,
+            AfterNativePreset = pending.Enqueue
+        };
+        CaorenCupGameModeRegistry.Register(provider);
+        try
+        {
+            Assert.True(runtime.SelectMode(mode).Success);
+            messages.Clear();
+            Assert.True(runtime.Start().Success);
+            Assert.Contains("正在准备", Assert.Single(messages));
+            while (pending.TryDequeue(out var step)) step();
+            Assert.NotNull(expire);
+            expire();
+            Assert.DoesNotContain(messages, m => m.Contains("已启动") || m.Contains("已进入正式比赛"));
+            Assert.Single(messages, m => m.Contains("资源未就绪"));
+            Assert.NotEqual(GameModeLifecycleState.Live, runtime.State.Lifecycle);
+        }
+        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+    }
+
     [Fact]
     public void Warmup_failure_never_announces_success()
     {

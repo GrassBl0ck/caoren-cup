@@ -6,14 +6,16 @@ using CounterStrikeSharp.API.Modules.Utils;
 
 namespace CaorenCup.Gamemodes.Infection;
 
-// Derived only from the live mesh on the game thread; never retain native area pointers across rounds.
+// Each round binds the verified face outlines to the current native mesh.
+// Never retain native area pointers across rounds.
 internal sealed class InfectionLiveNavigation
 {
     private const float CellSize = 128, Step = 12, MaximumStepZ = 20;
     private readonly InfectionTerritoryMap _map;
     private readonly InfectionHomeRules _home;
-    private readonly record struct Bounds(CCSNavArea Area, uint FileAreaId, string Zone, Vector3 Min, Vector3 Max);
+    private readonly record struct Bounds(Vector3[] Face, uint FileAreaId, string Zone, Vector3 Min, Vector3 Max);
     private readonly Dictionary<(int, int), List<Bounds>> _cells = [];
+    private readonly InfectionNavigationSurface.ProjectFloor _projection;
     private readonly (Vector3 Inside, Vector3 Outside, string OutsideZone)[] _homeExits;
     internal IReadOnlyDictionary<uint, CCSNavArea> FileAreas { get; }
     private static readonly Vector2[] Directions = Enumerable.Range(0, 16).Select(i =>
@@ -21,10 +23,12 @@ internal sealed class InfectionLiveNavigation
     private static readonly TraceOptions Obstructions = new() { InteractsWith = Masks.PlayerSolid | Contents.BlockLos,
         InteractsExclude = Contents.Player | Contents.Npc | Contents.Hitbox };
 
-    internal InfectionLiveNavigation(InfectionTerritoryMap map, InfectionHomeRules home, IReadOnlyDictionary<uint, CCSNavArea> fileAreas)
+    internal InfectionLiveNavigation(InfectionTerritoryMap map, InfectionHomeRules home,
+        IReadOnlyDictionary<uint, CCSNavArea> fileAreas, IReadOnlyDictionary<uint, Vector3[]> polygons)
     {
         _map = map;
         _home = home;
+        _projection = TryFloor;
         FileAreas = fileAreas;
         _homeExits = map.Portals.Where(p => p.FirstTerritoryId == home.Territory || p.SecondTerritoryId == home.Territory)
             .Select(p => p.FirstTerritoryId == home.Territory ? (To3(p.FirstPosition), To3(p.SecondPosition), p.SecondTerritoryId)
@@ -32,19 +36,39 @@ internal sealed class InfectionLiveNavigation
         foreach (var (fileAreaId, area) in fileAreas)
         {
             string zone = map.TerritoryIdByArea.GetValueOrDefault(checked((int)fileAreaId)) ?? string.Empty;
-            var min = To3(area.Min);
-            var max = To3(area.Max);
-            if (!Finite(min) || !Finite(max) || min.X > max.X || min.Y > max.Y || min.Z > max.Z ||
-                Vector3.DistanceSquared(min, max) > 8192 * 8192)
+            var face = polygons[fileAreaId];
+            var min = face[0];
+            var max = face[0];
+            foreach (var v in face)
+            {
+                min = Vector3.Min(min, v);
+                max = Vector3.Max(max, v);
+            }
+            var liveMin = To3(area.Min);
+            var liveMax = To3(area.Max);
+            if (!MatchesExtent(min, liveMin) || !MatchesExtent(max, liveMax) ||
+                liveMin.X > liveMax.X || liveMin.Y > liveMax.Y || liveMin.Z > liveMax.Z ||
+                Vector3.DistanceSquared(liveMin, liveMax) > 8192 * 8192)
                 throw new InvalidDataException($"Invalid live nav extent for file area {fileAreaId}.");
+            if (!InfectionNavigationSurface.HasFloor(face))
+            {
+                if (map.Portals.Any(p => p.FirstAreaId == fileAreaId || p.SecondAreaId == fileAreaId) ||
+                    map.OfflineNativeTSpawns.Any(p => p.AreaId == fileAreaId) ||
+                    map.Territories.Any(t => t.AnchorAreaId == fileAreaId || t.SpawnCandidates.Any(p => p.AreaId == fileAreaId)))
+                    throw new InvalidDataException($"Navigation area {fileAreaId} has no walkable floor.");
+                continue;
+            }
             for (int x = Cell(min.X - 20); x <= Cell(max.X + 20); ++x)
             for (int y = Cell(min.Y - 20); y <= Cell(max.Y + 20); ++y)
             {
                 if (!_cells.TryGetValue((x, y), out var list)) _cells[(x, y)] = list = [];
-                list.Add(new(area, fileAreaId, zone, min, max));
+                list.Add(new(face, fileAreaId, zone, min, max));
             }
         }
     }
+
+    private static bool MatchesExtent(Vector3 file, Vector3 live) =>
+        Finite(file) && Finite(live) && XYDistanceSquared(file, live) <= 16 && MathF.Abs(file.Z - live.Z) <= 16;
 
     internal static bool Matches(InfectionTerritoryMap map, IReadOnlyDictionary<uint, CCSNavArea> fileAreas) =>
         map.TerritoryIdByArea.Keys.All(id => fileAreas.ContainsKey((uint)id)) &&
@@ -102,34 +126,8 @@ internal sealed class InfectionLiveNavigation
     internal bool CanUse(InfectionTerritoryPortal portal) => TryCrossing(portal, out _, out _) &&
         Unobstructed(To3(portal.FirstPosition), To3(portal.SecondPosition), null);
 
-    internal bool TryCrossing(InfectionTerritoryPortal portal, out Vector3 first, out Vector3 second)
-    {
-        first = second = default;
-        var a = To3(portal.FirstPosition);
-        var b = To3(portal.SecondPosition);
-        var length = MathF.Sqrt(XYDistanceSquared(a, b));
-        if (portal.HeightDelta > 36 || length is < 1 or > 256 ||
-            !TryFloor(a, 4, 16, out var last, out var zone, out _) || zone != portal.FirstTerritoryId) return false;
-        int count = (int)MathF.Ceiling(length / 5);
-        bool crossed = false;
-        for (int i = 1; i <= count; ++i)
-        {
-            var probe = Vector3.Lerp(a, b, (float)i / count);
-            probe.Z = last.Z;
-            if (!TryFloor(probe, 2, MaximumStepZ, out var floor, out var next, out _) ||
-                (next != portal.FirstTerritoryId && next != portal.SecondTerritoryId)) return false;
-            if (next != zone)
-            {
-                if (crossed) return false;
-                first = last;
-                second = floor;
-                crossed = true;
-            }
-            last = floor;
-            zone = next;
-        }
-        return crossed && zone == portal.SecondTerritoryId;
-    }
+    internal bool TryCrossing(InfectionTerritoryPortal portal, out Vector3 first, out Vector3 second) =>
+        InfectionNavigationSurface.TryCrossing(portal, _projection, MaximumStepZ, out first, out second);
 
     internal bool IsLanding(InfectionSpawnCandidate point, Vector landing) =>
         TryFloor(To3(landing), 4, 16, out _, out var zone, out var fileAreaId) && zone == point.TerritoryId && fileAreaId == (uint)point.AreaId;
@@ -176,11 +174,10 @@ internal sealed class InfectionLiveNavigation
         floor = default; zone = string.Empty; fileAreaId = 0;
         if (!Finite(position) || !_cells.TryGetValue((Cell(position.X), Cell(position.Y)), out var options)) return false;
         var best = float.PositiveInfinity;
-        var nativePosition = ToNative(position);
         foreach (var option in options)
         {
             if (!NearBounds(option, position, horizontal, vertical)) continue;
-            var p = To3(option.Area.GetClosestPoint(nativePosition));
+            var p = InfectionNavigationSurface.ClosestPoint(option.Face, position);
             float xy = XYDistanceSquared(position, p), z = MathF.Abs(position.Z - p.Z);
             if (!Finite(p) || xy > horizontal * horizontal || z > vertical) continue;
             float score = xy + z * z * 2;

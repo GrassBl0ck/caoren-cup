@@ -188,7 +188,6 @@ public sealed partial class RandomMatch
                 if (player.Round != Round) PrepareRound(player);
                 else if (changed)
                 {
-                    SyncTeamSlots(player);
                     RemoveSpentBlackHole(player);
                     ReconcileOffers(player);
                     player.Revision = ++_revision;
@@ -304,8 +303,8 @@ public sealed partial class RandomMatch
         p.Receipts.Clear();
         p.Refills.Clear();
         p.PurchasedCards.Clear();
-        SyncTeamSlots(p);
         RemoveSpentBlackHole(p);
+        SyncTeamSlots(p);
         p.Skipped = false;
         p.PendingActiveKey = null;
         p.PerformanceCoupons = 0;

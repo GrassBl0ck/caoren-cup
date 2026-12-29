@@ -2,6 +2,7 @@ import { type ArchiveKey, keysForMatch } from './identity/desktop-play';
 import { records, own } from './records/store';
 import { publicMatchStats } from './match-stat-fields';
 import { settlesPersonalStats } from './game-mode';
+import { getAbilityCatalog } from './ability-catalog';
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
@@ -10,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { supportsFormalMatchMode } from './match-runtime-types';
 import { GamePhase, type GameSession, type RosterTeam } from './types';
 
-export type FormalServerStage = 'starting' | 'ready' | 'archiving' | 'stopping' | 'closed' | 'error';
+export type FormalServerStage = 'starting' | 'ready' | 'cancelling' | 'archiving' | 'stopping' | 'closed' | 'error';
 
 export interface FormalServerState {
     matchId: string;
@@ -18,6 +19,7 @@ export interface FormalServerState {
     stage: FormalServerStage;
     message?: string;
     startRequestedAt?: number;
+    openedDuringAbilityDraft?: boolean;
 }
 
 export function archiveRetentionDeadlines(archivedAt: number) {
@@ -31,7 +33,7 @@ export function archiveRetentionDeadlines(archivedAt: number) {
 
 interface FormalServerActions {
     start(matchId: string, mapName: string): Promise<void>;
-    archive(session: GameSession): Promise<boolean>;
+    archive(session: GameSession, isCurrent: () => boolean): Promise<boolean>;
     stop(matchId: string): Promise<void>;
 }
 
@@ -41,8 +43,23 @@ const mapPattern = /^[a-z0-9][a-z0-9_]{0,63}$/;
 export const isFormalMatchId = (value: unknown): value is string =>
     typeof value === 'string' && matchIdPattern.test(value);
 
+export const isAbilityFormalRoom = ({ matchOptions }: GameSession): boolean =>
+    matchOptions.gameModeId === 'ability' && matchOptions.abilityModeEnabled === true
+    && matchOptions.matchMode !== 'duel' && matchOptions.matchRuntimeEnabled === true
+    && matchOptions.matchController === 'caoren';
+
+export const isEarlyFormalServerPhase = (session: GameSession): boolean =>
+    isAbilityFormalRoom(session) && (session.phase === GamePhase.AbilityBan || session.phase === GamePhase.AbilityDraft);
+
+const selectedServerMap = (session: GameSession): string => {
+    const name = session.selectedMap?.trim().toLowerCase() || '';
+    return name && !name.startsWith('de_') ? 'de_' + name : name;
+};
+
 export class FormalServerLifecycle {
     private readonly busy = new Set<string>();
+    private readonly launches = new Map<string, Promise<void>>();
+    private readonly cancellations = new Map<string, Promise<void>>();
 
     constructor(
         private readonly actions: FormalServerActions | undefined,
@@ -54,43 +71,112 @@ export class FormalServerLifecycle {
             && supportsFormalMatchMode(session.matchOptions.gameModeId);
     }
 
+    private canLaunch(session: GameSession): boolean {
+        return this.isAvailableFor(session)
+            && (session.phase === GamePhase.PreGameSetup || isEarlyFormalServerPhase(session))
+            && session.matchOptions.matchRuntimeEnabled === true && session.matchOptions.matchController === 'caoren'
+            && isFormalMatchId(session.matchId) && mapPattern.test(selectedServerMap(session))
+            && (session.selectedSide === 'CT' || session.selectedSide === 'T');
+    }
+
+    canRequestOpen(session: GameSession): boolean {
+        const state = session.formalServer;
+        return this.canLaunch(session) && (!state || state.stage === 'error');
+    }
+
+    openAutomatically(session: GameSession, changed: () => void): void {
+        if (!session.formalServer && isAbilityFormalRoom(session) && this.canLaunch(session)) {
+            // The explicit retry button owns failures; repeated polls do not restart a failed instance.
+            void this.open(session, changed).catch(() => {});
+        }
+    }
+
+    acceptsHeartbeat(session: GameSession, instanceMatchId: unknown, mapName: unknown): boolean {
+        const state = session.formalServer;
+        if (!state || state.stage === 'closed') {
+            const awaitingAbilityHost = isAbilityFormalRoom(session) && this.canLaunch(session);
+            return !instanceMatchId && !awaitingAbilityHost;
+        }
+        return state.stage !== 'cancelling' && state.matchId === session.matchId && state.matchId === instanceMatchId
+            && (!state.openedDuringAbilityDraft || (typeof mapName === 'string' && mapName.toLowerCase() === state.mapName));
+    }
+
     async open(session: GameSession, changed: () => void): Promise<void> {
-        const actions = this.actions;
-        if (!actions || !this.isAvailableFor(session)) throw new Error('当前模式的自动开服尚不可用。');
-        const { matchId } = session;
-        const rawMapName = session.selectedMap?.trim().toLowerCase() || '';
-        const mapName = rawMapName && !rawMapName.startsWith('de_') ? 'de_' + rawMapName : rawMapName;
-        if (session.phase !== GamePhase.PreGameSetup || session.matchOptions.matchRuntimeEnabled !== true
-            || session.matchOptions.matchController !== 'caoren'
-            || !isFormalMatchId(matchId) || !mapPattern.test(mapName)
-            || (session.selectedSide !== 'CT' && session.selectedSide !== 'T'))
+        if (!this.actions || !this.isAvailableFor(session)) throw new Error('当前模式的自动开服尚不可用。');
+        if (!this.canLaunch(session))
             throw new Error('请先确认正式局的地图和选边。');
 
+        const { matchId } = session;
+        const mapName = selectedServerMap(session);
         const current = session.formalServer;
-        if (this.busy.has(matchId) || (current?.matchId === matchId && current.stage !== 'error')) return;
-        this.busy.add(matchId);
-        const state: FormalServerState = { matchId, mapName, stage: 'starting', startRequestedAt: this.now() };
+        if (this.launches.has(matchId) || !this.canRequestOpen(session)) return;
+        const state: FormalServerState = {
+            matchId, mapName, stage: 'starting', startRequestedAt: this.now(),
+            openedDuringAbilityDraft: current?.openedDuringAbilityDraft || isEarlyFormalServerPhase(session),
+        };
         session.formalServer = state;
+        const launch = Promise.resolve().then(() => this.actions!.start(matchId, mapName));
+        this.launches.set(matchId, launch);
         changed();
         try {
-            await actions.start(matchId, mapName);
+            await launch;
         } catch (error) {
-            if (state.stage === 'ready') return;
+            if (session.formalServer !== state || state.stage !== 'starting'
+                || session.matchId !== matchId || state.matchId !== matchId) return;
             state.stage = 'error';
             state.message = '启动失败，请检查比赛服务配置后重试。';
             changed();
             throw error;
         } finally {
-            this.busy.delete(matchId);
+            this.launches.delete(matchId);
+        }
+    }
+
+    async retireEarlyServer(session: GameSession, changed: () => void): Promise<void> {
+        const actions = this.actions;
+        const state = session.formalServer;
+        if (!actions || !state?.openedDuringAbilityDraft || !['starting', 'ready', 'error', 'cancelling'].includes(state.stage)) return;
+        const { matchId } = state;
+        const isCurrent = () => session.formalServer === state && state.matchId === matchId && state.stage === 'cancelling';
+        const pending = this.cancellations.get(matchId);
+        if (pending) return pending;
+
+        state.stage = 'cancelling';
+        state.message = '正在关闭已撤销的比赛服务器。';
+        const close = (async () => {
+            // Stop after the in-flight start has returned, so a late start cannot leak an instance.
+            await this.launches.get(matchId)?.catch(() => {});
+            await actions.stop(matchId);
+            if (isCurrent()) {
+                if (session.matchId !== matchId) session.formalServer = undefined;
+                else {
+                    state.stage = 'closed';
+                    state.message = '已关闭撤销的比赛服务器。';
+                }
+                changed();
+            }
+        })();
+        this.cancellations.set(matchId, close);
+        changed();
+        try {
+            await close;
+        } catch (error) {
+            if (isCurrent()) {
+                state.message = '关服未确认，系统将重试。';
+                changed();
+            }
+            throw error;
+        } finally {
+            this.cancellations.delete(matchId);
         }
     }
 
     observe(session: GameSession, instanceMatchId: unknown, mapName: unknown, changed: () => void): void {
         const state = session.formalServer;
-        if (!this.actions || !state || state.matchId !== session.matchId || state.matchId !== instanceMatchId
-            || typeof mapName !== 'string' || mapName.toLowerCase() !== state.mapName || state.stage === 'closed') return;
+        if (!this.actions || !state || state.stage === 'closed' || !this.acceptsHeartbeat(session, instanceMatchId, mapName)
+            || typeof mapName !== 'string' || mapName.toLowerCase() !== state.mapName) return;
 
-        if (state.stage === 'starting' || (state.stage === 'error' && session.phase === GamePhase.PreGameSetup)) {
+        if (state.stage === 'starting' || (state.stage === 'error' && this.canLaunch(session))) {
             state.stage = 'ready';
             delete state.message;
             changed();
@@ -100,9 +186,14 @@ export class FormalServerLifecycle {
     }
 
     poll(session: GameSession, changed: () => void): void {
+        this.openAutomatically(session, changed);
         const state = session.formalServer;
+        if (state?.stage === 'cancelling') {
+            if (!this.cancellations.has(state.matchId)) void this.retireEarlyServer(session, changed).catch(() => {});
+            return;
+        }
         if (!this.actions || !state || state.matchId !== session.matchId || state.stage === 'closed'
-            || this.busy.has(state.matchId)) return;
+            || this.busy.has(state.matchId) || this.launches.has(state.matchId)) return;
         if (state.stage === 'starting') {
             state.startRequestedAt ??= this.now();
             if (this.now() - state.startRequestedAt >= 45_000) {
@@ -113,13 +204,9 @@ export class FormalServerLifecycle {
             return;
         }
 
-        const runtime = session.matchRuntime;
-        if (runtime?.matchId !== state.matchId || runtime.stage !== 'completed' || session.phase !== GamePhase.Scoreboard
-            || runtime.lastEventSequence < 1 || (session.matchRuntimeLastEventSequence ?? 0) < runtime.lastEventSequence
-            || session.liveGameData?.formalTelemetryPending === true)
-            return;
-
-        if (session.liveGameData?.formalTelemetryIncomplete === true && settlesPersonalStats(session.matchOptions)) {
+        const runtime = this.settledRuntime(session, state.matchId);
+        if (!runtime) return;
+        if (this.missingStats(session)) {
             const message = '服务器检测到战斗事件缺失，请管理员核对战绩。';
             if (state.message !== message) {
                 state.stage = 'error';
@@ -130,11 +217,37 @@ export class FormalServerLifecycle {
         }
 
         this.busy.add(state.matchId);
-        void this.finalize(session, state, changed);
+        void this.finalize(session, state, runtime, changed);
+    }
+
+    private settledRuntime(session: GameSession, matchId: string) {
+        const runtime = session.matchRuntime;
+        if (runtime?.matchId !== matchId || runtime.stage !== 'completed' || session.phase !== GamePhase.Scoreboard
+            || runtime.lastEventSequence < 1 || (session.matchRuntimeLastEventSequence ?? 0) < runtime.lastEventSequence
+            || session.liveGameData?.formalTelemetryPending === true)
+            return undefined;
+        return runtime;
+    }
+
+    private missingStats(session: GameSession): boolean {
+        return session.liveGameData?.formalTelemetryIncomplete === true && settlesPersonalStats(session.matchOptions);
     }
 
     private readonly recorded = new Set<string>();
-    private async finalize(session: GameSession, state: FormalServerState, changed: () => void): Promise<void> {
+    private async finalize(session: GameSession, state: FormalServerState,
+        runtime: NonNullable<GameSession['matchRuntime']>, changed: () => void): Promise<void> {
+        const { matchId, revision, runtimeEpoch, lastEventSequence, scoreA, scoreB } = runtime;
+        let expectedStage: FormalServerStage = state.stage === 'stopping' ? 'stopping' : 'archiving';
+        const isCurrent = () => session.formalServer === state && state.matchId === matchId
+            && session.matchId === matchId && state.stage === expectedStage;
+        // Heartbeats replace snapshots; compare the settlement, not the snapshot reference.
+        const sameSettlement = () => {
+            const current = this.settledRuntime(session, matchId);
+            return isCurrent() && !!current && current.revision === revision && current.runtimeEpoch === runtimeEpoch
+                && current.scoreA === scoreA && current.scoreB === scoreB
+                && current.lastEventSequence === lastEventSequence && !this.missingStats(session);
+        };
+        let stopping = false;
         const actions = this.actions!;
         try {
             if (state.stage !== 'archiving' && state.stage !== 'stopping') {
@@ -144,57 +257,182 @@ export class FormalServerLifecycle {
             }
             // A delayed or missing GOTV file must not delay the scoreboard.
             const store = records();
-            if (store && !this.recorded.has(state.matchId)) {
-                this.recorded.add(state.matchId);
+            if (store && !this.recorded.has(matchId)) {
+                this.recorded.add(matchId);
                 const manifest = {...formalMatchResult(session, []), archivedAt:Date.now()};
                 void store.import(manifest).catch(()=>{
-                    this.recorded.delete(state.matchId);
-                    console.warn('战绩等待重新归档', state.matchId);
+                    this.recorded.delete(matchId);
+                    console.warn('战绩等待重新归档', matchId);
                 });
             }
-            if (!await actions.archive(session)) return;
-            this.recorded.delete(state.matchId);
-            state.stage = 'stopping';
+            const archived = await actions.archive(session, sameSettlement);
+            if (!sameSettlement()) {
+                this.recorded.delete(matchId);
+                return;
+            }
+            if (!archived) return;
+            this.recorded.delete(matchId);
+            state.stage = expectedStage = 'stopping';
             delete state.message;
             changed();
-            await actions.stop(state.matchId);
+            stopping = true;
+            await actions.stop(matchId);
+            if (!isCurrent()) return;
             state.stage = 'closed';
             changed();
         } catch (error) {
+            if (stopping ? !isCurrent() : !sameSettlement()) {
+                this.recorded.delete(matchId);
+                return;
+            }
             if (state.stage==='archiving') {
                 const store=records();
                 if(store) void store.import({...formalMatchResult(session,[]),archivedAt:Date.now(),recording:'failed'})
-                  .catch(()=>console.warn('录像失败状态等待同步',state.matchId));
+                  .catch(()=>console.warn('录像失败状态等待同步',matchId));
             }
-            console.warn('[草人杯] 正式局归档或关服失败:', error);
+            console.warn('[草台杯] 正式局归档或关服失败:', error);
             state.stage = 'error';
-            state.message = '归档或关服待处理，网页将自动重试。';
+            state.message = error instanceof ArchiveConflict ? error.message : '归档或关服待处理，网页将自动重试。';
             changed();
         } finally {
-            this.busy.delete(state.matchId);
+            this.busy.delete(matchId);
         }
     }
 }
 
 const run = promisify(execFile);
 
-const writeAtomic = async (file: string, content: string): Promise<void> => {
+const writeAtomic = async (file: string, content: string, isCurrent = () => true): Promise<boolean> => {
     const temporary = file + '.' + randomUUID() + '.tmp';
     const handle = await fs.open(temporary, 'wx', 0o600);
+    let published = false;
     try {
-        await handle.writeFile(content, 'utf8');
-        await handle.sync();
+        try {
+            await handle.writeFile(content, 'utf8');
+            await handle.sync();
+        } finally {
+            await handle.close();
+        }
+        if (!isCurrent()) return false;
+        await fs.rename(temporary, file);
+        published = true;
     } finally {
-        await handle.close();
+        // Retention deliberately skips folders with unknown files.
+        if (!published) await fs.rm(temporary, { force: true });
     }
-    await fs.rename(temporary, file);
     if (process.platform === 'linux') {
         const parent = await fs.open(path.dirname(file), 'r');
         try { await parent.sync(); } finally { await parent.close(); }
     }
+    return true;
 };
 
 const fileNamePattern = /^[\p{L}\p{N}_-]{1,176}\.dem$/u;
+
+class ArchiveConflict extends Error {
+    constructor() {
+        super('已有归档与本场结算不符或录像不完整，已保留原件。请检查归档目录，修复后将自动重试。');
+    }
+}
+
+async function demoStat(file: string) {
+    try {
+        const stat = await fs.lstat(file);
+        if (!stat.isFile() || stat.size < 32) return;
+        const handle = await fs.open(file, 'r');
+        try {
+            const header = Buffer.alloc(8);
+            await handle.read(header, 0, header.length, 0);
+            if (header.toString('ascii') === 'PBDEMS2\0') return stat;
+        } finally {
+            await handle.close();
+        }
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+}
+
+// On retry, the source may already be gone. Trust only an intact published
+// result for this match, never the mere presence of a manifest.
+async function publishedArchive(file: string, session: GameSession) {
+    let saved: FormalArchiveManifest;
+    try {
+        if (!(await fs.lstat(file)).isFile()) throw new ArchiveConflict();
+        saved = JSON.parse(await fs.readFile(file, 'utf8'));
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        if (error instanceof SyntaxError) throw new ArchiveConflict();
+        throw error;
+    }
+    const demos = archiveDemos(saved?.demos, session.matchId);
+    const expected = archiveDemos(session.liveGameData?.demoSegments, session.matchId);
+    if (!demos?.length || saved.matchId !== session.matchId || !Array.isArray(saved.players)
+        || !Number.isSafeInteger(saved.archivedAt) || saved.archivedAt <= 0
+        || saved.scoreA !== session.matchRuntime?.scoreA || saved.scoreB !== session.matchRuntime?.scoreB
+        || saved.mapName !== session.formalServer?.mapName || expected?.some(name => !demos.includes(name)))
+        throw new ArchiveConflict();
+    for (const name of demos) {
+        if (!await demoStat(path.join(path.dirname(file), name))) throw new ArchiveConflict();
+    }
+    return true;
+}
+
+export const createFormalArchiveWriter = (demoRoot: string, archiveRoot: string, now: () => number = Date.now) => {
+    const candidates = new Map<string, { fingerprint: string; observedAt: number }>();
+    const manifest = (matchId: string) => path.join(archiveRoot, matchId, 'match.json');
+    return async (session: GameSession, isCurrent: () => boolean = () => true): Promise<boolean> => {
+        const { matchId } = session;
+        if (!isFormalMatchId(matchId)) return false;
+        if (!isCurrent()) return false;
+        if (await publishedArchive(manifest(matchId), session)) {
+            candidates.delete(matchId);
+            return isCurrent();
+        }
+
+        const files = archiveDemos(session.liveGameData?.demoSegments, matchId);
+        if (!files?.length) return false;
+        const sourceStats: Array<{ size: number; mtimeMs: number }> = [];
+        for (const name of files) {
+            const stat = await demoStat(path.join(demoRoot, name));
+            if (!stat) return false;
+            sourceStats.push(stat);
+        }
+        if (!isCurrent()) return false;
+        const settlement = () => JSON.stringify(formalMatchResult(session, files));
+        const result = settlement();
+        const unchanged = () => isCurrent() && session.matchId === matchId && result === settlement()
+            && JSON.stringify(files) === JSON.stringify(archiveDemos(session.liveGameData?.demoSegments, matchId));
+        const fingerprint = JSON.stringify([result, files.map((name, index) =>
+            [name, sourceStats[index].size, sourceStats[index].mtimeMs])]);
+        const previous = candidates.get(matchId);
+        if (previous?.fingerprint !== fingerprint) {
+            candidates.set(matchId, { fingerprint, observedAt: now() });
+            return false;
+        }
+        if (now() - previous.observedAt < 1500) return false;
+
+        const directory = path.join(archiveRoot, matchId);
+        await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+        for (const [index, name] of files.entries()) {
+            const source = path.join(demoRoot, name);
+            const destination = path.join(directory, name);
+            await fs.copyFile(source, destination);
+            await fs.chmod(destination, 0o600);
+            const recording = await fs.open(destination, 'r+');
+            try { await recording.sync(); } finally { await recording.close(); }
+            const after = await fs.stat(source);
+            if (after.size !== sourceStats[index].size || after.mtimeMs !== sourceStats[index].mtimeMs) return false;
+        }
+        if (!unchanged()) return false;
+        const archivedAt = now();
+        const data = { ...JSON.parse(result), archivedAt, ...archiveRetentionDeadlines(archivedAt) };
+        if (!await writeAtomic(manifest(matchId), JSON.stringify(data), unchanged)) return false;
+        const store = records();
+        if (store) void store.import(data).catch(() => console.warn('战绩归档待补录', matchId));
+        candidates.delete(matchId);
+        return true;
+    };
+};
 
 const createActions = (): FormalServerActions | undefined => {
     const unitPrefix = process.env.CAOREN_FORMAL_UNIT_PREFIX?.trim();
@@ -205,9 +443,7 @@ const createActions = (): FormalServerActions | undefined => {
         || !launchRoot || !demoRoot || !archiveRoot
         || ![launchRoot, demoRoot, archiveRoot].every(dir => path.isAbsolute(dir))) return undefined;
 
-    const candidates = new Map<string, { fingerprint: string; observedAt: number }>();
     const unit = (matchId: string) => `${unitPrefix}@${matchId}.service`;
-    const manifest = (matchId: string) => path.join(archiveRoot, matchId, 'match.json');
 
     return {
         async start(matchId, mapName) {
@@ -217,72 +453,7 @@ const createActions = (): FormalServerActions | undefined => {
             await run('systemctl', ['start', unit(matchId)], { timeout: 30_000 });
         },
 
-        async archive(session) {
-            const { matchId } = session;
-            if (!isFormalMatchId(matchId)) return false;
-            try {
-                await fs.access(manifest(matchId));
-                return true;
-            } catch (error) {
-                if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-            }
-
-            const names: unknown = session.liveGameData?.demoSegments;
-            if (!Array.isArray(names) || names.length === 0 || !names.every((name): name is string =>
-                typeof name === 'string' && fileNamePattern.test(name) && name.includes('_' + matchId + '_'))) return false;
-            const files = Array.from(new Set(names));
-
-            const sourceStats: Array<{ size: number; mtimeMs: number }> = [];
-            for (const name of files) {
-                try {
-                    const stat = await fs.lstat(path.join(demoRoot, name));
-                    if (!stat.isFile() || stat.size < 32) return false;
-                    const handle = await fs.open(path.join(demoRoot, name), 'r');
-                    try {
-                        const header = Buffer.alloc(8);
-                        await handle.read(header, 0, header.length, 0);
-                        if (header.toString('ascii') !== 'PBDEMS2\0') return false;
-                    } finally {
-                        await handle.close();
-                    }
-                    sourceStats.push(stat);
-                } catch (error) {
-                    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-                    throw error;
-                }
-            }
-            const settlement = () => JSON.stringify(formalMatchResult(session, files));
-            const result = settlement();
-            const fingerprint = JSON.stringify([result, files.map((name, index) =>
-                [name, sourceStats[index].size, sourceStats[index].mtimeMs])]);
-            const previous = candidates.get(matchId);
-            if (previous?.fingerprint !== fingerprint) {
-                candidates.set(matchId, { fingerprint, observedAt: Date.now() });
-                return false;
-            }
-            if (Date.now() - previous.observedAt < 1500) return false;
-
-            const directory = path.join(archiveRoot, matchId);
-            await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-            for (const [index, name] of files.entries()) {
-                const source = path.join(demoRoot, name);
-                const destination = path.join(directory, name);
-                await fs.copyFile(source, destination);
-                await fs.chmod(destination, 0o600);
-                const recording = await fs.open(destination, 'r');
-                try { await recording.sync(); } finally { await recording.close(); }
-                const after = await fs.stat(source);
-                if (after.size !== sourceStats[index].size || after.mtimeMs !== sourceStats[index].mtimeMs) return false;
-            }
-            if (result !== settlement()) return false;
-            const archivedAt = Date.now();
-            const data = { ...JSON.parse(result), archivedAt, ...archiveRetentionDeadlines(archivedAt) };
-            await writeAtomic(manifest(matchId), JSON.stringify(data));
-            const store = records();
-            if (store) void store.import(data).catch(() => console.warn('战绩归档待补录', matchId));
-            candidates.delete(matchId);
-            return true;
-        },
+        archive: createFormalArchiveWriter(demoRoot, archiveRoot),
 
         async stop(matchId) {
             if (!isFormalMatchId(matchId)) throw new Error('Invalid formal match ID');
@@ -290,6 +461,22 @@ const createActions = (): FormalServerActions | undefined => {
         },
     };
 };
+
+function abilityRosterRules(session: GameSession): Record<string, string> {
+    if (!isAbilityFormalRoom(session) || session.phase !== GamePhase.Scoreboard || !session.abilityAssignments?.length)
+        return {};
+    const roles = new Map(getAbilityCatalog().map(role => [role.id, role.name]));
+    const rules: Record<string, string> = {};
+    for (const team of ['A', 'B'] as const) {
+        const roster = session.abilityAssignments.flatMap(seat => {
+            const player = session.players[seat.playerId];
+            const role = roles.get(seat.abilityId);
+            return seat.team === team && player?.rosterTeam === team && role ? [player.name + ' · ' + role] : [];
+        });
+        if (roster.length) rules[team + ' 队开局职业'] = roster.join('、');
+    }
+    return rules;
+}
 
 export function formalMatchResult(session: GameSession, demos: string[]) {
     const personalStatsEnabled = settlesPersonalStats(session.matchOptions);
@@ -301,7 +488,7 @@ export function formalMatchResult(session: GameSession, demos: string[]) {
         personalStatsEnabled, demos,
         ...(records() && {
             recording: demos.length ? 'ready' : session.liveGameData?.demoSegments?.length ? 'processing' : 'none',
-            rules: { ...session.matchOptions.gameModeCvarOverrides, ...(session.matchOptions.gameModeWarmupSeconds != null &&
+            rules: { ...session.matchOptions.gameModeCvarOverrides, ...abilityRosterRules(session), ...(session.matchOptions.gameModeWarmupSeconds != null &&
               { '热身秒数':String(session.matchOptions.gameModeWarmupSeconds) }) },
         }),
         players: Object.values(session.players)
@@ -371,7 +558,7 @@ export const readFormalArchive = async (matchId: unknown, steamIds: string | rea
         };
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
-            console.warn('[草人杯] 读取比赛归档失败:', error);
+            console.warn('[草台杯] 读取比赛归档失败:', error);
         return undefined;
     }
 };
@@ -479,9 +666,13 @@ async function pruneExpiredArchiveRoot(root: string, tier: ArchiveTier, now: num
 
         // Expiring a demo must never remove the last structured result.
         const store = records();
-        if (store && !(await store.get(matchId))?.formal) {
-            try { await store.import(record); }
-            catch { continue; }
+        if (store) {
+            try {
+                if (!(await store.get(matchId))?.formal) await store.import(record);
+            } catch {
+                // Keep this match's originals if its result cannot be read or saved.
+                continue;
+            }
         }
         for (const name of demos) {
             for (const storage of new Set([directory, sourceRoot].filter((storage): storage is string => !!storage))) {

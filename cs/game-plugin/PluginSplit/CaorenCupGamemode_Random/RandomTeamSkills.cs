@@ -34,7 +34,7 @@ public sealed partial class RandomMatch
                 UpdateActiveSlot(player, key, 0);
         }
         foreach (var (key, skill) in _teamCasters)
-            if (key.Team == player.Team && skill.Buyer == player.Id)
+            if (key.Team == player.Team && (skill.Buyer == player.Id || skill.Caster == player.Id))
                 UpdateActiveSlot(player, key.Key, 1);
     }
 
@@ -71,7 +71,6 @@ public sealed partial class RandomMatch
 
             if (skill.Caster != skill.Buyer) UpdateActiveSlot(source, key, 0);
             source.Revision = ++_revision;
-            skill.Caster = "";
             foreach (var id in survivors)
             {
                 if (id == fallen || !_players.TryGetValue(id, out var next) || next.Team != source.Team ||
@@ -81,6 +80,10 @@ public sealed partial class RandomMatch
                 next.Revision = ++_revision;
                 return id;
             }
+            // No handoff: the buyer may respawn. Activation still requires a live pawn.
+            skill.Caster = skill.Buyer;
+            if (fallen != skill.Buyer && _players.TryGetValue(skill.Buyer, out var buyer) && buyer.Team == source.Team)
+                buyer.Revision = ++_revision;
             return null;
         }
     }

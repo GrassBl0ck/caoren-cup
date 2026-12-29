@@ -9,8 +9,8 @@ namespace CaorenCup.Gamemodes.Chaos;
 
 public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider, ICaorenCupGameModeOptionsProvider, IWarmupParticipant
 {
-    public override string ModuleName => "CaorenCup 规则轮盘";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup 规则轮盘";
+    public override string ModuleVersion => "2.10.0";
     public GameModeDescriptor Descriptor => Mode;
     private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaorenCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),
@@ -114,7 +114,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         {
             using var frame = new FrameSample("spawn");
             BeginRound();
-            if (_live)
+            if (_live && _rotation.TryOpenShop())
             {
                 // RoundStart is after the engine payout and before shopping.
                 // A carnival respawn or recall must not refill the wallet.
@@ -138,6 +138,7 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         RegisterEventHandler<EventRoundFreezeEnd>((_, _) =>
         {
             using var frame = new FrameSample("unfreeze");
+            if (!_live || !_rotation.TryStartPlay()) return HookResult.Continue;
             if (_announceAfterTick.HasValue) Announce(freezeEnded: true);
             if (_reveal.Waiting)
                 _reveal.FinishWithoutHud();
@@ -157,21 +158,19 @@ public sealed partial class ChaosPlugin : BasePlugin, ICaorenCupGameModeProvider
         });
         RegisterEventHandler<EventRoundEnd>((e,_) => {
             using var frame = new FrameSample("end");
+            if (!_live || !_rotation.Open) return HookResult.Continue;
             EndShop();
             _announceAfterTick = null;
             _reveal.EndFreeze();
-            if (_live)
-            {
-                _inventory.Loans.BeginSettlement();
-                bool finished = Settled;
-                if (CompletedRounds.Counts(e.Winner, e.Reason, finished)) FinishModules(e.Winner);
-                try { CloseModules(); EndFestival(); }
-                catch (Exception error) { AbortGroup(error); }
-                ClearCombatEvents();
-                _journal.End();
-                _rotation.RoundEnded();
-                if (CompletedRounds.Counts(e.Winner,e.Reason,finished)) _rounds.Scored();
-            }
+            _rotation.RoundEnded();
+            _inventory.Loans.BeginSettlement();
+            bool scored = CompletedRounds.Counts(e.Winner, e.Reason, Settled);
+            if (scored) FinishModules(e.Winner);
+            try { CloseModules(); EndFestival(); }
+            catch (Exception error) { AbortGroup(error); }
+            ClearCombatEvents();
+            _journal.End();
+            if (scored) _rounds.Scored();
             EndVisuals();
             _clockRunning=false; _inventory.EndRound(); return HookResult.Continue;
         });
@@ -539,21 +538,38 @@ public sealed class ChaosRotation
     public int LastRound { get; private set; }
     private int _block=-1;
     private int _first;
-    private bool _ended;
-    public void RoundEnded() => _ended = true;
+    private enum Phase { Closed, Prepared, Shopping, Playing }
+    private Phase _phase;
+    internal bool Open => _phase != Phase.Closed;
+
+    internal bool TryOpenShop()
+    {
+        if (_phase != Phase.Prepared) return false;
+        _phase = Phase.Shopping;
+        return true;
+    }
+
+    internal bool TryStartPlay()
+    {
+        if (_phase != Phase.Shopping) return false;
+        _phase = Phase.Playing;
+        return true;
+    }
+
+    public void RoundEnded() => _phase = Phase.Closed;
     public bool NewRound(int number,int interval,out bool replace)
     {
         replace=false;
         if (number<1 || interval<1) return false;
         // After a real, unscored round_end, restart the retained group's clocks once.
         // A duplicate prestart/start without an intervening end is still a no-op.
-        if (number==LastRound && !_ended) return false;
-        _ended=false;
+        if (number == LastRound && Open) return false;
+        _phase = Phase.Prepared;
         if (number==LastRound) return true;
         if(LastRound==0 || number<_first) _first=number;
         int next=(number-_first)/interval;
         replace=next!=_block || number<LastRound;
         _block=next; LastRound=number; return true;
     }
-    public void Reset() { _block=-1; LastRound=0; _ended=false; }
+    public void Reset() { _block=-1; LastRound=0; _phase = Phase.Closed; }
 }

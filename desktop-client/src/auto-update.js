@@ -41,7 +41,17 @@ async function fetchUpdate(manifest, { origin, publicKey }, directory, progress,
   }
   await fs.mkdir(directory, { recursive: true });
   const target = path.join(directory, 'update-' + crypto.randomUUID() + '.exe');
-  await fs.writeFile(target, payload, { flag: 'wx', mode: 0o700 });
+  const file = await fs.open(target, 'wx', 0o700);
+  try {
+    try {
+      await fs.writeFile(file, payload);
+    } finally {
+      await file.close();
+    }
+  } catch (error) {
+    await fs.unlink(target).catch(() => {});
+    throw error;
+  }
   return target;
 }
 

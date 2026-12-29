@@ -10,8 +10,9 @@ ws.on('disconnect', (reason) => {
     if (!myPlayerId) return;
     resetToLogin('页面连接已断开，请重新登录后再继续操作。', '连接已断开');
 });
-document.addEventListener('caoren:terminate-confirmed', () => {
-    ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'TERMINATE_GAME' });
+document.addEventListener('caoren:terminate-confirmed', event => {
+    if (window._currentPlayer?.role !== 'Admin') return;
+    emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'TERMINATE_GAME' }, event.detail?.confirmContext || null);
 });
         let myPlayerId = null;
         let countdownInterval = null;
@@ -124,7 +125,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         window.switchAdminTab = switchAdminTab;
 
         function showLobbyNotice(message, tone = 'info') {
-            const notice = document.getElementById('lobby-notification-display');
+            const editor = document.getElementById('template-modal');
+            const editorNotice = editor?.style.display === 'block' && document.getElementById('template-notification-display');
+            const notice = editorNotice || document.getElementById('lobby-notification-display');
             if (!notice || !message) return false;
             const styles = {
                 info: 'background:#fff8e1;border:1px solid #fbc02d;color:#e65100;',
@@ -225,7 +228,15 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 case 'Roll': return isDuel ? 'PreGameSetup' : 'PlayerDraft';
                 case 'PlayerDraft': return isDuel ? 'PreGameSetup' : 'MapBan';
                 case 'MapBan': return isDuel ? 'PreGameSetup' : 'SidePick';
-                case 'SidePick': return 'PreGameSetup';
+                case 'SidePick':
+                    if (isDuel || !state.matchOptions?.abilityModeEnabled) return 'PreGameSetup';
+                    return state.matchOptions.abilityBanCountPerTeam > 0 ? 'AbilityBan' : 'AbilityDraft';
+                case 'AbilityBan':
+                    return state.abilityBanState?.resolvedAbilityIds ? 'AbilityDraft' : null;
+                case 'AbilityDraft': {
+                    const draft = state.abilityDraftState;
+                    return draft && !draft.failure && draft.currentBatchIndex === draft.batches.length ? 'PreGameSetup' : null;
+                }
                 case 'PreGameSetup': return 'LiveGame';
                 case 'LiveGame':
                 case 'MidGameQA':
@@ -271,6 +282,8 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         function renderFlowUndoSafetyBar(state, currentPlayer) {
+            const terminate = document.getElementById('terminate-game-btn');
+            if (terminate) terminate.dataset.confirmContext = state.playerTurn || '';
             const advanceButton = document.getElementById('advance-phase-btn');
             if (advanceButton && currentPlayer?.role === 'Admin') {
                 const action = phaseAction(state);
@@ -445,6 +458,8 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 return { reason: usesFormalFlow(state) ? '等待比赛配置' : '等待热身结束' };
             }
             if (!next) return { reason: '等待本阶段结束' };
+            if (phase === 'SidePick' && state.sideVote) return { label: '结束投票，进入' + phaseDisplayName(next) };
+            if (phase === 'MapBan' && state.mapVote) return { label: '跳过投票，随机选图' };
             return { label: phase === 'Scoreboard' ? '开启新一轮' : '推进到：' + phaseDisplayName(next) };
         }
 
@@ -507,7 +522,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (state.formalServerAvailable) {
                 const host = state.formalServer;
                 if (!host || host.stage === 'error') {
-                    if (isAdmin && state.phase === 'PreGameSetup' && (!host || !runtime))
+                    if (isAdmin && state.formalServerCanOpen && (!host || !runtime))
                         html += '<button class="primary-btn" onclick="openFormalServer()">开服候场</button>';
                 }
                 if (host && host.stage !== 'ready')
@@ -614,8 +629,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             return !!liveSide && !!expectedSide && liveSide !== expectedSide;
         }
 
-        function renderLobbyAnnouncement(announcement) {
+        function renderLobbyAnnouncement(announcement, expectedDraft = announcementBaseline) {
             const normalized = announcement || {};
+            if ((window._lobbyAnnouncement?.updatedAt || 0) > (normalized.updatedAt || 0)) return false;
             window._lobbyAnnouncement = normalized;
 
             const publicPanel = document.getElementById('lobby-announcement-public');
@@ -632,22 +648,43 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             const editor = document.getElementById('lobby-announcement-editor');
             const status = document.getElementById('lobby-announcement-admin-status');
 
+            if (JSON.stringify(announcementDraft()) !== expectedDraft) {
+                if (status) status.textContent = '公告有更新，已保留未保存的修改。刷新公告可查看已发布版本。';
+                return false;
+            }
             if (enabledInput) enabledInput.checked = normalized.enabled === true;
             if (titleInput) titleInput.value = normalized.title || '大厅公告';
-            if (editor && document.activeElement !== editor) editor.innerHTML = normalized.html || '';
+            if (editor && editor.innerHTML !== (normalized.html || '')) editor.innerHTML = normalized.html || '';
+            announcementBaseline = JSON.stringify(announcementDraft());
             if (status) {
                 const updated = normalized.updatedAt ? new Date(normalized.updatedAt).toLocaleString('zh-CN', { hour12: false }) : '未保存';
                 status.textContent = `当前状态：${normalized.enabled ? '展示中' : '已隐藏'}；最后保存：${updated}`;
             }
+            return true;
         }
 
+        function announcementDraft() {
+            return {
+                enabled: !!document.getElementById('lobby-announcement-enabled')?.checked,
+                title: document.getElementById('lobby-announcement-title-input')?.value || '大厅公告',
+                html: document.getElementById('lobby-announcement-editor')?.innerHTML || ''
+            };
+        }
+
+        let announcementBaseline = JSON.stringify(announcementDraft());
+        let savingAnnouncement = false;
+
         async function refreshLobbyAnnouncement() {
+            const draft = JSON.stringify(announcementDraft());
+            if (draft !== announcementBaseline && !await caorenConfirm('刷新会替换还没保存的公告内容。确认刷新？')) return;
+            const previous = window._lobbyAnnouncement;
             try {
                 const res = await fetch('/api/lobby-announcement', { headers: { Accept: 'application/json' } });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error || '读取大厅公告失败');
-                renderLobbyAnnouncement(data.announcement);
+                renderLobbyAnnouncement(data.announcement, draft);
             } catch (err) {
+                if (previous !== window._lobbyAnnouncement) return;
                 const status = document.getElementById('lobby-announcement-admin-status');
                 if (status) status.textContent = err.message || '读取大厅公告失败';
             }
@@ -682,12 +719,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         async function saveLobbyAnnouncement() {
-
-            const announcement = {
-                enabled: !!document.getElementById('lobby-announcement-enabled')?.checked,
-                title: document.getElementById('lobby-announcement-title-input')?.value || '大厅公告',
-                html: document.getElementById('lobby-announcement-editor')?.innerHTML || ''
-            };
+            if (savingAnnouncement) return;
+            savingAnnouncement = true;
+            const announcement = announcementDraft();
 
             const status = document.getElementById('lobby-announcement-admin-status');
             if (status) status.textContent = '正在保存大厅公告……';
@@ -696,12 +730,14 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 const res = await postMatchAdmin('/api/admin/lobby-announcement', { announcement });
                 const data = await res.json();
                 if (!res.ok || !data.success) throw new Error(data.error || '保存大厅公告失败');
-                renderLobbyAnnouncement(data.announcement);
+                if (!renderLobbyAnnouncement(data.announcement, JSON.stringify(announcement))) return;
                 if (status) status.textContent = '大厅公告已保存。';
                 showLobbyNotice('大厅公告已保存。', 'success');
             } catch (err) {
                 if (status) status.textContent = err.message || '保存大厅公告失败';
                 showLobbyNotice(err.message || '保存大厅公告失败', 'error');
+            } finally {
+                savingAnnouncement = false;
             }
         }
 
@@ -795,7 +831,8 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (status === 'failed') {
                 html += '<p style="margin:8px 0;color:#b91c1c;">失败原因：' + htmlEscape(sync.errorMessage || sync.errorCode || '娱乐插件拒绝了整份配置。') + '</p>';
             } else if (status !== 'confirmed' && status !== 'disabled') {
-                html += '<p style="margin:8px 0;color:#64748b;">只有收到当前比赛、当前修订号和当前内容摘要的最终成功确认后，才允许以异能模式开赛。</p>';
+                html += '<p style="margin:8px 0;color:#64748b;">' + htmlEscape(sync.errorMessage
+                    || '只有收到当前比赛、当前修订号和当前内容摘要的最终成功确认后，才允许以异能模式开赛。') + '</p>';
             }
             if (isAdmin && status !== 'disabled' && status !== 'confirmed') {
                 html += '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">';
@@ -864,7 +901,8 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 draftSecondsInput.value = Number.isSafeInteger(options.abilityDraftBatchSeconds) ? options.abilityDraftBatchSeconds : 30;
                 draftSecondsInput.disabled = !canEdit;
             }
-            if (safeLimitText) safeLimitText.textContent = `当前 ${participantCount} 名参赛玩家，按最不利平衡分队计算：每队当前最多可 Ban ${safeLimit} 个。人数变化后会自动更新。`;
+            if (safeLimitText) safeLimitText.textContent = state?.abilityRolePoolError
+                || `当前 ${participantCount} 名参赛玩家，按最不利平衡分队计算：每队当前最多可 Ban ${safeLimit} 个。人数变化后会自动更新。`;
         }
 
         function syncMatchOptionsPanel(state, isAdmin) {
@@ -1236,9 +1274,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (state.taskTemplate) window._currentTaskTemplate = state.taskTemplate;
             window._allPlayers = state.players;
 
-            const phaseTimerEndAt = state.phase === 'AbilityBan'
-                ? state.abilityBanState?.timeoutAt
-                : (state.phase === 'AbilityDraft' ? state.abilityDraftState?.timeoutAt : state.timerEndAt);
+            const phaseTimerEndAt = state.timerEndAt;
             if (phaseTimerEndAt !== currentTimerEndAt) {
                 if (countdownInterval) clearInterval(countdownInterval);
                 currentTimerEndAt = phaseTimerEndAt;
@@ -1410,9 +1446,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 if (isAdmin) {
                     extraDiv.innerHTML += '<hr><div style="background:#fff3e0; padding:10px; border:1px solid #ffcc80;"><b>管理员强制干预：</b><br>' +
                         '<button onclick="rerandomCaptain(\'A\')">重抽 A队</button> <button onclick="rerandomCaptain(\'B\')">重抽 B队</button><br><br>' +
-                        '手动指派 A队: <select id="capA-select">' + Object.values(state.players).filter(p => p.playerId !== state.captains.B && p.role !== 'Admin').map(p => '<option value="' + htmlEscape(p.playerId) + '">' + htmlEscape(p.name) + '</option>').join('') + '</select> ' +
+                        '手动指派 A队: <select id="capA-select">' + Object.values(state.players).filter(p => p.playerId !== state.captains.B && p.role === 'Player').map(p => '<option value="' + htmlEscape(p.playerId) + '"' + (p.playerId === state.captains.A ? ' selected' : '') + '>' + htmlEscape(p.name) + '</option>').join('') + '</select> ' +
                         '<button onclick="setCaptain(\'A\')">确认</button><br>' +
-                        '手动指派 B队: <select id="capB-select">' + Object.values(state.players).filter(p => p.playerId !== state.captains.A && p.role !== 'Admin').map(p => '<option value="' + htmlEscape(p.playerId) + '">' + htmlEscape(p.name) + '</option>').join('') + '</select> ' +
+                        '手动指派 B队: <select id="capB-select">' + Object.values(state.players).filter(p => p.playerId !== state.captains.A && p.role === 'Player').map(p => '<option value="' + htmlEscape(p.playerId) + '"' + (p.playerId === state.captains.B ? ' selected' : '') + '>' + htmlEscape(p.name) + '</option>').join('') + '</select> ' +
                         '<button onclick="setCaptain(\'B\')">确认</button></div>';
                 }
             }
@@ -1502,7 +1538,13 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 extraDiv.innerHTML = html;
             }
 
-            if (state.phase === 'MapBan') {
+            const showCompletedVote = result => {
+                const hint = isAdmin ? '可继续推进或再回退一步。' : '等待主持人继续。';
+                extraDiv.innerHTML = '<div class="soft-block"><b>' + htmlEscape(result) + '</b><p>' + hint + '</p></div>';
+            };
+            if (state.phase === 'MapBan' && !state.mapVote && state.selectedMap) {
+                showCompletedVote('地图已确定：' + state.selectedMap);
+            } else if (state.phase === 'MapBan') {
                 const available = state.mapPool.filter(m => !state.bannedMaps.includes(m));
                 const currTeam = state.mapVote?.team;
                 const myTeam = currentPlayer?.rosterTeam;
@@ -1560,7 +1602,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 extraDiv.innerHTML = html;
             }
 
-            if (state.phase === 'SidePick') {
+            if (state.phase === 'SidePick' && !state.sideVote && state.selectedSide) {
+                showCompletedVote('选边已完成：A 队 ' + state.selectedSide + '，B 队 ' + (state.selectedSide === 'T' ? 'CT' : 'T'));
+            } else if (state.phase === 'SidePick') {
                 const sideVote = state.sideVote || {};
                 const voteTeam = sideVote.team || state.sidePickTeam || 'A';
                 const myTeam = currentPlayer?.rosterTeam;
@@ -1622,26 +1666,39 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 extraDiv.innerHTML = html;
             }
 
-            if (state.phase === 'AbilityBan') {
+            const earlyServer = state.formalServerEarlyConnection ? state.formalServer : null;
+            const earlyServerStatus = !state.formalServerEarlyConnection ? '' :
+                '<div class="soft-block"><p>' + htmlEscape(earlyServer?.stage === 'ready' ? '本场服务器已就绪，可从候场房间进入 CS2。'
+                    : earlyServer?.message || '等待比赛服就绪；现在可以继续禁选。') + '</p>'
+                + (isAdmin && state.formalServerCanOpen ? '<button type="button" onclick="openFormalServer()">重试开服</button>' : '') + '</div>';
+            if (state.phase === 'AbilityBan' && state.abilityBanState?.resolvedAbilityIds) {
+                const banned = state.abilityBanState.resolvedAbilityIds;
+                const names = (state.abilityCatalog || []).filter(item => banned.includes(item.id)).map(item => item.name);
+                showCompletedVote('异能禁用已完成：' + (names.join('、') || '无'));
+                extraDiv.innerHTML += earlyServerStatus;
+            } else if (state.phase === 'AbilityBan') {
                 const abilityUi = window.CaorenAbilityBpUi;
-                extraDiv.innerHTML = abilityUi?.renderAbilityBan({
+                extraDiv.innerHTML = (abilityUi?.renderAbilityBan({
                     catalog: state.abilityCatalog,
                     banState: state.abilityBanState,
                     players: state.players,
                     currentPlayerId: myPlayerId,
                     now: syncedNow(),
-                }) || '<div class="soft-block">异能禁用界面加载失败，请刷新页面。</div>';
+                }) || '<div class="soft-block">异能禁用界面加载失败，请刷新页面。</div>') + earlyServerStatus;
             }
 
-            if (state.phase === 'AbilityDraft') {
+            if (state.phase === 'AbilityDraft' && nextPhaseForState(state)) {
+                showCompletedVote('异能选角已完成，已保留本场阵容。');
+                extraDiv.innerHTML += earlyServerStatus;
+            } else if (state.phase === 'AbilityDraft') {
                 const abilityUi = window.CaorenAbilityBpUi;
-                extraDiv.innerHTML = abilityUi?.renderAbilityDraft({
+                extraDiv.innerHTML = (abilityUi?.renderAbilityDraft({
                     catalog: state.abilityCatalog,
                     draftState: state.abilityDraftState,
                     players: state.players,
                     currentPlayerId: myPlayerId,
                     now: syncedNow(),
-                }) || '<div class="soft-block">异能选角界面加载失败，请刷新页面。</div>';
+                }) || '<div class="soft-block">异能选角界面加载失败，请刷新页面。</div>') + earlyServerStatus;
             }
 
             if (state.phase === 'PreGameSetup' && state.gameModeRuntime?.modeId === 'infection') {
@@ -3019,6 +3076,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
 
         // ===== 全局交互函数 =====
         async function advancePhase() {
+            const turn = window._currentGameState?.playerTurn;
             if (window._currentGamePhase === 'Lobby') {
                 const matchId = window._currentGameState.matchId;
                 if (!await flushMatchOptions() || window._currentGamePhase !== 'Lobby' ||
@@ -3049,7 +3107,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                     if (!ok) return;
                 }
             }
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ADVANCE_PHASE' });
+            if (turn !== window._currentGameState?.playerTurn)
+                return showLobbyNotice('当前比赛或阵容已变化，请重新确认。', 'error');
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'ADVANCE_PHASE' });
         }
         async function undoFlowAction() {
             const state = window._currentGameState;
@@ -3083,9 +3143,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             });
         }
         async function terminateGame() {
-            const text = await caorenPrompt('危险操作：这会强制终止本局、踢出所有玩家、清空房间。所有人必须重新进入。请输入 TERMINATE 确认：');
-            if (text !== 'TERMINATE') return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'TERMINATE_GAME' });
+            document.getElementById('terminate-game-btn')?.click();
         }
         async function adminMatchRuntimeAction(action, payload = {}) {
             if (window._currentPlayer?.role !== 'Admin') return showLobbyNotice('只有管理员可以控制比赛运行时。', 'error');
@@ -3147,13 +3205,14 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
         function retryAbilitySync() {
             if (window._currentPlayer?.role !== 'Admin') return showLobbyNotice('只有管理员可以重试异能同步。', 'error');
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ABILITY_SYNC_RETRY' });
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'ABILITY_SYNC_RETRY' });
         }
         async function disableAbilityModeForMatch() {
             if (window._currentPlayer?.role !== 'Admin') return showLobbyNotice('只有管理员可以关闭本局异能模式。', 'error');
+            const turn = window._currentGameState?.playerTurn;
             const ok = await caorenConfirm('关闭后本局将按普通比赛继续，迟到的异能同步 ACK 也不会重新打开异能模式。确认继续吗？');
             if (!ok) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ABILITY_MODE_DISABLE_FOR_MATCH' });
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'ABILITY_MODE_DISABLE_FOR_MATCH' }, turn);
         }
         Object.assign(window, {
             advancePhase,
@@ -3165,36 +3224,57 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             adminMatchRestore,
             saveAbilityModeConfig,
         });
-        function emitTurnAction(event, payload) {
+        function emitTurnAction(event, payload, expectedTurn = window._currentGameState?.playerTurn) {
             const turn = window._currentGameState?.playerTurn;
-            if (!ws.connected || !turn) return showLobbyNotice('正在同步比赛状态，请稍后重试。');
+            if (!ws.connected || !turn) {
+                showLobbyNotice('正在同步比赛状态，请稍后重试。');
+                return false;
+            }
+            if (expectedTurn !== turn) {
+                showLobbyNotice('当前比赛或阵容已变化，请重新确认。', 'error');
+                return false;
+            }
             ws.emit(event, { ...payload, playerTurn: turn });
+            return true;
         }
         function doRoll() { emitTurnAction('ROLL', { playerId: myPlayerId, value: Math.floor(Math.random() * 100) + 1 }); }
         function pick(pickedId) { emitTurnAction('DRAFT_PICK', { playerId: myPlayerId, pickedId }); }
-        function rerandomCaptain(team) { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'RERANDOM_CAPTAIN', payload: { team } }); }
-        function setCaptain(team) { const select = document.getElementById('cap' + team + '-select'); if (select && select.value) ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'SET_CAPTAIN', payload: { team, playerId: select.value } }); }
-        function adminAssignTeam(playerId, team) { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ASSIGN_ROSTER_TEAM', payload: { playerId, team } }); }
-        function adminUnassignTeam(playerId) { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'UNASSIGN_ROSTER_TEAM', payload: { playerId } }); }
-        function adminStartCaptainDraft() { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'START_CAPTAIN_DRAFT' }); }
-        async function kickPlayer(playerId, name) { if (await caorenConfirm('玩家“' + name + '”会被移出当前房间。', { title: '确认踢出玩家', tone: 'danger', confirmText: '踢出玩家' })) ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'KICK_PLAYER', payload: { playerId } }); }
+        function rerandomCaptain(team) { emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'RERANDOM_CAPTAIN', payload: { team } }); }
+        function setCaptain(team) { const select = document.getElementById('cap' + team + '-select'); if (select && select.value) emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'SET_CAPTAIN', payload: { team, playerId: select.value } }); }
+        function adminAssignTeam(playerId, team) { emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'ASSIGN_ROSTER_TEAM', payload: { playerId, team } }); }
+        function adminUnassignTeam(playerId) { emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'UNASSIGN_ROSTER_TEAM', payload: { playerId } }); }
+        function adminStartCaptainDraft() { emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'START_CAPTAIN_DRAFT' }); }
+        async function kickPlayer(playerId, name) {
+            const turn = window._currentGameState?.playerTurn;
+            const confirmed = await caorenConfirm('玩家“' + name + '”会被移出当前房间。', {
+                title: '确认踢出玩家', tone: 'danger', confirmText: '踢出玩家',
+            });
+            if (confirmed) emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'KICK_PLAYER', payload: { playerId } }, turn);
+        }
         function voteMap(map) { emitTurnAction('VOTE', { playerId: myPlayerId, map }); }
-        function adminBanMap(map) { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'ADMIN_BAN_MAP', payload: { map } }); }
+        function adminBanMap(map) { emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'ADMIN_BAN_MAP', payload: { map } }); }
         function selectSide(side) { emitTurnAction('SIDE_PICK', { playerId: myPlayerId, side }); }
         function toggleAbilityBanChoice(abilityId) {
             const state = window._currentGameState;
             const banState = state?.abilityBanState;
             const valid = (state?.abilityCatalog || []).some(ability => ability.id === abilityId);
             if (!banState || !valid || banState.confirmedPlayerIds?.includes(myPlayerId)) return;
-            const selectedAbilityIds = [...(banState.selections?.[myPlayerId] || [])];
+            const expectedSelection = banState.selections?.[myPlayerId] || [];
+            const selectedAbilityIds = [...expectedSelection];
             const index = selectedAbilityIds.indexOf(abilityId);
             if (index >= 0) selectedAbilityIds.splice(index, 1);
             else if (selectedAbilityIds.length < Number(banState.banCountPerTeam || 0)) selectedAbilityIds.push(abilityId);
-            emitTurnAction('ABILITY_BAN_UPDATE', { playerId: myPlayerId, selectedAbilityIds });
+            emitTurnAction('ABILITY_BAN_UPDATE', { playerId: myPlayerId, selectedAbilityIds, expectedSelection });
         }
-        function confirmAbilityBanChoice() { emitTurnAction('ABILITY_BAN_CONFIRM', { playerId: myPlayerId }); }
+        function confirmAbilityBanChoice() {
+            const expectedSelection = window._currentGameState?.abilityBanState?.selections?.[myPlayerId] || [];
+            emitTurnAction('ABILITY_BAN_CONFIRM', { playerId: myPlayerId, expectedSelection });
+        }
         function chooseAbilityDraft(abilityId) { emitTurnAction('ABILITY_PICK_UPDATE', { playerId: myPlayerId, abilityId }); }
-        function confirmAbilityDraftChoice() { emitTurnAction('ABILITY_PICK_CONFIRM', { playerId: myPlayerId }); }
+        function confirmAbilityDraftChoice() {
+            const pick = window._currentGameState?.abilityDraftState?.choices?.[myPlayerId];
+            emitTurnAction('ABILITY_PICK_CONFIRM', { playerId: myPlayerId, expectedSelection: pick ? [pick] : [] });
+        }
         async function submitRoomBinding(event) {
             event.preventDefault();
             const form = event.currentTarget;
@@ -3209,7 +3289,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 });
                 const result = await response.json();
                 if (!response.ok || !result.success) {
-                    const error = result.error === 'steam_identity_in_use' ? '这个 Steam 已绑定其他草人杯账号。'
+                    const error = result.error === 'steam_identity_in_use' ? '这个 Steam 已绑定其他草台杯账号。'
                         : result.error === 'rate_limited' ? '尝试次数过多，请稍后再试。'
                         : '绑定未成功，请检查绑定码或重新获取。';
                     showLobbyNotice(error, 'error');
@@ -3233,7 +3313,11 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         function readyForMatch() { ws.emit('MATCH_RUNTIME_PLAYER_READY', { playerId: myPlayerId }); }
 
         function readyPlayer() { ws.emit('PLAYER_READY', { playerId: myPlayerId }); document.getElementById('rules-modal').style.display = 'none'; }
-        function ackUndercoverTask() { ws.emit('UNDERCOVER_TASK_ACK', { playerId: myPlayerId }); document.getElementById('rules-modal').style.display = 'none'; }
+        function ackUndercoverTask() {
+            const expectedStage = getUndercoverAckStage(window._currentPlayer);
+            emitTurnAction('UNDERCOVER_TASK_ACK', { playerId: myPlayerId, expectedStage });
+            document.getElementById('rules-modal').style.display = 'none';
+        }
         function updateRoleCounts() { const u = parseInt(document.getElementById('undercover-count').value) || 0; const d = parseInt(document.getElementById('detective-count').value) || 0; ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'SET_ROLES_COUNT', payload: { undercoverCount: u, detectiveCount: d } }); }
         function setPlayerRole(playerId) { const sel = document.getElementById('role-select-' + playerId); if (sel) ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'SET_PLAYER_ROLE', payload: { playerId, gameRole: sel.value } }); }
         function randomRemainingRoles() { ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'RANDOM_REMAINING_ROLES' }); }
@@ -3242,9 +3326,17 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         async function resetFormalMatchCounters() { if (await caorenConfirm('当前插件回合会被视为正式第 1 回合，同时清零当前正式比分和战绩。请只在正式开赛第一回合使用。', { title: '重置正式比赛统计', tone: 'danger', confirmText: '确认重置' })) ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'RESET_FORMAL_MATCH_COUNTERS' }); }
         function setDetectiveQuestionCount(targetId) { const el = document.getElementById('dq-' + targetId); const count = Math.max(0, Math.min(2, parseInt(el?.value || '0') || 0)); ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'SET_DETECTIVE_QUESTION_COUNT', payload: { playerId: targetId, count } }); }
         function accuse(targetId, type) { ws.emit('ACCUSE', { playerId: myPlayerId, targetId, type }); }
-        function confirmQuit() { document.getElementById('quit-modal').style.display = 'block'; }
+        function confirmQuit() {
+            const modal = document.getElementById('quit-modal');
+            modal.dataset.confirmContext = window._currentGameState?.playerTurn || '';
+            modal.style.display = 'block';
+        }
         function closeQuit() { document.getElementById('quit-modal').style.display = 'none'; }
-        function doQuit() { ws.emit('PLAYER_QUIT', { playerId: myPlayerId }); document.getElementById('quit-modal').style.display = 'none'; }
+        function doQuit() {
+            const turn = document.getElementById('quit-modal').dataset.confirmContext;
+            emitTurnAction('PLAYER_QUIT', { playerId: myPlayerId }, turn);
+            closeQuit();
+        }
 
         Object.assign(window, {
             doRoll,
@@ -3322,7 +3414,9 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'LIST_TASK_PRESETS' });
             document.getElementById('template-json-textarea').value = JSON.stringify(window._editingTemplate, null, 4);
 
-            // 默认选中 A1
+            const status = document.getElementById('template-notification-display');
+            if (status) status.style.display = 'none';
+            document.getElementById('template-json-tab').style.display = 'none';
             switchTemplateTab('visual');
             document.getElementById('template-modal').style.display = 'block';
             selectTplCell('A1');
@@ -3350,28 +3444,35 @@ document.addEventListener('caoren:terminate-confirmed', () => {
             if (remove) remove.disabled = locked;
         }
         async function createTaskPresetFromEditor() {
+            const taskTemplate = getTemplateExportTarget();
+            if (!taskTemplate) return;
+            const turn = window._currentGameState?.playerTurn;
             const name = await caorenPrompt('请输入预设名称。', { title: '另存为任务预设', confirmText: '保存' });
             if (!name?.trim()) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'CREATE_TASK_PRESET', payload: { name: name.trim(), taskTemplate: window._editingTemplate || window._currentTaskTemplate } });
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'CREATE_TASK_PRESET', payload: { name: name.trim(), taskTemplate } }, turn);
         }
         function selectedTaskPresetId() { return document.getElementById('task-preset-select')?.value || ''; }
         async function applySelectedTaskPreset() {
             const id = selectedTaskPresetId(); if (!id) return;
+            const turn = window._currentGameState?.playerTurn;
             if (!await confirmTaskTemplateReplacement()) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'APPLY_TASK_PRESET', payload: { id } }); closeTemplateModal();
+            if (emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'APPLY_TASK_PRESET', payload: { id } }, turn))
+                closeTemplateModal();
         }
         async function renameSelectedTaskPreset() {
             const preset = window._taskPresets.find(p => p.id === selectedTaskPresetId());
             if (!preset || preset.system) return showLobbyNotice('系统默认预设不能重命名。', 'error');
+            const turn = window._currentGameState?.playerTurn;
             const name = await caorenPrompt('请输入新的预设名称。', { title: '重命名任务预设', defaultValue: preset.name, confirmText: '保存' });
             if (!name?.trim()) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'RENAME_TASK_PRESET', payload: { id: preset.id, name: name.trim() } });
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'RENAME_TASK_PRESET', payload: { id: preset.id, name: name.trim() } }, turn);
         }
         async function deleteSelectedTaskPreset() {
             const preset = window._taskPresets.find(p => p.id === selectedTaskPresetId());
             if (!preset || preset.system) return showLobbyNotice('系统默认预设不能删除。', 'error');
+            const turn = window._currentGameState?.playerTurn;
             if (!await caorenConfirm(`确定删除预设“${preset.name}”吗？`, { title: '删除任务预设', tone: 'danger', confirmText: '删除' })) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'DELETE_TASK_PRESET', payload: { id: preset.id } });
+            emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'DELETE_TASK_PRESET', payload: { id: preset.id } }, turn);
         }
 
         function applyTaskTemplateHistorySnapshot(snapshot) {
@@ -3406,12 +3507,20 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         });
 
         function switchTemplateTab(tab) {
+            const editingJson = document.getElementById('template-json-tab').style.display !== 'none';
             if (tab === 'visual') {
+                if (editingJson) {
+                    const draft = getTemplateExportTarget();
+                    if (!draft) return;
+                    rememberTemplateDraft(draft);
+                    selectTplCell(window._editingCellId || 'A1');
+                }
                 document.getElementById('template-visual-tab').style.display = 'block';
                 document.getElementById('template-json-tab').style.display = 'none';
                 document.getElementById('btn-tab-visual').classList.add('active');
                 document.getElementById('btn-tab-json').classList.remove('active');
             } else {
+                if (editingJson) return;
                 document.getElementById('template-visual-tab').style.display = 'none';
                 document.getElementById('template-json-tab').style.display = 'block';
                 document.getElementById('template-json-textarea').value = JSON.stringify(window._editingTemplate, null, 4);
@@ -3493,7 +3602,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 document.getElementById('tpl-edit-extraLevel').value = '';
                 document.getElementById('tpl-edit-streak-nmax').value = '';
             } else {
-                const cell = window._editingTemplate.cells[id];
+                const cell = window._editingTemplate.cells[id] || {};
                 document.getElementById('tpl-edit-title').innerHTML = `📝 正在编辑：<b style="color:#1976d2;">格子 ${id}</b>`;
                 document.getElementById('tpl-edit-desc').value = cell.description || '';
                 document.getElementById('tpl-edit-hint').value = cell.hint || '';
@@ -3518,7 +3627,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
                 window._editingTemplate.replacementTask.hint = document.getElementById('tpl-edit-hint').value;
                 window._editingTemplate.replacementTask.level = parseInt(document.getElementById('tpl-edit-level').value) || 4;
             } else {
-                const cell = window._editingTemplate.cells[id];
+                const cell = window._editingTemplate.cells[id] ??= {};
                 const type = document.getElementById('tpl-edit-ntype').value;
                 const level = parseInt(document.getElementById('tpl-edit-level').value) || 1;
                 cell.description = document.getElementById('tpl-edit-desc').value;
@@ -3583,12 +3692,39 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         };
 
         function getTemplateExportTarget() {
-            return window._editingTemplate || window._currentTaskTemplate;
+            if (document.getElementById('template-json-tab').style.display === 'none')
+                return window._editingTemplate || window._currentTaskTemplate;
+            try {
+                return parseTemplateText(document.getElementById('template-json-textarea').value);
+            } catch (error) {
+                showLobbyNotice('无法使用这份 JSON：' + error.message, 'error');
+                return null;
+            }
+        }
+
+        function rememberTemplateDraft(draft) {
+            if (JSON.stringify(draft) === JSON.stringify(window._editingTemplate)) return;
+            window._editingTemplate = draft;
+            window._taskTemplateHistory?.record(draft);
+        }
+
+        function parseTemplateText(text, legacyBackup = false) {
+            const value = JSON.parse(text);
+            const record = item => item && typeof item === 'object' && !Array.isArray(item);
+            if (!record(value?.cells) || !Object.keys(value.cells).length || !Object.values(value.cells).every(record))
+                throw new Error('请检查 cells 中的任务格子。');
+            if (!Array.isArray(value.lines) || !value.lines.every(line => Array.isArray(line) && line.length
+                && line.every(id => typeof id === 'string' && Object.prototype.hasOwnProperty.call(value.cells, id))))
+                throw new Error('lines 中每条连线都需要引用已有格子。');
+            if (legacyBackup && value.replacementTask === undefined)
+                value.replacementTask = { level: 4, description: '', hint: '' };
+            if (!record(value.replacementTask)) throw new Error('请检查 replacementTask 备用任务。');
+            return value;
         }
 
         function downloadTemplateJson() {
             const data = getTemplateExportTarget();
-            if (!data) return showLobbyNotice('当前没有可导出的模板。', 'error');
+            if (!data) return;
             const blob = new Blob([JSON.stringify(data, null, 4)], { type: 'application/json;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
@@ -3602,7 +3738,7 @@ document.addEventListener('caoren:terminate-confirmed', () => {
 
         async function copyTemplateJson() {
             const data = getTemplateExportTarget();
-            if (!data) return showLobbyNotice('当前没有可复制的模板。', 'error');
+            if (!data) return;
             const json = JSON.stringify(data, null, 4);
             try {
                 await navigator.clipboard.writeText(json);
@@ -3615,19 +3751,33 @@ document.addEventListener('caoren:terminate-confirmed', () => {
 
         function saveTemplateToLocal() {
             const data = getTemplateExportTarget();
-            if (!data) return showLobbyNotice('当前没有可保存的模板。', 'error');
-            localStorage.setItem('caorenCupTaskTemplateBackup', JSON.stringify(data));
-            localStorage.setItem('caorenCupTaskTemplateBackupAt', new Date().toLocaleString());
+            if (!data) return;
+            try {
+                localStorage.setItem('caorenCupTaskTemplateBackup', JSON.stringify(data));
+            } catch {
+                return showLobbyNotice('未能保存备份，请检查浏览器存储空间或下载 JSON。', 'error');
+            }
+            try {
+                localStorage.setItem('caorenCupTaskTemplateBackupAt', new Date().toLocaleString());
+            } catch {
+                return showLobbyNotice('备份已保存，但浏览器未能更新保存时间。');
+            }
             showLobbyNotice('模板已保存到当前浏览器本地。', 'success');
         }
 
         function loadTemplateFromLocal() {
-            const raw = localStorage.getItem('caorenCupTaskTemplateBackup');
-            if (!raw) return showLobbyNotice('当前浏览器没有本地备份。', 'error');
             try {
-                const parsed = JSON.parse(raw);
-                window._editingTemplate = parsed;
-                window._taskTemplateHistory?.record(window._editingTemplate, { coalesceKey: `load-local:${Date.now()}`, timestamp: Date.now() });
+                const raw = localStorage.getItem('caorenCupTaskTemplateBackup');
+                if (!raw) return showLobbyNotice('当前浏览器没有本地备份。', 'error');
+                const parsed = parseTemplateText(raw, true);
+                if (document.getElementById('template-json-tab').style.display !== 'none') {
+                    // Preserve a valid, not-yet-applied JSON draft for Undo.
+                    let previous;
+                    try { previous = parseTemplateText(document.getElementById('template-json-textarea').value); }
+                    catch { /* A valid backup can replace an unparseable draft. */ }
+                    if (previous) rememberTemplateDraft(previous);
+                }
+                rememberTemplateDraft(parsed);
                 document.getElementById('template-json-textarea').value = JSON.stringify(parsed, null, 4);
                 if (document.getElementById('template-visual-tab').style.display !== 'none') {
                     if (!window._editingCellId) window._editingCellId = 'A1';
@@ -3650,22 +3800,15 @@ document.addEventListener('caoren:terminate-confirmed', () => {
         }
 
         async function saveTemplate() {
-            if (!await confirmTaskTemplateReplacement()) return;
-            ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'UPDATE_TASK_TEMPLATE', payload: { taskTemplate: window._editingTemplate } });
-            closeTemplateModal();
+            const taskTemplate = getTemplateExportTarget();
+            const turn = window._currentGameState?.playerTurn;
+            if (!taskTemplate || !await confirmTaskTemplateReplacement()) return;
+            if (emitTurnAction('ADMIN_ACTION', { playerId: myPlayerId, action: 'UPDATE_TASK_TEMPLATE', payload: { taskTemplate } }, turn))
+                closeTemplateModal();
         }
 
-        async function saveTemplateFromJson() {
-            try {
-                const text = document.getElementById('template-json-textarea').value;
-                const parsed = JSON.parse(text);
-                if (!parsed.cells || !parsed.lines || !parsed.replacementTask) throw new Error("JSON 结构不完整：缺少 cells / lines / replacementTask");
-                if (!await confirmTaskTemplateReplacement()) return;
-                ws.emit('ADMIN_ACTION', { playerId: myPlayerId, action: 'UPDATE_TASK_TEMPLATE', payload: { taskTemplate: parsed } });
-                closeTemplateModal();
-            } catch (e) {
-                showLobbyNotice('JSON 语法错误：' + e.message, 'error');
-            }
+        function saveTemplateFromJson() {
+            return saveTemplate();
         }
 
         Object.assign(window, {

@@ -15,10 +15,12 @@ public sealed record DamageContext
     public int HitGroup { get; init; }
     public Vector3 Direction { get; init; }
     public bool IsAirborne { get; init; }
+    public bool IsFallDamage { get; init; }
     public bool IsFullyInvincible { get; init; }
     public bool IsTrueDamage { get; init; }
     public bool IsPluginGenerated { get; init; }
     public string? PluginSourceTag { get; init; }
+    public string? PeriodicSourceId { get; init; }
     public int ActualHealthLoss { get; init; }
     public bool FinalDeath { get; init; }
     public string? KillAttributionSeatId { get; init; }

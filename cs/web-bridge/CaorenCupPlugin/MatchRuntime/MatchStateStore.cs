@@ -45,8 +45,11 @@ public sealed class MatchStateStore
         {
             var json = JsonSerializer.Serialize(state, JsonOptions);
             await File.WriteAllTextAsync(tempPath, json, new UTF8Encoding(false));
-            if (File.Exists(_path)) File.Copy(_path, _previousPath, overwrite: true);
-            File.Move(tempPath, _path, overwrite: true);
+            // Never rotate a damaged primary over the last readable backup.
+            if (await TryLoadAsync(_path, null) is not null)
+                File.Replace(tempPath, _path, _previousPath);
+            else
+                File.Move(tempPath, _path, overwrite: true);
         }
         finally
         {
@@ -61,7 +64,7 @@ public sealed class MatchStateStore
         return await TryLoadAsync(_previousPath, expected);
     }
 
-    private static async Task<MatchStateFile?> TryLoadAsync(string path, MatchStateIdentity expected)
+    private static async Task<MatchStateFile?> TryLoadAsync(string path, MatchStateIdentity? expected)
     {
         if (!File.Exists(path)) return null;
         try
@@ -70,7 +73,7 @@ public sealed class MatchStateStore
             var state = JsonSerializer.Deserialize<MatchStateFile>(json, JsonOptions);
             if (state is null) return null;
             Validate(state);
-            return Matches(state.Snapshot, expected) ? state : null;
+            return expected is null || Matches(state.Snapshot, expected) ? state : null;
         }
         catch (JsonException)
         {
@@ -95,6 +98,8 @@ public sealed class MatchStateStore
     {
         if (state.SchemaVersion != CurrentSchemaVersion)
             throw new InvalidDataException($"Unsupported match state schema: {state.SchemaVersion}.");
+        if (state.Snapshot is null || state.Events is null || state.RestorePoints is null)
+            throw new InvalidDataException("Incomplete match state.");
         if (string.IsNullOrWhiteSpace(state.Snapshot.MatchId)
             || state.Snapshot.Revision <= 0
             || state.Snapshot.RuntimeEpoch <= 0)
@@ -103,7 +108,7 @@ public sealed class MatchStateStore
         long previousSequence = 0;
         foreach (var matchEvent in state.Events)
         {
-            if (matchEvent.Sequence <= previousSequence)
+            if (matchEvent is null || matchEvent.Sequence <= previousSequence)
                 throw new InvalidDataException("Match event sequence must be strictly increasing.");
             if (!string.Equals(matchEvent.MatchId, state.Snapshot.MatchId, StringComparison.Ordinal)
                 || matchEvent.Revision != state.Snapshot.Revision
@@ -112,7 +117,7 @@ public sealed class MatchStateStore
             previousSequence = matchEvent.Sequence;
         }
 
-        if (state.RestorePoints.Any(point => point.RoundNumber <= 0
+        if (state.RestorePoints.Any(point => point is null || point.MatchSnapshot is null || point.RoundNumber <= 0
             || string.IsNullOrWhiteSpace(point.RoundKey)
             || string.IsNullOrWhiteSpace(point.ValveBackupFile)))
             throw new InvalidDataException("Round restore point is invalid.");

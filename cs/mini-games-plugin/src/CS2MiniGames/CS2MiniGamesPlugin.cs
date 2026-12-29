@@ -199,7 +199,7 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
         var best = _repository.GetPlayerBest(TetrisGameName, steamId.Value);
         CaorenCupChat.Reply(player,
             best is null
-                ? "你的最佳成绩：暂无。输入 css_tetris 开始挑战。"
+                ? "你的最佳成绩：暂无。输入 /tetris 开始挑战。"
                 : $"你的最佳成绩：{best.Score} 分 / {best.Lines} 行 / Lv.{best.Level}");
     }
 
@@ -361,7 +361,7 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
     {
         CaorenCupChat.PrintToChat(player,
             "俄罗斯方块：A/D 移动｜S 软降｜Space 硬降｜E 顺时针｜R 逆时针/重开｜W 暂存｜Tab 退出");
-        CaorenCupChat.PrintToChat(player, "俄罗斯方块：输入 css_toptetris 查看排行榜。");
+        CaorenCupChat.PrintToChat(player, "俄罗斯方块：输入 /toptetris 查看排行榜。");
     }
 
     private sealed record RuntimeBinding(

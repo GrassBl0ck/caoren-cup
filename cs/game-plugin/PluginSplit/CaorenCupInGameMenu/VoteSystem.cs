@@ -90,6 +90,7 @@ public sealed class VoteSystem
 
     public bool Cancel(VoteEndReason reason, double now)
     {
+        if (reason == VoteEndReason.AdministratorCancelled) Advance(now);
         if (_active == null) return false;
         if (reason is VoteEndReason.AllVoted or VoteEndReason.Timeout) throw new ArgumentException("Use Advance or Cast for natural completion.", nameof(reason));
         Finish(reason, now);

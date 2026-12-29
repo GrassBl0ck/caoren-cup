@@ -1,7 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Core.Commands;
 using CounterStrikeSharp.API.Modules.Commands;
 using Microsoft.Extensions.Logging;
 
@@ -9,11 +8,10 @@ namespace CS2_SimpleAdmin;
 
 public static class RegisterCommands
 {
-    internal static readonly Dictionary<string, IList<CommandDefinition>> _commandDefinitions =
-        new(StringComparer.InvariantCultureIgnoreCase);
-    
-    private delegate void CommandCallback(CCSPlayerController? caller, CommandInfo.CommandCallback callback);
-    
+    internal static readonly ModuleCommands Modules = new(
+        (name, description, callback) => CS2_SimpleAdmin.Instance.AddCommand(name, description, callback),
+        (name, callback) => CS2_SimpleAdmin.Instance.RemoveCommand(name, callback));
+
     private static readonly string CommandsPath = Path.Combine(CS2_SimpleAdmin.ConfigDirectory, "Commands.json");
     private static readonly List<CommandMapping> CommandMappings =
     [
@@ -200,14 +198,8 @@ public static class RegisterCommands
             }
         }
         
-        foreach (var (name, definitions) in _commandDefinitions)
-        {
-            foreach (var definition in definitions)
-            {
-                CS2_SimpleAdmin._logger?.LogInformation($"Registering custom command: `{name}`");
-                CS2_SimpleAdmin.Instance.AddCommand(name, definition.Description, definition.Callback);
-            }
-        }
+        // Resize moved to FunCommands; its legacy aliases still live in Commands.json.
+        Modules.Start(commandsConfig?.Commands?.GetValueOrDefault("css_resize")?.Aliases ?? []);
     }
     
     /// <summary>

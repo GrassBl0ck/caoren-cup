@@ -10,8 +10,8 @@ namespace CaorenCup.Gamemodes.Random;
 
 public sealed partial class CaorenCupRandomPlugin : BasePlugin, ICaorenCupRandomApi, ICaorenCupPlayerEffectsSource
 {
-    public override string ModuleName => "CaorenCup Random";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Random";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
     private readonly RandomMatch _match = new();
     private readonly MatchBook _book = new();

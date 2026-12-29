@@ -40,7 +40,7 @@ export const getGameModeRoundRules = (
   rawModeId: unknown,
   options: Partial<MatchOptions> | undefined,
 ): GameModeRoundRules => {
-  const modeId: GameModeId = rawModeId === 'duel' || (rawModeId === undefined && options?.matchMode === 'duel')
+  const modeId: GameModeId = rawModeId === 'duel' || ((rawModeId === undefined || rawModeId === 'competitive') && options?.matchMode === 'duel')
     ? 'duel'
     : normalizeGameModeId(rawModeId, options);
 

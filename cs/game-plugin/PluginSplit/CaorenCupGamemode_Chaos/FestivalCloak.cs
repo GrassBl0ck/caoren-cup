@@ -240,6 +240,7 @@ public sealed partial class ChaosPlugin
             {
                 wallet.Account -= cost;
                 w.Paid = required;
+                Credits.Evidence.Add(p, "cloakCost", cost);
                 Utilities.SetStateChanged(p, "CCSPlayerController", "m_pInGameMoneyServices");
             }
             if (elapsed >= 8) { Reveal(p, m); return; }

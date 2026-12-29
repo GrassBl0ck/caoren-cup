@@ -14,8 +14,7 @@ public class PresetFeature : ICaorenFeature
 
     private CaorenCupPlugin _plugin = null!;
     private PresetSettings _settings = new();
-    private PresetLibrary _library = new();
-    private readonly Dictionary<string, GrassPreset> _presets = new(StringComparer.OrdinalIgnoreCase);
+    private Dictionary<string, GrassPreset> _presets = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -244,10 +243,8 @@ public class PresetFeature : ICaorenFeature
                     return;
                 }
 
-                _plugin.ClassicPresets.ClearAuthorized(rule => _presets.TryGetValue(rule.Key, out var p) && HasPermission(player, GetRequiredPermission(p)) && (!IsMigrated(p) || HasPermission(player, "@css/root")));
-                _plugin.ManagedCvars.ResetAll();
-                ExecuteResetBase();
-                CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[草人杯]{ChatColors.Default} 已下发 preset reset-base 恢复请求，实际结果以各模块提示为准。");
+                if (RuleReset.Try(player, "/preset", () => ResetPresets(player)))
+                    CaorenCupUtils.PrintToChatAll("已下发预设恢复请求，实际结果以各模块提示为准。");
                 return;
             case "reload":
                 if (!HasPermission(player, "@css/root"))
@@ -256,8 +253,12 @@ public class PresetFeature : ICaorenFeature
                     return;
                 }
 
+                if (!ReloadPresets())
+                {
+                    Reply(player, "预设库重载失败，当前预设和生效规则未变。请检查文件后重试。");
+                    return;
+                }
                 _plugin.ClassicPresets.ResetRules();
-                ReloadPresets();
                 Reply(player, $"预设库已重载: {_presets.Count} 项。");
                 return;
             default:
@@ -394,7 +395,16 @@ public class PresetFeature : ICaorenFeature
         }
 
         ExecuteCommands(preset.Commands, preset.Name);
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[草人杯]{ChatColors.Default} 已下发预设执行请求（实际结果以各模块提示为准）: {ChatColors.Green}{preset.Name}{ChatColors.Default} ({preset.Title})");
+        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[草台杯]{ChatColors.Default} 已下发预设执行请求（实际结果以各模块提示为准）: {ChatColors.Green}{preset.Name}{ChatColors.Default} ({preset.Title})");
+    }
+
+    private void ResetPresets(CCSPlayerController? player)
+    {
+        _plugin.ManagedCvars.ResetAll();
+        _plugin.ClassicPresets.ClearAuthorized(rule => _presets.TryGetValue(rule.Key, out var preset)
+            && HasPermission(player, GetRequiredPermission(preset))
+            && (!IsMigrated(preset) || HasPermission(player, "@css/root")));
+        ExecuteResetBase();
     }
 
     private void ExecuteResetBase()
@@ -411,7 +421,7 @@ public class PresetFeature : ICaorenFeature
 
             if (_settings.LogExecutedCommands)
             {
-                Console.WriteLine($"[草人杯][Preset] {source}: {trimmed}");
+                Console.WriteLine($"[草台杯][Preset] {source}: {trimmed}");
             }
 
             Server.ExecuteCommand(trimmed);
@@ -424,36 +434,34 @@ public class PresetFeature : ICaorenFeature
             @"(^|;\s*)/mod(?=\s+(?:hit-scale|hitscale|headshot|vampire|selfdamage|he-damage|hedamage|grenade-damage|reset|0|off|disable)\b)",
             "$1/combat", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    private void ReloadPresets()
+    private bool ReloadPresets()
     {
         EnsureSettings();
-        _presets.Clear();
-
-        string path = Path.Combine(_plugin.ConfigModulesDirectory, _settings.PresetFileName);
-        if (!File.Exists(path))
-        {
-            Console.WriteLine($"[草人杯][Preset] Preset file not found: {path}");
-            _library = new PresetLibrary();
-            return;
-        }
-
         try
         {
-            string json = File.ReadAllText(path);
-            _library = JsonSerializer.Deserialize<PresetLibrary>(json, JsonOptions) ?? new PresetLibrary();
+            var path = Path.Combine(_plugin.ConfigModulesDirectory, _settings.PresetFileName);
+            var library = JsonSerializer.Deserialize<PresetLibrary>(File.ReadAllText(path), JsonOptions);
+            if (library?.Presets is null) throw new InvalidDataException("缺少预设列表。");
 
-            foreach (GrassPreset preset in _library.Presets)
+            // A truncated file or a malformed later row must not publish a partial catalog.
+            var loaded = new Dictionary<string, GrassPreset>(StringComparer.OrdinalIgnoreCase);
+            foreach (var preset in library.Presets)
             {
-                if (string.IsNullOrWhiteSpace(preset.Name)) continue;
-                _presets[preset.Name.Trim()] = preset.Normalize();
+                if (preset is null || string.IsNullOrWhiteSpace(preset.Name))
+                    throw new InvalidDataException("预设名称不能为空。");
+                if (!loaded.TryAdd(preset.Name.Trim(), preset.Normalize()))
+                    throw new InvalidDataException($"预设名称重复：{preset.Name}");
             }
 
-            Console.WriteLine($"[草人杯][Preset] Loaded {_presets.Count} presets from {path}");
+            _presets = loaded;
+            Console.WriteLine($"[草台杯][Preset] Loaded {_presets.Count} presets from {path}");
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException
+            or InvalidDataException or ArgumentException or NotSupportedException)
         {
-            _library = new PresetLibrary();
-            Console.WriteLine($"[草人杯][Preset] Failed to load presets: {ex.Message}");
+            Console.WriteLine($"[草台杯][Preset] Failed to load presets: {ex.Message}");
+            return false;
         }
     }
 
@@ -590,7 +598,7 @@ public class PresetFeature : ICaorenFeature
         [JsonPropertyName("defaultRestrictedPermission")]
         public string DefaultRestrictedPermission { get; set; } = "@css/root";
 
-        [JsonPropertyName("presets")]
+        [JsonRequired, JsonPropertyName("presets")]
         public List<GrassPreset> Presets { get; set; } = new();
     }
 
@@ -654,6 +662,16 @@ public class PresetFeature : ICaorenFeature
             Source = Source?.Trim() ?? string.Empty;
             Commands = Commands?.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList() ?? new List<string>();
             Notes = Notes?.Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n.Trim()).ToList() ?? new List<string>();
+
+            // Upgrade the old bundled placeholder in memory, not custom administrator commands.
+            if (Name.Equals("gravity_wave", StringComparison.OrdinalIgnoreCase) && Status == "active"
+                && Commands is ["sv_gravity 800", var notice] && notice.Contains("gravity_wave is archived"))
+            {
+                Status = "migrated";
+                Replacement = "/preset gravity_wave t/ct/all/玩家，0 关闭";
+                Description = "重力循环现已支持按阵营或玩家应用。";
+                Commands.Clear();
+            }
             return this;
         }
     }

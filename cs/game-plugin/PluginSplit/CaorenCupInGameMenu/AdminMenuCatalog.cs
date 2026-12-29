@@ -47,7 +47,7 @@ public sealed class AdminMenuCatalog
         _navigator.RegisterPage(new InGameMenuPage
         {
             Id = "root",
-            Title = "CaorenCup · 管理员",
+            Title = "Caotai Cup · 管理员",
             StaticStatus = "影响范围：全服",
             Items =
             {
@@ -72,7 +72,7 @@ public sealed class AdminMenuCatalog
         _navigator.RegisterPage(new InGameMenuPage
         {
             Id = "root",
-            Title = "草人杯 · 管理员菜单",
+            Title = "草台杯 · 管理员菜单",
             StaticStatus = "点击功能块进入;底部按钮翻页/返回/关闭",
             Items =
             {
@@ -253,7 +253,7 @@ public sealed class AdminMenuCatalog
             StatusProvider = _ =>
             {
                 var ability = CaorenCupAbilityAccess.TryGet();
-                return ability is null ? "CaorenCupGamemode_Ability 未加载" : ability.StatusText;
+                return ability is null ? "异能模式插件未加载" : ability.StatusText;
             },
             Items =
             {

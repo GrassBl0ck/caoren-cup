@@ -9,8 +9,8 @@ import type {
     SkinGroupList,
     SkinGroupScope,
     SkinGroupSelection,
+    WeaponWrite,
 } from './repository';
-import type { WeaponUpdate } from './validation';
 import { groupImportStatements, sameSkinGroup, scopedLoadoutSql, SKIN_GROUP_SCHEMA, type SkinGroupSource } from './skin-groups';
 
 const DATABASE_NAME = 'caoren_weaponpaints';
@@ -158,7 +158,7 @@ export class MySqlLoadoutRepository implements LoadoutRepository {
         };
     }
 
-    async saveWeapon(steamId: string, update: WeaponUpdate, audit: SkinAuditEntry, scope?: SkinGroupScope, expectedCount?: number): Promise<void> {
+    async saveWeapon(steamId: string, update: WeaponWrite, audit: SkinAuditEntry, scope?: SkinGroupScope, expectedCount?: number): Promise<void> {
         await this.transaction(async (connection) => {
             const key = await this.writeKey(connection, steamId, scope);
             const execute = (sql: string, params: (string | number)[]) =>
@@ -204,6 +204,12 @@ export class MySqlLoadoutRepository implements LoadoutRepository {
                         sticker?.offsetX || 0, sticker?.offsetY || 0, sticker?.wear || 0, sticker?.scale ?? 1, sticker?.rotation || 0],
                 );
             }
+            if (update.knifeKey) {
+                const knife: CosmeticUpdate = { team: update.team, kind: 'Knife', itemKey: update.knifeKey };
+                await this.writeCosmetic(connection, key, knife, {
+                    ...audit, action: 'save_cosmetic', details: { ...knife },
+                }, scope);
+            }
             await insertAudit(connection, audit);
         });
     }
@@ -211,15 +217,16 @@ export class MySqlLoadoutRepository implements LoadoutRepository {
     async saveCosmetic(steamId: string, update: CosmeticUpdate, audit: SkinAuditEntry, scope?: SkinGroupScope): Promise<void> {
         await this.transaction(async (connection) => {
             const key = await this.writeKey(connection, steamId, scope);
-            const execute = (sql: string, params: (string | number)[]) =>
-                connection.execute(scopedLoadoutSql(sql, !!scope?.active), params);
-            await execute(
-                `INSERT INTO \`player_cosmetics\` (\`steamid\`, \`team\`, \`kind\`, \`item_key\`)
-                 VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE \`item_key\`=VALUES(\`item_key\`)`,
-                [key, update.team, update.kind, update.itemKey],
-            );
-            await insertAudit(connection, audit);
+            await this.writeCosmetic(connection, key, update, audit, scope);
         });
+    }
+
+    private async writeCosmetic(connection: PoolConnection, key: string, update: CosmeticUpdate,
+        audit: SkinAuditEntry, scope?: SkinGroupScope): Promise<void> {
+        const sql = `INSERT INTO \`player_cosmetics\` (\`steamid\`, \`team\`, \`kind\`, \`item_key\`)
+            VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE \`item_key\`=VALUES(\`item_key\`)`;
+        await connection.execute(scopedLoadoutSql(sql, !!scope?.active), [key, update.team, update.kind, update.itemKey]);
+        await insertAudit(connection, audit);
     }
 
     async reset(steamId: string, team: 2 | 3 | undefined, audit: SkinAuditEntry, scope?: SkinGroupScope): Promise<void> {

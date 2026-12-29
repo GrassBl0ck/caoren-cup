@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.menu.MenuIcon;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -59,9 +60,7 @@ final class TeamUpgrades implements Listener {
         @Override public Inventory getInventory() { return inventory; }
 
         void button(int slot, Material type, String title) {
-            var item = new ItemStack(type);
-            item.editMeta(meta -> meta.itemName(Component.text(title, NamedTextColor.YELLOW)));
-            inventory.setItem(slot, item);
+            inventory.setItem(slot, MenuIcon.of(type, Component.text(title, NamedTextColor.YELLOW)));
         }
 
         void offer(int slot, Material icon, String title, int cost, String detail) {
@@ -120,7 +119,7 @@ final class TeamUpgrades implements Listener {
     }
 
     private void notifyTeam(String team, Component body) {
-        Component message = Messages.line(NamedTextColor.YELLOW, body);
+        Component message = Messages.system(NamedTextColor.YELLOW, body);
         for (var member : plugin.world().getPlayers()) {
             if (!team.equals(side(member))) continue;
             member.sendMessage(message);
@@ -130,13 +129,17 @@ final class TeamUpgrades implements Listener {
 
     private void render(Page page, String team) {
         page.inventory.clear();
+        if (page.confirming != null && page.state.queue().stream().noneMatch(t -> t == page.confirming)) {
+            page.confirming = null;
+        }
         if (page.confirming != null) {
-            page.button(22, Material.BARRIER, "确认移除" + page.confirming.trap().title + " · 不退钻石");
+            page.button(23, Material.ARROW, "取消，保留陷阱");
+            page.button(21, Material.BARRIER, "确认移除" + page.confirming.trap().title + "（不退钻石）");
             return;
         }
         for (var upgrade : TeamState.Upgrade.values()) {
             int price = page.state.price(upgrade);
-            String label = upgrade.title + " · " + (price == 0 ? "已满级"
+            String label = upgrade.title + "：" + (price == 0 ? "已满级"
                     : "升至 " + (page.state.level(upgrade) + 1) + " 级");
             int next = Math.min(page.state.level(upgrade) + 1, upgrade.prices.length);
             String detail = switch (upgrade) {
@@ -146,10 +149,10 @@ final class TeamUpgrades implements Listener {
                 case FORGE -> switch (next) {
                     case 1 -> "铁金产量 ×1.5";
                     case 2 -> "铁金产量 ×2";
-                    case 3 -> "铁金产量 ×2 · 每 60 秒产 1 绿宝石";
-                    default -> "铁金产量 ×3 · 每 30 秒产 1 绿宝石";
+                    case 3 -> "铁金产量 ×2，每 60 秒产 1 绿宝石";
+                    default -> "铁金产量 ×3，每 30 秒产 1 绿宝石";
                 };
-                case HOME -> "基地内生命恢复 I" + (next == 1 ? "" : next == 2 ? " · 速度 I" : " · 速度 II");
+                case HOME -> "基地内生命恢复 I" + (next == 1 ? "" : next == 2 ? "、速度 I" : "、速度 II");
                 case FEATHER -> "靴子摔落保护 " + (next + 1);
             };
             page.offer(10 + upgrade.ordinal(), UPGRADES.get(upgrade.ordinal()), label, price, detail);
@@ -157,13 +160,13 @@ final class TeamUpgrades implements Listener {
         boolean bed = plugin.match().beds().contains(team);
         int price = page.state.nextPrice();
         for (var trap : TeamState.Trap.values()) {
-            String state = !bed ? " · 床已毁" : price == 0 ? " · 队列已满" : "";
+            String state = !bed ? "（床已毁）" : price == 0 ? "（队列已满）" : "";
             String detail = switch (trap) {
-                case COUNTER -> "基地内速度 +1 · 急迫 II · 15 秒";
-                case FATIGUE -> "挖掘疲劳 I · 3 秒";
-                case LIGHTNING -> "解除隐身";
+                case COUNTER -> "基地内速度 +1、急迫 II，持续 15 秒";
+                case FATIGUE -> "挖掘疲劳 I 持续 3 秒";
+                case LIGHTNING -> "雷击入侵者并解除隐身";
                 case WIND -> "将入侵者推离床";
-                case RECALL -> "8 秒内潜行 2 秒回家";
+                case RECALL -> "在基地外可于 8 秒内潜行 2 秒回家";
                 case ALARM -> "入侵者发光 15 秒";
             };
             page.offer(28 + trap.ordinal(), TRAPS.get(trap.ordinal()), trap.title + state,
@@ -173,8 +176,8 @@ final class TeamUpgrades implements Listener {
         for (int i = 0; i < queue.size(); i++) {
             var ticket = queue.get(i);
             var trap = ticket.trap();
-            String action = ticket.buyer().equals(page.owner) ? " · 移除" : "";
-            page.button(QUEUE.get(i), TRAPS.get(trap.ordinal()), (i + 1) + " · " + trap.title + action);
+            String action = ticket.buyer().equals(page.owner) ? "（点击移除）" : "（队友布置）";
+            page.button(QUEUE.get(i), TRAPS.get(trap.ordinal()), (i + 1) + ". " + trap.title + action);
         }
     }
 
@@ -205,7 +208,12 @@ final class TeamUpgrades implements Listener {
             UUID buyer = player.getUniqueId();
             java.util.function.IntPredicate pay = price -> Purchase.charge(player.getInventory(), Material.DIAMOND, price);
             if (confirmation != null) {
-                if (slot != 22) return;
+                if (slot == 23) {
+                    page.confirming = null;
+                    render(page, team);
+                    return;
+                }
+                if (slot != 21) return;
                 if (page.state.remove(buyer, confirmation)) notifyTeam(team, "已移除" + confirmation.trap().title);
                 else Messages.tell(player, "该陷阱已失效或触发");
                 page.confirming = null;

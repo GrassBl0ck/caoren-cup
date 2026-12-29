@@ -202,16 +202,25 @@ final class UtilityItems implements Listener {
         } else {
             if (target == null || !events.canBuild(target)) return;
             if (type == Material.SPONGE) {
-                if (!absorb(target)) return;
+                if (!absorb(target)) {
+                    player.sendActionBar(Messages.personal("附近没有能吸收的水"));
+                    return;
+                }
             } else {
                 if (!target.getType().isAir()) return;
                 Location center = target.getLocation().add(.5, 0, .5);
                 if (type == Material.TNT) blasts.launch(player, BlastRules.Kind.TNT, center);
                 else if (type == Material.IRON_GOLEM_SPAWN_EGG) {
-                    if (!target.getRelative(0, 1, 0).isPassable() || !target.getRelative(0, 2, 0).isPassable()) return;
+                    if (!target.getRelative(0, 1, 0).isPassable() || !target.getRelative(0, 2, 0).isPassable()) {
+                        player.sendActionBar(Messages.personal("铁傀儡需要三格高的空间"));
+                        return;
+                    }
                     summons.spawn(player, center, true);
                 } else {
-                    if (!tower(target, supplies.wool(player))) return;
+                    if (!tower(target, supplies.wool(player))) {
+                        player.sendActionBar(Messages.personal("这里没有搭建防御塔的空间"));
+                        return;
+                    }
                     player.setCooldown(type, 60);
                 }
             }

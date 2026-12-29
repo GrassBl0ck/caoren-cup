@@ -14,10 +14,10 @@ namespace CaorenDuel;
 [MinimumApiVersion(374)]
 public sealed class CaorenDuelPlugin : BasePlugin
 {
-    public override string ModuleName => "CaorenCupGamemode_Duel";
-    public override string ModuleVersion => "2.9.2";
-    public override string ModuleAuthor => "CaorenCup";
-    public override string ModuleDescription => "Standalone game-managed duel mode for the CaorenCup community servers.";
+    public override string ModuleName => "Caotai Cup Duel";
+    public override string ModuleVersion => "2.10.0";
+    public override string ModuleAuthor => "Caotai Cup";
+    public override string ModuleDescription => "Standalone game-managed duel mode for the Caotai Cup community servers.";
 
     private readonly DuelGameSession _duelSession = new();
     private DuelGameModeProvider _gameModeProvider = null!;
@@ -182,28 +182,36 @@ public sealed class CaorenDuelPlugin : BasePlugin
         }
     }
 
+    private DuelStage? SelectionStage() =>
+        DuelRuntimePolicy.SelectionStage(_duelSession.Config, _duelFormalRound);
+
     private void OnDuelGunsCommand(CCSPlayerController? player, CommandInfo command)
     {
         if (!_duelModeEnabled || !IsRealPlayer(player))
         {
-            ReplyToPlayer(player, "[草人杯] 当前没有启用单挑枪械规则。");
+            ReplyToPlayer(player, "[草台杯] 当前没有启用单挑枪械规则。");
             return;
         }
 
-        var stage = GetDuelStage();
+        var stage = SelectionStage();
+        if (stage is null)
+        {
+            ReplyToPlayer(player, "[草台杯] 已是最后一回合，无法预约换枪。");
+            return;
+        }
         if (stage == DuelStage.Pistol)
         {
-            ReplyToPlayer(player, "[草人杯] 手枪阶段可切换：/usp /glock /p2k /elite /fn57 /cz75 /r8 /tec9 /deagle /p250");
+            ReplyToPlayer(player, "[草台杯] 手枪阶段可切换：/usp /glock /p2k /elite /fn57 /cz75 /r8 /tec9 /deagle /p250");
         }
         else if (stage == DuelStage.Rifle)
         {
-            ReplyToPlayer(player, "[草人杯] 步枪阶段可切换：/ak /a1 /a4 /famas /galil /aug /553 /ssg /awp");
-            ReplyToPlayer(player, "[草人杯] 也可切换：/mac10 /mp9 /p90 /mp7 /ump /bizon /negev /mp5");
-            ReplyToPlayer(player, "[草人杯] 副武器可切换：/usp /glock /p2k /elite /fn57 /cz75 /r8 /tec9 /deagle /p250");
+            ReplyToPlayer(player, "[草台杯] 步枪阶段可切换：/ak /a1 /a4 /famas /galil /aug /553 /ssg /awp");
+            ReplyToPlayer(player, "[草台杯] 也可切换：/mac10 /mp9 /p90 /mp7 /ump /bizon /negev /mp5");
+            ReplyToPlayer(player, "[草台杯] 副武器可切换：/usp /glock /p2k /elite /fn57 /cz75 /r8 /tec9 /deagle /p250");
         }
         else
         {
-            ReplyToPlayer(player, "[草人杯] 狙击阶段可切换：/ssg /awp");
+            ReplyToPlayer(player, "[草台杯] 下回合为狙击阶段，可切换：/ssg /awp");
         }
     }
 
@@ -223,12 +231,16 @@ public sealed class CaorenDuelPlugin : BasePlugin
         var request = _duelAwpRequests.Values.FirstOrDefault(r => r.RequesterTeam != myTeam && r.RequiredApprovals.Contains(steamId));
         if (request == null)
         {
-            ReplyToPlayer(player, "[草人杯] 当前没有需要你确认的 AWP 申请。");
+            ReplyToPlayer(player, "[草台杯] 当前没有需要你确认的 AWP 申请。");
             return;
         }
 
-        request.Approvals.Add(steamId);
-        ReplyToPlayer(player, "[草人杯] 已同意对方下回合使用 AWP。");
+        if (!request.Approvals.Add(steamId))
+        {
+            ReplyToPlayer(player, "[草台杯] 你已同意这次 AWP 申请，无需重复确认。");
+            return;
+        }
+        ReplyToPlayer(player, "[草台杯] 已同意对方下回合使用 AWP。");
         var missing = request.RequiredApprovals.Where(id => !request.Approvals.Contains(id)).ToList();
         if (missing.Count > 0)
         {
@@ -236,8 +248,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
             return;
         }
 
-        _duelPendingPrimary[request.RequesterSteamId] = "weapon_awp";
-        _duelAwpRequests.Remove(request.RequesterSteamId);
+        DuelRuntimePolicy.QueuePrimary(_duelPendingPrimary, _duelAwpRequests, request.RequesterSteamId, "weapon_awp");
         PrintToAllPlayers("AWP 申请已通过，下回合生效。");
     }
 
@@ -453,9 +464,9 @@ public sealed class CaorenDuelPlugin : BasePlugin
         var remainingRounds = Math.Max(0, session.Config.TotalRounds - session.CompletedRounds);
         return
         [
-            $"[草人杯] 当前阶段：{stage}；剩余 {remainingRounds} 回合。",
-            $"[草人杯] T 参赛者（{tNames.Length}）：{string.Join("、", tNames)}",
-            $"[草人杯] CT 参赛者（{ctNames.Length}）：{string.Join("、", ctNames)}"
+            $"[草台杯] 当前阶段：{stage}；剩余 {remainingRounds} 回合。",
+            $"[草台杯] T 参赛者（{tNames.Length}）：{string.Join("、", tNames)}",
+            $"[草台杯] CT 参赛者（{ctNames.Length}）：{string.Join("、", ctNames)}"
         ];
     }
 
@@ -550,10 +561,10 @@ public sealed class CaorenDuelPlugin : BasePlugin
             _duelCleanupState.RestartPending))
         {
             var message = _duelCleanupState.RestartPending
-                ? "[草人杯] 上一局清理重启尚未完成，暂时不能切换地图，请稍后重试。"
+                ? "[草台杯] 上一局清理重启尚未完成，暂时不能切换地图，请稍后重试。"
                 : hasPendingCvarRestore
-                    ? "[草人杯] 上一次比赛的服务器参数仍在恢复中，暂时不能切换地图，请稍后重试。"
-                    : "[草人杯] 游戏内单挑期间不能切换地图，请先终止本局。";
+                    ? "[草台杯] 上一次比赛的服务器参数仍在恢复中，暂时不能切换地图，请稍后重试。"
+                    : "[草台杯] 游戏内单挑期间不能切换地图，请先终止本局。";
             reply(message);
             return;
         }
@@ -627,6 +638,8 @@ public sealed class CaorenDuelPlugin : BasePlugin
             _duelSession.MarkRoundStarted();
         }
         if (_duelModeEnabled) _duelFormalRound = Math.Max(1, _duelSession.ScoreCt + _duelSession.ScoreT + 1);
+        if (_duelModeEnabled && SelectionStage() != DuelStage.Rifle)
+            _duelAwpRequests.Clear();
         StartDuelRoundProtection();
         if (_duelModeEnabled)
         {
@@ -1023,7 +1036,9 @@ public sealed class CaorenDuelPlugin : BasePlugin
             Server.ExecuteCommand($"css_csay {DuelStageLabel(stage)}第{stageRound}/{stageTotal}回合");
             if (_duelFormalRound == 1 || (_duelFormalRound > 1 && (_duelFormalRound - 1) % 8 == 0) || _duelLastAnnouncedStage != stage)
             {
-                PrintToAllPlayers($"当前是{DuelStageLabel(stage)}阶段，请用 /guns 查看可选枪械。");
+                PrintToAllPlayers(SelectionStage() == null
+                    ? $"当前是{DuelStageLabel(stage)}阶段，已是最后一回合。"
+                    : $"当前是{DuelStageLabel(stage)}阶段，请用 /guns 查看下回合可选枪械。");
             }
             _duelLastAnnouncedStage = stage;
         });
@@ -1055,23 +1070,28 @@ public sealed class CaorenDuelPlugin : BasePlugin
         _duelProtectionNoticeAt[steamId] = now;
 
         var message = "开局保护中，本次命中不造成伤害";
-        try { attacker.PrintToCenter($"[草人杯] {message}"); } catch { }
+        try { attacker.PrintToCenter($"[草台杯] {message}"); } catch { }
         try { CaorenCup.Contracts.CaorenCupChat.PrintToChat(attacker, StripChatTag(message)); } catch { }
     }
 
     private void RequestDuelWeapon(CCSPlayerController player, string alias, string weapon)
     {
-        var stage = GetDuelStage();
+        var stage = SelectionStage();
+        if (stage is null)
+        {
+            ReplyToPlayer(player, "[草台杯] 已是最后一回合，无法预约换枪。");
+            return;
+        }
         var steamId = player.SteamID.ToString();
         if (stage == DuelStage.Pistol)
         {
             if (!DuelPistolAliases.Contains(alias))
             {
-                ReplyToPlayer(player, "[草人杯] 当前是手枪阶段，请用 /guns 查看可选枪械。");
+                ReplyToPlayer(player, "[草台杯] 当前是手枪阶段，请用 /guns 查看可选枪械。");
                 return;
             }
             _duelPendingSecondary[steamId] = weapon;
-            ReplyToPlayer(player, $"[草人杯] 已选择 {alias}，下回合生效。");
+            ReplyToPlayer(player, $"[草台杯] 已选择 {alias}，下回合生效。");
             return;
         }
 
@@ -1079,11 +1099,11 @@ public sealed class CaorenDuelPlugin : BasePlugin
         {
             if (alias != "ssg" && alias != "awp")
             {
-                ReplyToPlayer(player, "[草人杯] 当前是狙击阶段，只能选择 /ssg 或 /awp。");
+                ReplyToPlayer(player, "[草台杯] 下回合为狙击阶段，只能选择 /ssg 或 /awp。");
                 return;
             }
             _duelPendingPrimary[steamId] = weapon;
-            ReplyToPlayer(player, $"[草人杯] 已选择 {alias}，下回合生效。");
+            ReplyToPlayer(player, $"[草台杯] 已选择 {alias}，下回合生效。");
             return;
         }
 
@@ -1092,10 +1112,10 @@ public sealed class CaorenDuelPlugin : BasePlugin
             if (DuelPistolAliases.Contains(alias))
             {
                 _duelPendingSecondary[steamId] = weapon;
-                ReplyToPlayer(player, $"[草人杯] 已选择副武器 {alias}，下回合生效。");
+                ReplyToPlayer(player, $"[草台杯] 已选择副武器 {alias}，下回合生效。");
                 return;
             }
-            ReplyToPlayer(player, "[草人杯] 当前是步枪阶段，请用 /guns 查看可选枪械。");
+            ReplyToPlayer(player, "[草台杯] 当前是步枪阶段，请用 /guns 查看可选枪械。");
             return;
         }
         if (alias == "awp")
@@ -1104,8 +1124,8 @@ public sealed class CaorenDuelPlugin : BasePlugin
             return;
         }
 
-        _duelPendingPrimary[steamId] = weapon;
-        ReplyToPlayer(player, $"[草人杯] 已选择 {alias}，下回合生效。");
+        DuelRuntimePolicy.QueuePrimary(_duelPendingPrimary, _duelAwpRequests, steamId, weapon);
+        ReplyToPlayer(player, $"[草台杯] 已选择 {alias}，下回合生效。");
     }
 
     private void RequestDuelAwp(CCSPlayerController player)
@@ -1119,7 +1139,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
             .ToList();
         if (opponents.Count == 0)
         {
-            ReplyToPlayer(player, "[草人杯] 当前没有对方参赛玩家，不能申请 AWP。");
+            ReplyToPlayer(player, "[草台杯] 当前没有对方参赛玩家，不能申请 AWP。");
             return;
         }
 

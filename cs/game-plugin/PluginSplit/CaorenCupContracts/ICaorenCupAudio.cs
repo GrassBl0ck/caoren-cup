@@ -44,13 +44,13 @@ public static class CaorenCupAudioAccess
     public static CaorenAudioResult Play(string eventId, IReadOnlyList<CCSPlayerController>? recipients = null, CBaseEntity? source = null)
     {
         CaorenAudioResult result;
-        try { result = TryGet()?.Play(eventId, recipients, source) ?? new(false, "草人杯音频服务不可用。"); }
-        catch (Exception ex) { result = new(false, "草人杯音频播放失败：" + ex.Message); }
+        try { result = TryGet()?.Play(eventId, recipients, source) ?? new(false, "草台杯音频服务不可用。"); }
+        catch (Exception ex) { result = new(false, "草台杯音频播放失败：" + ex.Message); }
         if (result.Success) LastFailures.Remove(eventId);
         else if (LastFailures.GetValueOrDefault(eventId) != result.Message)
         {
             LastFailures[eventId] = result.Message;
-            Console.WriteLine($"[草人杯] {eventId}: {result.Message}");
+            Console.WriteLine($"[草台杯] {eventId}: {result.Message}");
         }
         return result;
     }

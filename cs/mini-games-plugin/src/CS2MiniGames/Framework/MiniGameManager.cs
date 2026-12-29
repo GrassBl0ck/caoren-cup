@@ -46,6 +46,12 @@ public sealed class MiniGameManager
     {
         foreach (var session in _sessions.Values.ToArray())
         {
+            // Earlier callbacks may have closed or replaced a different slot in this snapshot.
+            if (!_sessions.TryGetValue(session.PlayerSlot, out var current) || !ReferenceEquals(session, current))
+            {
+                continue;
+            }
+
             try
             {
                 session.Update(elapsed);

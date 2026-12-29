@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import os from 'node:os';
 import { type Packet, checkPacket } from './model';
@@ -248,4 +248,20 @@ test('rules, actual point movements and qualification transitions survive restar
   const stats: any = await query(fresh, viewer, { action: 'stats', mode: 'unbalanced' });
   assert.equal(stats.data.total.points, 0);
   assert.equal(stats.data.total.cost, 1200);
+});
+
+test('explicit index repair checks the summary against the match and retains other rows', async (t) => {
+  const { store, root } = await fixture(t);
+  const p = packet();
+  await store.ingest(p);
+  await store.ingest({ ...p, id: randomUUID() });
+  const file = path.join(root, 'index-v1', p.id + '.json');
+  const old = JSON.parse(await fs.readFile(file, 'utf8'));
+  old.header.map = 'outdated';
+  old.digest = createHash('sha256').update(JSON.stringify(old.header)).digest('hex');
+  await fs.writeFile(file, JSON.stringify(old));
+  assert.deepEqual((await store.inspectIndex('dry-run')).stale, [p.id]);
+  assert.equal((await store.inspectIndex('repair')).rebuilt, 1);
+  assert.equal((await store.inspectIndex('verify')).valid, 2);
+  assert.equal((await store.list()).length, 2);
 });

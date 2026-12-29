@@ -15,9 +15,17 @@ public class AmmoFeature : ICaorenFeature
     private CaorenCupConfig _config = null!;
     private readonly Random _rnd = new Random();
 
+    private int _revision;
+
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
+        plugin.RegisterListener<Listeners.OnMapEnd>(() => _revision++);
+        plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            _revision++;
+            return HookResult.Continue;
+        });
 
         // 监听开火事件 (处理枪械子弹)
         _plugin.RegisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post);
@@ -30,13 +38,15 @@ public class AmmoFeature : ICaorenFeature
 
     public void OnConfigParsed(CaorenCupConfig config)
     {
+        _revision++;
         _config = config;
     }
 
-    public void OnUnload() { }
+    public void OnUnload() => _revision++;
 
     public void SetEnabled(bool enabled)
     {
+        _revision++;
         _config.Ammo.Enabled = enabled;
         _plugin.SaveConfig();
     }
@@ -76,6 +86,7 @@ public class AmmoFeature : ICaorenFeature
         nadeProb = Math.Clamp(nadeProb, 0f, 100f);
 
         _plugin.TakeOverTemporary("ammo");
+        _revision++;
         _config.Ammo.Enabled = true;
         _config.Ammo.Target = targetArg;
         _config.Ammo.BulletChance = bulletProb;
@@ -155,9 +166,16 @@ public class AmmoFeature : ICaorenFeature
             // 【核心防打断机制】
             // 如果在道具刚离手的瞬间立刻发武器，会强制打断玩家的投掷后摇手部动作。
             // 延迟 0.1 秒发枪是最佳的平滑过渡方案，UI会像魔术一样重新刷出一个雷。
+            int revision = _revision;
+            uint controller = player.EntityHandle.Raw;
+            uint life = player.PlayerPawn.Raw;
+            byte team = player.TeamNum;
             _plugin.AddTimer(0.1f, () =>
             {
-                if (player.IsValid && player.PawnIsAlive)
+                if (revision == _revision && _config.Ammo.Enabled && player.IsValid &&
+                    player.EntityHandle.Raw == controller && player.TeamNum == team &&
+                    player.PawnIsAlive && player.PlayerPawn.Raw == life &&
+                    CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(player) is null)
                 {
                     CaorenCup.Contracts.CaorenCupGrenadeSupply.TryGive(player, thrownWeapon);
                 }

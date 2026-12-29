@@ -2,6 +2,8 @@ using System.Text;
 using CaorenCup.Contracts;
 using CaorenCup.Core;
 using CaorenCup.Gamemodes.Chaos;
+using CaorenCup.QOL.SimpleHP;
+using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
@@ -88,6 +90,46 @@ public sealed class PluginHelpCatalogTests
         Assert.False(ChaosPlugin.ParseOptions(["interval", "0"], out _).Success);
     }
 
+    [Theory]
+    [InlineData(".hp", true)]
+    [InlineData("  .HP ", true)]
+    [InlineData("/hp", false)]
+    [InlineData(".hp 100", false)]
+    [InlineData("输入 .hp", false)]
+    [InlineData(null, false)]
+    public void Damage_query_shortcut_only_matches_the_whole_chat_message(string? message, bool expected)
+    {
+        Assert.Equal(expected, CaorenCupSimpleHpPlugin.IsQueryShortcut(message));
+    }
+
+    [Fact]
+    public void Dot_hp_suppresses_only_one_matching_chat_dispatch_for_the_same_seat_and_tick()
+    {
+        var guard = new HpShortcutGuard();
+        guard.ObserveChat(1, 42, " .HP ");
+        Assert.False(guard.Consume(2, 42, CommandCallingContext.Chat, 1));
+        Assert.False(guard.Consume(1, 42, CommandCallingContext.Console, 1));
+        Assert.False(guard.Consume(1, 42, CommandCallingContext.Chat, 3));
+        Assert.True(guard.Consume(1, 42, CommandCallingContext.Chat, 1));
+        Assert.False(guard.Consume(1, 42, CommandCallingContext.Chat, 1));
+
+        guard.ObserveChat(1, 42, ".hp");
+        Assert.False(guard.Consume(1, 43, CommandCallingContext.Chat, 1));
+    }
+
+    [Theory]
+    [InlineData("/hp")]
+    [InlineData("!hp")]
+    [InlineData(".hp #2 63")]
+    [InlineData("/hp #2 63")]
+    public void Another_message_in_the_same_tick_does_not_inherit_the_dot_hp_shortcut(string text)
+    {
+        var guard = new HpShortcutGuard();
+        guard.ObserveChat(1, 42, ".hp");
+        guard.ObserveChat(1, 42, text);
+        Assert.False(guard.Consume(1, 42, CommandCallingContext.Chat, 1));
+    }
+
     [Fact]
     public void Entry_points_keep_query_names_and_mode_permission_boundary()
     {
@@ -100,8 +142,10 @@ public sealed class PluginHelpCatalogTests
             Assert.Matches($"AddCommand\\(\"{name}\", [^\\r\\n]+, OnCommand{handler}\\);", source);
 
         var help = Handler(source, "Help", "Modifications");
-        Assert.Contains("/crhp", help);
-        Assert.Contains("/cm（/crcmenu）", help);
+        Assert.Contains("/cchp（.hp）", help);
+        Assert.Contains("/ccmenu（/cm）", help);
+        Assert.Contains("/ccvote（/cv）", help);
+        Assert.Contains("/ccmenu_admin（/ca）", help);
         foreach (var name in new[] { "gm", "gamemode" })
             Assert.Matches($"""AddCommand\("{name}", [^\r\n]+, OnGameModeCommand\);""", source);
         var cvarStart = source.IndexOf("private void OnGameModeCvarCommand(", StringComparison.Ordinal);

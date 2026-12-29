@@ -25,7 +25,7 @@ ssh operator@SERVER_IP
 
 ### 在 Windows 上用 WSL2 开 CS2 服务器
 
-草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。已有远程 Linux 服务器的服主可直接跳到第 2 节。
+草台杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。已有远程 Linux 服务器的服主可直接跳到第 2 节。
 
 1. 在 PowerShell 执行 `wsl -l -v`。已有 Ubuntu 24.04 且 VERSION 为 2 时直接打开该发行版。其他版本先用 `wsl --list --online` 核对可安装的发行版。首次安装时，在管理员 PowerShell 执行 `wsl --install -d Ubuntu-24.04`，按提示重启并设置 Linux 用户名和密码。[微软安装指南](https://learn.microsoft.com/zh-cn/windows/wsl/install)
 2. 在 Ubuntu 终端执行 `uname -m`，确认输出为 `x86_64`。接着在这个终端执行第 2 节的 Ubuntu 命令，使用 `$HOME/caoren` 存放服务端，和 Windows Steam 客户端分开。
@@ -57,10 +57,10 @@ New-Item -ItemType Directory -Force -Path 'C:\Caoren\downloads','C:\Caoren\web',
 向远程 Linux 上传时，在 Windows 操作端自己的下载目录打开 PowerShell，替换文件名和服务器地址。目标 Linux 目录须已创建。
 
 ```powershell
-scp '.\CaorenCupWeb-网页端-v2.2.1.zip' operator@SERVER_IP:~/caoren/downloads/
+scp '.\CaorenCupWeb-网页端-v2.10.0.zip' operator@SERVER_IP:~/caoren/downloads/
 ```
 
-上传结束后，在 Ubuntu 执行 `sha256sum "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.2.1.zip"`，与本地摘要比较。CS、MC 包同样处理。也可通过支持 SFTP 的工具上传到同一目录。Windows 远程服务器可通过远程桌面复制文件，再在该机器上执行 Windows 步骤。
+上传结束后，在 Ubuntu 执行 `sha256sum "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.10.0.zip"`，与本地摘要比较。CS、MC 包同样处理。也可通过支持 SFTP 的工具上传到同一目录。Windows 远程服务器可通过远程桌面复制文件，再在该机器上执行 Windows 步骤。
 
 ## 4. 安装网站的 Node.js
 

@@ -54,4 +54,34 @@ public sealed class AbilitySyncBridgeProtocolTests
 
         Assert.Throws<AbilitySyncProtocolException>(() => AbilitySyncProtocol.BuildInternalCommands(command));
     }
+
+    [Fact]
+    public void Full_candidate_ban_list_is_split_without_truncating_the_transaction()
+    {
+        var bans = new[] { "utility_specialist", "glass_cannon", "snow_golem", "sky_courier",
+            "berserker", "capitalist", "commander", "assassin" };
+        var syncId = Guid.NewGuid().ToString();
+        var command = new PluginCommand
+        {
+            Type = AbilitySyncProtocol.WebCommandType,
+            Payload = JsonSerializer.SerializeToElement(new
+            {
+                protocolVersion = 1, syncId, matchId = Guid.NewGuid().ToString(), revision = 9,
+                catalogVersion = "ability-catalog-v1", abilityModeEnabled = true, bannedAbilityIds = bans,
+                contentDigest = new string('a', 64),
+                seats = new[] { new { playerId = Guid.NewGuid().ToString(), steamId = "76561198000000001",
+                    rosterTeam = "A", initialSide = "CT", abilityId = "medic" } },
+            }),
+        };
+
+        var commands = AbilitySyncProtocol.BuildInternalCommands(command);
+
+        Assert.Equal([AbilitySyncProtocol.BeginCommandName, AbilitySyncProtocol.BansCommandName,
+            AbilitySyncProtocol.SeatCommandName, AbilitySyncProtocol.CommitCommandName], commands.Select(part => part.Name));
+        Assert.Empty(AbilitySyncProtocol.Decode<AbilitySyncProtocol.AbilitySyncBeginEnvelope>(commands[0].Argument).BannedAbilityIds);
+        var part = AbilitySyncProtocol.Decode<AbilitySyncProtocol.AbilitySyncBansEnvelope>(commands[1].Argument);
+        Assert.Equal(syncId, part.SyncId);
+        Assert.Equal(bans, part.BannedAbilityIds);
+        Assert.All(commands, item => Assert.True(item.Name.Length + 1 + item.Argument.Length <= 511));
+    }
 }

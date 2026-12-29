@@ -13,11 +13,13 @@ public sealed class RuntimePersistence : IAsyncDisposable
 
     private readonly string _path;
     private readonly string _checkpointDirectory;
+    private readonly string _stoppingDirectory;
     private readonly AbilityDefinitionCatalog _catalog;
     private readonly TimeSpan _writeDelay;
     private readonly object _gate = new();
     private readonly SemaphoreSlim _writeGate = new(1, 1);
     private AbilitySyncConfig? _confirmedConfig;
+    private bool _deleted;
     private CancellationTokenSource? _pendingCancellation;
     private Task _pendingWrite = Task.CompletedTask;
     public int CompletedWriteCount { get; private set; }
@@ -29,6 +31,8 @@ public sealed class RuntimePersistence : IAsyncDisposable
     {
         _path = path;
         _checkpointDirectory = path + ".checkpoints";
+        _stoppingDirectory = _checkpointDirectory + ".stopping";
+        RecoverInterruptedStop();
         _catalog = catalog;
         _writeDelay = writeDelay ?? TimeSpan.FromSeconds(0.5);
     }
@@ -46,27 +50,40 @@ public sealed class RuntimePersistence : IAsyncDisposable
         }
     }
 
-    public void SetConfirmedConfig(AbilitySyncConfig config) => _confirmedConfig = CloneConfig(config);
+    public void SetConfirmedConfig(AbilitySyncConfig config)
+    {
+        _confirmedConfig = CloneConfig(config);
+        _deleted = false;
+    }
+
+    internal Task CommitAsync(AbilitySyncConfig config, AbilityMatchState? state) =>
+        WriteAtomicAsync(state is null ? null : Capture(state), CancellationToken.None, CloneConfig(config));
 
     public async Task SaveConfirmedConfigAsync(AbilitySyncConfig config)
     {
-        SetConfirmedConfig(config);
-        var existing = await ReadFileAsync();
-        var runtime = existing.Runtime is not null
-            && existing.Runtime.MatchId == config.MatchId
-            && existing.Runtime.Revision == config.Revision
-            && existing.Runtime.ContentDigest == config.ContentDigest
-                ? existing.Runtime
-                : null;
-        await WriteAtomicAsync(runtime, CancellationToken.None);
+        await _writeGate.WaitAsync();
+        try
+        {
+            var existing = await ReadFileAsync();
+            var runtime = existing.Runtime is { } saved && saved.MatchId == config.MatchId
+                && saved.Revision == config.Revision && saved.ContentDigest == config.ContentDigest
+                ? saved : null;
+            await WriteLockedAsync(runtime, CancellationToken.None, CloneConfig(config));
+        }
+        finally { _writeGate.Release(); }
     }
 
     public async Task<AbilitySyncConfig?> LoadConfirmedConfigAsync()
     {
-        var loaded = await ReadFileAsync();
-        if (loaded.Config is null) return null;
-        _confirmedConfig = CloneConfig(loaded.Config);
-        return CloneConfig(loaded.Config);
+        await _writeGate.WaitAsync();
+        try
+        {
+            var loaded = await ReadFileAsync();
+            if (loaded.Config is null) return null;
+            SetConfirmedConfig(loaded.Config);
+            return CloneConfig(loaded.Config);
+        }
+        finally { _writeGate.Release(); }
     }
 
     public async Task SaveNowAsync(AbilityMatchState state)
@@ -108,7 +125,7 @@ public sealed class RuntimePersistence : IAsyncDisposable
         {
             var json = JsonSerializer.Serialize(Capture(state), JsonOptions);
             await File.WriteAllTextAsync(temporaryPath, json, new UTF8Encoding(false));
-            File.Move(temporaryPath, path, overwrite: true);
+            await PublishAsync(temporaryPath, path, CancellationToken.None);
         }
         finally
         {
@@ -122,7 +139,7 @@ public sealed class RuntimePersistence : IAsyncDisposable
         if (!File.Exists(path)) return null;
         try
         {
-            var json = await File.ReadAllTextAsync(path, Encoding.UTF8);
+            var json = await ReadSnapshotAsync(path);
             var snapshot = JsonSerializer.Deserialize<RuntimeSnapshot>(json, JsonOptions);
             if (snapshot is null || snapshot.SchemaVersion != 1
                 || snapshot.MatchId != expected.MatchId
@@ -139,8 +156,17 @@ public sealed class RuntimePersistence : IAsyncDisposable
 
     private AbilityMatchState? BuildState(RuntimeSnapshot snapshot)
     {
-        if (snapshot.Seats.Count == 0 || snapshot.Seats.Any(seat => !_catalog.TryGet(seat.AbilityId, out _)))
+        if (snapshot.Seats is not { Count: > 0 } || snapshot.SettledLives is null || snapshot.SettledRounds is null)
             return null;
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var seat in snapshot.Seats)
+        {
+            if (seat is null || string.IsNullOrWhiteSpace(seat.SeatId) || !ids.Add(seat.SeatId)
+                || string.IsNullOrWhiteSpace(seat.AbilityId) || !_catalog.TryGet(seat.AbilityId, out _)
+                || string.IsNullOrWhiteSpace(seat.CurrentSteamId) || seat.CrossRoundState is null
+                || seat.RoundTemporaryState is null || seat.RecoverableUntil is null)
+                return null;
+        }
 
         var config = new AbilitySyncConfig
         {
@@ -197,26 +223,71 @@ public sealed class RuntimePersistence : IAsyncDisposable
 
     public async Task DeleteAsync()
     {
-        CancellationTokenSource? cancellation;
         Task pending;
-        lock (_gate)
-        {
-            cancellation = _pendingCancellation;
-            _pendingCancellation = null;
-            pending = _pendingWrite;
-        }
-        cancellation?.Cancel();
-        cancellation?.Dispose();
-        await pending;
         await _writeGate.WaitAsync();
         try
         {
-            if (File.Exists(_path)) File.Delete(_path);
-            if (Directory.Exists(_checkpointDirectory)) Directory.Delete(_checkpointDirectory, recursive: true);
+            DeleteMatchFiles();
+            _confirmedConfig = null;
+            _deleted = true;
+            lock (_gate)
+            {
+                _pendingCancellation?.Cancel();
+                _pendingCancellation?.Dispose();
+                _pendingCancellation = null;
+                pending = _pendingWrite;
+                _pendingWrite = Task.CompletedTask;
+            }
         }
         finally
         {
             _writeGate.Release();
+        }
+
+        // Drain the cancelled timer after releasing the write gate. A prior
+        // I/O failure is superseded by successful deletion of that match.
+        try { await pending; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    // The main file decides whether an interrupted stop committed. Never
+    // reattach a retired set of checkpoints to a newly created match.
+    private void RecoverInterruptedStop()
+    {
+        if (!Directory.Exists(_stoppingDirectory)) return;
+        if (File.Exists(_path) && !Directory.Exists(_checkpointDirectory))
+            Directory.Move(_stoppingDirectory, _checkpointDirectory);
+        else
+            Directory.Move(_stoppingDirectory, _stoppingDirectory + "." + Guid.NewGuid().ToString("N"));
+    }
+
+    private void DeleteMatchFiles()
+    {
+        RecoverInterruptedStop();
+        var staged = Directory.Exists(_checkpointDirectory);
+        if (staged)
+        {
+            try { Directory.Move(_checkpointDirectory, _stoppingDirectory); }
+            catch (UnauthorizedAccessException error)
+            {
+                throw new IOException("无法暂存回合检查点，请稍后重试停止。", error);
+            }
+        }
+
+        try { File.Delete(_path); }
+        catch
+        {
+            if (staged) Directory.Move(_stoppingDirectory, _checkpointDirectory);
+            throw;
+        }
+
+        // Only the directory we moved above belongs to this cleanup. Once
+        // the main file is gone, a cleanup failure must not resurrect a match.
+        if (!staged) return;
+        try { Directory.Delete(_stoppingDirectory, recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.WriteLine($"[草台杯] 异能运行时已停止，旧检查点清理失败：{error.Message}");
         }
     }
 
@@ -232,26 +303,76 @@ public sealed class RuntimePersistence : IAsyncDisposable
         }
     }
 
-    private async Task WriteAtomicAsync(RuntimeSnapshot? snapshot, CancellationToken cancellationToken)
+    // A Windows reader can briefly prevent rename after the temp file has been
+    // flushed. Retry only the atomic publish, never truncate the previous save.
+    internal static async Task PublishAsync(string temporaryPath, string path, CancellationToken token)
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                File.Move(temporaryPath, path, overwrite: true);
+                return;
+            }
+            catch (Exception error) when (OperatingSystem.IsWindows() && attempt < 3
+                    && error is IOException or UnauthorizedAccessException
+                    && (error.HResult & 0xffff) is 5 or 32 or 33)
+            {
+                await Task.Delay(8 << attempt, token).ConfigureAwait(false);
+            }
+        }
+    }
+
+    private static async Task<string> ReadSnapshotAsync(string path)
+    {
+        await using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+            FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        return await reader.ReadToEndAsync();
+    }
+
+    private async Task WriteAtomicAsync(RuntimeSnapshot? snapshot, CancellationToken cancellationToken, AbilitySyncConfig? newConfig = null)
     {
         await _writeGate.WaitAsync(cancellationToken);
+        try { await WriteLockedAsync(snapshot, cancellationToken, newConfig); }
+        finally { _writeGate.Release(); }
+    }
+
+    private async Task WriteLockedAsync(RuntimeSnapshot? snapshot, CancellationToken cancellationToken, AbilitySyncConfig? newConfig)
+    {
+        if (newConfig is null && (_deleted || snapshot?.Lifecycle == AbilityRuntimeLifecycle.Stopped)) return;
         string? temporaryPath = null;
         try
         {
+            // A pending save from the old round may still be queued. Check under
+            // the same gate as publication, so a failed commit keeps that save.
+            if (newConfig is null && snapshot is not null && _confirmedConfig is { } current
+                && (!current.AbilityModeEnabled || current.MatchId != snapshot.MatchId
+                    || current.Revision != snapshot.Revision || current.ContentDigest != snapshot.ContentDigest))
+                return;
+
             var directory = Path.GetDirectoryName(_path) ?? throw new InvalidOperationException("运行时路径缺少目录。");
             Directory.CreateDirectory(directory);
             temporaryPath = $"{_path}.{Guid.NewGuid():N}.tmp";
-            var config = _confirmedConfig
+            var config = newConfig ?? _confirmedConfig
                 ?? (snapshot is not null ? BuildConfig(snapshot) : throw new InvalidOperationException("缺少已确认异能配置。"));
             var json = JsonSerializer.Serialize(new AbilityModeFile(2, config, snapshot), JsonOptions);
             await File.WriteAllTextAsync(temporaryPath, json, new UTF8Encoding(false), cancellationToken);
-            File.Move(temporaryPath, _path, true);
+            await PublishAsync(temporaryPath, _path, cancellationToken);
+            if (newConfig is not null)
+            {
+                _confirmedConfig = newConfig;
+                _deleted = false;
+                // A -> B -> A can reuse the same identity before the old timer fires.
+                // Invalidate its snapshot only after publication succeeds.
+                lock (_gate) _pendingCancellation?.Cancel();
+            }
             CompletedWriteCount++;
         }
         finally
         {
             if (temporaryPath is not null && File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            _writeGate.Release();
         }
     }
 
@@ -260,7 +381,7 @@ public sealed class RuntimePersistence : IAsyncDisposable
         if (!File.Exists(_path)) return (null, null);
         try
         {
-            var json = await File.ReadAllTextAsync(_path, Encoding.UTF8);
+            var json = await ReadSnapshotAsync(_path);
             using var document = JsonDocument.Parse(json);
             if (document.RootElement.TryGetProperty("schemaVersion", out _))
             {

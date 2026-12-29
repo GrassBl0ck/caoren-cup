@@ -1,5 +1,7 @@
 package cn.caotaicup.bedwars;
 
+import net.kyori.adventure.text.format.TextDecoration;
+import cn.caotaicup.menu.MenuIcon;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -49,7 +51,7 @@ final class ItemShop implements Listener {
     private static final class Page implements ShopWindow {
         private final UUID match;
         private final String team;
-        private final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("物品商店"));
+        private final Inventory inventory;
         private final Map<String, Catalog.Offer> products = new LinkedHashMap<>();
         private final Path file;
         private final YamlConfiguration settings = new YamlConfiguration();
@@ -59,9 +61,12 @@ final class ItemShop implements Listener {
         private int selected = -1;
         private String targetKey;
         private boolean writable = true;
-        private boolean preview;
+        private final boolean preview;
+        private int confirming = -1;
 
         Page(UUID match, String team, Path file, Material wool) {
+            preview = file == null;
+            inventory = Bukkit.createInventory(this, 54, Component.text(preview ? "物品商店配色预览" : "物品商店"));
             this.match = match;
             this.team = team;
             this.file = file;
@@ -94,15 +99,12 @@ final class ItemShop implements Listener {
 
     void preview(Player player) {
         Page page = new Page(plugin.match().id(), null, null, Material.CYAN_WOOL);
-        page.preview = true;
         render(page, player);
         player.openInventory(page.inventory);
     }
 
     private static ItemStack icon(Material material, String name) {
-        var stack = new ItemStack(material);
-        stack.editMeta(meta -> meta.itemName(Component.text(name, NamedTextColor.AQUA)));
-        return stack;
+        return MenuIcon.of(material, Component.text(name, NamedTextColor.AQUA));
     }
 
     private static ItemStack decoration(Material material) {
@@ -120,26 +122,43 @@ final class ItemShop implements Listener {
         Inventory inv = page.inventory;
         inv.clear();
         java.util.Arrays.fill(page.visible, null);
-        if (page.preview || plugin.cosmetics().ocean(player)) {
+        if (page.confirming >= 0) {
+            String action = page.confirming == 46 ? "清空快捷购买" : "恢复默认布局及快捷栏位置";
+            inv.setItem(21, icon(Material.BARRIER, "确认" + action));
+            inv.setItem(23, icon(Material.ARROW, "取消，保留当前设置"));
+            return;
+        }
+        var effects = plugin.core().effects();
+        int style = effects.style(player, cn.caotaicup.core.Effect.SHOP);
+        if (page.preview || style != 0) {
             for (int slot = 9; slot < 18; slot++) {
-                inv.setItem(slot, decoration(slot % 2 == 0 ? Material.CYAN_STAINED_GLASS_PANE
-                        : Material.BLUE_STAINED_GLASS_PANE));
+                inv.setItem(slot, decoration(effects.shopGlass(player, slot)));
             }
-            inv.setItem(45, decoration(Material.NAUTILUS_SHELL));
-            inv.setItem(53, page.preview ? icon(Material.HEART_OF_THE_SEA, "预览") : decoration(Material.HEART_OF_THE_SEA));
+            inv.setItem(45, decoration(style == 2 ? Material.NAUTILUS_SHELL : Material.SUNFLOWER));
+            Material badge = style == 2 ? Material.HEART_OF_THE_SEA : Material.HONEYCOMB;
+            inv.setItem(53, decoration(badge));
         }
         for (int slot = 0; slot < TABS.size(); slot++) tab(page, slot, TABS.get(slot));
-        tab(page, 8, Section.SETTINGS);
+        if (page.preview) {
+            inv.setItem(49, icon(Material.ARROW, "返回特效与装扮"));
+        } else {
+            tab(page, 8, Section.SETTINGS);
+        }
+
         for (var offer : supplies.equipment(player).upgrades()) page.products.put(offer.id(), offer);
         if (page.targetKey != null) {
             int selected = page.settings.getInt(page.targetKey, -1);
+            String target = page.targetKey.startsWith("category.") ? page.section.label
+                    : page.products.get(page.targetKey.substring("product.".length())).name();
+            inv.setItem(13, icon(Material.HOPPER, "为" + target + "选择快捷栏位置"));
             for (int i = 0; i < 9; i++) {
                 var button = icon(i == selected ? Material.ENDER_CHEST : Material.CHEST,
                         (i == selected ? "◆ " : "") + "第 " + (i + 1) + " 格");
                 button.setAmount(i + 1);
                 inv.setItem(27 + i, button);
             }
-            inv.setItem(49, icon(Material.BARRIER, "取消指定"));
+            if (selected >= 0) inv.setItem(46, icon(Material.BARRIER, "清除指定位置"));
+            inv.setItem(49, icon(Material.ARROW, "返回，不改位置"));
             return;
         }
         boolean editing = page.section == Section.SETTINGS;
@@ -156,16 +175,18 @@ final class ItemShop implements Listener {
             if (page.section == Section.MELEE && GRID.get(i) == 40) id = "armor";
             var offer = page.products.get(id);
             if (offer == null) {
-                if (editing) inv.setItem(GRID.get(i), icon(Material.GRAY_STAINED_GLASS_PANE, "空位"));
+                if (editing) inv.setItem(GRID.get(i), i == page.selected
+                        ? icon(Material.LIME_STAINED_GLASS_PANE, "已选空位")
+                        : icon(Material.GRAY_STAINED_GLASS_PANE, "空位"));
                 continue;
             }
             page.visible[i] = offer.id();
             var stack = offer.item().clone();
             boolean upgrade = offer.section() == Section.ARMOR || offer.id().equals("pick") || offer.id().equals("axe");
-            String title = (page.selected == i ? "◆ " : "") + (upgrade && offer.price() > 0 ? "下一级 · " : "")
+            String title = (page.selected == i ? "◆ " : "") + (upgrade && offer.price() > 0 ? "下一级：" : "")
                     + offer.name() + " ×" + stack.getAmount();
             stack.editMeta(meta -> {
-                meta.itemName(Component.text(title, NamedTextColor.WHITE));
+                meta.customName(Component.text(title, NamedTextColor.WHITE).decoration(TextDecoration.ITALIC, false));
                 Component price = Messages.price(offer.currency(), offer.price());
                 String detail = offer.detail();
                 meta.lore(detail.isEmpty() ? Messages.lore(price)
@@ -173,6 +194,7 @@ final class ItemShop implements Listener {
             });
             inv.setItem(GRID.get(i), stack);
         }
+        if (page.preview) return;
         if (editing) {
             inv.setItem(46, icon(Material.BARRIER, "清空快捷购买"));
             inv.setItem(52, icon(Material.MILK_BUCKET, "恢复默认布局及位置"));
@@ -189,25 +211,58 @@ final class ItemShop implements Listener {
     @EventHandler public void click(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof Page page)) return;
         event.setCancelled(true);
-        if (page.preview || !(event.getWhoClicked() instanceof Player player) || !events.alive(player)) return;
+        if (!(event.getWhoClicked() instanceof Player player)) return;
         int slot = event.getRawSlot();
         ClickType click = event.getClick();
         if (slot < 0 || slot >= 54 || slot == HELP || click != ClickType.LEFT && click != ClickType.RIGHT && click != ClickType.SHIFT_LEFT) return;
+        if (page.preview) {
+            if ((slot >= TABS.size() && slot != 49) || click == ClickType.SHIFT_LEFT) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                if (!plugin.active(player) || !plugin.ready() || !plugin.match().id().equals(page.match)
+                        || player.getOpenInventory().getTopInventory() != page.inventory) return;
+                if (slot == 49) plugin.cosmetics().open(player);
+                else {
+                    page.section = TABS.get(slot);
+                    render(page, player);
+                }
+            });
+            return;
+        }
+        if (!events.alive(player)) return;
+        int confirming = page.confirming;
         String expected = GRID.contains(slot) ? page.visible[GRID.indexOf(slot)] : null;
+        var quoted = page.products.get(expected);
         Section section = page.section;
         String target = page.targetKey;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!events.alive(player) || player.getOpenInventory().getTopInventory() != page.inventory
-                    || !plugin.match().id().equals(page.match) || section != page.section
+                    || !plugin.match().id().equals(page.match) || section != page.section || confirming != page.confirming
                     || !java.util.Objects.equals(target, page.targetKey)
                     || !page.team.equals(plugin.match().participant(player.getUniqueId()).team())) return;
             if (GRID.contains(slot) && !java.util.Objects.equals(page.visible[GRID.indexOf(slot)], expected)) return;
+            // A second click from the same frame must not buy the next, differently priced tier.
+            if (quoted != null && !quoted.equals(page.products.get(expected))) return;
             handle(page, player, slot, click);
             render(page, player);
         });
     }
 
     private void handle(Page page, Player player, int slot, ClickType click) {
+        if (page.confirming >= 0) {
+            if (slot != 21 && slot != 23 || click != ClickType.LEFT) return;
+            int pending = page.confirming;
+            page.confirming = -1;
+            if (slot != 21) return;
+            Collections.fill(page.quick, "");
+            if (pending == 52) {
+                Collections.copy(page.quick, DEFAULTS);
+                page.settings.set("product", null);
+                page.settings.set("category", null);
+            }
+            page.selected = -1;
+            save(page, player);
+            return;
+        }
         if (slot < 9) {
             if (slot >= TABS.size() && slot != 8) return;
             page.section = slot == 8 ? Section.SETTINGS : TABS.get(slot);
@@ -216,22 +271,17 @@ final class ItemShop implements Listener {
             return;
         }
         if (page.targetKey != null) {
-            if (slot == 49 || slot >= 27 && slot <= 35) {
-                page.settings.set(page.targetKey, slot == 49 ? null : slot - 27);
+            if (slot == 49) {
+                page.targetKey = null;
+            } else if ((slot == 46 && page.settings.contains(page.targetKey)) || (slot >= 27 && slot <= 35)) {
+                page.settings.set(page.targetKey, slot == 46 ? null : slot - 27);
                 page.targetKey = null;
                 save(page, player);
             }
             return;
         }
         if (page.section == Section.SETTINGS && (slot == 46 || slot == 52)) {
-            Collections.fill(page.quick, "");
-            if (slot == 52) {
-                Collections.copy(page.quick, DEFAULTS);
-                page.settings.set("product", null);
-                page.settings.set("category", null);
-            }
-            page.selected = -1;
-            save(page, player);
+            page.confirming = slot;
             return;
         }
         if (slot == 49 && page.section != Section.QUICK && page.section != Section.SETTINGS) {
@@ -252,14 +302,22 @@ final class ItemShop implements Listener {
         }
         if (id == null) return;
         if (click == ClickType.RIGHT) {
+            if (page.products.get(id).section() == Section.ARMOR) {
+                Messages.tell(player, "护甲购买后自动穿上");
+                return;
+            }
             page.targetKey = "product." + id;
         } else if (click == ClickType.SHIFT_LEFT) {
             int existing = page.quick.indexOf(id);
             if (existing >= 0) page.quick.set(existing, "");
             else if (page.quick.contains("")) page.quick.set(page.quick.indexOf(""), id);
             else {
-                Messages.tell(player, "快捷购买已满");
+                Messages.tell(player, "快捷购买已满，请先在快捷购买页按住 Shift 左键移除一件商品");
                 return;
+            }
+            if (page.section != Section.QUICK && page.section != Section.SETTINGS) {
+                String name = page.products.get(id).name();
+                Messages.tell(player, (existing >= 0 ? "已从快捷购买移除" : "已加入快捷购买：") + name);
             }
             save(page, player);
         } else {

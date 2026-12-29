@@ -53,7 +53,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             foreach (var player in Utilities.GetPlayers().Where(IsHuman)) ForgetCombat(player);
             return HookResult.Continue;
         });
-        AddCommand("css_crchud_open", "按住查看战斗 HUD", (player, _) =>
+        AddMenuCommand("css_cchud_open", "css_crchud_open", "按住查看战斗 HUD", (player, _) =>
         {
             if (player is null || !IsHuman(player) || !_enabled || OtherMenuOwnsInput(player)) return;
             if (InspectResults(player, true) || ChaosInspection(player, true)) return;
@@ -70,11 +70,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 RefreshCombatHud(player);
             }
         });
-        AddCommand("css_crchud_close", "松开返回瞄准", (player, _) =>
+        AddMenuCommand("css_cchud_close", "css_crchud_close", "松开返回瞄准", (player, _) =>
         {
             if (player is { IsValid: true } && !InspectResults(player, false)) ReleaseCombatInput(player);
         });
-        AddCommand("css_crchud_bind", "查看个人 HUD 的绑键指引", CombatBindingGuide);
+        AddMenuCommand("css_cchud_bind", "css_crchud_bind", "查看个人 HUD 的绑键指引", CombatBindingGuide);
         AddTimer(0.1f, RefreshTigaWhite, TimerFlags.REPEAT);
         AddTimer(0.2f, () =>
         {
@@ -121,7 +121,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (key.Length is < 1 or > 24 || command.ArgCount != 2 ||
             !key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_'))
         {
-            CaorenCupChat.Reply(player, "用法：/crchud_bind 键名（例如 F8）。默认留空，命令只显示指引。");
+            CaorenCupChat.Reply(player, "用法：/cchud_bind 键名（例如 F8）。默认留空，命令只显示指引。");
             return;
         }
         if (player is not { IsValid: true }) { CaorenCupChat.Reply(null, "请在游戏内查看自己的绑键指引。"); return; }
@@ -131,9 +131,9 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private static void PrintCombatBinding(CCSPlayerController player, string key)
     {
         player.PrintToConsole($"[草台杯] 先输入 bind \"{key}\" 查询旧绑定，选空闲键或记下旧值。");
-        player.PrintToConsole("alias +crc_inspect css_crchud_open");
-        player.PrintToConsole("alias -crc_inspect css_crchud_close");
-        player.PrintToConsole($"bind \"{key}\" +crc_inspect");
+        player.PrintToConsole("alias +cc_inspect css_cchud_open");
+        player.PrintToConsole("alias -cc_inspect css_cchud_close");
+        player.PrintToConsole($"bind \"{key}\" +cc_inspect");
         player.PrintToConsole($"[草台杯] 解绑：unbind \"{key}\"。如原来有绑定，请重新绑定原指令。");
         CaorenCupChat.Reply(player, "已在控制台显示查看 HUD 的绑键步骤。");
     }

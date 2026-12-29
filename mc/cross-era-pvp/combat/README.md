@@ -29,7 +29,7 @@ Linux 首先赋予 `gradlew` 执行权限，然后使用 `./gradlew test jar`。
 3. `examples/ocm-config.yml`、`examples/combat-config.yml` 保留通用示例名 `cross-era-test`；不能原样覆盖正式配置。两份配置必须映射到同一实际允许世界，并依赖按地图加载边界；不全局启用old。
 4. 获准操作时完整启动，先检查无配置/API错误，再以管理员命令核对；不使用 `/reload`。本轮没有服务器操作，已有自动加载不代替真人切图/战斗验收。
 
-所有下列命令都要求 `cross-era.combat.admin`（默认 OP），只接受在线玩家；反馈仅执行者可见，绿色 `[草人杯]`。
+所有下列命令都要求 `cross-era.combat.admin`（默认 OP），只接受在线玩家；反馈仅执行者可见，绿色 `[草台杯]`。
 
 ```text
 /cecombat status

@@ -62,6 +62,11 @@ public class MatchItems {
                 && item.getItemMeta().getPersistentDataContainer().has(itemKey, PersistentDataType.BYTE);
     }
 
+    // Network controls are created once, independently of the per-match kit id.
+    public boolean menuItem(ItemStack item) {
+        return owned(item) && "menu".equals(item.getPersistentDataContainer().get(roleKey, PersistentDataType.STRING));
+    }
+
     public String role(ItemStack item) {
         if (!owned(item) || !Long.valueOf(matchId).equals(
                 item.getItemMeta().getPersistentDataContainer().get(matchKey, PersistentDataType.LONG))) {
@@ -280,6 +285,7 @@ public class MatchItems {
     }
 
     private Component controlName(int activationsLeft) {
-        return Component.text("激活即时 AP（剩余 " + activationsLeft + " 次）", NamedTextColor.AQUA);
+        return activationsLeft == 0 ? Component.text("临时行动点已用完", NamedTextColor.GRAY)
+                : Component.text("右键获得 1 点临时行动点（剩 " + activationsLeft + " 次）", NamedTextColor.AQUA);
     }
 }

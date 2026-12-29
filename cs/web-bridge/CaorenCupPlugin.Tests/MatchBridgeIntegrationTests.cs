@@ -413,6 +413,40 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Equal("restore-config", host.Log.Last());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Recovering_a_match_does_not_refill_spent_tactical_pauses(bool restartBridge)
+    {
+        var runtime = CreateGoingLiveAdapter();
+        Assert.True(runtime.OnNativeRoundStart(isWarmup: false).Ok);
+        var request = new { roster = "A", requestedAt = 1_000L };
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(ApplyPayload(runtime, "tactical_pause", request).Ok);
+            Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        }
+        Assert.Equal("TACTICAL_PAUSES_EXHAUSTED", ApplyPayload(runtime, "tactical_pause", request).Code);
+        Assert.True(runtime.OnNativeRoundEnd(EngineSide.CounterTerrorist).Ok);
+        Assert.True(runtime.OnNativeRoundStart(isWarmup: false).Ok);
+        if (restartBridge)
+        {
+            var options = global::CaorenCupPlugin.CaorenCupPlugin.CreatePluginJsonOptions();
+            var json = JsonSerializer.Serialize(runtime.HeartbeatSnapshot, options);
+            var saved = JsonSerializer.Deserialize<MatchRuntimeSnapshot>(json, options)!;
+            runtime = new FormalMatchRuntime(new FakeMatchRuntimeHost());
+            Assert.True(runtime.RecoverFromWeb(LoadPayload(), saved).Ok);
+        }
+        else
+        {
+            Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 2 }).Ok);
+        }
+        Assert.Equal(MatchPauseState.TechnicalPaused, runtime.Snapshot.PauseState);
+        Assert.Equal("UNPAUSED", ApplyPayload(runtime, "force_unpause", new { }).Code);
+        Assert.Equal("TACTICAL_PAUSES_EXHAUSTED", ApplyPayload(runtime, "tactical_pause", request).Code);
+        Assert.True(ApplyPayload(runtime, "tactical_pause", new { roster = "B", requestedAt = 1_000L }).Ok);
+    }
+
     [Fact]
     public void Fresh_bridge_recovers_web_snapshot_fail_closed_in_technical_pause()
     {
@@ -519,6 +553,39 @@ public sealed class MatchBridgeIntegrationTests
     }
 
     [Theory]
+    [InlineData("css_god")]
+    [InlineData("CSS_LAST")]
+    public void Only_active_practice_owns_the_argument_free_shared_alias(string name)
+    {
+        foreach (var stage in Enum.GetValues<PracticeStage>())
+        {
+            Assert.Equal(stage == PracticeStage.Active,
+                global::CaorenCupPlugin.CaorenCupPlugin.OwnsSharedPracticeAlias(name, 1, stage));
+            Assert.False(global::CaorenCupPlugin.CaorenCupPlugin.OwnsSharedPracticeAlias(name, 2, stage));
+        }
+        Assert.False(global::CaorenCupPlugin.CaorenCupPlugin.OwnsSharedPracticeAlias("god", 1, PracticeStage.Active));
+        Assert.False(global::CaorenCupPlugin.CaorenCupPlugin.OwnsSharedPracticeAlias("css_goto", 1, PracticeStage.Active));
+        Assert.True(PracticeCommandParser.Parse("/" + name[4..]).Ok);
+    }
+
+    [Fact]
+    public void Every_registered_compatibility_command_reaches_a_parser()
+    {
+        foreach (var name in global::CaorenCupPlugin.CaorenCupPlugin.MatchCompatibilityCommandNames)
+        {
+            var args = name switch
+            {
+                "css_savenade" or "css_loadnade" or "css_deletenade" => " A1",
+                "css_restore" => " 1",
+                "css_ccmatch" => " status",
+                _ => ""
+            };
+            var text = "." + name[4..] + args;
+            Assert.True(PracticeCommandParser.Parse(text).Ok || MatchCommandParser.Parse(text).Ok, text);
+        }
+    }
+
+    [Theory]
     [InlineData(PracticeStage.Active, "load", true)]
     [InlineData(PracticeStage.Starting, "begin_warmup", true)]
     [InlineData(PracticeStage.PendingCleanup, "load", true)]
@@ -555,6 +622,18 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Contains("match-9", fileName);
         Assert.Contains("de_mirage", fileName);
         Assert.Contains("草一队-vs-草二队", fileName);
+    }
+
+    [Fact]
+    public void Formal_host_keeps_the_engine_running_past_regulation_and_leaves_side_switches_to_the_runtime()
+    {
+        var competitive = CounterStrikeMatchRuntimeHost.FormalMatchSettings("competitive");
+        Assert.Equal("0", competitive.Single(setting => setting.Name == "mp_maxrounds").Value);
+        var settings = CounterStrikeMatchRuntimeHost.FormalMatchSettings("ability").ToDictionary(setting => setting.Name);
+        Assert.True(int.Parse(settings["mp_maxrounds"].Value, System.Globalization.CultureInfo.InvariantCulture) > 30);
+        Assert.Equal("0", settings["mp_halftime"].Value);
+        Assert.Equal("0", settings["mp_overtime_enable"].Value);
+        Assert.Equal("0", settings["mp_match_can_clinch"].Value);
     }
 
     [Fact]
@@ -605,6 +684,240 @@ public sealed class MatchBridgeIntegrationTests
         Assert.Equal(expected, Assert.IsType<bool>(method!.Invoke(null, [enabled, controller, stage])));
     }
 
+    [Fact]
+    public void Repeated_resume_does_not_emit_an_engine_command_or_an_event()
+    {
+        var host = new FakeMatchRuntimeHost();
+        var runtime = CreateGoingLiveAdapter(host);
+        runtime.OnNativeRoundStart(false);
+        Assert.True(ApplyPayload(runtime, "force_pause", new { }).Ok);
+        Assert.Equal("ALREADY_PAUSED", ApplyPayload(runtime, "technical_pause", new { }).Code);
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        var count = runtime.Events.Count;
+        Assert.Equal("ALREADY_RUNNING", ApplyPayload(runtime, "force_unpause", new { }).Code);
+        Assert.Equal(count, runtime.Events.Count);
+        Assert.Single(host.Log, command => command == "unpause-match");
+    }
+
+    [Fact]
+    public void Tactical_timer_waits_for_engine_confirmation_and_does_not_resume_a_later_pause()
+    {
+        var host = new FakeMatchRuntimeHost();
+        var runtime = CreateGoingLiveAdapter(host);
+        runtime.OnNativeRoundStart(false);
+        var timer = new HostedTacticalPause();
+        var request = new { roster = "A", requestedAt = 1000L };
+        Assert.True(ApplyPayload(runtime, "tactical_pause", request).Ok);
+        Assert.False(timer.IsDue(runtime, false, 100));
+        Assert.False(timer.IsDue(runtime, true, 110));
+        Assert.False(timer.IsDue(runtime, true, 139.99));
+        Assert.True(timer.IsDue(runtime, true, 140));
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.False(timer.IsDue(runtime, true, 141));
+
+        Assert.True(ApplyPayload(runtime, "tactical_pause", request).Ok);
+        Assert.False(timer.IsDue(runtime, true, 142));
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.True(ApplyPayload(runtime, "technical_pause", request).Ok);
+        Assert.False(timer.IsDue(runtime, true, 200));
+        Assert.Equal(MatchPauseState.TechnicalPaused, runtime.Snapshot.PauseState);
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.True(ApplyPayload(runtime, "tactical_pause", request).Ok);
+        Assert.False(timer.IsDue(runtime, true, 201));
+        Assert.True(runtime.Cleanup("map changed").Ok);
+        Assert.False(timer.IsDue(runtime, true, 240));
+        Assert.Equal(3, host.Log.Count(command => command == "unpause-match"));
+    }
+
+    [Fact]
+    public void Late_restore_after_abort_cannot_restart_the_match()
+    {
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        Assert.True(runtime.Cleanup("disconnect").Ok);
+        var before = runtime.Snapshot;
+        Assert.False(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        Assert.False(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.Equal(before, runtime.Snapshot);
+        Assert.DoesNotContain(host.Log, entry => entry.StartsWith("restore:"));
+        Assert.True(runtime.ApplyWebCommand(LoadPayload(), true, "caoren").Ok);
+    }
+
+    [Fact]
+    public void Same_round_replay_drops_old_stop_vote_even_after_reconnect()
+    {
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        var first = new { roster = "A", requestedAt = 1000L };
+        Assert.Equal("WAITING_FOR_OTHER_CAPTAIN", ApplyPayload(runtime, "stop", first).Code);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        Assert.True(ApplyPayload(runtime, "observe_player", new { steamId = "76561198000000001", connected = false }).Ok);
+        Assert.Equal("ROUND_RESTORED", runtime.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.True(ApplyPayload(runtime, "observe_player", new { steamId = "76561198000000001", connected = true, side = "CT" }).Ok);
+        Assert.False(runtime.ApplyWebCommand(CommandPayload("force_unpause"), true, "caoren").Ok);
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        var second = new { roster = "B", requestedAt = 2000L };
+        Assert.Equal("WAITING_FOR_OTHER_CAPTAIN", ApplyPayload(runtime, "stop", second).Code);
+        Assert.Equal("RESTORE_REQUESTED", ApplyPayload(runtime, "stop", new { roster = "A", requestedAt = 3000L }).Code);
+    }
+
+    [Fact]
+    public void Pause_and_resume_failures_leave_quota_and_confirmations_retryable()
+    {
+        var host = new FakeMatchRuntimeHost();
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        var first = new { roster = "A", requestedAt = 1000L };
+        var second = new { roster = "B" };
+        var before = runtime.Snapshot;
+        host.FailNext = "pause-match";
+        Assert.False(ApplyPayload(runtime, "tactical_pause", first).Ok);
+        Assert.Equal(before, runtime.Snapshot);
+        Assert.Empty(runtime.HeartbeatSnapshot.TacticalPauses!);
+        Assert.True(ApplyPayload(runtime, "tactical_pause", first).Ok);
+        Assert.Equal("WAITING_FOR_OTHER_ROSTER", ApplyPayload(runtime, "confirm_unpause", first).Code);
+        var paused = runtime.Snapshot;
+        host.FailNext = "unpause-match";
+        Assert.False(ApplyPayload(runtime, "confirm_unpause", second).Ok);
+        Assert.Equal(paused, runtime.Snapshot);
+        Assert.Equal("UNPAUSED", ApplyPayload(runtime, "confirm_unpause", second).Code);
+        Assert.Equal(1, Assert.Single(runtime.HeartbeatSnapshot.TacticalPauses!).Used);
+        Assert.Single(host.Log, entry => entry == "unpause-match");
+    }
+
+    [Fact]
+    public void Restart_rejects_damaged_points_and_retries_failed_host_setup()
+    {
+        var original = CreateGoingLiveAdapter();
+        Assert.True(original.OnNativeRoundStart(false).Ok);
+        var options = global::CaorenCupPlugin.CaorenCupPlugin.CreatePluginJsonOptions();
+        var json = JsonSerializer.Serialize(original.RestorePoints, options);
+        var point = Assert.Single(JsonSerializer.Deserialize<RoundRestorePoint[]>(json, options)!);
+        var saved = original.HeartbeatSnapshot;
+        var host = new FakeMatchRuntimeHost();
+        var runtime = new FormalMatchRuntime(host);
+        Assert.False(runtime.RecoverFromWeb(LoadPayload(), saved, [point with { RoundNumber = 0 }]).Ok);
+        Assert.False(runtime.RecoverFromWeb(LoadPayload(), saved,
+            [point with { MatchSnapshot = point.MatchSnapshot with { MatchId = "other" } }]).Ok);
+        Assert.Empty(host.Log);
+        host.FailNext = "apply-config";
+        Assert.False(runtime.RecoverFromWeb(LoadPayload(), saved, [point]).Ok);
+        Assert.False(runtime.RequiresAuthority);
+        Assert.Contains("restore-config", host.Log);
+        Assert.True(runtime.RecoverFromWeb(LoadPayload(), saved, [point]).Ok);
+        Assert.Equal(MatchPauseState.TechnicalPaused, runtime.Snapshot.PauseState);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+    }
+
+    [Fact]
+    public void Failed_config_after_native_rewind_remains_paused_and_can_retry_only_retained_rounds()
+    {
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        Assert.True(runtime.OnNativeRoundEnd(EngineSide.CounterTerrorist).Ok);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        host.FailNext = "apply-config";
+        Assert.Equal("RESTORE_FAILED", runtime.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.Equal(MatchPauseState.TechnicalPaused, runtime.Snapshot.PauseState);
+        Assert.Single(runtime.RestorePoints);
+        Assert.False(ApplyPayload(runtime, "restore", new { targetRound = 2 }).Ok);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        Assert.Equal("ROUND_RESTORED", runtime.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.Equal(3, runtime.Snapshot.RuntimeEpoch);
+        Assert.Equal("UNPAUSED", ApplyPayload(runtime, "force_unpause", new { }).Code);
+    }
+
+    [Fact]
+    public void Failed_rewind_blocks_resume_and_stray_round_events_until_retry_delivers_once()
+    {
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        runtime.AttachBridgeStatsCheckpoint(1, new Dictionary<string, BridgePlayerStats>
+        {
+            ["A"] = new("A", 1, 0, 0, 80),
+        });
+        var restore = new { targetRound = 1 };
+        Assert.True(ApplyPayload(runtime, "restore", restore).Ok);
+        host.FailNext = "apply-config";
+        Assert.Equal("RESTORE_FAILED", runtime.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.Null(runtime.TakePendingAbilityRestore());
+        Assert.Null(runtime.TakePendingBridgeStatsRestore());
+        Assert.False(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.False(ApplyPayload(runtime, "confirm_unpause", new { roster = "A" }).Ok);
+        Assert.DoesNotContain("unpause-match", host.Log);
+        Assert.False(runtime.OnNativeRoundStart(false, engineRound: 1).Ok);
+        Assert.False(runtime.OnNativeRoundEnd(EngineSide.Terrorist).Ok);
+        Assert.True(ApplyPayload(runtime, "restore", restore).Ok);
+        Assert.Equal("ROUND_RESTORED", runtime.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.Equal(runtime.Snapshot.CurrentRoundKey, runtime.TakePendingAbilityRestore()?.RoundKey);
+        Assert.Equal(80, runtime.TakePendingBridgeStatsRestore()?["A"].Damage);
+        Assert.Null(runtime.TakePendingAbilityRestore());
+        Assert.Null(runtime.TakePendingBridgeStatsRestore());
+        Assert.False(runtime.OnNativeRoundEnd(EngineSide.Terrorist).Ok);
+        host.FailNext = "unpause-match";
+        Assert.False(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.True(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.True(runtime.OnNativeRoundEnd(EngineSide.Terrorist).Ok);
+        Assert.Equal(1, runtime.Snapshot.ScoreB);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Late_restore_confirmation_cannot_open_a_round_before_or_after_timeout_poll(bool pollFirst)
+    {
+        var original = CreateGoingLiveAdapter();
+        Assert.True(original.OnNativeRoundStart(false).Ok);
+        Assert.True(original.OnNativeRoundEnd(EngineSide.CounterTerrorist).Ok);
+        Assert.True(original.OnNativeRoundStart(false).Ok);
+        var time = new AdjustableTimeProvider();
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = new FormalMatchRuntime(host, time);
+        Assert.True(runtime.RecoverFromWeb(LoadPayload(), original.HeartbeatSnapshot, original.RestorePoints).Ok);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        time.Now = time.Now.AddSeconds(13);
+        if (pollFirst) Assert.True(runtime.ExpirePendingRestore());
+        Assert.False(runtime.OnNativeRoundStart(false, engineRound: 1).Ok);
+        Assert.False(runtime.ExpirePendingRestore());
+        Assert.Equal(1, runtime.Snapshot.RuntimeEpoch);
+        Assert.Equal(1, runtime.Snapshot.CompletedRounds);
+        Assert.Equal(MatchPauseState.TechnicalPaused, runtime.Snapshot.PauseState);
+        Assert.Null(runtime.TakePendingAbilityRestore());
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 2 }).Ok);
+        Assert.False(runtime.OnNativeRoundStart(false, engineRound: 1).Ok);
+        Assert.Equal("ROUND_RESTORED", runtime.OnNativeRoundStart(false, engineRound: 2).Code);
+        Assert.Equal("round-2", runtime.TakePendingAbilityRestore()?.CheckpointId);
+        Assert.True(runtime.Cleanup("stop").Ok);
+        Assert.False(ApplyPayload(runtime, "force_unpause", new { }).Ok);
+        Assert.False(runtime.OnNativeRoundStart(false, engineRound: 2).Ok);
+    }
+
+
+    [Fact]
+    public void Recovered_incomplete_rewind_still_requires_retry_after_reconnect()
+    {
+        var host = new FakeMatchRuntimeHost { WaitForEngineRestore = true };
+        var runtime = CreateGoingLiveAdapter(host);
+        Assert.True(runtime.OnNativeRoundStart(false).Ok);
+        Assert.True(ApplyPayload(runtime, "restore", new { targetRound = 1 }).Ok);
+        host.FailNext = "apply-config";
+        Assert.False(runtime.OnNativeRoundStart(false, engineRound: 1).Ok);
+        var recovered = new FormalMatchRuntime(host);
+        Assert.True(recovered.RecoverFromWeb(LoadPayload(), runtime.HeartbeatSnapshot, runtime.RestorePoints).Ok);
+        Assert.True(ApplyPayload(recovered, "observe_player", new { steamId = "76561198000000001", connected = true, side = "CT" }).Ok);
+        Assert.False(ApplyPayload(recovered, "force_unpause", new { }).Ok);
+        Assert.True(ApplyPayload(recovered, "restore", new { targetRound = 1 }).Ok);
+        Assert.Equal("ROUND_RESTORED", recovered.OnNativeRoundStart(false, engineRound: 1).Code);
+        Assert.Equal(3, recovered.TakePendingAbilityRestore()?.RuntimeEpoch);
+        Assert.True(ApplyPayload(recovered, "force_unpause", new { }).Ok);
+    }
+
+
     private static FormalMatchRuntime CreateLoadedAdapter(FakeMatchRuntimeHost? host = null) =>
         CreateLoadedAdapter(out _, host);
 
@@ -644,7 +957,7 @@ public sealed class MatchBridgeIntegrationTests
             ["action"] = action,
             ["matchId"] = "match-bridge",
             ["revision"] = 3,
-            ["runtimeEpoch"] = 1,
+            ["runtimeEpoch"] = adapter.Snapshot.RuntimeEpoch,
         };
         foreach (var property in JsonSerializer.SerializeToElement(extra).EnumerateObject())
             basePayload[property.Name] = JsonSerializer.Deserialize<object>(property.Value.GetRawText());
@@ -700,7 +1013,19 @@ public sealed class MatchBridgeIntegrationTests
         public string? WarmupError { get; init; }
         public List<string> WarmupFailures { get; } = [];
 
-        public void ApplyFormalMatchConfig() => Log.Add("apply-config");
+        public string? FailNext { get; set; }
+
+        private void Run(string command)
+        {
+            if (FailNext == command)
+            {
+                FailNext = null;
+                throw new IOException(command);
+            }
+            Log.Add(command);
+        }
+
+        public void ApplyFormalMatchConfig() => Run("apply-config");
         public string? FindWarmupConfigurationError() => WarmupError;
         public void NotifyWarmupFailure(string reason) => WarmupFailures.Add(reason);
 
@@ -716,9 +1041,9 @@ public sealed class MatchBridgeIntegrationTests
 
         public void StopDemo() => Log.Add("stop-demo");
 
-        public void PauseMatch() => Log.Add("pause-match");
+        public void PauseMatch() => Run("pause-match");
 
-        public void UnpauseMatch() => Log.Add("unpause-match");
+        public void UnpauseMatch() => Run("unpause-match");
 
         public bool RestoreFormalMatchConfig()
         {

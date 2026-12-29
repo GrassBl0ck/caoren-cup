@@ -11,7 +11,7 @@ public sealed class AbilitySyncValidatorTests
         SyncId = "sync-1",
         MatchId = "match-1",
         Revision = 1,
-        CatalogVersion = "ability-catalog-v1",
+        CatalogVersion = AbilityCatalogContract.Version,
         AbilityModeEnabled = true,
         BannedAbilityIds = ["witch"],
         ContentDigest = "",
@@ -100,5 +100,54 @@ public sealed class AbilitySyncValidatorTests
         Assert.True(sameDigest.Ok);
         Assert.False(sameDigest.Applied);
         Assert.Equal("sync-1", applier.Current?.SyncId);
+    }
+
+    [Fact]
+    public void Mixed_case_seat_ids_have_the_same_ordinal_digest_as_the_web()
+    {
+        var config = ValidConfig();
+        config.Seats[0].PlayerId = "a1";
+        Assert.Equal("d2c10f48d4bec2cee0c791e642dc589b8e5a8350cab5a493bd0719f73942d445",
+            AbilitySyncDigest.Compute(config));
+    }
+
+    [Fact]
+    public void A_new_transaction_uses_its_own_revision_but_cannot_overwrite_a_confirmed_revision()
+    {
+        var rejected = ValidConfig() with { ContentDigest = new string('a', 64) };
+        Assert.False(new AbilitySyncApplier(Context()).Apply(rejected).Ok);
+        var confirmed = ValidConfig() with { SyncId = "sync-confirmed", Revision = 3 };
+        confirmed.ContentDigest = AbilitySyncDigest.Compute(confirmed);
+        var thirdRevision = Context() with { ExpectedRevision = 3 };
+        Assert.True(new AbilitySyncApplier(thirdRevision).Apply(confirmed).Applied);
+
+        var replay = new AbilitySyncApplier(thirdRevision, confirmed);
+        Assert.True(replay.Apply(confirmed with { SyncId = "sync-retry" }).Duplicate);
+        var conflicting = ValidConfig() with { SyncId = "sync-conflict", Revision = 3, BannedAbilityIds = [] };
+        conflicting.ContentDigest = AbilitySyncDigest.Compute(conflicting);
+        Assert.Equal("REVISION_CONTENT_MISMATCH", replay.Apply(conflicting).Code);
+        Assert.Equal(confirmed.ContentDigest, replay.Current?.ContentDigest);
+
+        var stale = ValidConfig();
+        stale.ContentDigest = AbilitySyncDigest.Compute(stale);
+        Assert.Equal("STALE_REVISION", new AbilitySyncApplier(Context(), confirmed).Apply(stale).Code);
+    }
+
+    [Fact]
+    public void Long_localized_failure_ack_keeps_identity_and_error_code_inside_the_console_limit()
+    {
+        var ack = new AbilitySyncFinalAckEnvelope("failed", Guid.NewGuid().ToString(), Guid.NewGuid().ToString(), 3,
+            new string('a', 64), 0, "ROLE_NOT_IMPLEMENTED", "职业 istaru 尚未在当前运行时实现，拒绝启动异能比赛。");
+        Assert.Equal(ack, Read(ack));
+        var bounded = Read(ack with { ErrorMessage = new string('错', 180) });
+        Assert.Equal(ack with { ErrorMessage = null }, bounded);
+
+        static AbilitySyncFinalAckEnvelope Read(AbilitySyncFinalAckEnvelope value)
+        {
+            var line = AbilitySyncInternalProtocol.FormatFinalAck(value);
+            Assert.StartsWith("css_ability_sync_ack ", line);
+            Assert.True(line.Length <= 511);
+            return AbilitySyncInternalProtocol.Decode<AbilitySyncFinalAckEnvelope>(line.Split(' ')[1]);
+        }
     }
 }

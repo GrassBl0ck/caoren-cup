@@ -23,6 +23,7 @@
     duel: '对手交锋',
     random: '构筑详情',
     chaos: '玩法回顾',
+    ability: '职业与装备',
     undercover: '身份揭晓',
     unbalanced: '技能点记录',
     infection: '感染与生存',
@@ -59,6 +60,8 @@
     plants: '安包',
     defuses: '拆包',
     stars: '回合之星',
+    abilityUses: '主动技能释放',
+    abilityPurchases: '购买充能',
     coupons: '强化券收入',
     avgCoupons: '场均收入',
     spent: '消费',
@@ -85,6 +88,43 @@
     reduced: '缩减秒数',
   };
   const catalog = (key) => window.CaorenCatalog.cards.find((c) => c.key === key);
+  const chaosLabels = {
+    chaosThrows: '道具投掷',
+    chaosGrenadeKills: '投掷物击杀',
+    chaosSpeedShots: '加速开火',
+    chaosFirstKillMs: '最快首次击杀',
+    chaosBlindKills: '黑屏击杀',
+    chaosRamImpacts: '冲击触发',
+    chaosRamKills: '冲撞击杀',
+    chaosStreak: '最高连杀',
+    chaosRewinds: '成功回溯',
+    chaosTraps: '脚印弹敌',
+    chaosTrapped: '踩中敌印',
+    chaosBoosts: '脚印借力',
+    chaosCloakMs: '隐身',
+    chaosCloakCost: '隐身租金',
+  };
+  function chaosDetails(values) {
+    const facts = [];
+    for (const [key, label] of Object.entries(chaosLabels)) {
+      const value = values?.[key];
+      if (!Number.isFinite(value)) continue;
+      const amount = key.endsWith('Ms') ? value / 1000 + ' 秒' : value;
+      facts.push(label + ' ' + amount);
+    }
+    if (values?.measuredRounds && values.measuredRounds < values.rounds)
+      facts.push('有记录 ' + values.measuredRounds + '/' + values.rounds + ' 回合');
+    return facts.join(' · ') || '—';
+  }
+  function abilityDetails(line) {
+    const uses = line.metrics?.abilityUses;
+    const purchases = line.metrics?.abilityPurchases;
+    return [
+      line.detail || '—',
+      uses === 1 ? '已释放' : uses === 0 ? '未释放' : '—',
+      purchases === 1 ? '已购买' : purchases === 0 ? '未购买' : '—',
+    ];
+  }
   const date = (t) => new Date(t).toLocaleDateString('zh-CN');
   const clock = (t) => new Date(t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
   const time = (t) =>
@@ -143,6 +183,8 @@
   }
   let identity,
     owner,
+    profileScope,
+    sessionEpoch = 0,
     epoch = 0,
     lastPoll = 0,
     home,
@@ -153,18 +195,34 @@
   let filters = {},
     index;
   const name = (id) => index?.people.find(([key]) => key === id)?.[1] || id || '—';
-  async function api(action, params = {}) {
-    const token = epoch;
+  // The lobby and atlas keep polling independently of the records dialog.
+  async function sessionApi(action, params = {}) {
+    const token = sessionEpoch;
     const { body } = await window.caorenDesktop.roomRequest('records', { ...params, action, owner });
-    if (token !== epoch) throw Error('stale');
+    if (token !== sessionEpoch) throw Error('stale');
     if (!body.success) throw Error(body.error);
     return body;
+  }
+  async function api(action, params) {
+    const token = epoch;
+    const body = await sessionApi(action, params);
+    if (token !== epoch) throw Error('stale');
+    return body;
+  }
+  function setBusy(value) {
+    busy = value;
+    tabs.inert = page.inert = value;
+    if (value) dialog.setAttribute('aria-busy', 'true');
+    else dialog.removeAttribute('aria-busy');
+  }
+  function cancelView() {
+    epoch++;
+    setBusy(false);
   }
   async function run(fn) {
     if (busy) return;
     const token = epoch;
-    busy = true;
-    dialog.setAttribute('aria-busy', 'true');
+    setBusy(true);
     el('status').textContent = '';
     try {
       await fn();
@@ -177,17 +235,15 @@
         records_disabled: '战绩中心尚未开放，可使用「战绩与录像」。',
       };
       el('status').textContent = text[e.message] || '暂时无法读取，或你没有查看权限。';
+      if (!tabs.childElementCount) tabs.append(button('重试读取战绩', () => list()));
     } finally {
-      if (token === epoch) {
-        busy = false;
-        dialog.removeAttribute('aria-busy');
-      }
+      if (token === epoch) setBusy(false);
     }
   }
   function clear() {
-    epoch++;
-    busy = false;
-    dialog.removeAttribute('aria-busy');
+    sessionEpoch++;
+    cancelView();
+    window.CaorenAtlas?.clearProgress();
     index = last = selection = undefined;
     filters = {};
     config = {};
@@ -222,7 +278,7 @@
           async (id) => {
             clear();
             owner = id;
-            await list();
+            await run(() => list());
           },
         ),
       );
@@ -415,13 +471,13 @@
     input.select();
   }
 
-  async function detail(id, back = () => list(), initial = 0) {
+  async function detail(id, back = () => list(), initial = 0, roundNumber) {
     open();
     if (!index) await refresh();
     const { match: m, me, audit, awards, video: recording } = await api('detail', { id });
     const who = (x) => m.players.find((p) => p.id === x)?.name || x || '—';
     let selected = me || m.players[0]?.id,
-      round = m.rounds.at(-1),
+      round = roundNumber == null ? m.rounds.at(-1) : m.rounds.find((r) => r.number === roundNumber),
       sort = 'kills';
     const video = videoControls(id, recording, true);
     const participants = () =>
@@ -547,6 +603,21 @@
         if (round.title) page.append(node('p', round.title + ' ' + (round.modifiers || '')));
         if(round.rules || round.ruleVersion)page.append(rulesBlock(round.rules,round.ruleVersion,round.modifierIds));
         board(round.players);
+        if (m.mode === 'ability') {
+          const line = round.players.find((p) => p.id === selected);
+          if (line) {
+            const [role, used, bought] = abilityDetails(line);
+            page.append(node('p', line.name + ' · 职业：' + role + ' · 主动技能：' + used + ' · 充能：' + bought));
+          }
+        }
+        if (m.mode === 'chaos') {
+          const line = round.players.find((p) => p.id === selected);
+          if (line) {
+            const facts = chaosDetails(line.metrics);
+            if (facts !== '—' || line.detail)
+              page.append(node('p', line.name + ' · ' + (facts === '—' ? line.detail : '专属统计：' + facts)));
+          }
+        }
         if (m.mode === 'random') page.append(participants(), build(m, round, selected));
         const events = { adjustment:'管理调整',kill: '击杀', carnivalKill: '狂欢击杀（不计分）', plant: '安包', defuse: '拆包', explode: '爆炸', respawn: '复活' };
         page.append(
@@ -704,7 +775,7 @@
           node('p', first.modifiers),
           grid(
             ['回合', '目标及结果', '回合之星', '个人贡献', '播报'],
-            rounds.map(([r, l]) => [link(r), r.objective, name(r.star), l.detail, r.featured]),
+            rounds.map(([r, l]) => [link(r), r.objective, name(r.star), l.detail || chaosDetails(l.metrics), r.featured]),
           ),
         );
         page.append(panel);
@@ -765,6 +836,11 @@
       }
       page.append(grid(['回合','身份','起止','时长','击杀','死亡','伤害','感染','复活','减时（秒）'],rows));
     } else {
+      if (m.mode === 'ability')
+        page.append(grid(
+          ['回合', '职业', labels.abilityUses, labels.abilityPurchases],
+          lines.map(([r, l]) => [link(r), ...abilityDetails(l)]),
+        ));
       page.append(
         grid(
           ['阵营', '胜 / 负', '击杀', '死亡', 'ADR', '多杀回合'],
@@ -1187,11 +1263,13 @@
               title,
               ...fields.map((f) => labels[f] || { rounds: '回合', heads: '爆头', seconds:'参赛秒数' }[f]),
               ...(title==='身份'?[]:[title === '武器' ? '爆头率' : '胜率']),
+              ...(title === '玩法' ? ['专属统计'] : []),
             ],
             rows.map((r) => [
               r.name,
               ...fields.map((k) => r[k]),
               ...(title==='身份'?[]:[title === '武器' ? pct(r.heads, r.kills) : pct(r.wins, r.rated ?? r.rounds)]),
+              ...(title === '玩法' ? [node('span', chaosDetails(r), 'rc-chaos-stats')] : []),
             ]),
           ),
         );
@@ -1235,7 +1313,38 @@
         ),
       );
   }
-  async function usage(title) {
+  async function experience(section, item) {
+    open();
+    await refresh();
+    navigation(1);
+    const key = section === 'cards' ? item.key : item.id;
+    const { history, progress } = await api('atlas', { section, key });
+    page.append(
+      group(
+        button('← 返回图鉴', () => {
+          dialog.close();
+          window.CaorenAtlas.resume();
+        }),
+        node('h2', item.name),
+      ),
+    );
+    const count = progress[section][key];
+    if (!count) {
+      page.append(node('p', '当前没有可计入统计的体验记录。'));
+      return;
+    }
+    page.append(node('p', '个人有效战绩 · ' + count.matches + ' 场 · ' + count.rounds + ' 回合'));
+    for (const match of history) {
+      const back = () => experience(section, item);
+      page.append(
+        group(
+          node('strong', date(match.end) + ' ' + clock(match.end) + ' · ' + match.map),
+          ...match.rounds.map((n) => button('第 ' + n + ' 回合', () => detail(match.id, back, 1, n))),
+        ),
+      );
+    }
+  }
+  async function usage(title, key) {
     open();
     filters = { mode: 'random' };
     await refresh();
@@ -1246,12 +1355,13 @@
         button('查看相关收藏', () => shelf(title)),
       ),
     );
-    const { data } = await api('stats', { mode: 'random' });
-    const row = data.cards.find((c) => c.name === title);
+    const { usage: entries, evidence, matches, wins, rated } = await api('usage', { title, key });
+    const row = matches == null
+      ? (await api('stats', { mode: 'random' })).data.cards.find((c) => c.name === title)
+      : { matches, wins, rated };
     page.append(
-      node('p', row ? '用过 ' + row.matches + ' 场 · 胜率 ' + pct(row.wins, row.rated) : '还没有使用记录'),
+      node('p', row?.matches ? '用过 ' + row.matches + ' 场 · 胜率 ' + pct(row.wins, row.rated) : '还没有使用记录'),
     );
-    const { usage: entries, evidence } = await api('usage', { title });
     const names = metricLabels;
     const totals = Object.fromEntries(
       Object.entries(evidence)
@@ -1260,7 +1370,7 @@
     );
     page.append(metrics(totals, Object.keys(totals)));
     for (const x of entries)
-      page.append(group(button(date(x.end)+' · '+x.map,()=>detail(x.id,()=>usage(title),2)),node('small',x.contribution)));
+      page.append(group(button(date(x.end)+' · '+x.map,()=>detail(x.id,()=>usage(title, key),2)),node('small',x.contribution)));
   }
   const metricLabels = {
       cardDamage: '直接伤害',
@@ -1310,19 +1420,24 @@
       returnFlashes: '生成返闪（颗）',
       knifeBoosts: '空挥加速生效（次）',
     };
-  function session(account, steamId, inLobby) {
+  function session(account, steamId, inLobby, linkedProfiles = []) {
     const key = account ? account + ':' + (steamId || '') : '';
-    if (identity !== key) {
+    // The same desktop account can lose a linked profile without a Steam switch.
+    const scope = [...linkedProfiles].sort().join(',');
+    if (identity !== key || profileScope !== scope) {
       clear();
       identity = key;
+      profileScope = scope;
       owner = steamId;
     }
     el('open').hidden = !account;
     home = inLobby;
     if (!account || !home || Date.now() - lastPoll < 15000) return;
-    lastPoll = Date.now();
-    api('list')
+    const poll = Date.now();
+    lastPoll = poll;
+    sessionApi('list')
       .then((rows) => {
+        if (poll !== lastPoll) return;
         const item = rows.items[0];
         if (!item || !home || Date.now() - item.end > 300000) return;
         const seen = 'last-record:' + key;
@@ -1350,7 +1465,11 @@
       .catch(() => {});
   }
   el('open').onclick = () => run(() => list());
-  el('close').onclick = () => dialog.close();
+  dialog.oncancel = cancelView;
+  el('close').onclick = () => {
+    cancelView();
+    dialog.close();
+  };
   window.CupRecords = {
     session,
     available: () => !!identity,
@@ -1361,6 +1480,8 @@
         const data = await api('seat', { seatId });
         await stats(data.player);
       }),
-    card: (r) => run(() => usage(r.name)),
+    atlas: () => sessionApi('atlas'),
+    experience: (section, item) => run(() => experience(section, item)),
+    card: (r) => run(() => usage(r.name, r.key)),
   };
 })();

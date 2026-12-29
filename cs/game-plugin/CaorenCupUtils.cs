@@ -8,7 +8,7 @@ namespace CaorenCup;
 
 public static class CaorenCupUtils
 {
-    public const string Tag = "[草人杯]";
+    public const string Tag = CaorenCup.Contracts.CaorenCupChat.Tag;
 
     public static string FormatPrivateMessage(string message) => CaorenCup.Contracts.CaorenCupChat.FormatPrivateMessage(message);
     public static string FormatTeamMessage(string message) => CaorenCup.Contracts.CaorenCupChat.FormatTeamMessage(message);
@@ -125,7 +125,7 @@ public static class CaorenCupUtils
     }
 
     // 格式化“更改”类消息
-    // 例如：[草人杯] (绿色)成功更改 (默认)T方FOV至120
+    // 例如：[草台杯] (绿色)成功更改 (默认)T方FOV至120
     public static string FormatChangeMessage(string action, string targetDesc, string value)
     {
         return $"{ChatColors.Green}{action} {ChatColors.Default}{targetDesc} {ChatColors.Green}{value}";

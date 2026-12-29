@@ -108,7 +108,7 @@ public class ServerManager
 
                     if (CS2_SimpleAdmin.Instance.CacheManager != null)
                     {
-                        await CS2_SimpleAdmin.Instance.CacheManager.InitializeCacheAsync();
+                        await CS2_SimpleAdmin.Instance.Penalties.Enqueue(CS2_SimpleAdmin.Instance.CacheManager.InitializeCacheAsync);
                     }
                 }
                 catch (Exception ex)

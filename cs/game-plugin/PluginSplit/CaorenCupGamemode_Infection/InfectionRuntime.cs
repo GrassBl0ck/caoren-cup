@@ -213,9 +213,11 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         // spawn/equipment is suppressed by settlement. Dropped connections are removed above.
         foreach (var id in round.Conversions.ToArray())
         {
-            round.Conversions.Remove(id);
+            if (_round != round) return;
+            if (!round.Conversions.Remove(id)) continue;
             if (host.Find(id) is { Side: not InfectionSide.Infected }) host.SetSide(id, InfectionSide.Infected);
         }
+        if (_round != round) return;
         if (round.Rules.Result is { } result)
         {
             ClearRound(); // Unlock before the host raises round_end, even if it fires synchronously.
@@ -226,33 +228,42 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         }
         if (!round.Rules.CanRespawn) return;
 
+        foreach (var id in round.Reconcile.ToArray())
+        {
+            if (!StillPlaying(round)) return;
+            if (!round.Reconcile.Remove(id)) continue;
+            var side = round.Rules.Side(id);
+            if (host.Find(id) is { } p && (p.Side != side || p.IsUnassigned)) host.SetSide(id, side);
+        }
         foreach (var spawn in round.Equipment.Values.ToArray())
         {
+            if (!StillPlaying(round)) return;
+            if (round.Equipment.GetValueOrDefault(spawn.Player) != spawn) continue;
             round.Equipment.Remove(spawn.Player);
             if (host.Find(spawn.Player) is { } p && p.Side == spawn.Side && p.AlivePawn == spawn.Pawn &&
                 !round.Rules.IsDead(p.Id) && round.Rules.Side(p.Id) == spawn.Side)
                 loadout.Equip(spawn);
         }
-        foreach (var id in round.Reconcile.ToArray())
-        {
-            round.Reconcile.Remove(id);
-            var side = round.Rules.Side(id);
-            if (host.Find(id) is { } p && (p.Side != side || p.IsUnassigned)) host.SetSide(id, side);
-        }
         foreach (var (id, due) in round.Respawns.ToArray())
         {
-            if (due > now) continue;
-            round.Respawns.Remove(id);
+            // Native writes can synchronously disconnect another player or close this round.
+            if (!StillPlaying(round)) return;
+            if (due > now || !round.Respawns.Remove(id)) continue;
             if (host.Find(id) is null) continue;
             respawn.Spawn(id, InfectionSide.Infected);
+            if (!StillPlaying(round)) return;
+            if (round.Rules.Side(id) != InfectionSide.Infected) continue;
             if (host.Find(id) is not { Side: InfectionSide.Infected, AlivePawn: not null } entry)
                 throw new InvalidOperationException("感染者未能在原生 T 点复活。");
             round.Rules.Respawned(id);
             effects?.Spawned(entry, repeat: true, now, Live);
+            if (!StillPlaying(round)) return;
             RefreshLoadout(id);
         }
-        if (effects is not null) effects.Pulse(now, Live());
+        if (effects is not null && StillPlaying(round)) effects.Pulse(now, Live());
     }
+
+    private bool StillPlaying(Session round) => _round == round && round.Rules.CanRespawn;
 
     internal bool IsLivePawn(uint player, uint pawn, out InfectionPlayer entry)
     {
@@ -287,12 +298,20 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         var order = roster.Select(p => p.Id).ToArray();
         shuffle(order);
         int guardCount = tuning.GuardCount(order.Length);
-        _round = new(new(order[..guardCount], order[guardCount..], now), guardCount);
+        var round = new Session(new(order[..guardCount], order[guardCount..], now), guardCount);
+        _round = round;
         RoundOpened?.Invoke(Round!.Value);
         foreach (var player in roster)
         {
-            var side = Side(player.Id);
-            if (player.Side != side || player.AlivePawn is null) respawn.Spawn(player.Id, side);
+            if (!StillPlaying(round)) return;
+            var side = round.Rules.Side(player.Id);
+            if (side == InfectionSide.Observer || round.Rules.IsDead(player.Id)) continue;
+            if (player.Side != side || player.AlivePawn is null)
+            {
+                respawn.Spawn(player.Id, side);
+                if (!StillPlaying(round)) return;
+                if (round.Rules.Side(player.Id) != side || round.Rules.IsDead(player.Id)) continue;
+            }
             if (host.Find(player.Id) is not { AlivePawn: not null } p || p.Side != side)
                 throw new InvalidOperationException("无法让全部参赛者在原生出生点就位。");
             RefreshLoadout(player.Id);
@@ -300,11 +319,19 @@ internal sealed class InfectionRuntime(IInfectionRoundHost host, IInfectionRespa
         if (effects is not null)
         {
             effects.Open(now);
-            var live = Live();
-            foreach (var player in live) effects.Spawned(player, repeat: false, now, Live);
-            effects.Pulse(now, live);
+            if (!StillPlaying(round)) return;
+            foreach (var player in Live())
+            {
+                if (!StillPlaying(round)) return;
+                if (player.AlivePawn is uint pawn && IsLivePawn(player.Id, pawn, out var current))
+                    effects.Spawned(current, repeat: false, now, Live);
+            }
+            if (!StillPlaying(round)) return;
+            effects.Pulse(now, Live());
         }
+        if (!StillPlaying(round)) return;
         Assigned?.Invoke();
+        if (!StillPlaying(round)) return;
         host.Announce($"生化首测：{guardCount} 名 CT 守卫对 {order.Length - guardCount} 名 T 感染者；初始 5 分钟，每次有效击杀减 0.5 秒，倒计时结束时仍有守卫存活即获胜。");
     }
 }

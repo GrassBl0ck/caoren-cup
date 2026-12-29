@@ -14,6 +14,22 @@ import {
     updateAbilityChoice,
 } from './ability-draft-service';
 
+test('禁用、手选和超时补选都只使用本场放行的职业', () => {
+    const availableAbilityIds: AbilityId[] = ['medic', 'berserker', 'tank', 'capitalist', 'balance', 'commander'];
+    assert.equal(calculateSafeBanLimit({ teamSizeA: 5, teamSizeB: 5, availableAbilityIds }), 0);
+    assert.equal(calculateSafeBanLimit({ teamSizeA: 4, teamSizeB: 4, availableAbilityIds }), 1);
+    const input = { orderedA: ['A1'], orderedB: ['B1'], availableAbilityIds, timeoutAt: 1000 };
+    const ban = createAbilityBanState({ ...input, banCountPerTeam: 1 });
+    assert.equal(updateAbilityBanSelection(ban, 'A1', ['witch']).ok, false);
+    assert.equal(updateAbilityBanSelection(ban, 'A1', ['medic']).ok, true);
+    assert.equal(confirmAbilityBan(ban, 'A1').ok, true);
+    const draft = createAbilityDraftState({ ...input, firstTeam: 'A', bannedAbilityIds: resolveAbilityBans(ban, () => 0).bannedAbilityIds });
+    assert.equal(updateAbilityChoice(draft, 'A1', 'witch').ok, false);
+    assert.equal(updateAbilityChoice(draft, 'A1', 'medic').ok, false);
+    assert.equal(finishCurrentAbilityBatch(draft, () => 0.999).ok, true);
+    assert.equal(draft.assignments[0].abilityId, 'commander');
+});
+
 test('BP 状态只保存可序列化数据和 timeoutAt', () => {
     const state = createAbilityBanState({
         orderedA: ['A1'],

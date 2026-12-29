@@ -30,7 +30,7 @@ public sealed class AbilitySeatAssignmentStore
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] 异能职业分配文件读取失败：{ex.Message}");
+            Console.WriteLine($"[草台杯] 异能职业分配文件读取失败：{ex.Message}");
         }
     }
 
@@ -38,34 +38,40 @@ public sealed class AbilitySeatAssignmentStore
 
     public void Set(string steamId, string abilityId)
     {
-        _assignments[steamId] = abilityId;
-        Save();
+        var next = new Dictionary<string, string>(_assignments) { [steamId] = abilityId };
+        Save(next);
     }
 
     public bool Remove(string steamId)
     {
-        var removed = _assignments.Remove(steamId);
-        if (removed) Save();
-        return removed;
+        var next = new Dictionary<string, string>(_assignments);
+        if (!next.Remove(steamId)) return false;
+        Save(next);
+        return true;
     }
 
-    public void Clear()
-    {
-        _assignments.Clear();
-        Save();
-    }
+    public void Clear() => Save(new(StringComparer.Ordinal));
 
-    private void Save()
+    private void Save(Dictionary<string, string> next)
     {
+        var temporary = $"{_path}.{Guid.NewGuid():N}.tmp";
         try
         {
             var directory = Path.GetDirectoryName(_path);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_assignments, JsonOptions));
+            File.WriteAllText(temporary, JsonSerializer.Serialize(next, JsonOptions));
+            File.Move(temporary, _path, overwrite: true);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine($"[草人杯] 异能职业分配文件写入失败：{ex.Message}");
+            try { File.Delete(temporary); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException)
+            {
+                Console.WriteLine($"[草台杯] 异能分配临时文件清理失败：{cleanup.Message}");
+            }
+            throw new IOException("异能职业分配文件写入失败", ex);
         }
+        _assignments.Clear();
+        foreach (var pair in next) _assignments.Add(pair.Key, pair.Value);
     }
 }

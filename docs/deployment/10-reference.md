@@ -4,7 +4,7 @@
 
 ## 适用版本
 
-本指南于 2026-11-09 对照本地主线 v2.2.1 编写。具体部署记录需同时包含草人杯 Release、CS2 build、MetaMod、CounterStrikeSharp、MAM、Paper、Java、Node 和资源版本。包内文档随该次打包固定，包外源码链接指向对应版本标签，未来发布时需先确保标签与产物一致。
+本指南的组件入口与示例对应 v2.10.0。下表中的历史环境只说明相应版本的验证范围。具体部署记录需同时包含草台杯 Release、CS2 build、MetaMod、CounterStrikeSharp、MAM、Paper、Java、Node 和资源版本。包内文档随该次打包固定，包外源码链接指向对应版本标签，未来发布时需先确保标签与产物一致。
 
 ## 证据范围
 
@@ -14,7 +14,7 @@
 | 文档打包 | 收录 Linux 服务端和 Windows 操作端等指南，使用本地隔离夹具检查收录与引用 | 打包回归证明覆盖的文件与行为 |
 | Ubuntu 24.04 完整路线 | 尚未从空机器实测 | 待实测 |
 | CS2 服务端 | 仅支持 Linux x86_64，Windows 主机推荐 [WSL2](02-environment.md#wsl2) | WSL2 安装、同机性能及公网连接待实测 |
-| 原生 Windows 网站或 MC | 尚未实测 | 未验证 |
+| 原生 Windows 网站或 MC | 本机隔离环境有旧版本联测记录 | 当前版本从空机器完整部署及多人体验待实测 |
 | 草台杯 2.8.6 自由死斗 | Linux 官服 15 张爆破图，810 次模拟选点通过站立复查 | 使用模拟玩家位置，不代表真人对战验收 |
 | 草台杯 2.8.5 联测基线 | MetaMod 2.0.0-dev+1491、CounterStrikeSharp 1.0.381、MultiAddonManager 1.7.5 | 2026-12-13 在 Linux 正式服进程中核实已加载；不代表 2.8.5 已通过实机验收 |
 | 目标服实际版本 | [服务端控制台](04-cs.md)的 `meta version`、`meta list` 输出 | 随实例和核对时间记录，与[编译依赖](09-source-build.md)分开 |

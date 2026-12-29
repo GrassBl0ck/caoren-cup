@@ -44,15 +44,20 @@ internal sealed class InfectionTerritorySession
             _paint = paint;
         }
         var oldRed = _round.Map.Territories.Where(z => IsRed(z.Id)).Select(z => z.Id).ToHashSet();
-        _round.UpdateCoverage(TimeSpan.FromSeconds(now - _start), sample());
+        var presence = sample();
+        if (_closed) return;
+        _round.UpdateCoverage(TimeSpan.FromSeconds(now - _start), presence);
         if (now >= _nextExpansion)
         {
             _nextExpansion = now + _tuning.ExpansionSeconds; // No catch-up cascade after a server hitch.
             var options = _round.GetExpansionOptions().ToArray();
             _random.Shuffle(options);
             foreach (var edge in options)
-                if (_round.Map.Portals.Any(p => Links(p, edge.SourceId, edge.TargetId) && reachable(p)) && _round.TryExpandOne(edge))
-                    break;
+            {
+                bool connected = _round.Map.Portals.Any(p => !_closed && Links(p, edge.SourceId, edge.TargetId) && reachable(p));
+                if (_closed) return;
+                if (connected && _round.TryExpandOne(edge)) break;
+            }
         }
         int newlyRed = _round.Map.Territories.Count(z => IsRed(z.Id) && !oldRed.Contains(z.Id));
         if (newlyRed > 0 && _tuning.WarningSeconds > 0) warn(newlyRed);
@@ -67,11 +72,12 @@ internal sealed class InfectionTerritorySession
         if (_closed || !_round.Map.ById.ContainsKey(origin)) return InfectionPurification.Unavailable;
         var result = _round.Purify(origin, nearby);
         if (result == InfectionPurification.Purified) Paint(paint);
-        return result;
+        return _closed ? InfectionPurification.Unavailable : result;
     }
 
     private void Paint(Action<int, InfectionTerritorySide, InfectionTerritorySide> paint)
     {
+        if (_closed) return;
         for (int i = 0; i < _round.Map.Portals.Count; ++i)
         {
             var portal = _round.Map.Portals[i];
@@ -79,7 +85,10 @@ internal sealed class InfectionTerritorySession
             if (_painted.TryGetValue(i, out var prior)
                 ? prior != next && (prior.First != prior.Second || next.Item1 != next.Item2)
                 : next.Item1 != next.Item2)
+            {
                 paint(i, next.Item1, next.Item2);
+                if (_closed) return;
+            }
             _painted[i] = next;
         }
     }
@@ -89,7 +98,10 @@ internal sealed class InfectionTerritorySession
         if (_closed) return new(InfectionSpawnTier.NativeT, null);
         var frontline = _round.Map.Territories.Where(z => IsRed(z.Id) && z.Neighbors.Any(id => !IsRed(id)))
             .Select(z => z.Id).ToHashSet(StringComparer.Ordinal);
-        return _round.SelectSpawn(frontline, clearance, _random);
+        // A geometry callback may invalidate this session while a candidate is being checked.
+        var result = _round.SelectSpawn(frontline,
+            point => _closed ? InfectionSpawnClearance.Blocked : clearance(point), _random);
+        return _closed ? new(InfectionSpawnTier.NativeT, null) : result;
     }
 
     internal void Close(Action clear)

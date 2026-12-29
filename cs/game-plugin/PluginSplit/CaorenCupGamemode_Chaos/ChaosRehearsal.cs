@@ -83,6 +83,10 @@ public sealed partial class ChaosPlugin
 
     internal static void RehearseScore()
     {
+        var sample = new ChaosLine("warmup", "warmup", 2) { PlayedLive = true };
+        sample.Add("cloakTime", 1.25);
+        sample.Add("cloakCost", 650);
+        _ = sample.Report(16, "bomb", false);
         var honor = new RoundHonor("bomb", 1);
         var players = new List<MatchLine>();
         for (int i = 0; i < 10; i++)

@@ -17,14 +17,22 @@ import java.util.function.LongSupplier;
  * Disconnection changes presence; it is not an instruction to leave the game.
  */
 public final class BedWarsMatch {
-    public enum Phase { WAITING, COUNTDOWN, PLAYING, ENDED }
+    public enum Phase { WAITING, PLAYING, ENDED }
     public enum State { WAITING, ALIVE, RESPAWNING, ELIMINATED, WITHDRAWN, REMOVED, SPECTATOR }
     public enum Reason { LAST_TEAM, TIME_LIMIT, OFFLINE_TIMEOUT, SWITCH, STOP, RESTART, CRASH, FORCED_WIN, FORCED_DRAW }
 
     public record Result(UUID matchId, Reason reason, String winningTeam, boolean recordStats) {}
-    public record Participant(String team, State state, boolean online, boolean ready) {}
+    public record Participant(String team, State state, boolean online, boolean ready) {
+        boolean competing() { return state == State.ALIVE || state == State.RESPAWNING; }
+    }
 
-    private static final long COUNTDOWN = Duration.ofSeconds(5).toMillis();
+    record LobbyStatus(int entrants, int prepared, boolean canStart) {
+        String startHint() {
+            if (entrants < 2) return "还需 " + (2 - entrants) + " 人参赛";
+            return canStart ? "" : "至少要分成两队";
+        }
+    }
+
     private static final long RESPAWN = Duration.ofSeconds(5).toMillis();
     private static final long OFFLINE_LIMIT = Duration.ofMinutes(10).toMillis();
 
@@ -65,8 +73,8 @@ public final class BedWarsMatch {
     private final Map<UUID, Player> players = new LinkedHashMap<>();
     private final Set<String> beds = new HashSet<>();
     private Phase phase = Phase.WAITING;
-    private long countdownEnd;
     private final Timeline timeline;
+    private final MatchHistory.Scope historyMode;
     private final long respawnDelay;
     private long offlineEnd = Long.MAX_VALUE;
     private boolean adminChangedRoster;
@@ -81,6 +89,7 @@ public final class BedWarsMatch {
     }
 
     BedWarsMatch(List<String> teams, LongSupplier clock, LongSupplier offlineClock, boolean retro) {
+        historyMode = retro ? MatchHistory.Scope.RETRO : MatchHistory.Scope.CLASSIC;
         respawnDelay = retro ? 3000 : RESPAWN;
         this.offlineClock = Objects.requireNonNull(offlineClock);
         this.teams = List.copyOf(teams);
@@ -175,7 +184,7 @@ public final class BedWarsMatch {
                     player.brokenBeds, player.collected, player.placed, player.mined, player.voidDeaths,
                     player.fireballs, player.tnt, (int) (player.survived / 1000)));
         }
-        return new MatchHistory.Game(id, map, timestamp, scores);
+        return new MatchHistory.Game(id, map, timestamp, historyMode, scores);
     }
 
     enum Finish { NORMAL, CRITICAL, VOID }
@@ -233,8 +242,7 @@ public final class BedWarsMatch {
 
     public int secondsRemaining(UUID playerId) {
         Player player = players.get(playerId);
-        long deadline = phase == Phase.COUNTDOWN ? countdownEnd
-                : player != null && player.state == State.RESPAWNING ? player.respawnAt : 0;
+        long deadline = player != null && player.state == State.RESPAWNING ? player.respawnAt : 0;
         return (int) Math.max(0, (deadline - clock.getAsLong() + 999) / 1000);
     }
 
@@ -266,29 +274,27 @@ public final class BedWarsMatch {
         players.put(playerId, player);
         if (spectator || phase == Phase.PLAYING) {
             player.state = State.SPECTATOR;
-        } else {
-            phase = Phase.WAITING;
         }
     }
 
     public boolean waitingSpectator(UUID playerId, boolean spectator) {
-        if (phase != Phase.WAITING && phase != Phase.COUNTDOWN) return false;
+        if (phase != Phase.WAITING) return false;
         Player player = players.get(playerId);
         if (player == null || !player.online) return false;
         player.state = spectator ? State.SPECTATOR : State.WAITING;
         player.team = null;
         player.ready = false;
-        updateCountdown();
         return true;
     }
 
     public boolean choose(UUID playerId, String team) {
         Player player = players.get(playerId);
-        if (!waiting(player) || !teams.contains(team)) return false;
+        if (phase != Phase.WAITING || player == null || !player.online || !teams.contains(team)) return false;
+        // A spectator rejoins only by picking a valid team, never by browsing the menu.
+        player.state = State.WAITING;
         if (!team.equals(player.team)) {
             player.team = team;
             player.ready = false;
-            phase = Phase.WAITING;
         }
         return true;
     }
@@ -297,22 +303,33 @@ public final class BedWarsMatch {
         Player player = players.get(playerId);
         if (!waiting(player)) return false;
         player.ready = ready;
-        updateCountdown();
         return true;
     }
 
     private boolean waiting(Player player) {
-        return (phase == Phase.WAITING || phase == Phase.COUNTDOWN)
-                && player != null && player.state == State.WAITING;
+        return phase == Phase.WAITING && player != null && player.state == State.WAITING;
     }
 
-    private void updateCountdown() {
-        if (players.values().stream().anyMatch(p -> waiting(p) && !p.ready) || assignments().isEmpty()) {
-            phase = Phase.WAITING;
-        } else if (phase != Phase.COUNTDOWN) {
-            phase = Phase.COUNTDOWN;
-            countdownEnd = clock.getAsLong() + COUNTDOWN;
+    LobbyStatus lobbyStatus() {
+        int entrants = 0;
+        int prepared = 0;
+        boolean auto = false;
+        Set<String> selected = new HashSet<>();
+        for (Player player : players.values()) {
+            if (!waiting(player)) continue;
+            entrants++;
+            if (player.ready) prepared++;
+            if (player.team == null) auto = true;
+            else selected.add(player.team);
         }
+        // Unassigned players fill the smallest teams, but only when the host starts.
+        return new LobbyStatus(entrants, prepared, entrants >= 2 && (auto || selected.size() >= 2));
+    }
+
+    List<String> waitingNames(String team) {
+        return players.entrySet().stream()
+                .filter(e -> waiting(e.getValue()) && Objects.equals(e.getValue().team, team))
+                .map(e -> playerName(e.getKey())).toList();
     }
 
     // Reserve explicit picks first. An automatic pick must never displace a manual one.
@@ -333,13 +350,12 @@ public final class BedWarsMatch {
                 sizes.merge(smallest, 1, Integer::sum);
             }
         });
-        return new HashSet<>(assigned.values()).size() >= 2 ? assigned : Map.of();
+        return assigned;
     }
 
-    public boolean startNow() {
-        if (phase != Phase.WAITING && phase != Phase.COUNTDOWN) return false;
+    boolean startNow(boolean administrator) {
+        if (!administrator || !lobbyStatus().canStart()) return false;
         Map<UUID, String> assigned = assignments();
-        if (assigned.isEmpty()) return false;
         assigned.forEach((uuid, team) -> {
             Player player = players.get(uuid);
             player.team = team;
@@ -416,7 +432,6 @@ public final class BedWarsMatch {
         if (player == null || !player.online || phase == Phase.ENDED) return;
         if (phase != Phase.PLAYING) {
             players.remove(playerId);
-            updateCountdown();
             return;
         }
         player.online = false;
@@ -516,7 +531,6 @@ public final class BedWarsMatch {
 
     public void tick() {
         long now = clock.getAsLong();
-        if (phase == Phase.COUNTDOWN && now >= countdownEnd) startNow();
         if (phase != Phase.PLAYING) return;
 
         // Only compare absolute deadlines on the same time base. When simulation

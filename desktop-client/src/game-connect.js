@@ -122,7 +122,10 @@ async function connectGameServer(shell, rawUrl, steam, expectedSteamId, signal, 
         }
         signal?.throwIfAborted();
         await steam.launchWorldwide(state.steamExe, file);
-        if (!await steam.waitForGame()) return { ok: false, reason: 'cs2_start_timeout' };
+        signal?.throwIfAborted();
+        const ready = await steam.waitForGame(signal);
+        signal?.throwIfAborted();
+        if (!ready) return { ok: false, reason: 'cs2_start_timeout' };
         const started = await steam.inspect();
         if (!started.ok) return { ok: false, reason: started.reason };
         if (!started.running) return { ok: false, reason: 'cs2_start_timeout' };

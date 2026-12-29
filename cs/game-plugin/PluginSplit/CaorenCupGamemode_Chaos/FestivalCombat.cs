@@ -12,6 +12,11 @@ public sealed partial class ChaosPlugin
     private sealed partial class Festival
     {
         private bool scripted;
+        private (uint Attacker, uint Victim) impact;
+        public bool DirectRam(CCSPlayerController? attacker, CCSPlayerController victim) =>
+            id == 8 && scripted && attacker is { IsValid: true } &&
+            impact == (attacker.EntityHandle.Raw, victim.EntityHandle.Raw);
+
         private void Hit(CCSPlayerController attacker, CCSPlayerPawn victim, int amount)
         {
             int size = Schema.GetClassSize("CTakeDamageInfo");
@@ -31,12 +36,14 @@ public sealed partial class ChaosPlugin
                 result.HealthBefore = victim.Health;
                 result.HealthLost = result.TotalledHealthLost = amount;
                 result.DamageDealt = result.PreModifiedDamage = result.TotalledDamageDealt = amount;
+                if (id == 8) impact = (attacker.EntityHandle.Raw, victim.Controller.Raw);
                 scripted = true;
                 VirtualFunctions.CBaseEntity_TakeDamageOld(victim, info, result);
             }
             finally
             {
                 scripted = false;
+                impact = default;
                 Marshal.FreeHGlobal(output);
                 Marshal.FreeHGlobal(data);
             }
@@ -219,6 +226,7 @@ public sealed partial class ChaosPlugin
                 }
                 Ring(pos + Vec.UnitZ * 4, 60, System.Drawing.Color.Orange, .24);
                 Blast(pos + Vec.UnitZ * 32, (float)m.Speed - 150, p);
+                Credits.Evidence.Add(p, "ramImpacts");
                 pawn.Teleport(null, null, Vec.Zero);
                 m.Speed = 0;
                 m.Until = now + .5;

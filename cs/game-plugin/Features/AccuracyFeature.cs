@@ -45,6 +45,10 @@ public partial class AccuracyFeature : ICaorenFeature
     private readonly Dictionary<(uint Weapon, string Field), FloatWriteCache> _floatWriteCache = new();
     private readonly Dictionary<(uint Weapon, string Field), IntWriteCache> _intWriteCache = new();
 
+    private readonly HashSet<uint> _managed = new();
+    private readonly HashSet<uint> _active = new();
+    private readonly HashSet<uint> _pendingRestore = new();
+
     private static readonly HashSet<string> IgnoredWeaponNames = new(StringComparer.OrdinalIgnoreCase)
     {
         "weapon_knife",
@@ -88,6 +92,8 @@ public partial class AccuracyFeature : ICaorenFeature
         plugin.AddCommand("css_acc", "更改指定方的武器精准程度与后坐力", OnAccCommand);
         plugin.AddCommand("acc", "更改指定方的武器精准程度与后坐力", OnAccCommand);
 
+        // 换图后同一实体句柄可能属于新武器，不能继续旧图的恢复重试。
+        plugin.RegisterListener<Listeners.OnMapEnd>(ClearRuntimeCaches);
         plugin.RegisterListener<Listeners.OnTick>(OnTick);
         plugin.RegisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post);
 
@@ -117,6 +123,7 @@ public partial class AccuracyFeature : ICaorenFeature
             try
             {
                 _plugin.RemoveListener<Listeners.OnTick>(OnTick);
+                _plugin.RemoveListener<Listeners.OnMapEnd>(ClearRuntimeCaches);
             }
             catch
             {
@@ -141,23 +148,9 @@ public partial class AccuracyFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
+        _settings.Enabled = enabled;
         if (!enabled)
-        {
-            try
-            {
-                RestoreAllWrittenWeapons();
-            }
-            catch
-            {
-                // 忽略关闭时恢复失败。
-            }
-
-            _settings.Enabled = false;
-            ClearRuntimeCaches();
-            return;
-        }
-
-        _settings.Enabled = true;
+            RestoreAllWrittenWeapons();
     }
 
     public string GetHelpEntry()
@@ -225,7 +218,9 @@ public partial class AccuracyFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("accuracy");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll("武器精准模块已关闭，已恢复模块托管的武器参数。");
+            CaorenCupUtils.PrintToChatAll(_pendingRestore.Count == 0
+                ? "武器精准模块已关闭，已恢复模块托管的武器参数。"
+                : "武器精准模块已关闭，部分武器参数恢复失败，正在重试。");
             return;
         }
 
@@ -253,17 +248,7 @@ public partial class AccuracyFeature : ICaorenFeature
             return;
         }
 
-        // 切换配置前，尽量把当前活跃武器恢复到模块写入前的数值，避免旧倍率残留。
-        try
-        {
-            RestoreAllWrittenWeapons();
-        }
-        catch
-        {
-            // 不阻断新配置生效。
-        }
-
-        ClearRuntimeCaches();
+        RestoreAllWrittenWeapons();
 
         _plugin.TakeOverTemporary("accuracy");
         _settings.Enabled = true;
@@ -288,20 +273,30 @@ public partial class AccuracyFeature : ICaorenFeature
     private void OnTickCore()
     {
         EnsureNativeHook();
+        RetryRestores();
         if (!_settings.Enabled)
             return;
 
+        _active.Clear();
         try
         {
             foreach (var player in Utilities.GetPlayers())
             {
-                ApplyToPlayer(player);
+                try { ApplyToPlayer(player); }
+                catch { /* 失效实体不影响其余玩家。 */ }
             }
         }
         catch
         {
-            // 避免某个实体瞬间无效导致整 Tick 报错刷屏。
+            // 玩家枚举中断时不能把未扫描的人当作已离开。
+            return;
         }
+
+        // 换枪、掉落、切队或个人效果接管后，不让旧倍率跟枪走。
+        _managed.ExceptWith(_active);
+        if (_managed.Count != 0)
+            RestoreAllWrittenWeapons();
+        _managed.UnionWith(_active);
     }
 
     private void EnsureNativeHook()
@@ -391,6 +386,11 @@ public partial class AccuracyFeature : ICaorenFeature
 
         if (!IsAffectableWeapon(weapon))
             return;
+
+        uint handle = weapon.EntityHandle.Raw;
+        if (_pendingRestore.Contains(handle)) return;
+        _active.Add(handle);
+        _managed.Add(handle);
 
         if (!NearlyEqual(_settings.MovePenaltyMultiplier, 1.0f))
         {
@@ -570,52 +570,67 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void RestoreAllWrittenWeapons()
     {
-        // A weapon can be holstered, dropped or transferred before the round rotates.
-        // Restore by full entity handle (including serial), not by its current holder.
-        var affected = _floatWriteCache.Keys.Select(key => key.Weapon)
-            .Concat(_intWriteCache.Keys.Select(key => key.Weapon)).Distinct();
-        foreach (uint handle in affected)
-        {
-            if (new CHandle<CCSWeaponBase>(handle).Value is not { IsValid: true } weapon) continue;
-            RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_fAccuracyPenalty");
-            RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_flRecoilIndex");
-            RestoreIntIfCached(weapon, WeaponSchemaClass, "m_iRecoilIndex");
-        }
-
-        ClearRuntimeCaches();
+        _pendingRestore.UnionWith(_managed);
+        _managed.Clear();
+        RetryRestores();
     }
 
-    private void RestoreFloatIfCached(CEntityInstance entity, string className, string fieldName)
+    private void RetryRestores()
     {
-        var key = (entity.EntityHandle.Raw, fieldName);
-
-        if (!_floatWriteCache.TryGetValue(key, out var cache))
-            return;
-
-        if (!TryReadFloat(entity, className, fieldName, out float current))
-            return;
-
-        // 只有当前值仍是模块写入值时才恢复，避免覆盖游戏或其他模块刚刚更新的新值。
-        if (NearlyEqual(current, cache.Written))
+        if (_pendingRestore.Count == 0) return;
+        foreach (uint handle in _pendingRestore.ToArray())
         {
-            TryWriteFloat(entity, className, fieldName, cache.Raw);
+            try
+            {
+                // 使用完整句柄；实体已销毁时只丢弃快照，不能改写复用该槽的新枪。
+                var weapon = new CHandle<CCSWeaponBase>(handle).Value;
+                if (weapon is { IsValid: true } && weapon.EntityHandle.Raw == handle)
+                {
+                    bool restored = RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_fAccuracyPenalty");
+                    restored &= RestoreFloatIfCached(weapon, WeaponSchemaClass, "m_flRecoilIndex");
+                    restored &= RestoreIntIfCached(weapon, WeaponSchemaClass, "m_iRecoilIndex");
+                    if (!restored) continue;
+                }
+                _floatWriteCache.Remove((handle, "m_fAccuracyPenalty"));
+                _floatWriteCache.Remove((handle, "m_flRecoilIndex"));
+                _intWriteCache.Remove((handle, "m_iRecoilIndex"));
+                _pendingRestore.Remove(handle);
+            }
+            catch
+            {
+                // 单把枪解析失败保留快照，下帧重试。
+            }
         }
     }
 
-    private void RestoreIntIfCached(CEntityInstance entity, string className, string fieldName)
+    private bool RestoreFloatIfCached(CEntityInstance entity, string className, string fieldName)
     {
         var key = (entity.EntityHandle.Raw, fieldName);
+        if (!_floatWriteCache.TryGetValue(key, out var cache)) return true;
+        if (!TryReadFloat(entity, className, fieldName, out var current)) return false;
 
-        if (!_intWriteCache.TryGetValue(key, out var cache))
-            return;
-
-        if (!TryReadInt(entity, className, fieldName, out int current))
-            return;
-
-        if (current == cache.Written)
+        // 游戏已接管或恢复成功后立即释放该字段，重试其他字段时不再触碰它。
+        if (!NearlyEqual(current, cache.Written) || TryWriteFloat(entity, className, fieldName, cache.Raw))
         {
-            TryWriteInt(entity, className, fieldName, cache.Raw);
+            _floatWriteCache.Remove(key);
+            return true;
         }
+        return false;
+    }
+
+    private bool RestoreIntIfCached(CEntityInstance entity, string className, string fieldName)
+    {
+        var key = (entity.EntityHandle.Raw, fieldName);
+        if (!_intWriteCache.TryGetValue(key, out var cache)) return true;
+        if (!TryReadInt(entity, className, fieldName, out var current)) return false;
+
+        // 游戏已接管或恢复成功后立即释放该字段，重试其他字段时不再触碰它。
+        if (current != cache.Written || TryWriteInt(entity, className, fieldName, cache.Raw))
+        {
+            _intWriteCache.Remove(key);
+            return true;
+        }
+        return false;
     }
 
     private bool TryReadFloat(CEntityInstance entity, string className, string fieldName, out float value)
@@ -724,6 +739,9 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void ClearRuntimeCaches()
     {
+        _managed.Clear();
+        _pendingRestore.Clear();
+        _active.Clear();
         _floatWriteCache.Clear();
         _intWriteCache.Clear();
     }

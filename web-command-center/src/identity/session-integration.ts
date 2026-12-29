@@ -43,6 +43,11 @@ export const removeIdentityFromSession = (session: GameSession, identityId: stri
     );
     if (!player) return undefined;
     if (isProtectedAbilityRosterPlayer(session, player)) return undefined;
+    removeMatchSeat(session, player);
+    return player;
+};
+
+export const removeMatchSeat = (session: GameSession, player: Player): void => {
     const playerId = player.playerId;
     delete session.players[playerId];
     session.playerOrder = session.playerOrder.filter((candidate) => candidate !== playerId);
@@ -51,7 +56,6 @@ export const removeIdentityFromSession = (session: GameSession, identityId: stri
     if (session.captains.A === playerId) session.captains.A = null;
     if (session.captains.B === playerId) session.captains.B = null;
     delete session.accusations[playerId];
-    return player;
 };
 
 export const detachMatchMembershipsForScoreboard = (session: GameSession): string[] => {

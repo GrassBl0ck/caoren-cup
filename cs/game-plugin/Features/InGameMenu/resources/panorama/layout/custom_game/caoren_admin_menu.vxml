@@ -1059,8 +1059,8 @@
                             </Panel>
                             <Panel class="CaorenPreferencesRow">
                                 <Panel class="CaorenPreferenceDescription">
-                                    <Label text="草人杯音量" class="CaorenSettingName" />
-                                    <Label text="控制已接入统一音频服务的草人杯声音。" class="CaorenSettingScope" />
+                                    <Label text="草台杯音量" class="CaorenSettingName" />
+                                    <Label text="控制已接入统一音频服务的草台杯声音。" class="CaorenSettingScope" />
                                 </Panel>
                                 <Panel class="CaorenNumberSteps">
                                     <Panel id="settings_volume_minus5_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1068,7 +1068,7 @@
                                             <Label text="−5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草台杯音量5%" />
                                         </Panel>
                                     </Panel>
                                     <Panel id="settings_volume_minus1_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1076,7 +1076,7 @@
                                             <Label text="−1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="减少草台杯音量1%" />
                                         </Panel>
                                     </Panel>
                                     <Label class="CaorenPreferenceValue" text="{s:settings_volume}" hittest="false" />
@@ -1085,7 +1085,7 @@
                                             <Label text="+1" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量1%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草台杯音量1%" />
                                         </Panel>
                                     </Panel>
                                     <Panel id="settings_volume_plus5_host" class="CaorenButtonHost CaorenNumberHost">
@@ -1093,7 +1093,7 @@
                                             <Label text="+5" />
                                         </Button>
                                         <Panel class="CaorenHoverHint" hittest="false">
-                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草人杯音量5%" />
+                                            <Label hittest="false" class="CaorenHoverHintText" text="增加草台杯音量5%" />
                                         </Panel>
                                     </Panel>
                                 </Panel>
@@ -1137,7 +1137,7 @@
                         <Label hittest="false" class="CaorenHoverHintText" text="退出菜单，返回游戏" />
                     </Panel>
                 </Panel>
-                <Label class="CaorenBottomBrand" text="CAORENCUP · 管理员" />
+                <Label class="CaorenBottomBrand" text="CAOTAI CUP · 管理员" />
             </Panel>
         </Panel>
     </Panel>

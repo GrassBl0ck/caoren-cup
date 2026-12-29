@@ -98,6 +98,7 @@
       <button id="updates" type="button" hidden>更新公告</button>
       <button id="player-view" type="button" hidden>参赛视图</button>
       <button id="host-view" type="button" hidden>房间管理</button>
+      <button id="source-info" type="button">源码与许可</button>
       <button id="about" type="button">关于客户端</button>
     </div>
   </nav>
@@ -201,6 +202,16 @@
     </header>
     <div class="atlas-body">
       <section class="atlas-index">
+        <div class="atlas-progress">
+          <strong id="atlas-summary" aria-live="polite"></strong>
+          <select id="atlas-experience" aria-label="体验进度" hidden>
+            <option value="">全部进度</option>
+            <option value="played">已体验</option>
+            <option value="new">未体验</option>
+            <option value="maxed">曾满级</option>
+          </select>
+        </div>
+        <small id="atlas-source"></small>
         <input type="search" aria-label="搜索当前名称或效果" placeholder="搜索当前名称或效果" id="atlas-search" maxlength="80">
         <div class="atlas-filters">
           <select id="atlas-grade" aria-label="品质"><option value="">全部品质</option><option value="B">蓝色</option><option value="A">紫色</option><option value="S">金色</option></select>
@@ -274,6 +285,23 @@
     <div class="dialog-actions">
       <button id="leave-cancel" type="button" autofocus>继续候场</button>
       <button id="leave-confirm" class="caution" type="button">确认退出</button>
+    </div>
+  </dialog>
+  <dialog id="source-dialog" aria-labelledby="source-title">
+    <header class="sheet-heading sheet-heading-actions">
+      <h2 id="source-title">CS 源码与许可</h2>
+      <button id="source-close" class="dialog-close" data-room-icon="close" type="button" aria-label="关闭" title="关闭" autofocus></button>
+    </header>
+    <div class="sheet-content">
+      <p>游戏内输入 <strong>/ccsource</strong>，也能查看服务器的源码入口。</p>
+      <dl>
+        <dt>AGPL-3.0-only</dt><dd>自研服务端插件、玩法、菜单、桥接和原生组件，以及网站后端。</dd>
+        <dt>GPL-3.0-only</dt><dd>公共契约、共享配置、桌面客户端、网站前端和通用工具。</dd>
+        <dt>上游 GPLv3</dt><dd>SimpleAdmin、FunCommands、换肤和小游戏派生组件沿用上游许可。其他依赖与素材按各自声明使用。</dd>
+      </dl>
+      <p>运营修改版 AGPL 服务时，请向所有远程交互用户显著提供免费获取对应源码的入口，包含构建和安装脚本。</p>
+      <a href="https://caorencup.icu/source#cs" target="_blank" rel="noreferrer">查看版本与下载源码 ↗</a>
+      <a href="https://github.com/GrassBl0ck/caoren-cup" target="_blank" rel="noreferrer">GitHub 仓库 ↗</a>
     </div>
   </dialog>
   <dialog id="about-dialog" aria-labelledby="about-title">

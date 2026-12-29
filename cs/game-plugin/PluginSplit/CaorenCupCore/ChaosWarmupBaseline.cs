@@ -22,8 +22,8 @@ internal sealed class ChaosWarmupBaseline
     {
         var path = CommonTeamIntro.ConfigPath;
         if (!File.Exists(path)) return null;
-        var lines = File.ReadAllLines(path);
-        if (!IsShippedFile(lines)) return null;
+        var lines = ShippedCommands(File.ReadAllLines(path));
+        if (lines is null) return null;
         return Parse(lines, name => ManagedCvarScope.FindVariable(name) is { } cvar
             ? Bind(name, cvar.Type, () => cvar.ValueAsString, value => cvar.ValueAsString = value,
                 CaorenCupCorePlugin.ExecuteModeCommand)
@@ -41,7 +41,9 @@ internal sealed class ChaosWarmupBaseline
             int.Parse(value, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)), Buffered: true);
     }
 
-    internal static bool IsShippedFile(IEnumerable<string> lines)
+    internal static bool IsShippedFile(IEnumerable<string> lines) => ShippedCommands(lines) is not null;
+
+    internal static string[]? ShippedCommands(IEnumerable<string> lines)
     {
         // Compare actual assignments, not whitespace or comments. Preserve custom native
         // cfg behavior even if a file only edits simple-looking (e.g. cheat-protected) CVars.
@@ -55,7 +57,11 @@ internal sealed class ChaosWarmupBaseline
         bool Matches(string[] version) => version.SequenceEqual(actual)
             || (version.TakeLast(footer.Length).SequenceEqual(footer) && version.SkipLast(footer.Length).SequenceEqual(actual));
         // Both shipped generations also exist without the round-backup footer.
-        return Matches(expected) || Matches(expected.Where(line => !CommonTeamIntro.IsSetting(line.Split(' ')[0])).ToArray());
+        // The paced path skips the later common writes. Include the same missing
+        // intro and backup defaults that ReadConfig adds for older installations.
+        if (Matches(expected) || Matches(expected.Where(line => !CommonTeamIntro.IsSetting(line.Split(' ')[0])).ToArray()))
+            return expected;
+        return null;
     }
 
     private static readonly Regex Assignment = new(@"^([a-zA-Z_][a-zA-Z_0-9]*)[ \t]+([-+.a-zA-Z_0-9]+)$", RegexOptions.CultureInvariant);

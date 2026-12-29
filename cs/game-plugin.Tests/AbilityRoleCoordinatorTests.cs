@@ -11,7 +11,50 @@ public sealed class AbilityRoleCoordinatorTests
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-08-21T12:00:00Z");
 
     [Fact]
-    public void Active_handler_map_contains_enabled_basic_roles_and_command_commits_only_after_effect()
+    public void Respawn_without_a_death_callback_clears_tank_ultimate_and_medic_buff_only_for_that_life()
+    {
+        var medic = Seat("A1", "A", "medic");
+        var tank = Seat("A2", "A", "tank");
+        var other = Seat("B2", "B", "tank");
+        var roles = Coordinator([medic, tank, other]);
+        var player = roles.GetPlayer("A2")!;
+        tank.BeginLife("round");
+        roles.OnSpawn(player, 100);
+        Assert.True(roles.ResolveMedicShot(medic, tank, true).Triggered);
+        Assert.False(roles.ResolveMedicShot(medic, tank, true).Triggered);
+        roles.Tank.ActivateUltimate(tank, roles.Movement, Now);
+        roles.Tank.ActivateUltimate(other, roles.Movement, Now);
+        tank.BeginLife("round");
+        roles.OnSpawn(player, 100);
+
+        Assert.False(roles.Tank.IsUltimateActive(tank, Now));
+        Assert.True(roles.Tank.IsUltimateActive(other, Now));
+        Assert.Equal(0.9, roles.Movement.GetCombined("A2"), 6);
+        Assert.DoesNotContain(MedicRoleHandler.SpeedStateKey, tank.RecoverableUntil.Keys);
+    }
+
+    [Fact]
+    public void Audit_new_life_without_death_event_drops_poison_slow_but_preserves_other_sources()
+    {
+        var witch = Seat("A1", "A", "witch");
+        var tank = Seat("B2", "B", "tank");
+        var roles = Coordinator([witch, tank]);
+        var player = roles.GetPlayer(tank.SeatId)!;
+        tank.BeginLife("round");
+        roles.OnSpawn(player, 100);
+        roles.Movement.Set(tank.SeatId, "external", 0.8);
+        Assert.True(roles.Witch.ObserveHit(witch, tank, 5, null, Now));
+        roles.Movement.Set(tank.SeatId, WitchRoleHandler.MovementSource, roles.Witch.GetMovementMultiplier(tank, Now));
+        Assert.True(roles.Movement.GetCombined(tank.SeatId) < 0.72);
+
+        tank.BeginLife("round");
+        roles.OnSpawn(player, 100);
+        Assert.Empty(roles.Witch.TakeDueTicks(tank, Now.AddSeconds(2)));
+        Assert.Equal(0.72, roles.Movement.GetCombined(tank.SeatId), 6);
+    }
+
+    [Fact]
+    public void Every_default_role_has_an_active_handler_and_command_commits_only_after_effect()
     {
         var seats = new[] { Seat("A1", "A", "medic") };
         var coordinator = Coordinator(seats);
@@ -29,7 +72,8 @@ public sealed class AbilityRoleCoordinatorTests
         Assert.True(result.Ok);
         Assert.Equal(0, seat.Charge);
         Assert.Equal(100, player.BaseHealth);
-        Assert.Equal(6, coordinator.ActiveHandlers.Count);
+        Assert.Equal(AbilityCatalogContract.Roles.Select(role => role.Id).Order(StringComparer.Ordinal),
+            coordinator.ActiveHandlers.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]

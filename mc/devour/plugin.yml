@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_devour
+main: cn.caotaicup.devour.DevourPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  devour:
+    description: 草台杯方块吞噬者
+    usage: /devour

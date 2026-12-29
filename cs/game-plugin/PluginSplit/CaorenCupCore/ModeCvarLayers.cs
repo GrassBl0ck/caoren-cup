@@ -70,30 +70,30 @@ internal sealed class ModeCvarLayers(Action<string> execute)
     {
         if (modeFile is not null && !FileName.IsMatch(modeFile))
             throw new InvalidDataException("模式 CFG 文件名无效。");
-        _generation++;
-        _modeFile = modeFile;
-        ApplyFiles(commonApplied);
+        ApplyFiles(modeFile, commonApplied);
         CheckVoiceAndCheats();
     }
 
-    private void ApplyFiles(bool commonApplied)
+    private sealed record Preset(string File, bool Native, List<(string Key, string Text)> Assignments);
+
+    private void ApplyFiles(string? modeFile, bool commonApplied)
     {
-        // Read both before queuing any writes, including on a same-mode map change.
-        var common = Load?.Invoke(Common);
-        var mode = _modeFile is null ? null : Load?.Invoke(_modeFile);
+        // Validate both layers before replacing the active preset or queuing common settings.
+        var common = ReadPreset(Common);
+        var mode = modeFile is null ? null : ReadPreset(modeFile);
+        _generation++;
+        _modeFile = modeFile;
         _mode.Clear();
-        bool native = ApplyFile(Common, common, !commonApplied);
-        if (_modeFile is not null) ApplyFile(_modeFile, mode, true, native);
+        ApplyFile(common, !commonApplied);
+        if (mode is not null) ApplyFile(mode, true, !commonApplied && common.Native);
     }
 
-    private bool ApplyFile(string file, string[]? lines, bool apply, bool native = false)
+    private Preset ReadPreset(string file)
     {
-        if (lines is null)
-        {
-            if (apply) execute($"exec grass/{file}");
-            return true;
-        }
+        var lines = Load?.Invoke(file);
+        if (lines is null) return new(file, true, []);
 
+        bool native = false;
         var assignments = new List<(string Key, string Text)>();
         foreach (var line in lines)
         {
@@ -111,6 +111,12 @@ internal sealed class ModeCvarLayers(Action<string> execute)
             assignments.Add((parts[0], value));
         }
 
+        return new(file, native, assignments);
+    }
+
+    private void ApplyFile(Preset preset, bool apply, bool afterNative = false)
+    {
+        var (file, native, assignments) = preset;
         foreach (var (key, text) in assignments)
         {
             if (file != Common)
@@ -127,16 +133,15 @@ internal sealed class ModeCvarLayers(Action<string> execute)
             _configured[key] = text;
         }
 
-        if (!apply) return false;
+        if (!apply) return;
         // Keep aliases and nested execs intact. Plain assignments go on the command
         // buffer in order, so a late exec cannot overwrite the provider's writes.
-        if (native)
+        if (native || afterNative)
         {
             execute($"exec grass/{file}");
-            return true;
+            return;
         }
         foreach (var (key, text) in assignments) execute($"{key} {text}");
-        return false;
     }
 
     internal string DefaultFor(GameModeCvarDefinition definition)
@@ -189,8 +194,7 @@ internal sealed class ModeCvarLayers(Action<string> execute)
 
     internal void Reapply()
     {
-        _generation++;
-        ApplyFiles(commonApplied: false);
+        ApplyFiles(_modeFile, commonApplied: false);
     }
 
     internal void FinishMapChange()

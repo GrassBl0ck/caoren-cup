@@ -144,20 +144,21 @@ internal class WarnManager(IDatabaseProvider? databaseProvider)
     /// <param name="player">The player whose warning will be removed.</param>
     /// <param name="warnId">The identifier of the warning to remove.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public async Task UnwarnPlayer(PlayerInfo player, int warnId)
+    public async Task<int> UnwarnPlayer(PlayerInfo player, int warnId)
     {
-        if (databaseProvider == null) return;
+        if (databaseProvider == null) return -1;
 
         try
         {
             await using var connection = await databaseProvider.CreateConnectionAsync();
 
             var sql = databaseProvider.GetUnwarnByIdQuery(CS2_SimpleAdmin.Instance.Config.MultiServerMode);
-            await connection.ExecuteAsync(sql, new { steamid = player.SteamId.SteamId64, warnId, serverid = CS2_SimpleAdmin.ServerId });
+            return await connection.ExecuteAsync(sql, new { steamid = player.SteamId.SteamId64, warnId, serverid = CS2_SimpleAdmin.ServerId });
         }
         catch (Exception ex)
         {
             CS2_SimpleAdmin._logger?.LogCritical($"Unable to remove warn + {ex}");
+            return -1;
         }
     }
     
@@ -166,20 +167,21 @@ internal class WarnManager(IDatabaseProvider? databaseProvider)
     /// </summary>
     /// <param name="playerPattern">The pattern identifying the player whose last warning should be removed.</param>
     /// <returns>A task representing the asynchronous operation.</returns>
-    public async Task UnwarnPlayer(string playerPattern)
+    public async Task<int> UnwarnPlayer(string playerPattern)
     {
-        if (databaseProvider == null) return;
+        if (databaseProvider == null) return -1;
 
         try
         {
             await using var connection = await databaseProvider.CreateConnectionAsync();
 
             var sql = databaseProvider.GetUnwarnLastQuery(CS2_SimpleAdmin.Instance.Config.MultiServerMode);
-            await connection.ExecuteAsync(sql, new { steamid = playerPattern, serverid = CS2_SimpleAdmin.ServerId });
+            return await connection.ExecuteAsync(sql, new { steamid = playerPattern, serverid = CS2_SimpleAdmin.ServerId });
         }
         catch (Exception ex)
         {
             CS2_SimpleAdmin._logger?.LogCritical("Unable to remove last warn {exception}", ex.Message);
+            return -1;
         }
     }
 

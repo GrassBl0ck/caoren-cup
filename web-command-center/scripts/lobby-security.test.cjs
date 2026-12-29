@@ -25,7 +25,8 @@ test('account and game binding forms block native submissions even before the ha
 const name = "小鱼 <青队> & O'Neil";
 const text = '小鱼 &lt;青队&gt; &amp; O&#39;Neil';
 const phases = ['CaptainSelection', 'Roll', 'PlayerDraft', 'MapBan', 'SidePick', 'PreGameSetup', 'PostGameAccusation', 'Scoreboard'];
-const renderPhases = between("if (state.phase === 'CaptainSelection')", '\n        });');
+// Each GAME_STATE callback owns a new lexical scope, even when it reuses the same view.
+const renderPhases = '{\n' + between("if (state.phase === 'CaptainSelection')", '\n        });') + '\n}';
 const helpers = between('function htmlEscape(', 'function renderSafeTaskRichText(') +
     between('const MAP_THUMBNAILS =', 'function getLevelColor(');
 
@@ -269,6 +270,20 @@ test('the phase prompt only offers an action that can be taken now', () => {
     assert.match(ctx.phaseAction(state).reason, /分配 1 人/);
     b.rosterTeam = 'B';
     assert.match(ctx.phaseAction(state).label, /地图/);
+    state.phase = 'SidePick';
+    state.matchOptions = { gameModeId: 'ability', abilityModeEnabled: true, abilityBanCountPerTeam: 1 };
+    assert.match(ctx.phaseAction(state).label, /异能禁用/);
+    state.matchOptions.abilityBanCountPerTeam = 0;
+    assert.match(ctx.phaseAction(state).label, /异能选角/);
+    state.phase = 'AbilityBan';
+    assert.ok(ctx.phaseAction(state).reason);
+    state.abilityBanState = { resolvedAbilityIds: [] };
+    assert.match(ctx.phaseAction(state).label, /异能选角/);
+    state.phase = 'AbilityDraft';
+    state.abilityDraftState = { currentBatchIndex: 0, batches: [{}] };
+    assert.ok(ctx.phaseAction(state).reason);
+    state.abilityDraftState.currentBatchIndex++;
+    assert.match(ctx.phaseAction(state).label, /赛前配置/);
     state.phase = 'PreGameSetup';
     state.matchOptions = { matchRuntimeEnabled: true, matchController: 'caoren' };
     state.formalServerAvailable = true;
@@ -281,4 +296,170 @@ test('the phase prompt only offers an action that can be taken now', () => {
     assert.match(ctx.phaseAction(state).reason, /全员就绪/);
     seat.onExpectedSide = false;
     assert.match(ctx.phaseAction(state).reason, /未就绪/);
+});
+
+test('a confirmation overlay cannot retarget a replacement room or a newer roster', async () => {
+    const listeners = {};
+    const calls = [];
+    const notices = [];
+    const state = { playerTurn: 'room#1' };
+    const window = { _currentGameState: state, _currentPlayer: { role: 'Admin' } };
+    const ctx = vm.createContext({
+        window, myPlayerId: 'host',
+        document: {
+            getElementById: () => null, querySelector: () => null,
+            addEventListener: (name, fn) => { listeners[name] = fn; },
+            dispatchEvent: event => listeners[event.type](event),
+        },
+        CustomEvent: class { constructor(type, data) { this.type = type; this.detail = data.detail; } },
+        ws: { connected: true, emit: (_, payload) => calls.push(payload) },
+        showLobbyNotice: message => notices.push(message),
+        caorenConfirm: async () => true,
+    });
+    vm.runInContext(fs.readFileSync('public/js/caoren-dialog.js', 'utf8'), ctx);
+    listeners.DOMContentLoaded();
+    window.caorenConfirm = async () => true;
+    vm.runInContext(between("document.addEventListener('caoren:terminate-confirmed'", 'let myPlayerId') +
+        between('function emitTurnAction(', 'function doRoll(') + between('async function kickPlayer(', 'function voteMap('), ctx);
+    const trigger = { id: 'terminate-game-btn', dataset: { confirmEvent: 'caoren:terminate-confirmed', confirmContext: state.playerTurn } };
+    const click = () => listeners.click({ target: { closest: () => trigger }, preventDefault() {}, stopPropagation() {} });
+    const staleClose = click();
+    const staleKick = ctx.kickPlayer('a', 'A');
+    trigger.dataset.confirmContext = state.playerTurn = 'room#2';
+    await Promise.all([staleClose, staleKick]);
+    assert.equal(calls.length, 0);
+    assert.ok(notices.length);
+    await click();
+    await ctx.kickPlayer('a', 'A');
+    assert.deepEqual(calls.map(p => [p.action, p.playerTurn]), [
+        ['TERMINATE_GAME', 'room#2'], ['KICK_PLAYER', 'room#2'],
+    ]);
+});
+
+test('公告旧读取、保存中的新草稿和其他窗口的更新按各自版本显示', async () => {
+    const fields = {};
+    for (const key of ['public', 'title', 'body', 'enabled', 'title-input', 'editor', 'admin-status'])
+        fields[key] = { style: {}, value: '', innerHTML: '', checked: false };
+    const replies = [];
+    const notices = [];
+    const request = () => new Promise(resolve => replies.push(announcement => resolve({
+        ok: true, json: async () => ({ success: true, announcement }),
+    })));
+    const ctx = vm.createContext({
+        window: {}, document: { getElementById: id => fields[id.slice('lobby-announcement-'.length)] },
+        fetch: request, postMatchAdmin: request, showLobbyNotice: message => notices.push(message),
+        caorenConfirm: async () => true,
+    });
+    vm.runInContext(between('function renderLobbyAnnouncement(', 'function getPendingMatchOptions('), ctx);
+    const message = (updatedAt, title) => ({ enabled: true, html: title, title, updatedAt });
+    const old = ctx.refreshLobbyAnnouncement();
+    ctx.renderLobbyAnnouncement(message(2, '新版'));
+    replies.shift()(message(1, '迟到的旧公告'));
+    await old;
+    assert.equal(fields.title.textContent, '新版');
+    const input = fields['title-input'];
+    input.value = '编辑中';
+    fields.editor.innerHTML = '未保存';
+    ctx.renderLobbyAnnouncement(message(3, '另一窗口已保存'));
+    assert.equal(fields.title.textContent, '另一窗口已保存');
+    assert.equal(input.value, '编辑中');
+    assert.equal(fields.editor.innerHTML, '未保存');
+    const saving = ctx.saveLobbyAnnouncement();
+    const repeat = ctx.saveLobbyAnnouncement();
+    assert.equal(replies.length, 1);
+    input.value = '继续修改';
+    replies.shift()(message(4, '编辑中'));
+    await Promise.all([saving, repeat]);
+    assert.equal(input.value, '继续修改');
+    assert.match(fields['admin-status'].textContent, /未保存|保留/);
+    const next = ctx.saveLobbyAnnouncement();
+    replies.shift()(message(5, '继续修改'));
+    await next;
+    assert.equal(fields.title.textContent, '继续修改');
+    assert.match(fields['admin-status'].textContent, /已保存/);
+});
+
+test('任务编辑器保存的是当前 JSON 草稿；无效输入、存储空间不足和旧确认不丢草稿', async () => {
+    const draft = description => ({
+        cells: { A1: { description } }, lines: [['A1']], replacementTask: { level: 4, description: '' },
+    });
+    const fields = new Map();
+    function getElementById(id) {
+        if (!fields.has(id)) fields.set(id, {
+            value: '', style: { display: 'block' }, classList: { add() {}, remove() {} },
+        });
+        return fields.get(id);
+    }
+    const text = getElementById('template-json-textarea');
+    const storage = new Map();
+    const notices = [];
+    const calls = [];
+    let full = false;
+    const window = { _editingTemplate: draft('旧模板'), _currentGameState: { playerTurn: 'first', phase: 'Lobby' } };
+    const ctx = vm.createContext({
+        window, document: { getElementById }, myPlayerId: 'admin',
+        selectTplCell(id) { getElementById('shown').value = window._editingTemplate.cells[id].description; },
+        showLobbyNotice: (message, level) => notices.push({ message, level }),
+        caorenConfirm: async () => true, caorenPrompt: async () => '命名预设',
+        localStorage: {
+            setItem(key, value) { if (full) throw new Error('quota'); storage.set(key, value); },
+            getItem: key => storage.get(key),
+        },
+        ws: { connected: true, emit: (name, data) => calls.push({ name, data }) },
+    });
+    vm.runInContext(between('function emitTurnAction(', 'function doRoll(')
+        + between('async function createTaskPresetFromEditor(', 'function selectedTaskPresetId(')
+        + between('function switchTemplateTab(', 'function renderTplPreview(')
+        + between('function getTemplateExportTarget(', 'Object.assign(window, {')
+        + between('function closeTemplateModal(', 'function renderTaskPresetOptions('), ctx);
+    text.value = JSON.stringify(draft('新草稿'));
+    ctx.saveTemplateToLocal();
+    const key = 'caorenCupTaskTemplateBackup';
+    assert.deepEqual(JSON.parse(storage.get(key)), draft('新草稿'));
+    await ctx.createTaskPresetFromEditor();
+    assert.equal(calls[0].data.payload.taskTemplate.cells.A1.description, '新草稿');
+    text.value = '{';
+    ctx.saveTemplateToLocal();
+    assert.equal(notices.at(-1).level, 'error');
+    assert.deepEqual(JSON.parse(storage.get(key)), draft('新草稿'));
+    text.value = JSON.stringify({ ...draft('坏模板'), lines: [['unknown']] });
+    await ctx.saveTemplateFromJson();
+    assert.equal(calls.length, 1);
+    assert.equal(getElementById('template-modal').style.display, 'block');
+    text.value = JSON.stringify(draft('重试'));
+    full = true;
+    ctx.saveTemplateToLocal();
+    assert.equal(notices.at(-1).level, 'error');
+    full = false;
+    ctx.saveTemplateToLocal();
+    assert.deepEqual(JSON.parse(storage.get(key)), draft('重试'));
+    storage.set(key, 'null');
+    ctx.loadTemplateFromLocal();
+    assert.equal(notices.at(-1).level, 'error');
+    assert.equal(text.value, JSON.stringify(draft('重试')));
+    const save = ctx.saveTemplateFromJson();
+    window._currentGameState.playerTurn = 'second';
+    await save;
+    assert.equal(calls.length, 1);
+    assert.equal(getElementById('template-modal').style.display, 'block');
+    ctx.switchTemplateTab('visual');
+    assert.equal(window._editingTemplate.cells.A1.description, '重试');
+    ctx.switchTemplateTab('json');
+    const history = [];
+    window._taskTemplateHistory = { record: entry => history.push(entry.cells.A1.description), reset() {} };
+    text.value = JSON.stringify(draft('未切换的 JSON 草稿'));
+    storage.set(key, JSON.stringify(draft('读取备份')));
+    ctx.loadTemplateFromLocal();
+    assert.deepEqual(history, ['未切换的 JSON 草稿', '读取备份']);
+    ctx.switchTemplateTab('visual');
+    assert.equal(getElementById('shown').value, '读取备份');
+    ctx.ws.connected = false;
+    await ctx.saveTemplate();
+    assert.equal(calls.length, 1);
+    assert.equal(getElementById('template-modal').style.display, 'block');
+    ctx.ws.connected = true;
+    await ctx.saveTemplate();
+    assert.equal(calls[1].data.payload.taskTemplate.cells.A1.description, '读取备份');
+    assert.equal(calls[1].data.playerTurn, 'second');
+    assert.equal(getElementById('template-modal').style.display, 'none');
 });

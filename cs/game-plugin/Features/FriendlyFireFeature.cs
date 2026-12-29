@@ -5,6 +5,7 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Admin;
 using System;
+using System.Collections.Generic;
 
 namespace CaorenCup.Features;
 
@@ -15,12 +16,29 @@ public class FriendlyFireFeature : ICaorenFeature
     private CaorenCupPlugin _plugin = null!;
     private FriendlyFireSettings _settings = null!;
     private int _round;
+    private readonly Dictionary<uint, int> _spawns = new();
 
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
-        plugin.RegisterEventHandler<EventRoundStart>((_, _) => { _round++; return HookResult.Continue; });
+        plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            _round++;
+            _spawns.Clear();
+            return HookResult.Continue;
+        });
+        plugin.RegisterEventHandler<EventPlayerSpawn>((evt, _) =>
+        {
+            if (evt.Userid is { IsValid: true } player)
+            {
+                uint id = player.EntityHandle.Raw;
+                _spawns[id] = _spawns.GetValueOrDefault(id) + 1;
+            }
+            return HookResult.Continue;
+        });
         plugin.RegisterEventHandler<EventRoundEnd>((_, _) => { _round++; return HookResult.Continue; });
+
+        plugin.RegisterListener<Listeners.OnMapEnd>(() => _round++);
 
         // 注册整合型指令
         plugin.AddCommand("css_ffire", "设置友伤: css_ffire <t/ct/all/0> <倍率> <1/0是否允许击杀>", OnCommandFfire);
@@ -33,16 +51,18 @@ public class FriendlyFireFeature : ICaorenFeature
 
     public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
     {
+        _round++;
         _settings = config.FriendlyFire;
     }
 
     public void OnUnload()
     {
-        // 无需清理定时器
+        _round++;
     }
 
     public void SetEnabled(bool enabled)
     {
+        if (_settings.Enabled != enabled) _round++;
         _settings.Enabled = enabled;
     }
 
@@ -110,6 +130,7 @@ public class FriendlyFireFeature : ICaorenFeature
 
         // 应用配置 (后覆盖机制)
         _plugin.TakeOverTemporary("friendly");
+        _round++;
         _settings.Target = target;
         _settings.Multiplier = multiplier;
         _settings.AllowKill = allowKill;
@@ -121,7 +142,7 @@ public class FriendlyFireFeature : ICaorenFeature
         string effectStr = multiplier > 0 ? $"{ChatColors.Red}{multiplier}x 伤害" : (multiplier < 0 ? $"{ChatColors.Green}{Math.Abs(multiplier)}x 回血" : $"{ChatColors.Blue}无伤害");
         string killStr = allowKill ? $"{ChatColors.Red}可以致死" : $"{ChatColors.Green}丝血保护";
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
         CaorenCupUtils.PrintToChatAll($" 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 效果:{effectStr}{ChatColors.Default} | 保护:{killStr}{ChatColors.Default}");
     }
 
@@ -165,32 +186,27 @@ public class FriendlyFireFeature : ICaorenFeature
         }
     }
 
-    private void OnMedicHit(CCSPlayerPawn victimPawn, CTakeDamageInfo info)
+    private void QueueHeal(MedicTarget target, CTakeDamageInfo info, float damage)
     {
-        if (!float.IsFinite(info.Damage) || info.Damage <= 0 ||
-            info.Attacker.Value is not { IsValid: true, DesignerName: "player" } source ||
-            MedicPlayer(victimPawn) is not { } victim ||
-            MedicPlayer(source.As<CCSPlayerPawn>()) is not { } attacker) return;
-
-        var target = MedicTarget.From(victim);
-        if (!target.IsTeammate(MedicTarget.From(attacker)) || !IsTarget(attacker)) return;
-
-        var damage = ScaledDamage(info.Damage, info.Ability.Value?.DesignerName ?? "", _settings.Multiplier);
         info.Damage = 0;
         int amount = (int)Math.Round(Math.Abs(damage));
         if (amount <= 0) return;
 
         // Only handles survive the delay; a different life, team or rule must never inherit this heal.
         var heal = new MedicHeal(target, _settings, _round, amount);
+        int spawn = _spawns.GetValueOrDefault(target.Controller);
+        bool roundMedic = ReferenceEquals(_settings, _plugin.RoundMedic);
         _plugin.AddTimer(0.1f, () =>
         {
-            if (!ReferenceEquals(_settings, heal.Rule) ||
+            if (spawn != _spawns.GetValueOrDefault(target.Controller) ||
+                _round != heal.Round || !ReferenceEquals(_settings, heal.Rule) ||
                 new CHandle<CCSPlayerPawn>(target.Life).Value is not { } pawn ||
                 MedicPlayer(pawn) is not { } recipient) return;
 
             int before = pawn.Health;
             int limit = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
-            int after = heal.HealthAfter(MedicTarget.From(recipient), _plugin.RoundMedic, _round, before, limit);
+            var active = roundMedic ? _plugin.RoundMedic : _settings;
+            int after = heal.HealthAfter(MedicTarget.From(recipient), active, _round, before, limit);
             if (after > before)
                 CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, after);
         });
@@ -204,7 +220,7 @@ public class FriendlyFireFeature : ICaorenFeature
             engineCoeff = 0.85f;
         else if (designerName.Contains("knife") || designerName.Contains("taser"))
             engineCoeff = 0.40f;
-        return damage / engineCoeff * multiplier;
+        return Math.Clamp(damage / engineCoeff * multiplier, -float.MaxValue, float.MaxValue);
     }
 
     private HookResult OnTakeDamagePreCore(CCSPlayerPawn victimPawn, CTakeDamageInfo info)
@@ -212,24 +228,14 @@ public class FriendlyFireFeature : ICaorenFeature
         if (!_settings.Enabled) return HookResult.Continue;
         if (victimPawn == null || !victimPawn.IsValid) return HookResult.Continue;
 
-        if (ReferenceEquals(_settings, _plugin.RoundMedic) && _settings.Multiplier < 0)
-        {
-            OnMedicHit(victimPawn, info);
+        if (!float.IsFinite(info.Damage) || info.Damage <= 0 ||
+            info.Attacker.Value is not { IsValid: true, DesignerName: "player" } source ||
+            MedicPlayer(victimPawn) is not { } victim ||
+            MedicPlayer(source.As<CCSPlayerPawn>()) is not { } attacker) return HookResult.Continue;
+
+        var target = MedicTarget.From(victim);
+        if (!target.IsTeammate(MedicTarget.From(attacker)) || !IsTarget(attacker))
             return HookResult.Continue;
-        }
-
-        var victim = victimPawn.Controller.Value as CCSPlayerController;
-        var attackerPawn = info.Attacker.Value?.As<CCSPlayerPawn>();
-        var attacker = attackerPawn?.Controller.Value as CCSPlayerController;
-
-        // 排除非玩家互相伤害、自己打自己等情况
-        if (victim == null || attacker == null || victim == attacker) return HookResult.Continue;
-
-        // 我们只处理友伤 (同阵营)
-        if (victim.TeamNum != attacker.TeamNum) return HookResult.Continue;
-
-        // 检查攻击者是否在我们的管控阵营目标内
-        if (!IsTarget(attacker)) return HookResult.Continue;
 
         float realDmg = ScaledDamage(info.Damage, info.Ability.Value?.DesignerName ?? "", _settings.Multiplier);
 
@@ -243,26 +249,7 @@ public class FriendlyFireFeature : ICaorenFeature
         // --- 处理回血 (倍率 < 0) ---
         if (_settings.Multiplier < 0)
         {
-            info.Damage = 0; // 阻止原有的伤害扣血
-
-            // 计算该回多少血
-            int healAmount = (int)Math.Round(Math.Abs(realDmg));
-            if (healAmount > 0)
-            {
-                // 为了安全，延迟 0.1 秒回血，防止与引擎底层扣血事件冲突
-                var settings=_settings;
-                var life=victimPawn.EntityHandle.Raw;
-                _plugin.AddTimer(0.1f, () =>
-                {
-                    if (ReferenceEquals(settings,_settings) && settings.Enabled && victimPawn.IsValid && victimPawn.EntityHandle.Raw==life && victimPawn.Health > 0)
-                    {
-                        int maxHp = victimPawn.MaxHealth > 0 ? victimPawn.MaxHealth : 100;
-                        maxHp = CaorenCupUtils.GetHpCapMax(_plugin, maxHp);
-                        int newHp = Math.Min(victimPawn.Health + healAmount, maxHp);
-                        CaorenCupUtils.ApplyModuleHealth(_plugin, victimPawn, newHp);
-                    }
-                });
-            }
+            QueueHeal(target, info, realDmg);
             return HookResult.Continue;
         }
 

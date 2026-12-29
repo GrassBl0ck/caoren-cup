@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.core.CaotaiCupCore;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -64,11 +65,14 @@ final class HistoryMenu implements Listener, AutoCloseable {
     }
 
     private static final class Page implements InventoryHolder {
-        final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("起床战争 · 战绩"));
+        final Inventory inventory;
+        final MatchHistory.Scope scope;
         final int offset;
         final int rank;
 
-        Page(int offset, int rank) {
+        Page(MatchHistory.Scope scope, int offset, int rank) {
+            this.scope = scope;
+            this.inventory = Bukkit.createInventory(this, 54, Component.text("战绩与排行：" + scope.label));
             this.offset = offset;
             this.rank = rank;
         }
@@ -85,17 +89,17 @@ final class HistoryMenu implements Listener, AutoCloseable {
         }
     }
 
-    void show(Player player) { load(player, 0, -1); }
+    void show(Player player) { load(player, MatchHistory.Scope.ALL, 0, -1); }
 
-    private void load(Player player, int offset, int rank) {
-        Page page = new Page(offset, rank);
+    private void load(Player player, MatchHistory.Scope scope, int offset, int rank) {
+        Page page = new Page(scope, offset, rank);
         page.icon(22, Material.CLOCK, "正在读取战绩");
         player.openInventory(page.inventory);
         UUID id = player.getUniqueId();
         CompletableFuture.supplyAsync(() -> {
             try {
-                return new Data(history.totals(id), history.recent(id),
-                        rank < 0 ? List.of() : history.best(MatchHistory.Ranking.values()[rank]));
+                return new Data(history.totals(id, scope), history.recent(id, scope),
+                        rank < 0 ? List.of() : history.best(MatchHistory.Ranking.values()[rank], scope));
             } catch (SQLException error) {
                 throw new CompletionException(error);
             }
@@ -106,7 +110,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
                 if (error != null) {
                     plugin.getLogger().log(Level.SEVERE, "[草台杯] 读取战绩失败", error);
                     player.closeInventory();
-                    Messages.tell(player, "战绩暂时无法读取");
+                    CaotaiCupCore.commonReply(player, "战绩暂时无法读取");
                 } else render(page, data);
             });
         });
@@ -114,13 +118,23 @@ final class HistoryMenu implements Listener, AutoCloseable {
 
     private void render(Page page, Data data) {
         page.inventory.clear();
+        for (var scope : MatchHistory.Scope.values()) {
+            var material = switch (scope) {
+                case ALL -> Material.NETHER_STAR;
+                case CLASSIC -> Material.RED_BED;
+                case RETRO -> Material.CLOCK;
+            };
+            page.icon(scope.ordinal(), material, scope.label + (scope == page.scope ? "（当前）" : ""),
+                    scope == MatchHistory.Scope.ALL ? "包括未记录模式的历史对局" : "仅统计已记录该模式的对局");
+        }
+        page.icon(49, Material.ARROW, "返回玩家菜单");
         var stats = data.totals;
-        page.icon(4, Material.BOOK, "累计战绩 · 最近 50 局",
-                stats.wins() + " 胜 · " + stats.losses() + " 负 · " + stats.draws() + " 平",
-                "击杀 " + stats.kills() + " · 最终击杀 " + stats.finals() + " · 拆床 " + stats.beds(),
-                "死亡 " + stats.deaths() + " · 最终死亡 " + stats.finalDeaths() + " · 虚空 " + stats.voids(),
-                "资源 " + stats.loot() + " · 放置 " + stats.placed() + " · 挖掘 " + stats.mined(),
-                "火球 " + stats.fireballs() + " · TNT " + stats.tnt() + " · 无床 " + stats.bedless() + " 秒");
+        page.icon(4, Material.BOOK, "累计战绩",
+                stats.wins() + " 胜  " + stats.losses() + " 负  " + stats.draws() + " 平",
+                "击杀 " + stats.kills() + "  最终击杀 " + stats.finals() + "  拆床 " + stats.beds(),
+                "死亡 " + stats.deaths() + "  最终死亡 " + stats.finalDeaths() + "  虚空 " + stats.voids(),
+                "资源 " + stats.loot() + "  放置 " + stats.placed() + "  挖掘 " + stats.mined(),
+                "火球 " + stats.fireballs() + "  TNT " + stats.tnt() + "  无床 " + stats.bedless() + " 秒");
         if (page.rank < 0) {
             if (data.recent.isEmpty()) page.icon(22, Material.PAPER, "还没有完成的比赛");
             for (int i = page.offset; i < Math.min(page.offset + 36, data.recent.size()); i++) {
@@ -129,24 +143,25 @@ final class HistoryMenu implements Listener, AutoCloseable {
                     case WIN -> "胜";
                     case LOSS -> "负";
                     case DRAW -> "平";
-                    case REMOVED -> "移出 · 不计胜负";
+                    case REMOVED -> "移出，不计胜负";
                 };
-                page.icon(9 + i - page.offset, Material.FILLED_MAP, game.map() + " · " + outcome,
+                page.icon(9 + i - page.offset, Material.FILLED_MAP, game.mapLabel() + "（" + outcome + "）",
                         TIME.format(Instant.ofEpochMilli(game.ended())),
-                        "击杀 " + game.kills() + " · 最终击杀 " + game.finals() + " · 拆床 " + game.beds());
+                        "击杀 " + game.kills() + "  最终击杀 " + game.finals() + "  拆床 " + game.beds());
             }
             if (page.offset > 0) page.icon(45, Material.ARROW, "上一页");
             if (page.offset + 36 < data.recent.size()) page.icon(53, Material.ARROW, "下一页");
-            page.icon(49, Material.GOLD_INGOT, "排行榜");
+            page.icon(47, Material.GOLD_INGOT, "查看排行榜");
         } else {
             var ranking = MatchHistory.Ranking.values()[page.rank];
+            if (data.leaders.isEmpty()) page.icon(22, Material.PAPER, "暂无上榜玩家");
             for (int i = 0; i < data.leaders.size(); i++) {
                 var row = data.leaders.get(i);
                 page.icon(10 + i / 5 * 9 + i % 5, Material.NAME_TAG,
-                        (i + 1) + " · " + row.name(), ranking.label + "： " + row.value());
+                        (i + 1) + ". " + row.name(), ranking.label + "： " + row.value());
             }
             page.icon(45, Material.ARROW, "上一榜");
-            page.icon(49, Material.GOLD_INGOT, ranking.label + "榜 · 返回战绩");
+            page.icon(47, Material.BOOK, ranking.label + "榜（返回最近战绩）");
             page.icon(53, Material.ARROW, "下一榜");
         }
     }
@@ -156,13 +171,16 @@ final class HistoryMenu implements Listener, AutoCloseable {
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player) || event.getCurrentItem() == null) return;
         int slot = event.getRawSlot();
-        if (slot != 45 && slot != 49 && slot != 53) return;
+        boolean filter = slot >= 0 && slot < MatchHistory.Scope.values().length;
+        if (!filter && slot != 45 && slot != 47 && slot != 49 && slot != 53) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory() != page.inventory) return;
             int direction = slot == 45 ? -1 : 1;
-            if (slot == 49) load(player, 0, page.rank < 0 ? 0 : -1);
-            else if (page.rank < 0) load(player, Math.max(0, page.offset + 36 * direction), -1);
-            else load(player, 0, Math.floorMod(page.rank + direction, MatchHistory.Ranking.values().length));
+            if (slot == 49) plugin.menu().show(player);
+            else if (filter) load(player, MatchHistory.Scope.values()[slot], 0, page.rank);
+            else if (slot == 47) load(player, page.scope, page.offset, page.rank < 0 ? 0 : -1);
+            else if (page.rank < 0) load(player, page.scope, Math.max(0, page.offset + 36 * direction), -1);
+            else load(player, page.scope, page.offset, Math.floorMod(page.rank + direction, MatchHistory.Ranking.values().length));
         });
     }
 }

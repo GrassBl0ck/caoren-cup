@@ -7,6 +7,7 @@ import test from 'node:test';
 import express from 'express';
 import { canStartDesktopRoom, ForceRoomReady, loadDesktopRoomAdmins, roomActionReminder } from './desktop-formal-room';
 import { registerDesktopRoomRoutes } from './identity/desktop-room-routes';
+import { formalServerLifecycle } from './formal-server-lifecycle';
 import { LobbyIdentityService } from './identity/identity-service';
 import { IdentityStore } from './identity/identity-store';
 import { attachMembershipToSession } from './identity/session-integration';
@@ -308,4 +309,23 @@ test('desktop participants and hosts must use verified account identities and oc
     assert.equal((await request('host', '/action', { action: 'force-ready-confirm', steamId: alternate, token: preview.token })).status, 200);
     assert.equal((await request('host', '/action', { action: 'start', steamId: alternate })).status, 200);
     assert.equal(room.phase, GamePhase.CaptainSelection);
+
+    room.phase = GamePhase.AbilityBan;
+    room.selectedMap = 'Mirage';
+    room.selectedSide = 'CT';
+    room.players[before.playerId].rosterTeam = 'A';
+    Object.assign(room.matchOptions, { gameModeId: 'ability', abilityModeEnabled: true, matchRuntimeEnabled: true, matchController: 'caoren' });
+    room.formalServer = { matchId: room.matchId, mapName: 'de_mirage', stage: 'error', openedDuringAbilityDraft: true };
+    t.mock.method(formalServerLifecycle, 'isAvailableFor', () => true);
+    const open = t.mock.method(formalServerLifecycle, 'open', async () => {});
+    for (const entry of ['room', 'desktop-room']) {
+        const current = (await (await request('player', '', undefined, entry)).json()).state;
+        assert.equal(current.matchId, room.matchId);
+        assert.equal(current.formalServerEarlyConnection, true);
+        assert.equal(current.formalServer.stage, 'error');
+        assert.equal((await request('player', '/action', { action: 'open-server', steamId: player, phase: room.phase }, entry)).status, 403);
+        assert.equal((await request('player', '/action', { action: 'game-ready', steamId: player, phase: room.phase }, entry)).status, 409);
+    }
+    await request('host', '/action', { action: 'open-server', steamId: alternate });
+    assert.equal(open.mock.callCount(), 1);
 });

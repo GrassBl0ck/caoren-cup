@@ -3,17 +3,22 @@ package cn.caotaicup.lobby;
 import java.util.List;
 import java.util.random.RandomGenerator;
 
-/** One visitor, one challenge. Times are monotonic milliseconds, never server ticks. */
+/** One visitor, one challenge. Time is measured in milliseconds supplied by the lobby game clock. */
 final class LobbyChallenge {
     record Point(int x, int y, int z) {
         boolean under(double px, double py, double pz) {
             return Math.floor(px) == x && Math.floor(pz) == z && Math.abs(py - y - 1) < 0.01;
         }
+
+        boolean landed(double px, double py, double pz) {
+            // Include the outer steps, not just the lamp. The caller verifies ground contact.
+            if (Math.floor(px) == x && Math.floor(pz) == z) return under(px, py, pz);
+            return Math.abs(px - x - .5) <= 3.65 && Math.abs(pz - z - .5) <= 3.65
+                    && py >= y && py <= y + 2.25;
+        }
     }
 
     // Block coordinates, not feet. Dempedius has a lamp at the centre of every island.
-    static final Point PAD = new Point(565, 133, -308);
-    static final Point LANDING = new Point(565, 133, -323);
     static final Point START = new Point(565, 133, -333);
     static final List<Point> ISLANDS = List.of(
             new Point(565, 132, -343), new Point(561, 132, -352), new Point(564, 133, -361),
@@ -27,13 +32,11 @@ final class LobbyChallenge {
             new Point(563, 135, -261), new Point(565, 135, -261), new Point(567, 135, -261));
     static final long ROUND_MS = 30_000;
 
-    enum Phase { IDLE, LAUNCH, RUN, AIM, SHOOT }
-    enum Event { NONE, LAUNCH, LAND, START, CHECKPOINT, FALL, FINISH, READY, CANCEL, TIME_UP }
+    enum Phase { IDLE, RUN, AIM, SHOOT }
+    enum Event { NONE, START, CHECKPOINT, FALL, FINISH, READY, CANCEL, TIME_UP }
 
     private Phase phase = Phase.IDLE;
     private long started;
-    private long padReady = Long.MIN_VALUE;
-    private boolean onPad;
     private int passed;
     private int target;
     private int hits;
@@ -47,7 +50,6 @@ final class LobbyChallenge {
     int passed() { return passed; }
     int hits() { return hits; }
     long elapsed(long now) { return now - started; }
-    long padWait(long now) { return now < padReady ? padReady - now : 0; }
     Point target() { return TARGETS.get(target); }
     Point checkpoint() { return passed == 0 ? START : ISLANDS.get(passed - 1); }
     Point next() { return ISLANDS.get(passed); }
@@ -83,30 +85,22 @@ final class LobbyChallenge {
     }
 
     Event step(double x, double y, double z, boolean onFoot, long now) {
-        boolean previousPad = onPad;
-        onPad = onFoot && PAD.under(x, y, z);
         switch (phase) {
             case RUN:
                 // Allow the last two descending jumps, and the sloped edge before island one.
                 int lower = Math.min(checkpoint().y(), next().y());
-                if (y < (passed == 0 ? 129 : lower - 1)) return Event.FALL;
+                if (y < (passed == 0 ? 130.75 : lower - 0.5)) return Event.FALL;
                 if (z >= -329) {
                     cancel();
                     return Event.CANCEL;
                 }
-                if (onFoot && next().under(x, y, z)) {
+                if (onFoot && next().landed(x, y, z)) {
                     passed++;
                     if (passed == ISLANDS.size()) {
                         phase = Phase.IDLE;
                         return Event.FINISH;
                     }
                     return Event.CHECKPOINT;
-                }
-                break;
-            case LAUNCH:
-                if (now - started > 2500 || (z < PAD.z() - 3 && y <= LANDING.y() + 1.5)) {
-                    phase = Phase.IDLE;
-                    return Event.LAND;
                 }
                 break;
             case AIM:
@@ -118,12 +112,6 @@ final class LobbyChallenge {
                 }
                 break;
             case IDLE:
-                if (onPad && !previousPad && padWait(now) == 0) {
-                    phase = Phase.LAUNCH;
-                    started = now;
-                    padReady = now + 3000;
-                    return Event.LAUNCH;
-                }
                 if (onFoot && START.under(x, y, z)) {
                     phase = Phase.RUN;
                     started = now;
@@ -137,6 +125,17 @@ final class LobbyChallenge {
                 }
         }
         return Event.NONE;
+    }
+
+    // Use the front plane of the lit tile. A narrow margin covers edge clicks
+    // without overlapping the next target, whose centre is two blocks away.
+    static boolean aimedAt(Point target, double eyeX, double eyeY, double eyeZ,
+                           double dx, double dy, double dz, double obstruction) {
+        if (dz <= 0) return false;
+        double distance = (target.z() - eyeZ) / dz;
+        return distance > 0 && distance <= 18 && obstruction + 0.08 >= distance
+                && Math.abs(eyeX + dx * distance - target.x() - .5) <= .63
+                && Math.abs(eyeY + dy * distance - target.y() - .5) <= .63;
     }
 
     boolean fire(Point block, long now) {

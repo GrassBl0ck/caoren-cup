@@ -28,13 +28,36 @@ namespace CaorenCup.Features
     // 用于记录每个玩家状态的内部类（替代原 UserInfo）
     internal class PlayerJumpState
     {
-        public PlayerButtons PrevButtons { get; set; }
-        public PlayerFlags PrevFlags { get; set; }
+        private uint? _pawn;
+        private byte _team;
+        private long _frame;
+        private string? _identity;
+        private int _round;
+        private bool _pressed;
+        private bool _grounded;
+
         public int JumpsCount { get; set; }
-        // 保留玩家个人关闭二段跳的功能，可通过其他途径触发，默认开启
         public bool PersonalEnabled { get; set; } = true;
-        public string Identity { get; set; } = "";
-        public int Round { get; set; }
+
+        // 只有同一角色、同一来源连续采样到的松开→按下才是新输入。
+        // 暂时失去资格只中断采样，不能靠开关模块补充空中次数。
+        internal bool Observe(long frame, uint pawn, byte team, string? identity, int round,
+            bool grounded, bool pressed)
+        {
+            bool samePawn = _pawn == pawn;
+            bool continuous = samePawn && _frame + 1 == frame && _team == team
+                && _identity == identity && _round == round;
+            bool jump = continuous && !_pressed && pressed && !_grounded && !grounded;
+            if (!samePawn) JumpsCount = 0;
+            _pawn = pawn;
+            _team = team;
+            _frame = frame;
+            _identity = identity;
+            _round = round;
+            _pressed = pressed;
+            _grounded = grounded;
+            return jump;
+        }
     }
 
     public class DoubleJumpFeature : ICaorenFeature
@@ -48,15 +71,15 @@ namespace CaorenCup.Features
         // 使用 Slot 数组代替 Dictionary 极大提升 OnTick 性能
         private readonly PlayerJumpState[] _playerStates = new PlayerJumpState[65];
 
+        private long _frame;
+
         public void Init(CaorenCupPlugin plugin)
         {
             _plugin = plugin;
 
-            // 初始化状态数组
-            for (int i = 0; i < _playerStates.Length; i++)
-            {
-                _playerStates[i] = new PlayerJumpState();
-            }
+            ResetStates();
+            _plugin.RegisterListener<Listeners.OnMapEnd>(ResetStates);
+            _plugin.RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);
 
             // 注册 OnTick 监听
             _plugin.RegisterListener<Listeners.OnTick>(OnTick);
@@ -67,13 +90,22 @@ namespace CaorenCup.Features
             _plugin.AddCommand("css_dj", "设置二段跳：0 关闭，或 <t/ct/all> <跳跃次数> [向上推力] [true/false]", Command_DJ);
         }
 
-        private HookResult OnPlayerDisconnect(EventPlayerDisconnect @event, GameEventInfo info)
+        private void ResetStates()
         {
-            var player = @event.Userid;
-            if (player != null && player.IsValid)
-            {
+            for (int i = 0; i < _playerStates.Length; i++)
+                _playerStates[i] = new PlayerJumpState();
+        }
+
+        private HookResult OnPlayerSpawn(EventPlayerSpawn @event, GameEventInfo info)
+            => ResetPlayer(@event.Userid);
+
+        private HookResult OnPlayerDisconnect(EventPlayerDisconnect @event, GameEventInfo info)
+            => ResetPlayer(@event.Userid);
+
+        private HookResult ResetPlayer(CCSPlayerController? player)
+        {
+            if (player is { IsValid: true } && (uint)player.Slot < _playerStates.Length)
                 _playerStates[player.Slot] = new PlayerJumpState();
-            }
             return HookResult.Continue;
         }
 
@@ -102,20 +134,23 @@ namespace CaorenCup.Features
         {
             if (!_settings.Enabled) return "DoubleJump: \x02已禁用\x01";
             if (!IsTeamTarget(_settings.Target)) return "DoubleJump: 未生效（目标无效）";
-            return $"DoubleJump: \x04已开启\x01 (目标:{_settings.Target.ToUpper()}, 次数:{_settings.MaxJumps}, 力度:{_settings.Velocity})";
+            if (_settings.MaxJumps < 2) return "二段跳未生效：总段数至少为 2，请用 /dj 重新设置。";
+            return $"DoubleJump: \x04已开启\x01 (目标:{_settings.Target.ToUpper()}, 次数:{_settings.MaxJumps}, 力度:{_settings.Velocity}, 上升期起跳:{AscentLabel})";
         }
         public string? GetPublicConfigInfo()
         {
-            if (!_settings.Enabled || !IsTeamTarget(_settings.Target)) return null;
+            if (!_settings.Enabled || !IsTeamTarget(_settings.Target) || _settings.MaxJumps < 2) return null;
             string targetStr = _settings.Target == "all" ? "所有人" : (_settings.Target == "t" ? "T阵营" : "CT阵营");
-            return $"二段跳已开启 ({targetStr})，最大支持 {_settings.MaxJumps} 段跳。";
+            return $"二段跳已开启 ({targetStr})，最大支持 {_settings.MaxJumps} 段跳，力度 {_settings.Velocity}，上升期起跳：{AscentLabel}。";
         }
+
+        private string AscentLabel => _settings.AllowInstantJump ? "允许" : "禁止";
 
         public string GetFeatureDescription()
         {
             return "允许玩家在空中额外跳跃。以下设定仅管理员可用：\n" +
                    "/dj <t/ct/all> <跳跃次数> [向上推力] [上升期起跳：true/false]\n" +
-                   "例如 /dj t 2 300 true；/dj 0 关闭。无效阵营不会改动设置。控制台指令为 css_dj。";
+                   "次数包含地面跳，至少为 2。例如 /dj t 2 300 true；/dj 0 关闭。无效阵营不会改动设置。控制台指令为 css_dj。";
         }
 
         // ==================== 指令系统 ====================
@@ -150,7 +185,7 @@ namespace CaorenCup.Features
             velocity = 300.0f;
             allowInstant = false;
             if (target == "0") return args.Count == 1;
-            return IsTeamTarget(target) && args.Count is >= 2 and <= 4 && int.TryParse(args[1], out jumps)
+            return IsTeamTarget(target) && args.Count is >= 2 and <= 4 && int.TryParse(args[1], out jumps) && jumps >= 2
                 && (args.Count < 3 || (float.TryParse(args[2], out velocity) && float.IsFinite(velocity)))
                 && (args.Count < 4 || bool.TryParse(args[3], out allowInstant));
         }
@@ -167,7 +202,7 @@ namespace CaorenCup.Features
             {
                 _settings.Enabled = false;
                 saveConfig();
-                broadcast("DoubleJump: \x02已禁用\x01");
+                broadcast("二段跳已禁用。");
                 return;
             }
 
@@ -178,7 +213,7 @@ namespace CaorenCup.Features
             _settings.AllowInstantJump = allowInstant;
 
             saveConfig();
-            broadcast($"DoubleJump: \x04已更新\x01! 目标:\x04{target.ToUpper()}\x01 次数:\x04{jumps}\x01 力度:\x04{velocity}\x01");
+            broadcast($"二段跳已更新：目标:{target.ToUpperInvariant()} 次数:{jumps} 力度:{velocity} 上升期起跳:{AscentLabel}");
         }
 
         private static bool IsTeamTarget(string? target) => target is "all" or "t" or "ct";
@@ -189,6 +224,7 @@ namespace CaorenCup.Features
 
         private void OnTickCore()
         {
+            _frame++;
             if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
             foreach (var player in Utilities.GetPlayers())
             {
@@ -221,32 +257,18 @@ namespace CaorenCup.Features
             bool allowInstant, CaorenCupPlayerEffects? personal)
         {
             var playerPawn = player.PlayerPawn.Value;
-            if (playerPawn == null) return;
+            if (playerPawn is not { IsValid: true } || (uint)player.Slot >= _playerStates.Length) return;
 
             var state = _playerStates[player.Slot];
             if (!state.PersonalEnabled) return;
 
-            var currentFlags = (PlayerFlags)playerPawn.Flags;
-            var currentButtons = player.Buttons;
+            bool isGrounded = ((PlayerFlags)playerPawn.Flags & PlayerFlags.FL_ONGROUND) != 0;
+            bool newJump = state.Observe(_frame, playerPawn.EntityHandle.Raw, player.TeamNum,
+                personal?.Identity, personal?.Round ?? 0, isGrounded, (player.Buttons & PlayerButtons.Jump) != 0);
 
+            // 个人次数仍由玩法保管，换槽位与重连继续沿用。
             if (personal is not null)
-            {
-                if (state.Identity != personal.Identity || state.Round != personal.Round)
-                {
-                    state.PrevFlags = currentFlags;
-                    state.PrevButtons = currentButtons;
-                    state.Identity = personal.Identity;
-                    state.Round = personal.Round;
-                }
-                // 次数由玩法保管，换槽位与重连继续沿用。
                 state.JumpsCount = 1 + personal.ExtraJumpsUsed;
-            }
-
-            var wasGrounded = (state.PrevFlags & PlayerFlags.FL_ONGROUND) != 0;
-            var isGrounded = (currentFlags & PlayerFlags.FL_ONGROUND) != 0;
-
-            var jumpWasPressed = (state.PrevButtons & PlayerButtons.Jump) != 0;
-            var jumpIsPressed = (currentButtons & PlayerButtons.Jump) != 0;
 
             // 地面状态重置跳跃次数
             if (isGrounded)
@@ -255,9 +277,7 @@ namespace CaorenCup.Features
                 state.JumpsCount = 1; // 走到边缘掉下去算作第1次跳跃
 
             // 触发二段跳条件判定
-            if (!jumpWasPressed && jumpIsPressed &&
-                !wasGrounded && !isGrounded &&
-                state.JumpsCount < maxJumps)
+            if (newJump && state.JumpsCount < maxJumps)
             {
                 // 判断是否允许上升期跳跃，或者当前 Z 轴速度小于 0（正在下落）
                 if (allowInstant || playerPawn.AbsVelocity.Z < 0)
@@ -270,9 +290,6 @@ namespace CaorenCup.Features
 
             if (personal is not null)
                 CaorenCupPlayerEffectsAccess.TryGet()?.ReportExtraJumpsUsed(player, Math.Max(0, state.JumpsCount - 1));
-
-            state.PrevFlags = currentFlags;
-            state.PrevButtons = currentButtons;
         }
     }
 }

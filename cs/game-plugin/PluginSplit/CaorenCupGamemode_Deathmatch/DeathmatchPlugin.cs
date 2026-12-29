@@ -64,8 +64,8 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
         }
     }
 
-    public override string ModuleName => "CaorenCup 死斗";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup 死斗";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;
@@ -136,7 +136,14 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaorenCupWaitingModeProvider
         }
         AddTimer(0.25f, UpdateClock, TimerFlags.REPEAT);
         RegisterListener<Listeners.OnMapStart>(_ => PrepareSpawns());
-        RegisterListener<Listeners.OnMapEnd>(() => { ClearMap(); InvalidatePendingActions(); });
+        RegisterListener<Listeners.OnMapEnd>(() =>
+        {
+            // Core reapplies the waiting mode on the next map's first world update.
+            // Only a successful OnLiveStarted may resume events and the repeating clock.
+            _active = false;
+            ClearMap();
+            InvalidatePendingActions();
+        });
         if (hotReload) PrepareSpawns();
     }
 

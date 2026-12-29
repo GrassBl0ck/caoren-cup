@@ -8,7 +8,7 @@
 |---|---|---|
 | 前台网站 | 对应终端 Ctrl+C | 网站目录执行已配置环境的 `npm start` |
 | PM2 网站 | `pm2 stop caoren-cup-web` | `pm2 start ecosystem.config.cjs`，`pm2 logs caoren-cup-web --lines 100` |
-| CS2 | 服务端控制台 `quit` | 使用 CS 章节中自己保存的启动命令（同机 2.9 使用互斥入口），查看控制台和 CSS 日志 |
+| CS2 | 服务端控制台 `quit` | 使用 CS 章节中自己保存的启动命令（同机 2.10 使用独立的 cs2_slot.py 入口），查看控制台和 CSS 日志 |
 | MC | 服务端控制台 `stop`，等待保存完成 | 2.9 用 stack.py 启停整组；独立旧版在实例目录运行 Java 启动命令，日志在 `logs/latest.log` |
 | Windows Caddy | 对应终端 Ctrl+C | 代理目录执行保存的启动命令 |
 
@@ -77,7 +77,7 @@ SteamCMD 更新 CS2 使用原安装根目录，服务端先停服。`validate` �
 | 注册不可用或邮件未到 | SMTP 环境是否注入 → 重启 → 授权码、出站端口、垃圾箱 |
 | 网站本机能用，外部失败 | 域名解析 → 80/443 → 云安全组或路由映射 → TLS |
 | CS `meta list` 未识别 | `gameinfo.gi` → MetaMod 安装层级 → 系统和版本 |
-| CSS 有效但草人杯缺失 | 运行时 → 共享契约 → 嵌套目录 → 主 DLL → 加载异常 |
+| CSS 有效但草台杯缺失 | 运行时 → 共享契约 → 嵌套目录 → 主 DLL → 加载异常 |
 | 桥接 401 | 两端 Token → 实际进程环境 → 重启生效 |
 | 桥接连接拒绝 | 网站监听 → 地址属于哪台机器 → 端口 → TLS |
 | CS 头部缩放拒绝启用 | Linux 限制 → 当前二进制哈希 → 维护者适配状态 |

@@ -4,15 +4,15 @@ using CounterStrikeSharp.API.Core;
 
 namespace CaorenCup;
 
-/// <summary>草人杯特色玩法与通用规则的单个插件宿主。</summary>
+/// <summary>草台杯特色玩法与通用规则的单个插件宿主。</summary>
 public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 {
-    public override string ModuleName => "CaorenCup Fun Commands";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Fun Commands";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     private ICaorenCupCoreApi Core => CaorenCupCoreAccess.TryGet()
-        ?? throw new InvalidOperationException("CaorenCupCore is unavailable.");
+        ?? throw new InvalidOperationException("Caotai Cup Core is unavailable.");
     private readonly List<ICaorenFeature> _features = new();
 
     internal ClassicScopedPresets ClassicPresets { get; } = new();
@@ -77,7 +77,7 @@ public sealed partial class CaorenCupPlugin : BasePlugin, IServiceProvider
 
         CaorenCupPlayerEffectsAccess.RegisterConsumer(this);
         PrepareEffectCallbacks();
-        Console.WriteLine($"[草人杯] FunCommands loaded. Config seed: {LegacyConfigPath}");
+        Console.WriteLine($"[草台杯] FunCommands loaded. Config seed: {LegacyConfigPath}");
     }
 
     private readonly CancellationTokenSource _stopPreparing = new();

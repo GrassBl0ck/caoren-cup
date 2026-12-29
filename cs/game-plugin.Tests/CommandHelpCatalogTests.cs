@@ -14,7 +14,7 @@ public sealed class CommandHelpCatalogTests
         Assert.Equal(catalog.Entries.OrderBy(e => e.Name.TrimStart('/'), StringComparer.OrdinalIgnoreCase), catalog.Entries);
         Assert.Equal(catalog.Entries.Count, catalog.Entries.Select(e => e.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(catalog.Entries, e => { Assert.NotEmpty(e.Usage); Assert.NotEmpty(e.Parameters); Assert.NotEmpty(e.Sources); });
-        foreach (var name in new[] { "/acc", "/loadout", "/combat", "/move", "/notice", "/wp_refresh", "/crcvote_admin" })
+        foreach (var name in new[] { "/acc", "/loadout", "/combat", "/move", "/notice", "/wp_refresh", "/ccmenu_admin", "/ccvote_admin" })
             Assert.Contains(catalog.Entries, e => e.Name == name);
     }
 
@@ -46,13 +46,21 @@ public sealed class CommandHelpCatalogTests
     public void Player_catalog_uses_current_commands_and_permissions()
     {
         var player = CommandHelpCatalog.LoadPlayer();
-        Assert.Equal(new[] { "/cm", "/cv", "/tac", "/tech", "/unpause" }, player.Entries.Select(entry => entry.Name));
+        Assert.Equal(new[] { "/cchp", "/ccmenu", "/ccsource", "/ccvote", "/tac", "/tech", "/unpause" }, player.Entries.Select(entry => entry.Name));
         Assert.All(player.Entries, entry =>
         {
             Assert.StartsWith("css_", entry.Console);
             Assert.NotEmpty(entry.Usage);
             Assert.NotEmpty(entry.WorkedExamples);
         });
+        var source = player.Entries.Single(entry => entry.Name == "/ccsource");
+        Assert.Equal("css_ccsource", source.Console);
+        Assert.Equal(new[] { "/ccsource" }, source.Usage);
+        Assert.Contains(source.Notes, note => note.Contains("github.com/GrassBl0ck/caoren-cup"));
+        var damage = player.Entries.Single(entry => entry.Name == "/cchp");
+        Assert.Equal("css_cchp", damage.Console);
+        Assert.Contains(".hp", damage.Usage);
+        Assert.Contains(player.DetailPages(damage), page => page.Contains(".hp"));
         Assert.Equal("管理员", player.Entries.Single(entry => entry.Name == "/unpause").Permission);
         Assert.Contains(player.Entries.Single(entry => entry.Name == "/tech").Notes, note => note.Contains("回合冻结时间"));
         Assert.Contains(CommandHelpCatalog.Load().Entries, entry => entry.Name == "/noclip" && entry.Console == "css_noclip");

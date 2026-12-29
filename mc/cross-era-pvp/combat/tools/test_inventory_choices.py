@@ -1,4 +1,5 @@
-"""[草人杯] MIT. Synthetic data only; retain all test material under runtime."""
+"""[草台杯] SPDX-License-Identifier: AGPL-3.0-only
+ Synthetic data only; retain all test material under runtime."""
 import argparse
 import hashlib
 import json
@@ -344,6 +345,6 @@ if __name__ == "__main__":
     args, remaining = parser.parse_known_args()
     TEMP_ROOT = args.temp_root.resolve()
     if not TEMP_ROOT.is_relative_to(Path(__file__).resolve().parents[4] / "runtime"):
-        parser.error("[草人杯] 测试材料必须保存在本工作树runtime内。")
+        parser.error("[草台杯] 测试材料必须保存在本工作树runtime内。")
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
     unittest.main(argv=[sys.argv[0], *remaining])

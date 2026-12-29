@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.core.ChatIcon;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -8,6 +9,7 @@ import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
 
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
@@ -22,12 +24,18 @@ final class Messages {
         return line(GREEN, Component.text(text));
     }
 
+    // Read the active map at send time: classic and retro share a single running backend.
+    static Component system(NamedTextColor channel, Component body) {
+        boolean retro = JavaPlugin.getPlugin(BedWarsPlugin.class).retro();
+        return (retro ? ChatIcon.BEDWARS_RETRO : ChatIcon.BEDWARS).line(channel, body);
+    }
+
     static void tell(Player player, String text) {
-        player.sendMessage(personal(text));
+        player.sendMessage(system(GREEN, Component.text(text)));
     }
 
     static void announce(Iterable<? extends Player> players, Component body) {
-        Component message = line(RED, body);
+        Component message = system(RED, body);
         players.forEach(player -> player.sendMessage(message));
     }
 

@@ -1,7 +1,9 @@
 package cn.caotaicup.menu;
 
+import cn.caotaicup.core.ChatIcon;
 import io.papermc.paper.connection.PlayerGameConnection;
 import io.papermc.paper.event.player.PlayerCustomClickEvent;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -17,7 +19,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 /** One active menu owner per backend. The dialog carries no permissions or player IDs. */
 public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     static Component notice(NamedTextColor channel, String text) {
-        return Component.text("[草台杯] ", channel).append(Component.text(text, NamedTextColor.WHITE));
+        return ChatIcon.CUP.line(channel, text);
     }
 
     static final String CHANNEL = "caotaicup:route";
@@ -27,6 +29,7 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     private Plugin owner;
     private Consumer<Player> menu;
     private Consumer<Player> back;
+    private Consumer<Player> backFromCommand;
 
     @Override public void onEnable() {
         Bukkit.getPluginManager().registerEvents(this, this);
@@ -35,10 +38,17 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     }
 
     public void bind(Plugin plugin, Consumer<Player> menu, Consumer<Player> back) {
+        bind(plugin, menu, back, back);
+    }
+
+    /** Only an explicit second command may count as typed confirmation. */
+    public void bind(Plugin plugin, Consumer<Player> menu, Consumer<Player> back,
+                     Consumer<Player> backFromCommand) {
         if (owner != null) throw new IllegalStateException("已有菜单入口：" + owner.getName());
         this.owner = plugin;
         this.menu = menu;
         this.back = back;
+        this.backFromCommand = backFromCommand;
     }
 
     public boolean supports(String id) { return switches.supports(id); }
@@ -49,15 +59,44 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
 
     public java.util.Map<String, String> games() { return switches.games(); }
 
-    public void confirmSwitch(Player player, String target) { switches.confirm(player, target); }
+    public BiConsumer<Player, String> switchAction() { return switches.selection(); }
+
+    /** Source compatibility for callers predating one-click switching. */
+    @Deprecated
+    public void confirmSwitch(Player player, String target) { switchAction().accept(player, target); }
+
+    /** Capture the source round when the player sees the menu, not when they click. */
+    public BiConsumer<Player, ArcadeCatalog.Game> arcadeSelection() { return switches.arcadeSelection(); }
+
+    public String takeArcade(Player player) { return switches.takeArcade(player); }
+
+    public java.util.Map<String, ArcadeActivity> activity() { return switches.activity(); }
+
+    public void reportActivity(java.util.Map<String, ArcadeActivity> rooms) { switches.reportActivity(rooms); }
 
     public String currentGame() { return switches.label(); }
 
-    public void switchMenu(Player player) { switches.open(player); }
+    void reopen(Player player) {
+        if (player.isOnline() && owner != null && owner.isEnabled()) menu.accept(player);
+    }
+
+    public void switchMenu(Player player) {
+        if (System.getProperty("caotaicup.instance") == null) switches.open(player);
+    }
+
+    @Override public boolean onCommand(org.bukkit.command.CommandSender sender, org.bukkit.command.Command command,
+                                       String label, String[] args) {
+        if (!(sender instanceof Player player)) return true;
+        if (owner != null && owner.isEnabled() && backFromCommand != null) backFromCommand.accept(player);
+        else player.sendMessage(notice(NamedTextColor.GREEN, "暂时无法回到大厅，请稍后再试。"));
+        return true;
+    }
 
     public void switchHandler(java.util.function.Supplier<String> state, java.util.function.BooleanSupplier prepare) {
         switches.bind(state, prepare);
     }
+
+    public boolean arcadeEnabled() { return switches.arcadeEnabled(); }
 
     public boolean switching() { return switches.holding(); }
 
@@ -66,6 +105,7 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
             owner = null;
             menu = null;
             back = null;
+            backFromCommand = null;
         }
     }
 
@@ -75,9 +115,8 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
         if (!OPEN.equals(key) && !LOBBY.equals(key)) return;
         Bukkit.getScheduler().runTask(this, () -> {
             Player player = connection.getPlayer();
-            if (!player.isOnline() || owner == null || !owner.isEnabled()) return;
-            if (OPEN.equals(key)) menu.accept(player);
-            else back.accept(player);
+            if (OPEN.equals(key)) reopen(player);
+            else if (player.isOnline() && owner != null && owner.isEnabled()) back.accept(player);
         });
     }
 
@@ -118,6 +157,5 @@ public final class CaotaiCupMenu extends JavaPlugin implements Listener {
     public void travel(Player player, boolean toLobby) {
         if (!canTravel(player)) return;
         player.sendPluginMessage(this, CHANNEL, new byte[]{1, (byte) (toLobby ? 0 : 1)});
-        player.sendMessage(notice(NamedTextColor.GREEN, toLobby ? "正在返回大厅" : "正在准备" + currentGame()));
     }
 }

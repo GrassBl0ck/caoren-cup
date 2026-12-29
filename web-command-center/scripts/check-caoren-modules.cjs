@@ -67,7 +67,7 @@ const byId = new Map(definitions.map(mod => [mod.id, mod]));
 for (const id of ['eco', 'ecoguess', 'tag', 'tagging', 'TaggingControl', 'magic', 'magicbullet',
   'fov', 'fieldofview', 'alias', 'radarcolor', 'css_tag', 'css_magic', 'css_fov']) {
   assert.strictEqual(caorenModules.findCaorenModule(id), undefined, '退役模块仍可解析：' + id);
-  assert.throws(() => build(id, {}), /未知 CaorenCup 修改模块/);
+  assert.throws(() => build(id, {}), /未知草台杯修改模块/);
 }
 const legacyPanel = ['pages/cs.html', 'public/js/lobby-app.js'];
 for (const file of legacyPanel) {

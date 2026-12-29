@@ -215,7 +215,7 @@ public partial class CaorenWeaponPaintsPlugin
     {
         foreach (var (alias, target) in SkinCommandCatalog.PlayerCommands)
         {
-            AddCommand($"css_{alias}", "草人杯皮肤菜单", (player, _) => HandlePlayerCommand(player, target));
+            AddCommand($"css_{alias}", "草台杯皮肤菜单", (player, _) => HandlePlayerCommand(player, target));
         }
 
         AddCommand("wp_refresh", "管理员强制刷新皮肤：wp_refresh <SteamID64|all>", HandleAdminRefresh);
@@ -246,6 +246,7 @@ public partial class CaorenWeaponPaintsPlugin
             return;
         }
 
+        _menus?.CancelInput(player.SteamID);
         if (target == SkinCommandTarget.Refresh)
         {
             RequestRefresh(player, false);
@@ -274,6 +275,13 @@ public partial class CaorenWeaponPaintsPlugin
         if (!ChatListenerPolicy.ShouldForward(
                 _menus is not null,
                 WeaponPaintsUtility.IsPlayerValid(player)))
+        {
+            return HookResult.Continue;
+        }
+
+        // 交给命令分发器处理，避免旧搜索或名称输入吞掉新指令。
+        if (SkinCommandCatalog.IsPlayerCommand(info.ArgString,
+                CoreConfig.PublicChatTrigger.Concat(CoreConfig.SilentChatTrigger)))
         {
             return HookResult.Continue;
         }

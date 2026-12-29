@@ -10,8 +10,8 @@ import {
 
 const MAX_FLOW_UNDO_ENTRIES = 50;
 
+// An instance retired during undo must stay retired even after rolling back older entries.
 const SESSION_FLOW_KEYS = [
-    'matchId',
     'phase',
     'matchOptions',
     'teams',
@@ -255,7 +255,8 @@ export const discardFlowUndoCheckpoint = (entryId: string): boolean => {
     return true;
 };
 
-export const clearFlowUndoHistory = () => {
+export const clearFlowUndoHistory = (sessionId?: string) => {
+    if (sessionId !== undefined && sessionId !== undoState.sessionId) return;
     undoState = { sessionId: null, entries: [] };
 };
 

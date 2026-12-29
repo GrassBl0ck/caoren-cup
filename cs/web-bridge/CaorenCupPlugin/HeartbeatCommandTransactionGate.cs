@@ -77,6 +77,13 @@ internal sealed class HeartbeatCommandTransactionGate
                     continue;
                 }
 
+                // Never replace or clear a newer roster from a discarded heartbeat.
+                // Leave delivery unacknowledged so a current heartbeat can retry it.
+                if (disposition is HeartbeatResponseDisposition.Expired or HeartbeatResponseDisposition.Stale
+                    && (string.Equals(command.Type, AbilitySyncProtocol.WebCommandType, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(command.Type, AbilitySyncProtocol.WebClearCommandType, StringComparison.OrdinalIgnoreCase)))
+                    continue;
+
                 if (!WebCommandGameThreadDispatcher.IsMatchControlPluginCommand(command))
                 {
                     StartApplication(heartbeatCommand, applyAndAckAsync, startedApplications);

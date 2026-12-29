@@ -13,6 +13,7 @@ public class LoadoutFeature : ICaorenFeature
     private const string Owner = "Loadout";
     private CaorenCupPlugin _plugin = null!;
     private bool _enabled;
+    private bool Active => _enabled && _plugin.ManagedCvars.HasOwner(Owner);
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -29,27 +30,27 @@ public class LoadoutFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
-        _enabled = enabled;
         if (!enabled)
         {
             _plugin.ManagedCvars.ResetOwner(Owner);
             _plugin.ClassicPresets.ClearShots();
         }
+        _enabled = enabled;
     }
 
     public string GetHelpEntry() =>
         $" {ChatColors.Green}/loadout weapon|grenade|armor|buy|allow|healthshot|reset{ChatColors.Default} : 默认装备/武器池/治疗针";
 
     public string GetStatusInfo() =>
-        $"Loadout: {(_enabled ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
+        $"Loadout: {(Active ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
 
-    public string? GetPublicConfigInfo() => _enabled ? "[装备规则] 已修改默认武器/投掷物/护甲或购买规则。" : null;
+    public string? GetPublicConfigInfo() => Active ? "[装备规则] 已修改默认武器/投掷物/护甲或购买规则。" : null;
 
     public string GetFeatureDescription() =>
         "Loadout 默认装备模块。\n" +
         "/loadout weapon <t/ct/all/0> <primary|secondary> <weapon|none>\n" +
         "/loadout grenade <t/ct/all/0> <grenade-list|none>\n" +
-        "/loadout armor <t/ct/all/0> <0|1|2>\n" +
+        "/loadout armor <all/0> <0|1|2>\n" +
         "/loadout buy <time> <anywhere 0/1>\n" +
         "/loadout allow <heavy> <pistols> <rifles> <smgs> <zeus>\n" +
         "/loadout healthshot <t/ct/all/0> <heal|regen|immune|resist>\n" +
@@ -74,8 +75,7 @@ public class LoadoutFeature : ICaorenFeature
                 return;
             }
 
-            SetEnabled(false);
-            Announce("Loadout 已恢复默认。");
+            ResetLoadout(player);
             return;
         }
 
@@ -105,6 +105,12 @@ public class LoadoutFeature : ICaorenFeature
         }
     }
 
+    private void ResetLoadout(CCSPlayerController? player)
+    {
+        if (RuleReset.Try(player, "/loadout", () => SetEnabled(false)))
+            Announce("已请求恢复 /loadout 修改前的规则。");
+    }
+
     private void HandleWeapon(CCSPlayerController? player, CommandInfo info)
     {
         if (info.ArgCount != 5)
@@ -124,8 +130,7 @@ public class LoadoutFeature : ICaorenFeature
 
         if (target == "0")
         {
-            SetEnabled(false);
-            Announce("Loadout 已恢复默认。");
+            ResetLoadout(player);
             return;
         }
 
@@ -160,8 +165,7 @@ public class LoadoutFeature : ICaorenFeature
 
         if (target == "0")
         {
-            SetEnabled(false);
-            Announce("Loadout 已恢复默认。");
+            ResetLoadout(player);
             return;
         }
 
@@ -194,8 +198,7 @@ public class LoadoutFeature : ICaorenFeature
 
         if (target == "0")
         {
-            SetEnabled(false);
-            Announce("Loadout 已恢复默认。");
+            ResetLoadout(player);
             return;
         }
 
@@ -266,8 +269,7 @@ public class LoadoutFeature : ICaorenFeature
 
         if (target == "0")
         {
-            SetEnabled(false);
-            Announce("Loadout 已恢复默认。");
+            ResetLoadout(player);
             return;
         }
 

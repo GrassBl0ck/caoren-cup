@@ -38,6 +38,40 @@ public sealed class AbilityPersistenceAndDamageTests
     }
 
     [Fact]
+    public async Task Locked_windows_save_retries_without_losing_the_last_complete_round()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var directory = Directory.CreateTempSubdirectory("ability-publish-");
+        var path = Path.Combine(directory.FullName, "round.json");
+        var draft = path + ".tmp";
+        File.WriteAllText(path, "round 10");
+        File.WriteAllText(draft, "round 11");
+        Task publishing;
+        using (var reader = File.OpenRead(path))
+        {
+            publishing = RuntimePersistence.PublishAsync(draft, path, CancellationToken.None);
+            Assert.False(publishing.IsCompleted);
+            Assert.Equal("round 10", File.ReadAllText(path));
+        }
+        await publishing;
+        Assert.Equal("round 11", File.ReadAllText(path));
+        Assert.False(File.Exists(draft));
+
+        File.WriteAllText(draft, "obsolete");
+        using (var reader = File.OpenRead(path))
+        using (var cancelled = new CancellationTokenSource())
+        {
+            var delayed = RuntimePersistence.PublishAsync(draft, path, cancelled.Token);
+            cancelled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => delayed);
+        }
+        Assert.Equal("round 11", File.ReadAllText(path));
+        File.Delete(draft);
+        File.Delete(path);
+        directory.Delete();
+    }
+
+    [Fact]
     public async Task Persistence_rejects_old_match_or_digest_and_delayed_writes_coalesce()
     {
         var directory = Path.Combine(AppContext.BaseDirectory, "runtime-tests", Guid.NewGuid().ToString("N"));

@@ -4,14 +4,17 @@ import static cn.caotaicup.lobby.LobbyChallenge.*;
 import static net.kyori.adventure.text.format.NamedTextColor.GREEN;
 
 import cn.caotaicup.core.CaotaiCupCore;
+import cn.caotaicup.core.ChatIcon;
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
@@ -34,7 +37,7 @@ import org.bukkit.util.Vector;
 /** Local to the persistent lobby; never places blocks, spawns projectiles or gives out items. */
 final class LobbyActivities implements Listener {
     enum Destination {
-        RUN(START, 180), PAD_ENTRY(new Point(565, 133, -306), 180), RANGE(LINE, 0);
+        RUN(START, 180), RANGE(LINE, 0);
 
         final Point floor;
         final float yaw;
@@ -49,6 +52,8 @@ final class LobbyActivities implements Listener {
         final LobbyChallenge game = new LobbyChallenge(ThreadLocalRandom.current());
         final Map<Point, Material> visible = new HashMap<>();
         boolean moving;
+        long missedUntil;
+        long resultUntil;
     }
 
     private final Map<UUID, Visitor> visitors = new HashMap<>();
@@ -65,9 +70,6 @@ final class LobbyActivities implements Listener {
         runBest = new NamespacedKey(plugin, "parkour_ms");
         shotBest = new NamespacedKey(plugin, "range_hits");
         check(START, Material.GRASS_BLOCK);
-        check(PAD, Material.BIRCH_PLANKS);
-        check(Destination.PAD_ENTRY.floor, Material.SAND);
-        check(LANDING, Material.REDSTONE_LAMP);
         check(LINE, Material.BIRCH_PLANKS);
         for (Point island : ISLANDS) check(island, Material.REDSTONE_LAMP);
         for (Point target : TARGETS) {
@@ -94,13 +96,21 @@ final class LobbyActivities implements Listener {
         }
     }
 
-    private static long now() {
-        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
+    private long now() {
+        return world.getGameTime() * 50L;
     }
+
+    private Phase phase(Player player) {
+        Visitor visitor = visitors.get(player.getUniqueId());
+        return visitor == null ? Phase.IDLE : visitor.game.phase();
+    }
+
+    boolean playing(Player player) { return phase(player) != Phase.IDLE; }
+    boolean running(Player player) { return phase(player) == Phase.RUN; }
+    boolean shooting(Player player) { return phase(player) == Phase.SHOOT; }
 
     void join(Player player) {
         visitors.put(player.getUniqueId(), new Visitor());
-        tell(player, "大厅娱乐：向北走有弹射板和跑酷，南面可打靶。也可以用指南针前往。");
     }
 
     void leave(Player player) {
@@ -109,17 +119,17 @@ final class LobbyActivities implements Listener {
     }
 
     private void clear(Player player, Visitor visitor) {
-        boolean launching = visitor.game.phase() == Phase.LAUNCH;
         long time = now();
         if (visitor.game.leave(time) == Event.TIME_UP) handle(player, visitor, Event.TIME_UP, time);
         if (player.getWorld() == world) {
-            if (launching) player.setVelocity(new Vector());
             if (player.isOnline()) {
                 for (Point point : visitor.visible.keySet()) restoreBlock(player, point);
                 player.sendActionBar(Component.empty());
             }
         }
         visitor.visible.clear();
+        visitor.missedUntil = 0;
+        dismissResult(player, visitor, time);
     }
 
     // Observe the first accepted exit, even if the next scheduled tick falls after the deadline.
@@ -153,11 +163,7 @@ final class LobbyActivities implements Listener {
         if (visitor == null || player.getWorld() != world) return;
         clear(player, visitor);
         if (!move(player, visitor, destination.floor, destination.yaw)) return;
-        switch (destination) {
-            case RUN -> tell(player, "踩亮每座浮岛中央的标记，跌落回上一站，计时不停。");
-            case PAD_ENTRY -> tell(player, "向前踩绿色弹射板，飞往跑酷入口。");
-            case RANGE -> tell(player, "切到空手，左键射击亮靶。第一击开始计时，离开靶位取消。");
-        }
+        player.getInventory().setHeldItemSlot(destination == Destination.RANGE ? 2 : 0);
     }
 
     private boolean move(Player player, Visitor visitor, Point floor, float yaw) {
@@ -170,7 +176,7 @@ final class LobbyActivities implements Listener {
                 return true;
             }
             clear(player, visitor);
-            tell(player, "暂时无法到达安全落点，请用 Esc 返回大厅。");
+            tell(player, "暂时找不到安全落点，请按 Esc 选择返回大厅。");
             return false;
         } finally {
             visitor.moving = false;
@@ -185,10 +191,10 @@ final class LobbyActivities implements Listener {
             if (player == null || player.getWorld() != world || player.isDead()) continue;
             Visitor visitor = entry.getValue();
             var pos = player.getLocation();
-            boolean onFoot = !player.isFlying() && !player.isGliding() && !player.isInsideVehicle();
+            boolean onFoot = player.isOnGround() && !player.isFlying() && !player.isGliding() && !player.isInsideVehicle();
             var result = visitor.game.step(pos.getX(), pos.getY(), pos.getZ(), onFoot, time);
             if (result != Event.NONE) handle(player, visitor, result, time);
-            if (result != Event.NONE || ticks % 5 == 0) {
+            if (result != Event.NONE || visitor.game.phase() == Phase.RUN || ticks % 5 == 0) {
                 update(player, visitor, time, ticks % 40 == 0);
             }
         }
@@ -197,22 +203,20 @@ final class LobbyActivities implements Listener {
     private void handle(Player player, Visitor visitor, Event event, long time) {
         var game = visitor.game;
         switch (event) {
-            case LAUNCH -> {
-                player.setVelocity(new Vector(0, .85, -1.65));
-                core.cue(player);
-            }
-            case LAND -> move(player, visitor, LANDING, 180);
-            case START -> tell(player, "计时开始！按顺序踩浮岛中央的金色标记。");
+            case START -> core.cue(player);
             case FALL -> {
                 Point from = game.checkpoint();
                 Point to = game.next();
                 float yaw = (float) Math.toDegrees(Math.atan2(from.x() - to.x(), to.z() - from.z()));
-                if (move(player, visitor, from, yaw)) tell(player, "已回到检查点，继续计时。");
+                move(player, visitor, from, yaw);
             }
             case CHECKPOINT, READY -> core.cue(player);
-            case FINISH -> finish(player, runBest, game.elapsed(time));
-            case TIME_UP -> finish(player, shotBest, game.hits());
-            case CANCEL -> tell(player, "已离开挑战区域，本次挑战取消。");
+            case FINISH -> finish(player, visitor, runBest, game.elapsed(time), time);
+            case TIME_UP -> finish(player, visitor, shotBest, game.hits(), time);
+            case CANCEL -> {
+                visitor.missedUntil = 0;
+                player.sendActionBar(Component.text("已离开挑战区域，本次挑战取消。", NamedTextColor.YELLOW));
+            }
             case NONE -> { }
         }
     }
@@ -230,38 +234,59 @@ final class LobbyActivities implements Listener {
         return "个人最佳：" + (parkour ? seconds(value) : value + " 次");
     }
 
-    private void finish(Player player, NamespacedKey key, long value) {
+    private static void dismissResult(Player player, Visitor visitor, long time) {
+        if (time < visitor.resultUntil) player.clearTitle();
+        visitor.resultUntil = 0;
+    }
+
+    private void finish(Player player, Visitor visitor, NamespacedKey key, long value, long time) {
         var data = player.getPersistentDataContainer();
         boolean parkour = key.equals(runBest);
         String result = parkour ? "跑酷完成，用时 " + seconds(value) : "30 秒打靶结束，命中 " + value + " 次";
         if (data.has(key) && !data.has(key, PersistentDataType.LONG)) {
-            tell(player, result + " · 旧纪录读取失败，已保留原数据。");
+            tell(player, result + "。未能读取旧纪录。");
             return;
         }
         Long previous = data.get(key, PersistentDataType.LONG);
         boolean record = improves(parkour, previous, value);
         if (record) data.set(key, PersistentDataType.LONG, value);
-        tell(player, result + " · " + (record ? "刷新个人最佳！" : best(player, parkour)));
-        player.sendActionBar(Component.empty());
+        tell(player, result + "。" + (record ? "刷新个人最佳！" : best(player, parkour)));
         if (core.celebrations(player)) core.cue(player);
+        // A departure on the final tick still earns the score, but not a prompt to shoot again.
+        if (!parkour && visitor.game.phase() != Phase.AIM) return;
+        visitor.resultUntil = time + 1700;
+        String score = parkour ? seconds(value) : "命中 " + value + " 次";
+        String next = parkour ? "右键指南针，可重跑或回主大厅" : "再按左键开始下一轮";
+        player.showTitle(Title.title(Component.text(score, record ? NamedTextColor.GOLD : GREEN),
+                Component.text(next, NamedTextColor.WHITE),
+                Title.Times.times(Duration.ofMillis(80), Duration.ofMillis(1350), Duration.ofMillis(220))));
+        player.sendActionBar(Component.empty());
     }
 
     // Adventure mode cancels block interaction. Use only one main-hand swing, never both events.
-    @EventHandler(ignoreCancelled = true)
+    @EventHandler(priority = EventPriority.MONITOR)
     public void shoot(PlayerArmSwingEvent event) {
         Player player = event.getPlayer();
         Visitor visitor = visitors.get(player.getUniqueId());
-        if (visitor == null || player.isDead() || event.getHand() != EquipmentSlot.HAND || player.getWorld() != world
-                || !player.getInventory().getItemInMainHand().getType().isAir()) return;
+        if (visitor == null || player.isDead() || event.getHand() != EquipmentSlot.HAND || player.getWorld() != world) return;
         var game = visitor.game;
         if (game.phase() != Phase.AIM && game.phase() != Phase.SHOOT) return;
         Location pos = player.getLocation();
         if (!inRange(pos.getX(), pos.getY(), pos.getZ())) return;
         long time = now();
-        var trace = player.rayTraceBlocks(18, FluidCollisionMode.NEVER);
-        Block hit = trace == null ? null : trace.getHitBlock();
-        Point point = hit == null ? null : new Point(hit.getX(), hit.getY(), hit.getZ());
-        if (game.fire(point, time)) core.cue(player);
+        dismissResult(player, visitor, time);
+        Location eye = player.getEyeLocation();
+        Vector direction = eye.getDirection();
+        var trace = world.rayTraceBlocks(eye, direction, 18, FluidCollisionMode.NEVER, true);
+        double stop = trace == null ? 18 : trace.getHitPosition().distance(eye.toVector());
+        boolean hit = aimedAt(game.target(), eye.getX(), eye.getY(), eye.getZ(),
+                direction.getX(), direction.getY(), direction.getZ(), stop);
+        if (game.fire(hit ? game.target() : null, time)) {
+            visitor.missedUntil = 0;
+            core.cue(player);
+        } else if (game.elapsed(time) < ROUND_MS) {
+            visitor.missedUntil = time + 400;
+        }
         update(player, visitor, time, false);
     }
 
@@ -274,26 +299,38 @@ final class LobbyActivities implements Listener {
         Location pos = player.getLocation();
         var game = visitor.game;
         var markers = new HashMap<Point, Material>();
-        if (near(pos, PAD)) markers.put(PAD, game.padWait(time) > 0 ? Material.GRAY_CONCRETE : Material.LIME_CONCRETE);
         if (near(pos, START) && game.phase() != Phase.RUN) markers.put(START, Material.GOLD_BLOCK);
-        if (near(pos, LINE)) markers.put(LINE, Material.LIGHT_BLUE_CONCRETE);
+        if (near(pos, LINE)) {
+            for (int x = 563; x < 568; x++) {
+                for (int z = -275; z < -271; z++) {
+                    Point tile = new Point(x, LINE.y(), z);
+                    if (block(tile).getType().isOccluding()) markers.put(tile, Material.LIGHT_BLUE_CONCRETE);
+                }
+            }
+            for (Point point : TARGETS) markers.put(point, Material.TARGET);
+        }
         String hint = switch (game.phase()) {
             case RUN -> {
                 markers.put(game.next(), Material.GOLD_BLOCK);
-                yield "跑酷 " + game.passed() + "/" + ISLANDS.size() + " · " + seconds(game.elapsed(time))
-                        + " · 踩下一座岛的金块";
+                yield "跑酷 " + game.passed() + "/" + ISLANDS.size() + "    " + seconds(game.elapsed(time));
             }
             case AIM, SHOOT -> {
-                for (var point : TARGETS) markers.put(point, Material.TARGET);
                 markers.put(game.target(), Material.SHROOMLIGHT);
-                if (game.phase() == Phase.AIM) yield "空手左键射击亮靶 · 首次射击开始 30 秒挑战";
+                if (game.phase() == Phase.AIM) {
+                    yield time < visitor.resultUntil ? null : "瞄准亮靶按左键，第一次出手开始计时";
+                }
                 long remaining = Math.max(0, ROUND_MS - game.elapsed(time));
-                yield "打靶 · 剩余 " + ((remaining + 999) / 1000) + " 秒 · 命中 " + game.hits() + " 次";
+                yield "剩余 " + ((remaining + 999) / 1000) + " 秒    命中 " + game.hits() + " 次";
             }
-            case LAUNCH -> "前往跑酷入口";
-            case IDLE -> nearbyHint(pos, game.padWait(time));
+            case IDLE -> null;
         };
-        if (hint != null) player.sendActionBar(CaotaiCupCore.notice(GREEN, hint));
+        if (hint != null) {
+            var feedback = Component.text(hint, GREEN);
+            if (game.phase() == Phase.SHOOT && time < visitor.missedUntil) {
+                feedback = feedback.append(Component.text("    未命中", NamedTextColor.YELLOW));
+            }
+            player.sendActionBar(feedback);
+        }
         for (Point point : visitor.visible.keySet()) {
             if (!markers.containsKey(point)) restoreBlock(player, point);
         }
@@ -307,17 +344,6 @@ final class LobbyActivities implements Listener {
         visitor.visible.putAll(markers);
     }
 
-    private String nearbyHint(Location pos, long padWait) {
-        if (Math.abs(pos.getX() - 565.5) > 5) return null;
-        if (Math.abs(pos.getZ() - PAD.z()) < 5) {
-            if (padWait > 0) return "弹射板冷却中 · " + ((padWait + 999) / 1000) + " 秒";
-            return "踩绿色弹射板 · 前往跑酷入口";
-        }
-        if (Math.abs(pos.getZ() - START.z()) < 12) return "踩金块开始计时跑酷 · 跌落回检查点";
-        if (Math.abs(pos.getZ() - LINE.z()) < 7) return "站上蓝色标记，空手左键打靶";
-        return null;
-    }
-
     private void restoreBlock(Player player, Point point) {
         if (!world.isChunkLoaded(point.x() >> 4, point.z() >> 4)) return;
         Block original = block(point);
@@ -325,6 +351,6 @@ final class LobbyActivities implements Listener {
     }
 
     private static void tell(Player player, String text) {
-        player.sendMessage(CaotaiCupCore.notice(GREEN, text));
+        player.sendMessage(ChatIcon.CUP.line(GREEN, text));
     }
 }

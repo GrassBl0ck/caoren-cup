@@ -260,9 +260,34 @@ export function checkPacket(p: Packet) {
   );
 }
 
+const chaosFields: Record<string, string[]> = {
+  F02: ['chaosThrows', 'chaosGrenadeKills'],
+  F04: ['chaosSpeedShots', 'chaosFirstKillMs'],
+  F06: ['chaosBlindKills'],
+  F08: ['chaosRamImpacts', 'chaosRamKills'],
+  F09: ['chaosStreak', 'chaosRewinds'],
+  F13: ['chaosTraps', 'chaosTrapped', 'chaosBoosts'],
+  F16: ['chaosCloakMs', 'chaosCloakCost'],
+};
+
+export function chaosMetrics(gameId: string, metrics?: Metrics) {
+  const result: Metrics = {};
+  if (!metrics || !Array.isArray(chaosFields[gameId])) return result;
+  for (const key of chaosFields[gameId]) {
+    const value = metrics[key];
+    if (Number.isSafeInteger(value) && value >= 0 && (key !== 'chaosFirstKillMs' || value > 0))
+      result[key] = value;
+  }
+  return result;
+}
+
 export function sum(target: Metrics, source: Metrics) {
-  for (const [key, value] of Object.entries(source || {}))
-    if (Number.isFinite(value) && !(key in Object.prototype)) target[key] = (target[key] || 0) + value;
+  for (const [key, value] of Object.entries(source || {})) {
+    if (!Number.isFinite(value) || key in Object.prototype) continue;
+    if (key === 'chaosStreak') target[key] = Math.max(target[key] ?? 0, value);
+    else if (key === 'chaosFirstKillMs') target[key] = Math.min(target[key] ?? value, value);
+    else target[key] = (target[key] || 0) + value;
+  }
 }
 export function countEvents(r: Round, id: string) {
   const kills = r.events.filter((e) => e.kind === 'kill' && e.enemy);
@@ -366,6 +391,10 @@ export function settle(m: Match) {
         ...countEvents(r, l.id),
       });
       const extra = { ...l.metrics };
+      if (m.mode === 'chaos') {
+        for (const key of Object.keys(extra)) if (key.startsWith('chaos')) delete extra[key];
+        Object.assign(extra, chaosMetrics(r.gameId, l.metrics));
+      }
       for (const key of ['kills', 'deaths', 'assists', 'damage', 'roundsPlayed', 'seconds', 'stars'])
         delete extra[key];
       sum(row.stats, extra);

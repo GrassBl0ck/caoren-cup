@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_ricochet
+main: cn.caotaicup.ricochet.RicochetPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  ricochet:
+    description: 草台杯弹射竞技
+    usage: /ricochet

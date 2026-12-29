@@ -8,6 +8,6 @@ import org.bukkit.command.CommandSender;
 final class Messages {
     private Messages() { }
     static void privateReply(CommandSender sender, String text) {
-        sender.sendMessage(Component.text("[草人杯] " + text, NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("[草台杯] " + text, NamedTextColor.GREEN));
     }
 }

@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -9,5 +10,7 @@
   <ItemGroup>
     <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
     <ProjectReference Include="..\CaorenCupContracts\CaorenCupContracts.csproj" />
+    <EmbeddedResource Include="../../../../web-command-center/src/released-ability-roles.json" LogicalName="CaorenCup.ReleasedAbilityRoles.json" />
+    <EmbeddedResource Include="../../../../web-command-center/src/ability-catalog-contract.json" LogicalName="CaorenCup.AbilityCatalogContract.json" />
   </ItemGroup>
 </Project>

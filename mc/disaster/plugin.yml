@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_disaster
+main: cn.caotaicup.disaster.DisasterPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  disaster:
+    description: 草台杯有生命的灾难
+    usage: /disaster

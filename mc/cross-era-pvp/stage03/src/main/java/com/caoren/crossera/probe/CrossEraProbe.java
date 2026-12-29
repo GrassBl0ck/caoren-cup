@@ -51,7 +51,7 @@ public final class CrossEraProbe extends JavaPlugin implements Listener {
                     + "；OCM=" + getServer().getPluginManager().isPluginEnabled("OldCombatMechanics"));
             return true;
         });
-        getLogger().info("[草人杯] 阶段03伤害观察探针已启用。");
+        getLogger().info("[草台杯] 阶段03伤害观察探针已启用。");
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
@@ -97,12 +97,12 @@ public final class CrossEraProbe extends JavaPlugin implements Listener {
             return true;
         } catch (IOException error) {
             writeErrors++;
-            getLogger().log(Level.SEVERE, "[草人杯] 伤害观察记录写入失败。", error);
+            getLogger().log(Level.SEVERE, "[草台杯] 伤害观察记录写入失败。", error);
             return false;
         }
     }
 
     private void reply(CommandSender sender, String message) {
-        sender.sendMessage(Component.text("[草人杯] " + message, NamedTextColor.GREEN));
+        sender.sendMessage(Component.text("[草台杯] " + message, NamedTextColor.GREEN));
     }
 }

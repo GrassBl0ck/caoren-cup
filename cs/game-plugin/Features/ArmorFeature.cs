@@ -23,9 +23,17 @@ public partial class ArmorFeature : ICaorenFeature
         public int Value { get; set; } = 100;
     }
 
+    private int _revision;
+
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
+        plugin.RegisterListener<Listeners.OnMapEnd>(() => _revision++);
+        plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            _revision++;
+            return HookResult.Continue;
+        });
 
         // /armor 会走 css_armor；额外注册 armor 是为了兼容控制台直接输入 armor
         plugin.AddCommand("css_armor", "设置购买防弹衣后的耐久: /armor <t/ct/all/0> <Value>", OnArmorCommand);
@@ -43,11 +51,12 @@ public partial class ArmorFeature : ICaorenFeature
     public void OnUnload()
     {
         // 不修改现有玩家护甲，只停止后续干预
-        _settings.Enabled = false;
+        SetEnabled(false);
     }
 
     public void SetEnabled(bool enabled)
     {
+        _revision++;
         _settings.Enabled = enabled;
     }
 
@@ -76,7 +85,7 @@ public partial class ArmorFeature : ICaorenFeature
             }
 
             _plugin.TakeOverTemporary("armor");
-            _settings.Enabled = false;
+            SetEnabled(false);
             CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}Armor 防弹衣耐久控制{ChatColors.Default} 已禁用，后续购买防弹衣恢复游戏默认耐久。");
             return;
         }
@@ -104,7 +113,7 @@ public partial class ArmorFeature : ICaorenFeature
         int clampedValue = Math.Clamp(armorValue, 0, 1000);
 
         _plugin.TakeOverTemporary("armor");
-        _settings.Enabled = true;
+        SetEnabled(true);
         _settings.Target = targetArg;
         _settings.Value = clampedValue;
 
@@ -139,13 +148,23 @@ public partial class ArmorFeature : ICaorenFeature
         if (!IsArmorPurchase(weapon)) return HookResult.Continue;
 
         // 多延迟几次是为了防止购买事件后游戏本身又把 ArmorValue 覆盖回 100。
-        var settings=_settings;
-        uint life=player.PlayerPawn.Raw;
-        void Reapply() {
-            if (ReferenceEquals(settings,_settings) && settings.Enabled && player.IsValid && player.PlayerPawn.Raw==life)
+        int revision = _revision;
+        var settings = _settings;
+        uint life = player.PlayerPawn.Raw;
+        byte team = player.TeamNum;
+        void Reapply()
+        {
+            if (revision != _revision || !ReferenceEquals(settings, _settings) || !settings.Enabled ||
+                !player.IsValid || !player.PawnIsAlive || player.TeamNum != team || player.PlayerPawn.Raw != life)
+                return;
+
+            // 只纠正引擎回写的默认满甲，不抹掉购买后已受到的伤害。
+            if (player.PlayerPawn.Value is { IsValid: true, ArmorValue: 100 })
                 ApplyArmor(player);
         }
-        Reapply(); _plugin.AddTimer(0.05f, Reapply); _plugin.AddTimer(0.20f, Reapply);
+        ApplyArmor(player);
+        _plugin.AddTimer(0.05f, Reapply);
+        _plugin.AddTimer(0.20f, Reapply);
 
         return HookResult.Continue;
     }

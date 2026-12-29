@@ -1,8 +1,10 @@
+import { clearFlowUndoHistory } from './flow-undo-manager';
+import { isEarlyFormalServerPhase } from './formal-server-lifecycle';
 import {
-    applyRuntimeCombatStatistics, applyRuntimeRoundStatistics, eventRoundNumber,
+    applyRuntimeCombatBatch, applyRuntimeRoundStatistics, eventRoundNumber,
     restoreStatsCheckpoint, RUNTIME_COMBAT_EVENT_TYPES,
 } from './match-runtime-statistics';
-import { isBridgeMatchRuntimeEnabled } from './match-runtime-orchestrator';
+import { isBridgeMatchRuntimeEnabled, matchDefinitionRevision } from './match-runtime-orchestrator';
 import type {
     MatchRuntimeEvent,
     MatchRuntimeProjectionResult,
@@ -42,27 +44,60 @@ const validSnapshot = (snapshot: MatchRuntimeSnapshot): boolean =>
 export const applyMatchRuntimeSnapshot = (
     session: GameSession,
     snapshot: MatchRuntimeSnapshot,
+    events: readonly MatchRuntimeEvent[] = [],
 ): MatchRuntimeProjectionResult => {
     if (!isBridgeMatchRuntimeEnabled(session)) return result(false, 'NOT_CAOREN_CONTROLLER');
     if (!validSnapshot(snapshot) || snapshot.matchId !== session.matchId) return result(false, 'IDENTITY_MISMATCH');
-    if (session.matchRuntime?.matchId !== snapshot.matchId) {
+    const current = session.matchRuntime;
+    const sameMatch = current?.matchId === snapshot.matchId;
+    // Load starts epoch 1 for each new definition, including a new revision of the same match.
+    const minimumRevision = current ? (sameMatch ? current.revision : 1) : matchDefinitionRevision(session);
+    if (snapshot.revision < minimumRevision) return result(false, 'STALE_REVISION');
+    const sameDefinition = sameMatch && current.revision === snapshot.revision;
+    if (!sameDefinition) {
+        if (current || session.matchRuntimeStatsJournal) {
+            // This is a fresh definition, not a replay of the previous match. Keep
+            // the current server observation, never its retired scoreboard or Demo.
+            const last = session.liveGameData;
+            session.liveGameData = undefined;
+            const live = ensureLiveData(session);
+            live.mapName = last?.mapName;
+            live.lastPluginHeartbeatAt = last?.lastPluginHeartbeatAt;
+            live.serverActivity = last?.serverActivity;
+            for (const player of Object.values(session.players)) {
+                delete player.stats;
+                delete player.sideStats;
+                delete player.finalScore;
+                delete player.scoreBreakdown;
+            }
+        }
         session.matchRuntimeStatsCheckpoints = undefined;
         session.matchRuntimeStatsJournal = undefined;
-    }
-    const currentEpoch = Number(session.matchRuntime?.runtimeEpoch || 0);
-    if (snapshot.runtimeEpoch < currentEpoch) return result(false, 'STALE_EPOCH');
-    if (currentEpoch > 0 && snapshot.runtimeEpoch > currentEpoch) {
-        restoreStatsCheckpoint(session, Math.max(1, Math.floor(snapshot.completedRounds) + 1));
+        session.matchRestorePoints = undefined;
+    } else if (snapshot.runtimeEpoch < current.runtimeEpoch) {
+        return result(false, 'STALE_EPOCH');
+    } else if (snapshot.runtimeEpoch > current.runtimeEpoch) {
+        // We may have missed the restore heartbeat and already be several rounds into replay.
+        let restoreRound = Math.max(1, Math.floor(snapshot.completedRounds) + 1);
+        for (const event of events) {
+            if (event.type !== 'round_started' || event.matchId !== snapshot.matchId
+                || event.revision !== snapshot.revision || event.runtimeEpoch !== snapshot.runtimeEpoch
+                || event.sequence <= 0 || event.sequence > snapshot.lastEventSequence) continue;
+            restoreRound = Math.min(restoreRound, eventRoundNumber(event) ?? restoreRound);
+        }
+        restoreStatsCheckpoint(session, restoreRound);
     }
 
-    const previous = currentEpoch === snapshot.runtimeEpoch && session.matchRuntime?.revision === snapshot.revision
-        ? session.matchRuntime : undefined;
+    const previous = sameDefinition && current.runtimeEpoch === snapshot.runtimeEpoch ? current : undefined;
+    // A delayed heartbeat can still carry missing events; only reject its older snapshot.
+    if (previous && snapshot.lastEventSequence < previous.lastEventSequence)
+        return result(false, 'STALE_SNAPSHOT');
     session.matchRuntime = clone(snapshot);
     if (!Array.isArray(snapshot.readySeats)) session.matchRuntime.readySeats = previous?.readySeats;
     if (snapshot.stage === 'warmup' && snapshot.warmupEndsAtUnixMs == null)
         session.matchRuntime.warmupEndsAtUnixMs = previous?.warmupEndsAtUnixMs;
     session.matchRuntimeRevision = snapshot.revision;
-    if (snapshot.runtimeEpoch > Number(session.matchRuntimeEventEpoch || 0)) {
+    if (!previous || snapshot.runtimeEpoch !== session.matchRuntimeEventEpoch) {
         session.matchRuntimeEventEpoch = snapshot.runtimeEpoch;
         session.matchRuntimeLastEventSequence = 0;
     }
@@ -70,6 +105,9 @@ export const applyMatchRuntimeSnapshot = (
     live.pluginConnected = true;
     live.scoreA = Math.max(0, Math.floor(snapshot.scoreA));
     live.scoreB = Math.max(0, Math.floor(snapshot.scoreB));
+    const overtime = Number.isSafeInteger(snapshot.overtimeIndex) ? Math.max(0, snapshot.overtimeIndex) : 0;
+    live.roundLimit = 24 + 6 * overtime;
+    live.winTarget = 13 + 3 * overtime;
     live.currentRound = Math.max(0, Math.floor(snapshot.completedRounds)) + (snapshot.currentRoundKey ? 1 : 0);
     live.matchController = 'caoren';
     live.matchFinished = snapshot.stage === 'completed';
@@ -85,6 +123,8 @@ const knownEventTypes = new Set([
     'ready_check_started',
     'roster_seat_added',
     'going_live',
+    'pause_started',
+    'pause_ended',
     'match_started',
     'round_started',
     'round_completed',
@@ -127,7 +167,10 @@ export const applyMatchRuntimeEvent = (
         if (!session.teams[team].players.includes(candidate.playerId))
             session.teams[team].players.push(candidate.playerId);
     } else if (event.type === 'match_started') {
-        if (session.phase === GamePhase.PreGameSetup) session.phase = GamePhase.LiveGame;
+        if (session.phase === GamePhase.PreGameSetup) {
+            session.phase = GamePhase.LiveGame;
+            clearFlowUndoHistory(session.sessionId);
+        }
         live.formalStatsStarted = true;
         live.formalRoundStartRaw = 1;
     } else if (event.type === 'round_started' || event.type === 'round_completed') {
@@ -145,7 +188,7 @@ export const applyMatchRuntimeEvent = (
 
 export const applyMatchCombatBatch = (session: GameSession, batch: any): number => {
     const runtime = session.matchRuntime;
-    if (!runtime || !batch || batch.matchId !== runtime.matchId || batch.revision !== runtime.revision
+    if (!runtime || runtime.matchId !== session.matchId || !batch || batch.matchId !== runtime.matchId || batch.revision !== runtime.revision
         || batch.runtimeEpoch !== runtime.runtimeEpoch || !Array.isArray(batch.events)
         || batch.events.length > 128 || !Number.isSafeInteger(batch.through) || batch.through < 0)
         return 0;
@@ -167,8 +210,7 @@ export const applyMatchCombatBatch = (session: GameSession, batch: any): number 
     const live = ensureLiveData(session);
     live.formalTelemetryPending = batch.events.length > 0;
     live.formalTelemetryIncomplete = batch.incomplete === true;
-    for (const entry of batch.events) applyRuntimeCombatStatistics(session, entry.type, entry.payload);
-    return previousSequence;
+    return applyRuntimeCombatBatch(session, batch.events) ? previousSequence : 0;
 };
 
 export interface MatchRuntimeHeartbeatPayload {
@@ -183,11 +225,8 @@ export const applyMatchRuntimeHeartbeat = (
     session: GameSession,
     payload: MatchRuntimeHeartbeatPayload,
 ): { snapshotApplied: boolean; eventsApplied: number } => {
-    if (payload.matchRuntimeEnabled !== true || !isBridgeMatchRuntimeEnabled(session)) return { snapshotApplied: false, eventsApplied: 0 };
-    const snapshotApplied = payload.matchRuntime
-        ? applyMatchRuntimeSnapshot(session, payload.matchRuntime).applied
-        : false;
-    let eventsApplied = 0;
+    if (payload.matchRuntimeEnabled !== true || !isBridgeMatchRuntimeEnabled(session) || isEarlyFormalServerPhase(session))
+        return { snapshotApplied: false, eventsApplied: 0 };
     const events = Array.isArray(payload.matchRuntimeEvents)
         ? payload.matchRuntimeEvents
             .filter((event): event is MatchRuntimeEvent => !!event
@@ -195,7 +234,16 @@ export const applyMatchRuntimeHeartbeat = (
                 && Number.isSafeInteger((event as MatchRuntimeEvent).sequence))
             .sort((left, right) => left.sequence - right.sequence)
         : [];
+    const snapshotApplied = payload.matchRuntime
+        ? applyMatchRuntimeSnapshot(session, payload.matchRuntime, events).applied
+        : false;
+    let eventsApplied = 0;
+    const through = session.matchRuntime?.lastEventSequence ?? 0;
     for (const event of events) {
+        // The bridge resends cumulative history. Never acknowledge past a hole: the next
+        // heartbeat can supply the missing event. A zero watermark retains legacy sparse replay.
+        if (through > 0 && (event.sequence > through || event.sequence > (session.matchRuntimeLastEventSequence ?? 0) + 1))
+            break;
         if (applyMatchRuntimeEvent(session, event).applied) eventsApplied++;
     }
     if (snapshotApplied && Array.isArray(payload.demoSegments)) {

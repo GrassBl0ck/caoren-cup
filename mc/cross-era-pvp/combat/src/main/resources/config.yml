@@ -1,4 +1,4 @@
-# [草人杯] 实验原型；首次配置后完整重启，不使用 /reload。
+# [草台杯] 实验原型；首次配置后完整重启，不使用 /reload。
 experimental-enabled: false
 allowed-worlds: []
 backend: ocm

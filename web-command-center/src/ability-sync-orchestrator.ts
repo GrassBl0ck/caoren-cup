@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import { getAbilityCatalog } from './ability-catalog';
+import { abilityRolePoolSyncIssue, lockedAbilityRoleIds } from './ability-role-pool';
 import {
     ABILITY_SYNC_CATALOG_VERSION,
     ABILITY_SYNC_COMMAND_TYPE,
@@ -10,8 +11,8 @@ import {
     createAbilitySyncState,
 } from './ability-sync-service';
 import { getGamePlayers, normalizeSteamId } from './player-utils';
-import { enqueuePluginCommand } from './plugin-command-queue';
-import { GameSession } from './types';
+import { cancelPluginCommands, enqueuePluginCommand } from './plugin-command-queue';
+import { GamePhase, type GameSession } from './types';
 
 const getCurrentAbilityConfig = (session: GameSession, revision: number, syncId: string): AbilitySyncConfig => {
     if (session.selectedSide !== 'CT' && session.selectedSide !== 'T') {
@@ -28,6 +29,9 @@ const getCurrentAbilityConfig = (session: GameSession, revision: number, syncId:
     if (assignments.length !== players.length || players.length === 0) {
         throw new Error('职业分配数量与当前比赛席位不一致，无法同步。');
     }
+    const allowed = lockedAbilityRoleIds(session);
+    if (allowed && assignments.some(assignment => !allowed.includes(assignment.abilityId)))
+        throw new Error('阵容包含本场未放行的职业，需重新禁选。');
     return buildAbilitySyncConfig({
         matchId: session.matchId,
         revision,
@@ -43,8 +47,9 @@ const getCurrentAbilityConfig = (session: GameSession, revision: number, syncId:
 
 const getNextConfigIdentity = (session: GameSession): { revision: number; syncId: string } => {
     const state = session.abilitySyncState;
-    if (state?.matchId === session.matchId && state.revision > 0) {
-        return { revision: state.revision, syncId: state.syncId };
+    if (state?.matchId === session.matchId && state.revision > 0 && state.syncId) {
+        // Retries share the content identity, never the delivery identity.
+        return { revision: state.revision, syncId: uuidv4() };
     }
     return {
         revision: Math.max(1, Number(session.abilitySyncRevision || 0) + 1),
@@ -52,10 +57,27 @@ const getNextConfigIdentity = (session: GameSession): { revision: number; syncId
     };
 };
 
+const loadedPregameRoster = (session: GameSession) => {
+    const runtime = session.matchRuntime;
+    return session.phase === GamePhase.PreGameSetup && runtime?.matchId === session.matchId
+        && (runtime.stage === 'staging' || runtime.stage === 'warmup' || runtime.stage === 'readyCheck')
+        ? runtime : undefined;
+};
+
 export const buildCurrentAbilitySyncConfig = (session: GameSession): AbilitySyncConfig => {
+    const prior = session.abilitySyncState;
+    const loaded = loadedPregameRoster(session);
+    if (loaded) {
+        // The controller owns the revision once loaded. Renew only the delivery
+        // ID so a late ACK cannot unlock a different transaction.
+        const locked = getCurrentAbilityConfig(session, loaded.revision, uuidv4());
+        if (prior?.matchId !== session.matchId || prior.revision !== loaded.revision
+            || prior.contentDigest !== locked.contentDigest)
+            throw new Error('异能阵容与比赛服已载入的配置不一致，请终止本局后重新禁选。');
+        return locked;
+    }
     const identity = getNextConfigIdentity(session);
     const candidate = getCurrentAbilityConfig(session, identity.revision, identity.syncId);
-    const prior = session.abilitySyncState;
     if (prior?.matchId === session.matchId && prior.contentDigest === candidate.contentDigest) return candidate;
     if (prior?.matchId === session.matchId && prior.revision === identity.revision) {
         return getCurrentAbilityConfig(session, identity.revision + 1, uuidv4());
@@ -65,10 +87,13 @@ export const buildCurrentAbilitySyncConfig = (session: GameSession): AbilitySync
 
 export const enqueueCurrentAbilitySync = (session: GameSession) => {
     const config = buildCurrentAbilitySyncConfig(session);
-    if (session.bridgeProtocolCapabilities?.abilitySync !== 1) {
+    const hostIssue = abilityRolePoolSyncIssue(session);
+    cancelPluginCommands(command => command.type === ABILITY_SYNC_COMMAND_TYPE
+        && command.payload.matchId === session.matchId && command.status !== 'acked');
+    if (session.bridgeProtocolCapabilities?.abilitySync !== 1 || hostIssue) {
         session.abilitySyncRevision = config.revision;
         session.abilitySyncState = createAbilitySyncState(config, '');
-        session.abilitySyncState.errorMessage = '等待支持异能同步协议的桥接与异能插件。';
+        session.abilitySyncState.errorMessage = hostIssue || '等待支持异能同步协议的桥接与异能插件。';
         return { config, queued: null };
     }
     const queued = enqueuePluginCommand(ABILITY_SYNC_COMMAND_TYPE, {
@@ -78,6 +103,21 @@ export const enqueueCurrentAbilitySync = (session: GameSession) => {
     session.abilitySyncRevision = config.revision;
     session.abilitySyncState = createAbilitySyncState(config, queued.id);
     return { config, queued };
+};
+
+export const invalidateAbilitySyncForRolePool = (session: GameSession, message: string): void => {
+    const state = session.abilitySyncState;
+    if (!state || state.status === 'disabled') return;
+    session.abilitySyncState = {
+        ...state,
+        status: 'waiting_bridge',
+        syncId: '',
+        contentDigest: loadedPregameRoster(session) ? state.contentDigest : '',
+        commandId: '',
+        appliedSeatCount: undefined,
+        errorCode: undefined,
+        errorMessage: message,
+    };
 };
 
 export const isSameAbilitySyncContent = (left: AbilitySyncConfig, right: AbilitySyncConfig): boolean => (

@@ -1,4 +1,8 @@
 name: CaotaiCupMenu
-version: '2.9.2'
+version: '2.10.0'
 main: cn.caotaicup.menu.CaotaiCupMenu
 api-version: '26.4'
+commands:
+  leave:
+    description: 返回大厅
+    aliases: [l]

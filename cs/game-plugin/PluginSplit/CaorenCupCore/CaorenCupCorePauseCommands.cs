@@ -25,7 +25,7 @@ public sealed partial class CaorenCupCorePlugin
     private void RegisterGameModePauseCommands()
     {
         foreach (var name in PauseCommands)
-            AddCommand(name, "草人杯正式比赛暂停与恢复", (_, _) => { });
+            AddCommand(name, "草台杯正式比赛暂停与恢复", (_, _) => { });
         // The global pre-listener runs before command-specific plugin callbacks, independent of load order.
         AddCommandListener(null, OnGameModePauseCommand, HookMode.Pre);
         RegisterListener<Listeners.OnTick>(TickGameModePause);
@@ -146,7 +146,7 @@ public sealed partial class CaorenCupCorePlugin
         if (OwnsPauseCommands) _finishedMatchRevision = GameModes.State.Revision;
         ClearCorePause(resumeMatch: false);
         if ((GameModes as GameModeRuntime)?.FinishLiveMatch() is { Success: false } result)
-            Console.Error.WriteLine($"[草人杯] {result.Message}");
+            Console.Error.WriteLine($"[草台杯] {result.Message}");
     }
 
     private void ResumeCoreMatch(string message)

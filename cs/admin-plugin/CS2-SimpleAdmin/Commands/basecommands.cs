@@ -48,7 +48,9 @@ public partial class CS2_SimpleAdmin
                 CaorenCupChat.Reply(caller, "没有权限查看其他玩家的处罚。");
                 return;
             }
-            var eligible = GetTarget(command)?.Players
+            var targets = GetTarget(command);
+            if (targets == null) return;
+            var eligible = targets.Players
                 .Where(player => player is { IsValid: true, IsBot: false, IsHLTV: false, SteamID: not 0 }
                     && caller.CanTarget(player)).Take(2).ToArray();
             if (eligible is not { Length: 1 })
@@ -86,7 +88,7 @@ public partial class CS2_SimpleAdmin
                 bool found = false;
                 foreach (var warn in warns.TakeWhile(warn => (string)warn.status == "ACTIVE"))
                 {
-                    DateTime ends = warn.ends;
+                    DateTime ends = Convert.ToDateTime(warn.ends, CultureInfo.InvariantCulture);
                     if (_localizer == null) continue;
                     warnsList.Add(_localizer["sa_player_penalty_info_active_warn", ends.ToLocalTime().ToString(CultureInfo.CurrentCulture), (string)warn.reason]);
                     found = true;
@@ -102,8 +104,8 @@ public partial class CS2_SimpleAdmin
                 {
                     foreach (var mute in activeMutes)
                     {
-                        string muteType = mute.type;
-                        DateTime ends = mute.ends;
+                        string muteType = mute.Type;
+                        DateTime ends = mute.Ends;
                         switch (muteType)
                         {
                                 // Apply mute penalty based on mute type
@@ -233,7 +235,7 @@ public partial class CS2_SimpleAdmin
 
         foreach (var line in lines)
         {
-            command.ReplyToCommand(string.IsNullOrWhiteSpace(line) ? " " : line.ReplaceColorTags());
+            CaorenCupChat.Reply(caller, CaorenCupChat.StripChatColors(line.ReplaceColorTags()));
         }
     }
 
@@ -250,7 +252,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand($"Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -258,12 +260,12 @@ public partial class CS2_SimpleAdmin
 
         if (command.GetArg(2).Length <= 0)
         {
-            command.ReplyToCommand($"Invalid player name.");
+            CaorenCupChat.Reply(caller, "请输入玩家名。");
             return;
         }
         if (!command.GetArg(3).Contains('@') && !command.GetArg(3).Contains('#'))
         {
-            command.ReplyToCommand($"Invalid flag or group.");
+            CaorenCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
             return;
         }
 
@@ -312,7 +314,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand($"Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -349,13 +351,13 @@ public partial class CS2_SimpleAdmin
 
         if (!command.GetArg(1).StartsWith("#"))
         {
-            command.ReplyToCommand($"Group name must start with #.");
+            CaorenCupChat.Reply(caller, "权限组名需要以 # 开头。");
             return;
         }
 
         if (!command.GetArg(2).StartsWith($"@") && !command.GetArg(2).StartsWith($"#"))
         {
-            command.ReplyToCommand($"Invalid flag or group.");
+            CaorenCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
             return;
         }
 
@@ -399,7 +401,7 @@ public partial class CS2_SimpleAdmin
 
         if (!command.GetArg(1).StartsWith($"#"))
         {
-            command.ReplyToCommand($"Group name must start with #.");
+            CaorenCupChat.Reply(caller, "权限组名需要以 # 开头。");
             return;
         }
 
@@ -447,8 +449,20 @@ public partial class CS2_SimpleAdmin
     {
         if (DatabaseProvider == null) return;
 
-        _ = Instance.CacheManager?.ForceReInitializeCacheAsync();
-        command.ReplyToCommand("Reloaded bans");
+        if (Instance.CacheManager is not { } cache)
+        {
+            CaorenCupChat.Reply(caller, "封禁缓存尚未就绪，请稍后重试。");
+            return;
+        }
+        var issuer = caller?.SteamID;
+        _ = Penalties.Enqueue(async () =>
+        {
+            var loaded = await cache.ForceReInitializeCacheAsync();
+            await Server.NextWorldUpdateAsync(() => ReplyToIssuer(issuer, loaded
+                ? "已重新加载封禁记录。"
+                : "重新加载封禁记录失败，缓存未更改，请稍后重试。"));
+        });
+        CaorenCupChat.Reply(caller, "正在重新加载封禁记录。");
     }
 
     /// <summary>
@@ -467,7 +481,7 @@ public partial class CS2_SimpleAdmin
         if (!SilentPlayers.Add(caller.Slot))
         {
             SilentPlayers.Remove(caller.Slot);
-            caller.PrintToChat($"You aren't hidden now!");
+            CaorenCupChat.Reply(caller, "已退出隐身。");
             if (caller.TeamNum <= 1)
                 caller.ChangeTeam(CsTeam.Spectator);
             SimpleAdminApi?.OnAdminToggleSilentEvent(caller.Slot, false);
@@ -479,10 +493,19 @@ public partial class CS2_SimpleAdmin
             if (caller.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE)
                 caller.PlayerPawn.Value?.CommitSuicide(true, false);
 
-            caller.PrintToChat($"You are hidden now!");
+            CaorenCupChat.Reply(caller, "已开启隐身。");
+            var userId = caller.UserId;
+            var account = caller.SteamID;
+            void MoveIfStillHidden(CsTeam team)
+            {
+                if (caller.IsValid && caller.Connected == PlayerConnectedState.Connected &&
+                    caller.UserId == userId && caller.SteamID == account && SilentPlayers.Contains(caller.Slot))
+                    caller.ChangeTeam(team);
+            }
+
             if (caller.TeamNum > 1)
-                AddTimer(0.15f, () => { Server.NextWorldUpdate(() => caller.ChangeTeam(CsTeam.Spectator)); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
-            AddTimer(0.26f, () => { Server.NextWorldUpdate(() => caller.ChangeTeam(CsTeam.None)); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+                AddTimer(0.15f, () => { Server.NextWorldUpdate(() => MoveIfStillHidden(CsTeam.Spectator)); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
+            AddTimer(0.26f, () => { Server.NextWorldUpdate(() => MoveIfStillHidden(CsTeam.None)); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
             AddTimer(0.50f, () => { Server.NextWorldUpdate(() => Server.ExecuteCommand("sv_disable_teamselect_menu 0")); }, CounterStrikeSharp.API.Modules.Timers.TimerFlags.STOP_ON_MAPCHANGE);
             SimpleAdminApi?.OnAdminToggleSilentEvent(caller.Slot, true);
         }
@@ -503,12 +526,12 @@ public partial class CS2_SimpleAdmin
         if (!AdminDisabledJoinComms.Add(caller.SteamID))
         {
             AdminDisabledJoinComms.Remove(caller.SteamID);
-            command.ReplyToCommand("From now on, you'll see penalty notifications");
+            CaorenCupChat.Reply(caller, "已恢复处罚通知。");
         }
         else
         {
             AdminDisabledJoinComms.Add(caller.SteamID);
-            command.ReplyToCommand($"You don't see penalty notifications now");
+            CaorenCupChat.Reply(caller, "已隐藏处罚通知。");
         }
     }
 
@@ -535,45 +558,45 @@ public partial class CS2_SimpleAdmin
             if (!player.UserId.HasValue) return;
             if (!caller!.CanTarget(player)) return;
 
-            var playerInfo = PlayersInfo[player.SteamID];
-
-            Task.Run(async () =>
+            if (!PlayersInfo.TryGetValue(player.SteamID, out var playerInfo) || playerInfo.UserId != player.UserId)
             {
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    Action<string> printMethod = caller == null ? Server.PrintToConsole : caller.PrintToConsole;
-                    
-                    var adminData = AdminManager.GetPlayerAdminData(new SteamID(player.SteamID));
-                    
-                    printMethod($"--------- INFO ABOUT \"{playerInfo.Name}\" ---------");
-                    printMethod($"• Clan: \"{player.Clan}\" Name: \"{playerInfo.Name}\"");
-                    printMethod($"• UserID: \"{playerInfo.UserId}\"");
-                    printMethod($"• SteamID64: \"{playerInfo.SteamId.SteamId64}\"");
-                    if (adminData != null)
-                    {
-                        var flags = string.Join(",", adminData._flags);
-                        var groups = string.Join(",", adminData.Groups);
+                CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+                return;
+            }
 
-                        printMethod($"• Groups/Flags: \"{groups}{flags}\"");
-                    }
-                    printMethod($"• SteamID2: \"{playerInfo.SteamId.SteamId2}\"");
-                    printMethod($"• Community link: \"{playerInfo.SteamId.ToCommunityUrl()}\"");
-                    if (playerInfo.IpAddress != null && AdminManager.PlayerHasPermissions(new SteamID(caller!.SteamID), "@css/showip"))
-                        printMethod($"• IP Address: \"{playerInfo.IpAddress}\"");
-                    printMethod($"• Ping: \"{player.Ping}\"");
-                    printMethod($"• Total Bans: \"{playerInfo.TotalBans}\"");
-                    printMethod($"• Total Gags: \"{playerInfo.TotalGags}\"");
-                    printMethod($"• Total Mutes: \"{playerInfo.TotalMutes}\"");
-                    printMethod($"• Total Silences: \"{playerInfo.TotalSilences}\"");
-                    printMethod($"• Total Warns: \"{playerInfo.TotalWarns}\"");
+            // All fields are already cached. Read them on this command's game
+            // frame, before either controller can belong to another connection.
+            Action<string> printMethod = caller == null ? Server.PrintToConsole : caller.PrintToConsole;
 
-                    var chunkedAccounts = playerInfo.AccountsAssociated.ChunkBy(3).ToList();
-                    foreach (var chunk in chunkedAccounts)
-                        printMethod($"• Associated Accounts: \"{string.Join(", ", chunk.Select(a => $"{a.PlayerName} ({a.SteamId})"))}\"");
+            var adminData = AdminManager.GetPlayerAdminData(new SteamID(player.SteamID));
 
-                    printMethod($"--------- END INFO ABOUT \"{player.PlayerName}\" ---------");
-                });
-            });
+            printMethod($"--------- INFO ABOUT \"{playerInfo.Name}\" ---------");
+            printMethod($"• Clan: \"{player.Clan}\" Name: \"{playerInfo.Name}\"");
+            printMethod($"• UserID: \"{playerInfo.UserId}\"");
+            printMethod($"• SteamID64: \"{playerInfo.SteamId.SteamId64}\"");
+            if (adminData != null)
+            {
+                var flags = string.Join(",", adminData._flags);
+                var groups = string.Join(",", adminData.Groups);
+
+                printMethod($"• Groups/Flags: \"{groups}{flags}\"");
+            }
+            printMethod($"• SteamID2: \"{playerInfo.SteamId.SteamId2}\"");
+            printMethod($"• Community link: \"{playerInfo.SteamId.ToCommunityUrl()}\"");
+            if (playerInfo.IpAddress != null && caller != null && AdminManager.PlayerHasPermissions(new SteamID(caller.SteamID), "@css/showip"))
+                printMethod($"• IP Address: \"{playerInfo.IpAddress}\"");
+            printMethod($"• Ping: \"{player.Ping}\"");
+            printMethod($"• Total Bans: \"{playerInfo.TotalBans}\"");
+            printMethod($"• Total Gags: \"{playerInfo.TotalGags}\"");
+            printMethod($"• Total Mutes: \"{playerInfo.TotalMutes}\"");
+            printMethod($"• Total Silences: \"{playerInfo.TotalSilences}\"");
+            printMethod($"• Total Warns: \"{playerInfo.TotalWarns}\"");
+
+            var chunkedAccounts = playerInfo.AccountsAssociated.ChunkBy(3).ToList();
+            foreach (var chunk in chunkedAccounts)
+                printMethod($"• Associated Accounts: \"{string.Join(", ", chunk.Select(a => $"{a.PlayerName} ({a.SteamId})"))}\"");
+
+            printMethod($"--------- END INFO ABOUT \"{player.PlayerName}\" ---------");
         });
     }
 
@@ -601,22 +624,6 @@ public partial class CS2_SimpleAdmin
                         ReasonMenu.OpenMenu(caller, PenaltyType.Ban, _localizer["sa_reason"], player, (_, _, reason) =>
                         {
                             caller.ExecuteClientCommandFromServer($"css_addban {player.SteamId.SteamId64} {duration} \"{reason}\"");
-                            
-                            // Determine message keys and arguments based on ban time
-                            var (_, activityMessageKey, _, adminActivityArgs) = duration == 0
-                                ? ("sa_player_ban_message_perm", "sa_admin_ban_message_perm",
-                                    [reason, "CALLER"],
-                                    ["CALLER", player.Name, reason])
-                                : ("sa_player_ban_message_time", "sa_admin_ban_message_time",
-                                    new object[] { reason, duration, "CALLER" },
-                                    new object[] { "CALLER", player.Name, reason, duration });
-
-                            // Display admin activity message if necessary
-                            if (!SilentPlayers.Contains(caller.Slot))
-                            {
-                                Helper.ShowAdminActivity(activityMessageKey, caller.PlayerName, false ,adminActivityArgs);
-                            }
-                            
                             Helper.CloseAdminMenu(caller);
                         }));
                 });
@@ -626,22 +633,6 @@ public partial class CS2_SimpleAdmin
                         ReasonMenu.OpenMenu(caller, PenaltyType.Mute, _localizer["sa_reason"], player, (_, _, reason) =>
                         {
                             caller.ExecuteClientCommandFromServer($"css_addmute {player.SteamId.SteamId64} {duration} \"{reason}\"");
-                            
-                            // Determine message keys and arguments based on mute time (permanent or timed)
-                            var (_, activityMessageKey, _, adminActivityArgs) = duration == 0
-                                ? ("sa_player_mute_message_perm", "sa_admin_mute_message_perm",
-                                    [reason, "CALLER"],
-                                    ["CALLER", player.Name, reason])
-                                : ("sa_player_mute_message_time", "sa_admin_mute_message_time",
-                                    new object[] { reason, duration, "CALLER" },
-                                    new object[] { "CALLER", player.Name, reason, duration });
-
-                            // Display admin activity message to other players
-                            if (!SilentPlayers.Contains(caller.Slot))
-                            {
-                                Helper.ShowAdminActivity(activityMessageKey, caller.PlayerName, false, adminActivityArgs);
-                            }
-                            
                             Helper.CloseAdminMenu(caller);
                         }));
                 });
@@ -651,22 +642,6 @@ public partial class CS2_SimpleAdmin
                         ReasonMenu.OpenMenu(caller, PenaltyType.Mute, _localizer["sa_reason"], player, (_, _, reason) =>
                         {
                             caller.ExecuteClientCommandFromServer($"css_addgag {player.SteamId.SteamId64} {duration} \"{reason}\"");
-                            
-                            // Determine message keys and arguments based on gag time (permanent or timed)
-                            var (_, activityMessageKey, _, adminActivityArgs) = duration == 0
-                                ? ("sa_player_gag_message_perm", "sa_admin_gag_message_perm",
-                                    [reason, "CALLER"],
-                                    ["CALLER", player.Name, reason])
-                                : ("sa_player_gag_message_time", "sa_admin_gag_message_time",
-                                    new object[] { reason, duration, "CALLER" },
-                                    new object[] { "CALLER", player.Name, reason, duration});
-
-                            // Display admin activity message to other players
-                            if (!SilentPlayers.Contains(caller.Slot))
-                            {
-                                Helper.ShowAdminActivity(activityMessageKey, caller.PlayerName, false, adminActivityArgs);
-                            }
-                            
                             Helper.CloseAdminMenu(caller);
                         }));
                 });
@@ -676,22 +651,6 @@ public partial class CS2_SimpleAdmin
                         ReasonMenu.OpenMenu(caller, PenaltyType.Mute, _localizer["sa_reason"], player, (_, _, reason) =>
                         {
                             caller.ExecuteClientCommandFromServer($"css_addsilence {player.SteamId.SteamId64} {duration} \"{reason}\"");
-                            
-                            // Determine message keys and arguments based on silence time (permanent or timed)
-                            var (_, activityMessageKey, _, adminActivityArgs) = duration == 0
-                                ? ("sa_player_silence_message_perm", "sa_admin_silence_message_perm",
-                                    [reason, "CALLER"],
-                                    ["CALLER", player.Name, reason])
-                                : ("sa_player_silence_message_time", "sa_admin_silence_message_time",
-                                    new object[] { reason, duration, "CALLER" },
-                                    new object[] { "CALLER", player.Name, reason, duration });
-
-                            // Display admin activity message to other players
-                            if (!SilentPlayers.Contains(caller.Slot))
-                            {
-                                Helper.ShowAdminActivity(activityMessageKey, caller.PlayerName, false, adminActivityArgs);
-                            }
-                            
                             Helper.CloseAdminMenu(caller);
                         }));
                 });
@@ -732,29 +691,59 @@ public partial class CS2_SimpleAdmin
             var userId = player.UserId.Value;
             var steamId = player.SteamID;
 
-            IMenu? warnsMenu = Helper.CreateMenu(_localizer["sa_admin_warns_menu_title", player.PlayerName]);
-
-            Task.Run(async () =>
+            var issuer = caller.SteamID;
+            var issuerUserId = caller.UserId;
+            if (!PlayersInfo.TryGetValue(steamId, out var target))
             {
-                var warnsList = await WarnManager.GetPlayerWarns(PlayersInfo[steamId], false);
-                var sortedWarns = warnsList
-                    .OrderBy(warn => (string)warn.status == "ACTIVE" ? 0 : 1)
-                    .ThenByDescending(warn => (int)warn.id)
-                    .ToList();
+                CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+                return;
+            }
 
-                sortedWarns.ForEach(w =>
-                {
-                    warnsMenu?.AddMenuOption($"[{((string)w.status == "ACTIVE" ? $"{ChatColors.LightRed}X" : $"{ChatColors.Lime}✔️")}{ChatColors.Default}] {(string)w.reason}",
-                        (controller, option) =>
-                        {
-                            _ = WarnManager.UnwarnPlayer(PlayersInfo[steamId], (int)w.id);
-                            player.PrintToChat(_localizer["sa_admin_warns_unwarn", player.PlayerName, (string)w.reason]);
-                        });
-                });
+            bool IsCurrent() => caller.IsValid && caller.SteamID == issuer && caller.UserId == issuerUserId &&
+                player.IsValid && player.SteamID == steamId && player.UserId == userId && caller.CanTarget(player);
 
+            _ = Penalties.Enqueue(async () =>
+            {
+                var warnings = await WarnManager.GetPlayerWarns(target, false);
                 await Server.NextWorldUpdateAsync(() =>
                 {
-                    warnsMenu?.Open(caller);
+                    if (!IsCurrent()) return;
+                    var menu = Helper.CreateMenu(_localizer["sa_admin_warns_menu_title", player.PlayerName]);
+                    foreach (var warning in warnings.OrderBy(w => (string)w.status != "ACTIVE")
+                                 .ThenByDescending(w => (int)w.id))
+                    {
+                        int warningId = (int)warning.id;
+                        bool active = warning.status == "ACTIVE";
+                        var mark = active ? $"{ChatColors.LightRed}X" : $"{ChatColors.Lime}✔️";
+                        string text = $"[{mark}{ChatColors.Default}] {warning.reason}";
+                        menu?.AddMenuOption(text, (controller, option) =>
+                        {
+                            if (!controller.IsValid || controller.SteamID != issuer || controller.UserId != issuerUserId)
+                                return;
+                            if (!IsCurrent())
+                            {
+                                CaorenCupChat.Reply(controller, "玩家状态已变化，请重新打开警告列表。");
+                                return;
+                            }
+
+                            var name = player.PlayerName;
+                            var announce = !SilentPlayers.Contains(controller.Slot);
+                            _ = Penalties.Enqueue(async () =>
+                            {
+                                var changed = await WarnManager.UnwarnPlayer(target, warningId);
+                                await Server.NextWorldUpdateAsync(() =>
+                                {
+                                    if (changed > 0)
+                                    {
+                                        if (announce) CaorenCupChat.PrintToChatAll($"已解除 {name} 的一条警告。");
+                                    }
+                                    else
+                                        ReplyToIssuer(issuer, changed == 0 ? "这条警告已失效。" : "解除警告失败，请稍后重试。");
+                                });
+                            });
+                        }, !active);
+                    }
+                    menu?.Open(caller);
                 });
             });
         });
@@ -820,7 +809,7 @@ public partial class CS2_SimpleAdmin
                         player.UserId.GetValueOrDefault(0),
                         player.PlayerName,
                         player.SteamID.ToString(),
-                        AdminManager.PlayerHasPermissions(new SteamID(caller!.SteamID), "@css/showip")
+                        caller != null && AdminManager.PlayerHasPermissions(new SteamID(caller.SteamID), "@css/showip")
                             ? player.IpAddress?.Split(":")[0] ?? "Unknown"
                             : "Unknown",
                         player.Ping,
@@ -1067,20 +1056,20 @@ public partial class CS2_SimpleAdmin
 
         if (cvar == null)
         {
-            command.ReplyToCommand($"Cvar \"{command.GetArg(1)}\" not found.");
+            CaorenCupChat.Reply(caller, $"找不到变量 {command.GetArg(1)}。");
             return;
         }
 
         if (cvar.Name.Equals("sv_cheats") && !AdminManager.PlayerHasPermissions(new SteamID(caller!.SteamID), "@css/cheats"))
         {
-            command.ReplyToCommand($"You don't have permissions to change \"{command.GetArg(1)}\".");
+            CaorenCupChat.Reply(caller, $"没有权限修改 {command.GetArg(1)}。");
             return;
         }
 
         Helper.LogCommand(caller, command);
         var value = command.GetArg(2);
         Server.ExecuteCommand($"{cvar.Name} {value}");
-        command.ReplyToCommand($"{callerName} changed cvar {cvar.Name} to {value}.");
+        CaorenCupChat.Reply(caller, $"已提交变量修改：{cvar.Name} = {value}。");
         Logger.LogInformation($"{callerName} changed cvar {cvar.Name} to {value}.");
     }
 
@@ -1096,7 +1085,7 @@ public partial class CS2_SimpleAdmin
         var callerName = caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
         Helper.LogCommand(caller, command);
         Server.ExecuteCommand(command.ArgString);
-        command.ReplyToCommand($"{callerName} executed command {command.ArgString}.");
+        CaorenCupChat.Reply(caller, "已提交服务器指令。");
         Logger.LogInformation($"{callerName} executed command ({command.ArgString}).");
     }
 

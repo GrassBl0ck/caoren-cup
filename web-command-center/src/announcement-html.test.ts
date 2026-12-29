@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import fs from 'node:fs';
+import { registerLobbyAnnouncementRoutes, readLobbyAnnouncement } from './routes/lobby-announcement-routes';
 import { sanitizeAnnouncementHtml } from './announcement-html';
 
 test('announcement HTML keeps safe formatting and removes executable content', () => {
@@ -48,4 +50,53 @@ test('announcement links reject entity-obfuscated dangerous protocols', () => {
 
 test('announcement HTML applies the requested length limit before sanitizing', () => {
     assert.equal(sanitizeAnnouncementHtml('<p>abcdef</p>', 5), '<p>ab');
+});
+
+test('大厅公告写入中断不覆盖旧公告，不广播假成功；同一管理员重试可保存', t => {
+    const original = JSON.stringify({ title: '旧公告', html: '保留', enabled: true, updatedAt: 1 });
+    const contents = new Map<string, string>();
+    let interrupt = true;
+    t.mock.method(fs, 'mkdirSync', () => {});
+    t.mock.method(fs, 'existsSync', () => true);
+    t.mock.method(fs, 'readFileSync', (file: string) => contents.get(file) ?? original);
+    t.mock.method(fs, 'writeFileSync', (file: string, body: string) => {
+        contents.set(file, interrupt ? body.slice(0, 3) : body);
+        if (interrupt) throw Error('interrupted');
+    });
+    t.mock.method(fs, 'renameSync', (from: string, to: string) => {
+        contents.set(to, contents.get(from)!);
+        contents.delete(from);
+    });
+    t.mock.method(fs, 'rmSync', (file: string) => { contents.delete(file); });
+    let save: Function;
+    const notified: string[] = [];
+    const publicTitles: string[] = [];
+    registerLobbyAnnouncementRoutes({
+        get() {},
+        post(_name: string, callback: Function) { save = callback; },
+    } as any, {
+        isMatchAdmin: () => true,
+        notify: message => notified.push(message),
+        broadcastAnnouncement: value => publicTitles.push(value.title),
+    });
+    const request = () => {
+        const res = {
+            code: 200, body: null as any,
+            status(n: number) { this.code = n; return this; },
+            json(value: unknown) { this.body = value; },
+        };
+        save({ body: { announcement: { enabled: true, title: '新公告', html: '正文' } } }, res);
+        return res;
+    };
+    const failed = request();
+    assert.equal(failed.code, 503);
+    assert.match(failed.body.error, /重试/);
+    assert.equal(readLobbyAnnouncement().title, '旧公告');
+    assert.equal(notified.length + publicTitles.length, 0);
+    assert.equal(contents.size, 0);
+    interrupt = false;
+    assert.equal(request().body.success, true);
+    assert.equal(readLobbyAnnouncement().title, '新公告');
+    assert.deepEqual(publicTitles, ['新公告']);
+    assert.equal(notified.length, 1);
 });

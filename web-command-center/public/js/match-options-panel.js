@@ -1,6 +1,6 @@
 ﻿(function () {
     /**
-     * CaorenCup match-options-panel.js
+     * Caotai Cup match-options-panel.js
      *
      * 第一阶段最终方案：
      * - 本局模式设置已经内置到 public/index.html 的“管理员控制区”中。
@@ -12,5 +12,5 @@
      *   4. 旧隐藏逻辑误伤“启用卧底模式”开关
      */
 
-    console.info('[CaorenCup] match-options-panel.js loaded as compatibility no-op.');
+    console.info('[Caotai Cup] match-options-panel.js loaded as compatibility no-op.');
 })();

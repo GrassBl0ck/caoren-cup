@@ -7,6 +7,47 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class ChaosDraftTests
 {
+    [Fact]
+    public void Only_one_payout_and_play_start_per_formal_attempt()
+    {
+        var rotation = new ChaosRotation();
+        Assert.False(rotation.TryOpenShop());
+        Assert.False(rotation.TryStartPlay());
+        foreach (var round in new[] { 1, 1, 2, 3 })
+        {
+            Assert.True(rotation.NewRound(round, 2, out _));
+            Assert.False(rotation.NewRound(round, 2, out _));
+            Assert.True(rotation.TryOpenShop());
+            Assert.False(rotation.TryOpenShop());
+            Assert.True(rotation.TryStartPlay());
+            Assert.False(rotation.TryStartPlay());
+            rotation.RoundEnded();
+            Assert.False(rotation.TryStartPlay());
+            Assert.False(rotation.TryOpenShop());
+        }
+        rotation.Reset();
+        Assert.False(rotation.TryOpenShop());
+    }
+
+    [Fact]
+    public void Changing_map_and_team_constraints_never_retains_an_illegal_random_group()
+    {
+        var rng = new Random(21029);
+        var draft = new ChaosDraft(new(), rng);
+        bool Flip() => rng.Next(2) == 0;
+        for (int i = 0; i < 256; i++)
+        {
+            var conditions = new DrawConditions(Flip(), Flip(), Flip(), Flip(), false,
+                Flip(), Flip(), Flip(), Flip(), Flip(), Flip());
+            var pick = Assert.IsType<ChaosSelection>(draft.Next(conditions));
+            Assert.True(conditions.Accept(pick.Game));
+            Assert.Equal(pick.Actual, Rules.Band(pick.Game, pick.Items, conditions.Space,
+                conditions.Shop, conditions.FriendlyFire));
+            Assert.NotNull(draft.Exact(pick.Game.Id, pick.Items, conditions));
+            draft.Commit(pick, 3, conditions);
+        }
+    }
+
     private static readonly DrawConditions Ready = new(true, true, true, true, true, true, true, true, true);
     private static readonly ChaosRules Rules = ChaosRules.Current;
 

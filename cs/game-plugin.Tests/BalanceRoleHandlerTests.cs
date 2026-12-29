@@ -1,5 +1,6 @@
 using Caoren;
 using Caoren.AbilityMode;
+using CaorenCup.Contracts.MatchRuntime;
 using Xunit;
 
 namespace CaorenCup.GamePlugin.Tests;
@@ -26,6 +27,22 @@ public sealed class BalanceRoleHandlerTests
     {
         Assert.Equal(expected, BalanceRoleHandler.ShouldSetBuyMoney(
             new(round, regulationRoundsPerHalf, overtime)));
+    }
+
+    [Theory]
+    [InlineData(MatchStage.GoingLive, 0, 0, false)]
+    [InlineData(MatchStage.FirstHalf, 1, 0, true)]
+    [InlineData(MatchStage.SecondHalf, 12, 0, false)]
+    [InlineData(MatchStage.SecondHalf, 13, 0, true)]
+    [InlineData(MatchStage.Overtime, 24, 1, false)]
+    public void Formal_economy_uses_the_authoritative_round_and_ignores_the_native_limit(
+        MatchStage stage, int completed, int overtime, bool expected)
+    {
+        var snapshot = MatchRuntimeSnapshot.Empty with { Stage = stage, CompletedRounds = completed, OvertimeIndex = overtime };
+        var context = Assert.IsType<BalanceRoundContext>(BalanceRoundContext.FromFormalMatch(snapshot));
+        Assert.Equal(completed + 1, context.RoundNumber);
+        Assert.Equal(expected, BalanceRoleHandler.ShouldSetBuyMoney(context));
+        Assert.Null(BalanceRoundContext.FromFormalMatch(snapshot with { SideSwapPending = true }));
     }
 
     [Fact]

@@ -20,7 +20,7 @@ The complete upstream GPL-3.0 license is preserved as `LICENSE` in this director
 
 Web-only `image` properties were removed mechanically from the bundled JSON. No images are included.
 
-## Caoren Cup changes
+## Caotai Cup changes
 
 - Replaced MenuManagerCS2 with CounterStrikeSharp `ChatMenu`.
 - Removed PlayerSettings and AnyBaseLibCS2 requirements.
@@ -30,4 +30,4 @@ Web-only `image` properties were removed mechanically from the bundled JSON. No 
 - Added CT/T-independent in-game configuration, one-shot private chat input, refresh safety, administrator force refresh, total enable switch and health reporting.
 - Added tests around data mapping, validation, search, SQL safety, caching and refresh policy.
 
-All files in `game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/`, including Caoren Cup modifications, are distributed under GPL-3.0.
+All files in `game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/`, including Caotai Cup modifications, are distributed under GPL-3.0.

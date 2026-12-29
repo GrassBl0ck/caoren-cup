@@ -1,0 +1,8 @@
+name: CaotaiCupGamemode_terrain
+version: '2.10.0'
+main: cn.caotaicup.terrain.TerrainPlugin
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  terrain:
+    description: 地形武器对战、练习与房间管理

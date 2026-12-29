@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_gravity
+main: cn.caotaicup.gravity.GravityPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  gravity:
+    description: 草台杯引力战争
+    usage: /gravity

@@ -10,12 +10,12 @@ namespace CaorenCup.QOL.PlaySound;
 
 public sealed partial class CaorenCupPlaySoundPlugin : BasePlugin
 {
-    public override string ModuleName => "CaorenCup Play Sound";
+    public override string ModuleName => "Caotai Cup Play Sound";
     public override string ModuleVersion => "2.2.3";
     public override string ModuleAuthor => "Graslock + AI";
 
     private ICaorenCupCoreApi Core => CaorenCupCoreAccess.TryGet()
-        ?? throw new InvalidOperationException("CaorenCupCore is unavailable.");
+        ?? throw new InvalidOperationException("Caotai Cup Core is unavailable.");
     private PlaySoundSettings _settings = null!;
     private CaorenAudioService? _audio;
     private NativeManagedAudioBackend? _nativeAudio;
@@ -52,7 +52,7 @@ public sealed partial class CaorenCupPlaySoundPlugin : BasePlugin
         catch (Exception ex)
         {
             _nativeAudio?.StopAll(); _nativeAudio = null; _audioAssets = null;
-            Console.WriteLine("[草人杯] 自定义清单无效，保留原文件，仅加载内置音频：" + ex.Message);
+            Console.WriteLine("[草台杯] 自定义清单无效，保留原文件，仅加载内置音频：" + ex.Message);
             _audio = new CaorenAudioService();
         }
         CaorenCupAudioAccess.Publish(_audio);
@@ -184,6 +184,6 @@ public sealed partial class CaorenCupPlaySoundPlugin : BasePlugin
 
     public string GetFeatureDescription()
     {
-        return "【统一音频】/ps 保留别名和路径补全，按每位玩家的草人杯音量发送一次性播放请求；/caudio 查询事件和能力。长音频控制尚未验证。";
+        return "【统一音频】/ps 保留别名和路径补全，按每位玩家的草台杯音量发送一次性播放请求；/caudio 查询事件和能力。长音频控制尚未验证。";
     }
 }

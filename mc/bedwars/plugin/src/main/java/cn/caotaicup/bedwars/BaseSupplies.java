@@ -9,8 +9,6 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Location;
 import org.bukkit.Material;
-import org.bukkit.Sound;
-import org.bukkit.SoundCategory;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
@@ -36,11 +34,21 @@ final class BaseSupplies implements Listener {
     private final ItemShop shopMenu;
     private final RetroShop retroShop;
     private final Map<UUID, Item> resources = new HashMap<>();
+    private final Map<UUID, Map<Material, Pending>> pending = new HashMap<>();
     private final List<Forge> forges = new ArrayList<>();
     private final Map<String, Material> wool = new HashMap<>();
     private long nextSecond;
     private int seconds;
     private long firstTick;
+
+    // Normal drops are inserted by the server after EntityPickupItemEvent.
+    // Verify the actual increase next tick, excluding generators and kill loot.
+    private static final class Pending {
+        int baseline;
+        int offered;
+
+        Pending(int baseline) { this.baseline = baseline; }
+    }
 
     private static final class Forge {
         final Location location;
@@ -118,11 +126,13 @@ final class BaseSupplies implements Listener {
         merchants.clear();
         equipment.clear();
         resources.clear();
+        pending.clear();
         forges.clear();
         wool.clear();
     }
 
     void tick() {
+        flushPickups();
         if (plugin.gameMillis() == firstTick) return;
         if (!plugin.retro()) {
             if (plugin.gameMillis() < nextSecond) return;
@@ -226,7 +236,7 @@ final class BaseSupplies implements Listener {
         int rejected = excess.values().stream().mapToInt(ItemStack::getAmount).sum();
         int received = before - rejected;
         if (received <= 0) return;
-        collected(collector, received);
+        collected(collector, offered.getType(), received);
         int remaining = event.getRemaining() + rejected;
         if (remaining == 0) {
             resources.remove(item.getUniqueId());
@@ -247,22 +257,61 @@ final class BaseSupplies implements Listener {
                 // Only the amount accepted by this recipient counts. Never drop an extra copy.
                 var leftover = player.getInventory().addItem(new ItemStack(offered.getType(), received));
                 int missed = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
-                collected(player, received - missed);
+                collected(player, offered.getType(), received - missed);
             }
         }
     }
 
-    private void collected(Player player, int count) {
+    private void collected(Player player, Material type, int count) {
         if (count <= 0) return;
         plugin.match().add(player.getUniqueId(), BedWarsMatch.Metric.LOOT, count);
-        // Generator pickups are cancelled for splitting, so there is no vanilla
-        // pickup cue. Normal dropped items still use the client sound.
-        float volume = plugin.core().volume(player);
-        if (volume > 0) {
-            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_PICKUP,
-                    SoundCategory.PLAYERS, volume * .14f, 1.8f);
-        }
+        received(player, type, count);
     }
+
+    void received(Player player, Material type, int count) {
+        if (count <= 0) return;
+        var earlier = pending.get(player.getUniqueId());
+        if (earlier != null && earlier.containsKey(type)) earlier.get(type).baseline += count;
+        plugin.core().effects().receive(player, type, count, plugin.retro(), true);
+    }
+
+    private static int count(Player player, Material type) {
+        int total = 0;
+        for (ItemStack stack : player.getInventory().getContents()) {
+            if (stack != null && stack.getType() == type) total += stack.getAmount();
+        }
+        return total;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void droppedResource(EntityPickupItemEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !events.alive(player)) return;
+        Item item = event.getItem();
+        if (resources.containsKey(item.getUniqueId())) return;
+        if (item.getOwner() != null && !item.getOwner().equals(player.getUniqueId())) return;
+        ItemStack stack = item.getItemStack();
+        Material type = stack.getType();
+        if (type != Material.GOLD_INGOT && type != Material.IRON_INGOT
+                && !(plugin.retro() ? type == Material.COPPER_INGOT : type == Material.DIAMOND || type == Material.EMERALD)) return;
+        var amounts = pending.computeIfAbsent(player.getUniqueId(), key -> new java.util.EnumMap<>(Material.class));
+        var receipt = amounts.computeIfAbsent(type, key -> new Pending(count(player, type)));
+        receipt.offered += stack.getAmount();
+    }
+
+    private void flushPickups() {
+        if (pending.isEmpty()) return;
+        pending.forEach((id, amounts) -> {
+            Player player = plugin.getServer().getPlayer(id);
+            if (player == null || !events.alive(player)) return;
+            amounts.forEach((type, row) -> {
+                int gained = Math.min(row.offered, count(player, type) - row.baseline);
+                if (gained > 0) plugin.core().effects().receive(player, type, gained, plugin.retro(), false);
+            });
+        });
+        pending.clear();
+    }
+
+    void forget(UUID id) { pending.remove(id); }
 
     void preview(Player player) {
         if (plugin.retro()) retroShop.open(player, true);

@@ -266,6 +266,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (VoteNow < _nextRandomAdminRefresh) return;
         _nextRandomAdminRefresh = VoteNow + 1;
+        if (_adminVoteViews.Count == 0) return;
         foreach (var player in VoteHumans())
         {
             var sid = player.SteamID.ToString();

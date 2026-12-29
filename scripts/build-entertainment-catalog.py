@@ -91,7 +91,8 @@ def images(data):
     for entry in data["cards"] + data["games"] + data["modifiers"]:
         key = entry["id"]
         file = files[entry["key"]] if "key" in entry else "roulette_" + key.lower()
-        raw = (ART / f"images/custom_game/{file}.svg").read_bytes()
+        # Embed the same SVG bytes on CRLF and LF checkouts.
+        raw = (ART / f"images/custom_game/{file}.svg").read_text(encoding="utf-8").encode("utf-8")
         result[key] = "data:image/svg+xml;base64," + base64.b64encode(raw).decode("ascii")
     return result
 

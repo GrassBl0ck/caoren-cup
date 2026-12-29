@@ -3,8 +3,9 @@ import { canConfirmSeat } from './identity/desktop-play';
 import { Server as SocketIOServer } from 'socket.io';
 import { syncRoomPresence } from './desktop-formal-room';
 import { v4 as uuidv4 } from 'uuid';
-import { AbilityId, RuleResult, CellStatus, GamePhase, GameSession, LiveGameData, Player, RosterTeam, TaskCell, WsEvents } from './types';
+import { RuleResult, CellStatus, GamePhase, GameSession, LiveGameData, Player, RosterTeam, TaskCell, WsEvents } from './types';
 import { getSession, resetSessionWithAdmins, terminateAndClear } from './session-manager';
+import { removeMatchSeat } from './identity/session-integration';
 import {
     findPlayerById,
     getGamePlayers,
@@ -15,6 +16,7 @@ import { calculateScores } from './scoring';
 import {
     advancePhase,
     applyDraftPick,
+    getAvailableDraftPlayers,
     finishDraftPick,
     getAvailableMaps,
     isDraftComplete,
@@ -26,13 +28,14 @@ import {
     updateMatchFinishState,
     prepareReleasedRoleState,
     startMapVote,
+    finishSideVote,
     startCaptainDraft,
     startDraftPickTimer,
     syncPendingDraftOrderWithRoster,
     setRosterLiveSides,
     resumeRestoredPregameFlow,
     getLobbyAbilityBanSafeLimit,
-    finishAbilityBan,
+    finishAbilityBanIfReady,
     finishAbilityDraftBatch,
 } from './game-flow-manager';
 import { clearDraftPickTimer, clearMapVoteTimer, clearAllFlowTimers } from './game-timers';
@@ -42,8 +45,8 @@ import { desktopRoomAdmins } from './desktop-formal-room';
 import { cancelPluginCommands, enqueuePluginCommand } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
 import { canConfirmUndercoverReady, enqueueMatchRuntimeCommand } from './match-runtime-orchestrator';
-import { formalServerLifecycle } from './formal-server-lifecycle';
-import { assignTaskGridToPlayer } from './task-system';
+import { formalServerLifecycle, isEarlyFormalServerPhase } from './formal-server-lifecycle';
+import { assignTaskGridToPlayer, isTaskTemplate } from './task-system';
 import { loadTaskPresets, createTaskPreset, renameTaskPreset, deleteTaskPreset } from './task-preset-store';
 import { isDuelSelection, WEB_DUEL_DISABLED_MESSAGE } from './duel-config';
 import {
@@ -58,17 +61,9 @@ import {
     pushFlowUndoCheckpoint,
     undoLatestFlowAction,
 } from './flow-undo-manager';
-import {
-    confirmAbilityBan,
-    confirmAbilityChoice,
-    updateAbilityBanSelection,
-    updateAbilityChoice,
-} from './ability-draft-service';
+import { applyAbilityBpAction } from './ability-bp-action';
 import {
     AbilitySocketAction,
-    authorizeAbilitySocketAction,
-    getOnlineAbilityBanPlayerIds,
-    shouldFinishAbilityBanEarly,
     shouldFinishAbilityDraftBatchEarly,
 } from './ability-socket-policy';
 import {
@@ -189,6 +184,29 @@ const appendTaskActionLog = (player: Player, cell: TaskCell, cellId: string, act
     });
 };
 
+function replaceTaskTemplate(session: GameSession, template: GameSession['taskTemplate']) {
+    session.taskTemplate = template;
+    for (const player of getGamePlayers(session)) {
+        if (player.gameRole !== 'Undercover') continue;
+        assignTaskGridToPlayer(player, template);
+        player.isReady = false;
+        player.undercoverTaskAckStage = 'none';
+        player.taskActionLog = [];
+        player.abandonCount = 0;
+        player.replaceCount = 0;
+        player.hintUsedCount = 0;
+    }
+}
+
+// Stop retrying an abandoned configuration without swallowing a pending shutdown or another match's work.
+function cancelMatchProgress(matchId: string) {
+    cancelPluginCommands(command => command.payload.matchId === matchId && command.status !== 'acked' && (
+        command.type === 'ABILITY_SYNC'
+        || (command.type === 'ABILITY_RUNTIME' && command.payload.action !== 'stop')
+        || (command.type === 'MATCH_RUNTIME_COMMAND' && command.payload.action !== 'abort')
+    ));
+}
+
 export function registerSocketHandlers(io: SocketIOServer, deps: {
     modeBusy?: () => boolean;
     hasMatchSocket?: (playerId: string) => boolean;
@@ -248,28 +266,63 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
         }
     };
 
-    const resetCurrentGame = async (reason: string) => {
+    const closingRooms = new WeakSet<GameSession>();
+    const closeRoom = async (room: GameSession, reason: string, preserveAdmins: boolean) => {
+        if (getSession() !== room || closingRooms.has(room)) return;
+        closingRooms.add(room);
+        try {
+            await lobbyIdentityService.leaveSessionMemberships(room.sessionId);
+        } catch {
+            if (getSession() === room) notifyMessage('房间退出记录未保存，请稍后重试关闭房间。');
+            return;
+        } finally {
+            closingRooms.delete(room);
+        }
+        // An older write must never clear a replacement room's timers or history.
+        if (getSession() !== room) return;
         clearAllFlowTimers();
+        if (room.rollTimeout) clearTimeout(room.rollTimeout);
         clearFlowUndoHistory();
-        const oldSession = getSession();
-        await lobbyIdentityService.leaveSessionMemberships(oldSession.sessionId);
-        clearMatchSocketPermissions(oldSession, reason, true);
-        resetSessionWithAdmins();
+        cancelMatchProgress(room.matchId);
+        clearMatchSocketPermissions(room, reason, preserveAdmins);
+        if (preserveAdmins) resetSessionWithAdmins();
+        else terminateAndClear();
         notifyMessage(reason);
         broadcastState();
         persistSessionNow?.();
     };
 
-    const terminateCurrentGameAndKickAll = async (reason: string) => {
-        clearAllFlowTimers();
-        clearFlowUndoHistory();
+    const resetCurrentGame = async (reason: string) => {
         const oldSession = getSession();
-        await lobbyIdentityService.leaveSessionMemberships(oldSession.sessionId);
-        clearMatchSocketPermissions(oldSession, reason);
-        terminateAndClear();
-        notifyMessage(reason);
-        broadcastState();
-        persistSessionNow?.();
+        if (oldSession.formalServer?.openedDuringAbilityDraft && oldSession.formalServer.stage !== 'closed') {
+            notifyMessage('本场比赛服务器还未关闭，请等待战绩和 Demo 归档完成。');
+            return;
+        }
+        await closeRoom(oldSession, reason, true);
+    };
+
+    const terminateCurrentGameAndKickAll = async (reason: string) => {
+        const oldSession = getSession();
+        if (oldSession.formalServer?.openedDuringAbilityDraft) {
+            if (oldSession.phase === GamePhase.Scoreboard && oldSession.matchRuntime?.stage === 'completed'
+                && oldSession.formalServer.stage !== 'closed') {
+                notifyMessage('本场已结束，请等待战绩和 Demo 归档后再关闭房间。');
+                return;
+            }
+            try {
+                await formalServerLifecycle.retireEarlyServer(oldSession, () => {
+                    if (getSession() === oldSession) {
+                        persistSessionNow?.();
+                        broadcastState();
+                    }
+                });
+            } catch {
+                notifyMessage('比赛服务器关服未确认，系统将重试；请稍后再终止本局。');
+                return;
+            }
+            if (getSession() !== oldSession) return;
+        }
+        await closeRoom(oldSession, reason, false);
     };
 
     io.on('connection', (socket) => {
@@ -295,35 +348,9 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             socket.emit(WsEvents.GAME_STATE, sanitizeGameStateForViewer(getSession(), socket.data.playerId));
             return false;
         };
-        const authorizeAbilityAction = (event: AbilitySocketAction, payload: unknown): boolean => {
-            if (!currentTurn(payload as { playerTurn?: unknown })) return false;
-            const session = getSession();
-            const authenticatedPlayerId = String(socket.data.playerId || '');
-            const actor = authenticatedPlayerId
-                ? findPlayerById(session, authenticatedPlayerId)
-                : undefined;
-            const result = authorizeAbilitySocketAction({
-                event,
-                actor,
-                phase: session.phase,
-                banState: session.abilityBanState,
-                draftState: session.abilityDraftState,
-                payload,
-            });
-            if (!result.allowed) {
-                emitAbilityRuleFailure({ ok: false, code: result.code, message: result.message });
-                return false;
-            }
-            return true;
-        };
         const finishAbilityBanIfOnlinePlayersReady = (): boolean => {
-            const session = getSession();
-            const state = session.abilityBanState;
-            if (session.phase !== GamePhase.AbilityBan || !state) return false;
-            syncRoomPresence(session, deps.hasMatchSocket);
-            const onlinePlayerIds = getOnlineAbilityBanPlayerIds(state, session.players);
-            if (!shouldFinishAbilityBanEarly(state, onlinePlayerIds)) return false;
-            return finishAbilityBan('confirmed');
+            syncRoomPresence(getSession(), deps.hasMatchSocket);
+            return finishAbilityBanIfReady();
         };
 
         socket.on(WsEvents.PLAYER_CENTER_MATCH_LOGIN, (data: { ticket?: string }) => {
@@ -376,7 +403,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             socket.emit(WsEvents.IDENTITY_ADMIN_ACTION, { success: true, action: 'GET_STATUS', memberships });
         });
 
-        socket.on(WsEvents.ADMIN_ACTION, async (data: { playerId: string; action: string; payload?: any }) => {
+        socket.on(WsEvents.ADMIN_ACTION, async (data: { playerId: string; action: string; playerTurn?: unknown; payload?: any }) => {
             const session = getSession();
             if (!isAuthenticatedActor(data.playerId)) return;
             const admin = findPlayerById(session, data.playerId);
@@ -385,6 +412,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 return;
             }
 
+            if (data.playerTurn !== undefined && !currentTurn(data)) return;
             if (['DUEL_SET_MAP', 'DUEL_SET_ROUNDS', 'DUEL_SET_UTILITY_MODE'].includes(data.action)) {
                 socket.emit(WsEvents.NOTIFICATION, { message: WEB_DUEL_DISABLED_MESSAGE });
                 return;
@@ -436,7 +464,14 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
 
             const templateEditable = session.phase === GamePhase.Lobby ||
                 (session.phase === GamePhase.PreGameSetup && !session.rolesReleased);
-            const sendTaskPresets = () => socket.emit('TASK_PRESETS', { presets: loadTaskPresets().map(({ taskTemplate, ...meta }) => meta) });
+            const sendTaskPresets = () => {
+                try {
+                    socket.emit('TASK_PRESETS', { presets: loadTaskPresets().map(({ taskTemplate, ...meta }) => meta) });
+                } catch (error) {
+                    socket.emit('TASK_PRESETS', { presets: [] });
+                    socket.emit(WsEvents.NOTIFICATION, { message: error instanceof Error ? error.message : '列表读取失败，请重试。' });
+                }
+            };
             if (data.action === 'LIST_TASK_PRESETS') {
                 sendTaskPresets();
                 return;
@@ -447,29 +482,22 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 }
                 try {
                     if (data.action === 'CREATE_TASK_PRESET') {
-                        createTaskPreset(data.payload?.name, data.payload?.taskTemplate || session.taskTemplate!);
-                        sendTaskPresets();
+                        const template = data.payload?.taskTemplate;
+                        createTaskPreset(data.payload?.name, template === undefined ? session.taskTemplate! : template);
                         socket.emit(WsEvents.NOTIFICATION, { message: '任务预设已保存。' });
+                        sendTaskPresets();
                     } else if (data.action === 'RENAME_TASK_PRESET') {
                         renameTaskPreset(String(data.payload?.id || ''), data.payload?.name);
-                        sendTaskPresets();
                         socket.emit(WsEvents.NOTIFICATION, { message: '任务预设名称已更新。' });
+                        sendTaskPresets();
                     } else if (data.action === 'DELETE_TASK_PRESET') {
                         deleteTaskPreset(String(data.payload?.id || ''));
-                        sendTaskPresets();
                         socket.emit(WsEvents.NOTIFICATION, { message: '任务预设已删除。' });
+                        sendTaskPresets();
                     } else {
                         const preset = loadTaskPresets().find(p => p.id === String(data.payload?.id || ''));
                         if (!preset) throw new Error('预设不存在。');
-                        session.taskTemplate = JSON.parse(JSON.stringify(preset.taskTemplate));
-                        for (const player of getGamePlayers(session)) {
-                            if (player.gameRole !== 'Undercover') continue;
-                            assignTaskGridToPlayer(player, session.taskTemplate);
-                            player.isReady = false;
-                            player.undercoverTaskAckStage = 'none';
-                            player.taskActionLog = [];
-                            player.abandonCount = 0; player.replaceCount = 0; player.hintUsedCount = 0;
-                        }
+                        replaceTaskTemplate(session, structuredClone(preset.taskTemplate));
                         broadcastState();
                         socket.emit(WsEvents.NOTIFICATION, { message: `已应用任务预设：${preset.name}。` });
                     }
@@ -522,7 +550,23 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     case GamePhase.Roll: nextPhase = GamePhase.PlayerDraft; break;
                     case GamePhase.PlayerDraft: nextPhase = GamePhase.MapBan; break;
                     case GamePhase.MapBan: nextPhase = GamePhase.SidePick; break;
-                    case GamePhase.SidePick: nextPhase = GamePhase.PreGameSetup; break;
+                    case GamePhase.SidePick:
+                        if (session.sideVote) {
+                            finishSideVote('admin', admin);
+                            persistSessionNow?.();
+                            return;
+                        }
+                        nextPhase = GamePhase.PreGameSetup;
+                        break;
+                    case GamePhase.AbilityBan:
+                        if (session.abilityBanState?.resolvedAbilityIds) nextPhase = GamePhase.AbilityDraft;
+                        break;
+                    case GamePhase.AbilityDraft: {
+                        const draft = session.abilityDraftState;
+                        if (draft && draft.currentBatchIndex === draft.batches.length && !draft.failure)
+                            nextPhase = GamePhase.PreGameSetup;
+                        break;
+                    }
                     case GamePhase.PreGameSetup: nextPhase = GamePhase.LiveGame; break;
                     case GamePhase.LiveGame: nextPhase = duelMode ? GamePhase.Scoreboard : (isUndercoverModeEnabled() ? GamePhase.PostGameAccusation : GamePhase.Scoreboard); break;
                     case GamePhase.MidGameQA: nextPhase = duelMode ? GamePhase.Scoreboard : (isUndercoverModeEnabled() ? GamePhase.PostGameAccusation : GamePhase.Scoreboard); break;
@@ -564,6 +608,10 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     socket.emit(WsEvents.NOTIFICATION, { message: status.disabledReason || '当前没有可撤销的操作。' });
                     return;
                 }
+                const wasInDraft = isEarlyFormalServerPhase(session);
+                const priorMatch = session.matchId;
+                const priorPhase = session.phase;
+                const priorSync = session.abilitySyncState;
                 const result = undoLatestFlowAction(session, admin, {
                     expectedPhase: data.payload?.expectedPhase as GamePhase,
                     expectedHistoryDepth: Number(data.payload?.expectedHistoryDepth),
@@ -579,6 +627,27 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 clearAllFlowTimers();
                 if (session.rollTimeout) clearTimeout(session.rollTimeout);
                 session.rollTimeout = undefined;
+                if (priorPhase === GamePhase.PreGameSetup && session.phase !== GamePhase.PreGameSetup) {
+                    cancelMatchProgress(priorMatch);
+                    // A loaded controller owns this revision. Keep only its identity, never its confirmation.
+                    if (session.phase === GamePhase.AbilityDraft && priorSync?.matchId === priorMatch
+                        && session.matchRuntime?.matchId === priorMatch && session.matchRuntime.revision === priorSync.revision) {
+                        session.abilitySyncState = {
+                            ...priorSync, status: 'waiting_bridge', commandId: '', syncId: '', appliedSeatCount: undefined,
+                        };
+                    }
+                }
+                if (wasInDraft && !isEarlyFormalServerPhase(session) && session.formalServer?.openedDuringAbilityDraft
+                    && session.formalServer.stage !== 'closed') {
+                    // A new instance must not accept the old instance's final heartbeat after reselection.
+                    session.matchId = uuidv4();
+                    void formalServerLifecycle.retireEarlyServer(session, () => {
+                        if (getSession() === session) {
+                            persistSessionNow?.();
+                            broadcastState();
+                        }
+                    }).catch(() => {});
+                }
                 resumeRestoredPregameFlow();
                 notifyMessage(`${admin.name} 已撤销「${result.entry.summary}」，当前阶段：${session.phase}。`);
                 broadcastState();
@@ -596,7 +665,11 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 try {
                     const result = enqueueCurrentAbilitySync(session);
                     persistSessionNow?.();
-                    if (!result.queued) { socket.emit(WsEvents.NOTIFICATION, { message: '桥接或异能插件协议尚未就绪，未下发同步命令。' }); broadcastState(); return; }
+                    if (!result.queued) {
+                        socket.emit(WsEvents.NOTIFICATION, { message: session.abilitySyncState?.errorMessage || '异能插件尚未就绪，未下发同步命令。' });
+                        broadcastState();
+                        return;
+                    }
                     notifyMessage(`异能职业配置已重新加入同步队列（${result.config.seats.length} 个席位）。`);
                     broadcastState();
                 } catch (err) {
@@ -679,10 +752,13 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 if (session.phase !== GamePhase.CaptainSelection) return;
                 const { team, playerId: newId } = data.payload || {};
                 const targetPlayer = findPlayerById(session, newId);
-                if ((team === 'A' || team === 'B') && targetPlayer && targetPlayer.role !== 'Admin') {
-                    session.captains[team as RosterTeam] = newId;
-                    broadcastState();
+                if (team !== 'A' && team !== 'B') return;
+                if (targetPlayer?.role !== 'Player' || session.captains[team === 'A' ? 'B' : 'A'] === newId) {
+                    socket.emit(WsEvents.NOTIFICATION, { message: '请选择未担任对方队长的参赛玩家。' });
+                    return;
                 }
+                session.captains[team as RosterTeam] = newId;
+                broadcastState();
             } else if (data.action === 'ADMIN_BAN_MAP') {
                 if (session.phase === GamePhase.MapBan && session.mapVote) {
                     const map = data.payload?.map;
@@ -865,7 +941,7 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             } else if (data.action === 'RESET_FORMAL_MATCH_COUNTERS') {
                 if (session.phase !== GamePhase.LiveGame) return;
                 if (session.matchOptions?.gameModeId === 'random') {
-                    socket.emit(WsEvents.NOTIFICATION, { message: '[草人杯] 随机乱斗按游戏正式回合自动统计，不能把当前回合改为第1回合。' });
+                    socket.emit(WsEvents.NOTIFICATION, { message: '[草台杯] 随机乱斗按游戏正式回合自动统计，不能把当前回合改为第1回合。' });
                     return;
                 }
                 const rawPluginRound = resetFormalMatchCounters();
@@ -895,27 +971,17 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 if (session.phase === GamePhase.Scoreboard) calculateScores(session);
                 broadcastState();
             } else if (data.action === 'UPDATE_TASK_TEMPLATE') {
-                const templateEditable = session.phase === GamePhase.Lobby ||
-                    (session.phase === GamePhase.PreGameSetup && !session.rolesReleased);
                 if (!templateEditable) {
                     socket.emit(WsEvents.NOTIFICATION, { message: '任务模板只能在大厅或身份发放前修改。' });
                     return;
                 }
-                if (data.payload?.taskTemplate) {
-                    session.taskTemplate = data.payload.taskTemplate;
-                    for (const player of getGamePlayers(session)) {
-                        if (player.gameRole !== 'Undercover') continue;
-                        assignTaskGridToPlayer(player, session.taskTemplate);
-                        player.isReady = false;
-                        player.undercoverTaskAckStage = 'none';
-                        player.taskActionLog = [];
-                        player.abandonCount = 0;
-                        player.replaceCount = 0;
-                        player.hintUsedCount = 0;
-                    }
-                    broadcastState();
-                    socket.emit(WsEvents.NOTIFICATION, { message: '任务模板已更新！' });
+                if (!isTaskTemplate(data.payload?.taskTemplate)) {
+                    socket.emit(WsEvents.NOTIFICATION, { message: '任务模板结构不完整，请检查格子、连线和替换任务。' });
+                    return;
                 }
+                replaceTaskTemplate(session, data.payload.taskTemplate);
+                broadcastState();
+                socket.emit(WsEvents.NOTIFICATION, { message: '任务模板已更新！' });
             } else if (data.action === 'SET_ROSTER_LIVE_SIDES') {
                 if (data.payload?.teamASide === 'CT' || data.payload?.teamASide === 'T') {
                     setRosterLiveSides(data.payload.teamASide);
@@ -934,14 +1000,13 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             if (!isCapA && !isCapB) return;
             if (isCapA && session.rollValues.A !== null) return;
             if (isCapB && session.rollValues.B !== null) return;
+            if (!Number.isInteger(data.value) || data.value < 1 || data.value > 100) return;
             if (isCapA) session.rollValues.A = data.value;
             if (isCapB) session.rollValues.B = data.value;
-            broadcastState();
             if (session.rollValues.A !== null && session.rollValues.B !== null) {
-                if (session.rollTimeout) clearTimeout(session.rollTimeout);
-                session.rollTimeout = setTimeout(() => {
-                    advancePhase(GamePhase.Roll, GamePhase.PlayerDraft);
-                }, 3000);
+                advancePhase(GamePhase.Roll, GamePhase.PlayerDraft);
+            } else {
+                broadcastState();
             }
         });
 
@@ -960,6 +1025,12 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             const isCapB = session.captains.B === data.playerId && currentTeam === 'B';
             if (!isCapA && !isCapB) return;
 
+            // Automatic picks can fall back to random; a manual click must never do that.
+            if (!getAvailableDraftPlayers().some(player => player.playerId === data.pickedId)) {
+                socket.emit(WsEvents.NOTIFICATION, { message: '该玩家已不可选，请重新选择。' });
+                socket.emit(WsEvents.GAME_STATE, sanitizeGameStateForViewer(session, data.playerId));
+                return;
+            }
             const picked = applyDraftPick(data.pickedId, 'manual');
             if (!picked) {
                 broadcastState();
@@ -1003,57 +1074,24 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             broadcastState();
         });
 
-        socket.on(WsEvents.ABILITY_BAN_UPDATE, (data: unknown) => {
-            if (!authorizeAbilityAction('ABILITY_BAN_UPDATE', data)) return;
-            const payload = data as { playerId: string; selectedAbilityIds: AbilityId[] };
-            const state = getSession().abilityBanState!;
-            const result = updateAbilityBanSelection(state, payload.playerId, payload.selectedAbilityIds);
-            if (!result.ok) {
-                emitAbilityRuleFailure(result);
-                return;
-            }
-            broadcastState();
-        });
-
-        socket.on(WsEvents.ABILITY_BAN_CONFIRM, (data: unknown) => {
-            if (!authorizeAbilityAction('ABILITY_BAN_CONFIRM', data)) return;
-            const payload = data as { playerId: string };
+        const abilityActions: AbilitySocketAction[] = [
+            'ABILITY_BAN_UPDATE', 'ABILITY_BAN_CONFIRM', 'ABILITY_PICK_UPDATE', 'ABILITY_PICK_CONFIRM',
+        ];
+        for (const action of abilityActions) socket.on(WsEvents[action], (data: unknown) => {
+            if (!currentTurn(data as { playerTurn?: unknown })) return;
             const session = getSession();
-            const state = session.abilityBanState!;
-            const result = confirmAbilityBan(state, payload.playerId);
+            const actor = findPlayerById(session, String(socket.data.playerId || ''));
+            const result = applyAbilityBpAction(session, actor, action, data);
             if (!result.ok) {
                 emitAbilityRuleFailure(result);
+                if (result.code === 'ABILITY_SELECTION_CHANGED')
+                    socket.emit(WsEvents.GAME_STATE, sanitizeGameStateForViewer(session, actor?.playerId));
                 return;
             }
             broadcastState();
-            finishAbilityBanIfOnlinePlayersReady();
-        });
-
-        socket.on(WsEvents.ABILITY_PICK_UPDATE, (data: unknown) => {
-            if (!authorizeAbilityAction('ABILITY_PICK_UPDATE', data)) return;
-            const payload = data as { playerId: string; abilityId: AbilityId };
-            const state = getSession().abilityDraftState!;
-            const result = updateAbilityChoice(state, payload.playerId, payload.abilityId);
-            if (!result.ok) {
-                emitAbilityRuleFailure(result);
-                return;
-            }
-            broadcastState();
-        });
-
-        socket.on(WsEvents.ABILITY_PICK_CONFIRM, (data: unknown) => {
-            if (!authorizeAbilityAction('ABILITY_PICK_CONFIRM', data)) return;
-            const payload = data as { playerId: string };
-            const state = getSession().abilityDraftState!;
-            const result = confirmAbilityChoice(state, payload.playerId);
-            if (!result.ok) {
-                emitAbilityRuleFailure(result);
-                return;
-            }
-            broadcastState();
-            if (shouldFinishAbilityDraftBatchEarly(state)) {
+            if (action === 'ABILITY_BAN_CONFIRM') finishAbilityBanIfOnlinePlayersReady();
+            if (action === 'ABILITY_PICK_CONFIRM' && session.abilityDraftState && shouldFinishAbilityDraftBatchEarly(session.abilityDraftState))
                 finishAbilityDraftBatch('manual');
-            }
         });
         socket.on('MATCH_RUNTIME_PLAYER_READY', (data: { playerId?: string } = {}) => {
             const playerId = data?.playerId;
@@ -1099,14 +1137,17 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                 socket.emit(WsEvents.NOTIFICATION, { message: '卧底需要先确认任务表，再完成准备。' });
                 return;
             }
+            if (player.isReady) return;
             player.isReady = true;
             broadcastState();
             if (getGamePlayers(session).every(p => p.isReady)) {
-                notifyMessage('所有参赛玩家已准备，等待管理员分配并发放身份。');
+                notifyMessage(isUndercoverModeEnabled() && !session.rolesReleased
+                    ? '所有参赛玩家已准备，等待管理员分配并发放身份。'
+                    : '所有参赛玩家已准备，管理员可以进入正式比赛。');
             }
         });
 
-        socket.on(WsEvents.UNDERCOVER_TASK_ACK, (data: { playerId: string }) => {
+        socket.on(WsEvents.UNDERCOVER_TASK_ACK, (data: { playerId: string; expectedStage?: string; playerTurn?: unknown }) => {
             const session = getSession();
             if (!isAuthenticatedActor(data.playerId)) return;
             if (session.phase !== GamePhase.PreGameSetup || !session.rolesReleased || !isUndercoverModeEnabled()) return;
@@ -1114,7 +1155,11 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             if (!player || player.role === 'Admin' || player.role === 'Spectator' || player.gameRole !== 'Undercover') return;
             if (socket.data.playerId !== player.playerId) return;
 
-            if (!player.taskGrid) return;
+            if (!player.taskGrid || !currentTurn(data)) return;
+            if (data.expectedStage !== undefined && data.expectedStage !== (player.undercoverTaskAckStage ?? 'none')) {
+                sendPrivateData(socket.id, player.playerId);
+                return;
+            }
             if (player.undercoverTaskAckStage === 'read') return;
             if (player.undercoverTaskAckStage === 'received') {
                 player.undercoverTaskAckStage = 'read';
@@ -1135,7 +1180,9 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             if (!isAuthenticatedActor(data.playerId)) return;
             const player = findPlayerById(session, data.playerId);
             if (!player || !player.taskGrid) return;
-            const cell = player.taskGrid[data.cellId];
+            if (!isUndercoverModeEnabled() || !session.rolesReleased || session.phase !== GamePhase.LiveGame
+                || player.gameRole !== 'Undercover') return;
+            let cell = player.taskGrid[data.cellId];
             if (!cell) return;
             const before = snapshotTaskCellForLog(cell);
             const round = Math.max(0, Number(session.liveGameData?.currentRound || 0));
@@ -1172,21 +1219,26 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
                     if (cell.status === 'Complete' || cell.status === 'Abandoned') return;
                     player.replaceCount = player.replaceCount || 0;
                     if (player.replaceCount >= 1) return;
-                    const repTask = session.taskTemplate?.replacementTask as any;
+                    const repTask = session.taskTemplate?.replacementTask;
                     if (!repTask || cell.level > repTask.level) {
                         socket.emit(WsEvents.NOTIFICATION, { message: '目标任务等级过高，无法替换' });
                         return;
                     }
-                    cell.status = 'Incomplete';
-                    cell.isReplaced = true;
-                    cell.description = repTask.description;
-                    cell.hint = String(repTask.hint || '');
-                    cell.isHintUsed = false;
-                    cell.level = repTask.level;
-                    cell.levelLabel = repTask.level.toString();
-                    if (!cell.borderHistory) cell.borderHistory = [];
-                    cell.borderHistory = cell.borderHistory.filter(color => color !== 'blue');
-                    if (!cell.borderHistory.includes('purple')) cell.borderHistory.push('purple');
+                    cell = {
+                        cellId: data.cellId,
+                        description: repTask.description,
+                        hint: String(repTask.hint || ''),
+                        level: repTask.level,
+                        levelLabel: String(repTask.level),
+                        type: 'custom',
+                        status: 'Incomplete',
+                        nType: 'none',
+                        nValue: 0,
+                        isHintUsed: false,
+                        isReplaced: true,
+                        borderHistory: ['purple'],
+                    };
+                    player.taskGrid[data.cellId] = cell;
                     player.replaceCount++;
                     break;
                 }
@@ -1252,23 +1304,41 @@ export function registerSocketHandlers(io: SocketIOServer, deps: {
             }
         });
 
-        socket.on('PLAYER_QUIT', async (data: { playerId: string }) => {
+        socket.on('PLAYER_QUIT', async (data: { playerId: string; playerTurn?: unknown }) => {
             const session = getSession();
-            if (!isAuthenticatedActor(data.playerId)) return;
+            if (!isAuthenticatedActor(data.playerId) || !currentTurn(data)) return;
             const player = findPlayerById(session, data.playerId);
             if (!player) return;
             if (session.phase !== GamePhase.Lobby) {
                 socket.emit(WsEvents.NOTIFICATION, { message: '只有在大厅阶段才能退出' });
                 return;
             }
-            if (player.membershipId) await lobbyIdentityService.leaveMembership(player.membershipId);
-            delete session.players[player.playerId];
-            session.playerOrder = session.playerOrder.filter(id => id !== player.playerId);
-            socket.leave(player.playerId);
-            socket.data.playerId = null;
+            const membershipId = player.membershipId;
+            const canLeave = () => getSession() === session && session.phase === GamePhase.Lobby
+                && session.players[player.playerId] === player && player.membershipId === membershipId;
+            if (membershipId) {
+                try {
+                    const left = await lobbyIdentityService.leaveMembership(membershipId, canLeave);
+                    if (!left || !canLeave()) {
+                        socket.emit(WsEvents.NOTIFICATION, { message: '比赛或席位已变化，请刷新房间状态。' });
+                        return;
+                    }
+                } catch {
+                    socket.emit(WsEvents.NOTIFICATION, { message: '暂时无法退出，席位已保留，请重试。' });
+                    return;
+                }
+            }
+            removeMatchSeat(session, player);
+            for (const peer of io.sockets.sockets.values()) {
+                if (peer.data.playerId !== player.playerId) continue;
+                peer.leave(player.playerId);
+                peer.data.playerId = null;
+                peer.data.desktopHost = false;
+                peer.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '你已退出游戏' });
+                peer.emit('PLAYER_CENTER_MATCH_ENDED', { message: '你已退出本场比赛。' });
+            }
             broadcastState();
-            socket.emit(WsEvents.LOGIN_RESPONSE, { success: false, message: '你已退出游戏' });
-            socket.emit('PLAYER_CENTER_MATCH_ENDED', { message: '你已退出本场比赛。' });
+            persistSessionNow?.();
         });
 
         socket.on('disconnect', () => {

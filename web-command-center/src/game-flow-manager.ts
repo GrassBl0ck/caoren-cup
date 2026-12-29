@@ -62,15 +62,19 @@ import { getGameModeRoundRules, getRoundOutcome } from './game-mode-rounds';
 import { projectEntertainment } from './entertainment-settings';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
+import { availableAbilityRoleIds, configuredAbilityRolePool, lockedAbilityRoleIds } from './ability-role-pool';
+import { connectedAbilityGameSeats } from './ability-game-bp';
 import { enqueueAbilityRuntimeStart, enqueueAbilityRuntimeStop } from './ability-runtime-orchestrator';
 import { scheduleSessionSnapshotSave } from './session-persistence';
+import { formalServerLifecycle, isAbilityFormalRoom, isEarlyFormalServerPhase } from './formal-server-lifecycle';
 import {
     clearFlowUndoHistory,
     commitFlowUndoCheckpoint,
+    type FlowUndoEntry,
     prepareFlowUndoCheckpoint,
 } from './flow-undo-manager';
 import {
-    calculateSafeBanLimit,
+    assessAbilityBanCapacity,
     createAbilityBanState,
     createAbilityDraftState,
     finishCurrentAbilityBatch,
@@ -393,7 +397,7 @@ const startSideVoteFunc = (team: RosterTeam = getSession().sidePickTeam || 'A') 
     setSideVoteTimer(timer);
 };
 
-const finishSideVote = (reason: 'timeout' | 'admin' | 'manual' = 'timeout') => {
+const finishSideVote = (reason: 'timeout' | 'admin' | 'manual' = 'timeout', actor?: Player) => {
     const session = getSession();
     if (session.phase !== GamePhase.SidePick || !session.sideVote) return;
     if (!allowAbilityBanConfigGate(validateAbilityBanConfigForSidePickStart())) return;
@@ -414,9 +418,8 @@ const finishSideVote = (reason: 'timeout' | 'admin' | 'manual' = 'timeout') => {
     session.timerEndAt = null;
     session.timerPhase = null;
     setRosterLiveSides(teamASide);
-    notifyMessage?.(`选边投票结束，${session.sidePickTeam || 'A'} 队选择 ${selectedSide}`);
-    broadcast?.();
-    advancePhase(GamePhase.SidePick, GamePhase.PreGameSetup);
+    notifyMessage?.(`选边投票结束，${pickedTeam} 队选择 ${selectedSide}`);
+    if (!advancePhase(GamePhase.SidePick, GamePhase.PreGameSetup, actor?.name, actor?.playerId)) broadcast?.();
 };
 
 const resumeRestoredPregameFlow = () => {
@@ -428,6 +431,7 @@ const resumeRestoredPregameFlow = () => {
     session.timerPhase = null;
 
     if (session.phase === GamePhase.AbilityBan) {
+        if (session.abilityBanState?.resolvedAbilityIds) return;
         const timeoutAt = session.abilityBanState?.timeoutAt;
         if (typeof timeoutAt === 'number' && Number.isFinite(timeoutAt)) {
             session.timerEndAt = timeoutAt;
@@ -437,7 +441,9 @@ const resumeRestoredPregameFlow = () => {
     }
 
     if (session.phase === GamePhase.AbilityDraft) {
-        const timeoutAt = session.abilityDraftState?.timeoutAt;
+        const draft = session.abilityDraftState;
+        if (draft && draft.currentBatchIndex >= draft.batches.length) return;
+        const timeoutAt = draft?.timeoutAt;
         if (!session.abilityDraftState?.failure && typeof timeoutAt === 'number' && Number.isFinite(timeoutAt)) {
             session.timerEndAt = timeoutAt;
             session.timerPhase = GamePhase.AbilityDraft;
@@ -498,29 +504,39 @@ const getOrderedAbilityPlayers = (team: RosterTeam): string[] => {
     return ordered;
 };
 
-const getLobbyAbilityBanSafeLimit = (): number => {
-    const totalPlayers = getGamePlayers(getSession()).length;
-    return calculateSafeBanLimit({
+const getLobbyAbilityCapacity = () => {
+    const session = getSession();
+    const totalPlayers = getGamePlayers(session).length;
+    return assessAbilityBanCapacity({
         teamSizeA: Math.ceil(totalPlayers / 2),
         teamSizeB: Math.floor(totalPlayers / 2),
+        availableAbilityIds: availableAbilityRoleIds(session),
     });
 };
 
-const getActualAbilityBanSafeLimit = (): number => calculateSafeBanLimit({
+const getLobbyAbilityBanSafeLimit = (): number => getLobbyAbilityCapacity().safeLimit;
+
+const getActualAbilityCapacity = () => assessAbilityBanCapacity({
     teamSizeA: getOrderedAbilityPlayers('A').length,
     teamSizeB: getOrderedAbilityPlayers('B').length,
+    availableAbilityIds: availableAbilityRoleIds(getSession()),
 });
 
 interface AbilityBanConfigValidation {
     allowed: boolean;
     safeLimit: number;
+    reason?: string;
 }
 
-const validateAbilityBanConfigForSafeLimit = (safeLimit: number): AbilityBanConfigValidation => {
+const validateAbilityBanConfig = ({ safeLimit, canFill }: ReturnType<typeof assessAbilityBanCapacity>): AbilityBanConfigValidation => {
     const session = getSession();
     if (session.matchOptions?.matchMode === 'duel' || session.matchOptions?.abilityModeEnabled !== true) {
         return { allowed: true, safeLimit };
     }
+    if (!lockedAbilityRoleIds(session) && configuredAbilityRolePool.error)
+        return { allowed: false, safeLimit, reason: configuredAbilityRolePool.error };
+    if (!canFill || availableAbilityRoleIds(session).length === 0)
+        return { allowed: false, safeLimit, reason: '当前可用职业不足，即使不 Ban 也无法为每个席位分配职业。' };
     const banCount = session.matchOptions.abilityBanCountPerTeam;
     return {
         allowed: Number.isSafeInteger(banCount) && Number(banCount) >= 0 && Number(banCount) <= safeLimit,
@@ -529,16 +545,16 @@ const validateAbilityBanConfigForSafeLimit = (safeLimit: number): AbilityBanConf
 };
 
 const validateAbilityBanConfigForLobbyStart = (): AbilityBanConfigValidation => (
-    validateAbilityBanConfigForSafeLimit(getLobbyAbilityBanSafeLimit())
+    validateAbilityBanConfig(getLobbyAbilityCapacity())
 );
 
 const validateAbilityBanConfigForSidePickStart = (): AbilityBanConfigValidation => (
-    validateAbilityBanConfigForSafeLimit(getActualAbilityBanSafeLimit())
+    validateAbilityBanConfig(getActualAbilityCapacity())
 );
 
 const allowAbilityBanConfigGate = (validation: AbilityBanConfigValidation): boolean => {
     if (validation.allowed) return true;
-    notifyMessage?.(`异能 BP 无法开始：当前最多可 Ban ${validation.safeLimit} 个。请管理员返回大厅修改异能设置。`);
+    notifyMessage?.(`异能 BP 无法开始：${validation.reason || `当前最多可 Ban ${validation.safeLimit} 个。请管理员返回大厅修改异能设置。`}`);
     broadcast?.();
     return false;
 };
@@ -586,6 +602,7 @@ const startAbilityBan = () => {
         ABILITY_BAN_DEFAULT_SECONDS,
     );
     session.abilityBanState = createAbilityBanState({
+        availableAbilityIds: availableAbilityRoleIds(session),
         orderedA: getOrderedAbilityPlayers('A'),
         orderedB: getOrderedAbilityPlayers('B'),
         banCountPerTeam: Math.max(0, Math.floor(Number(session.matchOptions?.abilityBanCountPerTeam) || 0)),
@@ -607,10 +624,11 @@ const startAbilityDraft = () => {
         ABILITY_DRAFT_BATCH_DEFAULT_SECONDS,
     );
     const bannedAbilityIds = session.abilityBanState
-        ? resolveAbilityBans(session.abilityBanState, Math.random).bannedAbilityIds
+        ? session.abilityBanState.resolvedAbilityIds ?? resolveAbilityBans(session.abilityBanState, Math.random).bannedAbilityIds
         : [];
     const firstTeam: RosterTeam = session.sidePickTeam === 'A' ? 'B' : 'A';
     session.abilityDraftState = createAbilityDraftState({
+        availableAbilityIds: availableAbilityRoleIds(session),
         firstTeam,
         orderedA: getOrderedAbilityPlayers('A'),
         orderedB: getOrderedAbilityPlayers('B'),
@@ -625,8 +643,9 @@ const startAbilityDraft = () => {
 
 const finishAbilityBan = (_reason: 'timeout' | 'confirmed' | 'admin' = 'timeout'): boolean => {
     const session = getSession();
-    if (session.phase !== GamePhase.AbilityBan || !session.abilityBanState) return false;
+    if (session.phase !== GamePhase.AbilityBan || !session.abilityBanState || session.abilityBanState.resolvedAbilityIds) return false;
     clearAbilityBanTimer();
+    session.abilityBanState.resolvedAbilityIds = resolveAbilityBans(session.abilityBanState, Math.random).bannedAbilityIds;
     session.timerEndAt = null;
     session.timerPhase = null;
     advancePhase(GamePhase.AbilityBan, GamePhase.AbilityDraft);
@@ -637,8 +656,12 @@ const finishAbilityBanIfReady = (): boolean => {
     const session = getSession();
     const state = session.abilityBanState;
     if (session.phase !== GamePhase.AbilityBan || !state) return false;
+    const inGame = connectedAbilityGameSeats(session);
     const onlinePlayerIds = [...state.orderedPlayers.A, ...state.orderedPlayers.B]
-        .filter((playerId) => session.players[playerId]?.isOnline !== false);
+        .filter(playerId => {
+            const player = session.players[playerId];
+            return player && (player.isOnline !== false || inGame.has(player.steamId ?? ''));
+        });
     if (!onlinePlayerIds.every((playerId) => state.confirmedPlayerIds.includes(playerId))) return false;
     return finishAbilityBan('confirmed');
 };
@@ -646,7 +669,7 @@ const finishAbilityBanIfReady = (): boolean => {
 const finishAbilityDraftBatch = (_reason: 'timeout' | 'manual' | 'admin' = 'timeout'): boolean => {
     const session = getSession();
     const state = session.abilityDraftState;
-    if (session.phase !== GamePhase.AbilityDraft || !state) return false;
+    if (session.phase !== GamePhase.AbilityDraft || !state || state.currentBatchIndex >= state.batches.length) return false;
     clearAbilityDraftTimer();
     const result = finishCurrentAbilityBatch(state, Math.random);
     if (!result.ok) {
@@ -666,15 +689,6 @@ const finishAbilityDraftBatch = (_reason: 'timeout' | 'manual' | 'admin' = 'time
         session.timerEndAt = null;
         session.timerPhase = null;
         advancePhase(GamePhase.AbilityDraft, GamePhase.PreGameSetup);
-        if (getSession().phase === GamePhase.PreGameSetup && session.matchOptions.abilityModeEnabled === true) {
-            try {
-                enqueueCurrentAbilitySync(session);
-                scheduleSessionSnapshotSave();
-                notifyMessage?.('异能职业配置已加入可靠同步队列，等待桥接和娱乐插件最终确认。');
-            } catch (err) {
-                notifyMessage?.(err instanceof Error ? err.message : '异能职业配置同步准备失败。');
-            }
-        }
         return getSession().phase === GamePhase.PreGameSetup;
     }
 
@@ -1216,6 +1230,11 @@ const advancePhase = (
     if (from === GamePhase.SidePick
         && session.matchOptions?.matchMode !== 'duel'
         && session.matchOptions?.abilityModeEnabled === true) {
+        if (isAbilityFormalRoom(session)
+            && (!session.selectedMap || !session.selectedSide)) {
+            notifyMessage?.('请先确定地图和阵营，再进入异能禁选。');
+            return false;
+        }
         if (!allowAbilityBanConfigGate(validateAbilityBanConfigForSidePickStart())) return false;
     }
     if (from === GamePhase.AbilityDraft && nextTo === GamePhase.PreGameSetup) {
@@ -1239,23 +1258,19 @@ const advancePhase = (
     }
 
     if (from === GamePhase.Roll) {
+        if (session.rollTimeout) return true;
         if (session.rollValues.A === null) session.rollValues.A = Math.floor(Math.random() * 100) + 1;
         if (session.rollValues.B === null) session.rollValues.B = Math.floor(Math.random() * 100) + 1;
         broadcast?.();
-        // 单人测试或未完成队长分配时没有完整的 A/B 掷骰流程，管理员推进应立即继续。
-        if (!session.captains.A || !session.captains.B) {
+        const enterDraft = () => {
+            if (getSession() !== session || session.phase !== GamePhase.Roll) return;
+            session.rollTimeout = undefined;
             session.phase = GamePhase.PlayerDraft;
-            performPhaseTransition(GamePhase.PlayerDraft);
-            if (checkpoint) commitFlowUndoCheckpoint(checkpoint);
-            return true;
-        }
-        if (session.rollTimeout) clearTimeout(session.rollTimeout);
-        session.rollTimeout = setTimeout(() => {
-            if (session.phase !== GamePhase.Roll) return;
-            session.phase = GamePhase.PlayerDraft;
-            performPhaseTransition(GamePhase.PlayerDraft);
-            if (checkpoint) commitFlowUndoCheckpoint(checkpoint);
-        }, 3000);
+            performPhaseTransition(GamePhase.PlayerDraft, checkpoint);
+        };
+        // Only two captains need the result display window.
+        if (session.captains.A && session.captains.B) session.rollTimeout = setTimeout(enterDraft, 3000);
+        else enterDraft();
         return true;
     }
 
@@ -1318,8 +1333,15 @@ const advancePhase = (
         enqueueAbilityRuntimeStop(session, 'phase_exit');
     }
     session.phase = nextTo;
-    performPhaseTransition(nextTo);
-    if (checkpoint) commitFlowUndoCheckpoint(checkpoint);
+    performPhaseTransition(nextTo, checkpoint);
+    if (from === GamePhase.SidePick && isEarlyFormalServerPhase(session)) {
+        formalServerLifecycle.openAutomatically(session, () => {
+            if (getSession() === session) {
+                broadcast?.();
+                scheduleSessionSnapshotSave();
+            }
+        });
+    }
     return true;
 };
 
@@ -1430,7 +1452,7 @@ export const synchronizeGameModeRuntime = (runtime: GameModeRuntimeState | undef
     if (runtime.lifecycle === 'Live' && runtime.modeId !== 'infection') markGameModeLiveFromRuntime(runtime.modeId);
 };
 
-const performPhaseTransition = (to: GamePhase) => {
+const performPhaseTransition = (to: GamePhase, checkpoint?: FlowUndoEntry) => {
     const session = getSession();
     switch (to) {
         case GamePhase.CaptainSelection:
@@ -1606,6 +1628,20 @@ const performPhaseTransition = (to: GamePhase) => {
     session.timerEndAt = timerEnd;
     session.timerPhase = timerPhase;
 
+    if (to === GamePhase.PreGameSetup && session.matchOptions.abilityModeEnabled
+        && session.abilityDraftState && session.abilityDraftState.currentBatchIndex >= session.abilityDraftState.batches.length) {
+        try {
+            const sync = enqueueCurrentAbilitySync(session);
+            scheduleSessionSnapshotSave();
+            notifyMessage?.(sync.queued ? '异能职业配置已加入可靠同步队列，等待桥接和娱乐插件最终确认。'
+                : session.abilitySyncState?.errorMessage || '等待本场游戏服确认职业名单。');
+        } catch (err) {
+            notifyMessage?.(err instanceof Error ? err.message : '异能职业配置同步准备失败。');
+        }
+    }
+
+    // Publish the new phase and its undo token together, including timer-driven transitions.
+    if (checkpoint) commitFlowUndoCheckpoint(checkpoint);
     broadcast?.();
 };
 

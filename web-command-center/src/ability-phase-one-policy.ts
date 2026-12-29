@@ -1,4 +1,5 @@
 import { AbilityPhaseOnePublicPolicy, GamePhase, GameSession, Player } from './types';
+import { abilityRolePoolSyncIssue } from './ability-role-pool';
 
 export const ABILITY_PHASE_ONE_START_BLOCK_MESSAGE = '异能职业配置尚未收到当前比赛的娱乐插件最终确认，当前不能正式开赛。请重试同步，或明确关闭本局异能模式后按普通比赛继续。';
 export const ABILITY_ROSTER_LOCK_MESSAGE = '异能 BP 已锁定本局参赛阵容，当前不能踢出、禁用或移除参赛者。请先终止本局，或返回大厅后再调整阵容。';
@@ -30,6 +31,7 @@ export const isAbilityPhaseOneFormalStartBlocked = (session: GameSession): boole
 export const isCurrentAbilitySyncConfirmed = (session: GameSession): boolean => {
     const state = session.abilitySyncState;
     return session.bridgeProtocolCapabilities?.abilitySync === 1
+        && !abilityRolePoolSyncIssue(session)
         && session.phase === GamePhase.PreGameSetup
         && session.matchOptions?.abilityModeEnabled === true
         && session.matchOptions?.matchMode !== 'duel'
@@ -37,6 +39,7 @@ export const isCurrentAbilitySyncConfirmed = (session: GameSession): boolean => 
         && state?.status === 'confirmed'
         && state.matchId === session.matchId
         && state.revision > 0
+        && (session.matchRuntime?.matchId !== session.matchId || session.matchRuntime.revision === state.revision)
         && (!session.abilitySyncRevision || state.revision === session.abilitySyncRevision)
         && state.catalogVersion.length > 0
         && state.contentDigest.length > 0
@@ -63,6 +66,6 @@ export const isProtectedAbilityRosterPlayer = (session: GameSession, player: Pla
 export const getAbilityPhaseOnePublicPolicy = (session: GameSession): AbilityPhaseOnePublicPolicy => ({
     formalMatchStartBlocked: isAbilityPhaseOneFormalStartBlocked(session),
     rosterMutationBlocked: isAbilityRosterMutationBlocked(session),
-    formalMatchStartMessage: ABILITY_PHASE_ONE_START_BLOCK_MESSAGE,
+    formalMatchStartMessage: abilityRolePoolSyncIssue(session) || ABILITY_PHASE_ONE_START_BLOCK_MESSAGE,
     rosterMutationMessage: ABILITY_ROSTER_LOCK_MESSAGE,
 });

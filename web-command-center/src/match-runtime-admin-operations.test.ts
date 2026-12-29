@@ -132,3 +132,19 @@ test('enabling the formal flow invalidates stale runtime identity', () => {
     assert.equal(current.matchRuntimeLastEventSequence, undefined);
     assert.equal(current.matchRuntimeRevision, 5);
 });
+
+test('abandoned confirmations expire without retaining their payloads across subsequent matches', () => {
+    let now = 1_000;
+    const confirmations = new MatchRuntimeConfirmationStore(() => now);
+    for (let i = 0; i < 100; i++)
+        confirmations.issue('host', 'MATCH_RUNTIME_RESTORE', { matchId: 'old', round: i + 1 });
+    now += 45_000;
+    const pending = confirmations.issue('host', 'MATCH_RUNTIME_ABORT', { matchId: 'live' });
+    now += 20_000;
+    const fresh = confirmations.issue('host', 'MATCH_RUNTIME_RESTORE', { matchId: 'live', round: 1 });
+    assert.equal(confirmations['entries'].size, 2);
+    assert.ok(confirmations.consume(pending, 'host', 'MATCH_RUNTIME_ABORT', { matchId: 'live' }));
+    now += 61_000;
+    assert.equal(confirmations.consume(fresh, 'host', 'MATCH_RUNTIME_RESTORE', { matchId: 'live', round: 1 }), false);
+    assert.equal(confirmations['entries'].size, 0);
+});

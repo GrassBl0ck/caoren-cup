@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_chain
+main: cn.caotaicup.chain.ChainPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  chain:
+    description: 草台杯连锁爆破
+    usage: /chain

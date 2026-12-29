@@ -885,7 +885,7 @@
     ],
     "Parameters": [
       "目标：t=T方、ct=CT方、all=双方、0=关闭该模块。",
-      "间隔秒数须 >0；变动血量为整数，正数回血、负数扣血。",
+      "间隔秒数须 >0，实际最短 0.1 秒；变动血量为整数，正数回血、负数扣血。",
       "血量上下限统一用 /hpcap；间隔和血量支持 -。"
     ],
     "Examples": [
@@ -948,7 +948,7 @@
           "Parameter": 1
         },
         {
-          "Text": "须 >0；"
+          "Text": "须 >0，实际最短 0.1 秒；"
         },
         {
           "Text": "变动血量",
@@ -1560,7 +1560,7 @@
     ],
     "Parameters": [
       "目标：t=T 方，ct=CT 方，all=双方；/dj 0 关闭。无效阵营不会改动设置。",
-      "次数是总跳跃段数，包含地面跳跃；2=共 2 段，最多 1 次额外空中跳跃。走下边缘也计为第 1 段。",
+      "次数是总跳跃段数，至少为 2，包含地面跳跃；2=共 2 段，最多 1 次额外空中跳跃。走下边缘也计为第 1 段。",
       "向上速度默认 300，是上推速度，不是百分比。",
       "true允许在上升时再次跳跃；false须下降后跳跃，省略为 false。",
       "该命令不支持 - 保持参数。"
@@ -1637,7 +1637,7 @@
           "Parameter": 1
         },
         {
-          "Text": "是总跳跃段数，包含地面跳跃；2=共 2 段，最多 1 次额外空中跳跃。走下边缘也计为第 1 段。"
+          "Text": "是总跳跃段数，至少为 2，包含地面跳跃；2=共 2 段，最多 1 次额外空中跳跃。走下边缘也计为第 1 段。"
         }
       ],
       [
@@ -2972,7 +2972,7 @@
     ],
     "Parameters": [
       "t/ct/all选择修改队伍；50 直接设为 50、+10 加 10、-5 扣 5，最低为 0。",
-      "swap交换双方技能点并清理本回合使用状态。",
+      "swap只交换双方技能点余额，保留各队本回合的消耗记录。",
       "0/off/false禁用并清空点数；on/true启用。",
       "/sp buy 本人付费为全队买 1 点，立即可用。每人每回合限购 2 点，基础价 $1200，己方每多 1 人加 $200。"
     ],
@@ -2980,7 +2980,7 @@
       "/sp ct +10"
     ],
     "Notes": [
-      "只在非对称竞技中使用。进入时默认开启，退出后点数清空。"
+      "只在非对称竞技中使用。进入时默认开启，退出后点数清空。聊天输入 /sp 1 花 1 点；管理员在控制台输入 css_sp 1 开启系统。"
     ],
     "Sources": [
       "game-plugin/PluginSplit/CaorenCupGamemode_Unbalanced/SkillPoints.cs"
@@ -3063,7 +3063,7 @@
           "Parameter": 0
         },
         {
-          "Text": "交换双方技能点并清理本回合使用状态。"
+          "Text": "只交换双方技能点余额，保留各队本回合的消耗记录。"
         }
       ],
       [
@@ -3528,7 +3528,7 @@
       "vampire：比例 0 关闭、0.1 将伤害的 10% 转为回血。",
       "selfdamage：比例为攻击落空时对攻击者的最大伤害比例，0 关闭。",
       "he-damage：倍率只改变高爆手雷伤害；也可写 hedamage。",
-      "reset 恢复变量；damage、drain 子命令已停用。"
+      "reset 恢复本模块变量；hit-scale 的目标填 0 也会重置整个模块。damage、drain 子命令已停用。"
     ],
     "Examples": [
       "/combat he-damage 2"
@@ -3706,14 +3706,14 @@
           "Parameter": 1
         },
         {
-          "Text": "只允许爆头伤害；"
+          "Text": " 只允许爆头伤害；"
         },
         {
           "Text": "0",
           "Parameter": 1
         },
         {
-          "Text": "关闭限制。"
+          "Text": " 关闭限制。也可用 true/false。"
         }
       ],
       [
@@ -3766,7 +3766,7 @@
       ],
       [
         {
-          "Text": "reset 恢复变量；damage、drain 子命令已停用。"
+          "Text": "reset 恢复本模块变量；hit-scale 的目标填 0 也会重置整个模块。damage、drain 子命令已停用。"
         }
       ]
     ],
@@ -3835,7 +3835,7 @@
       "buy：秒数是购买时限；开关 1 任何地点可买、0 仅购买区。",
       "allow：heavy、pistols、rifles、smgs的 -1=默认，0=禁止、1=允许、2仅T、3仅CT；zeus是每回合次数，0 禁止、-1 不限。",
       "healthshot：目标 t/ct/all/0；效果 heal 快速回血、regen 强化回血、immune 短暂无伤、resist 减伤。按实际使用者生效。独立入口：/health_shot（/hs） t/ct/all/指定玩家 heal/reg/imm/res。",
-      "reset 恢复本模块变量，兼容 0/off/disable；不使用 - 保持参数。"
+      "reset 恢复本模块变量，兼容 0/off/disable；目标填 0 也会重置整个模块。不使用 - 保持参数。"
     ],
     "Examples": [
       "/loadout weapon ct primary weapon_m4a1",
@@ -4212,7 +4212,7 @@
       ],
       [
         {
-          "Text": "reset 恢复本模块变量，兼容 0/off/disable；不使用 - 保持参数。"
+          "Text": "reset 恢复本模块变量，兼容 0/off/disable；目标填 0 也会重置整个模块。不使用 - 保持参数。"
         }
       ]
     ],
@@ -4358,8 +4358,8 @@
     "Parameters": [
       "list 列出活动预设；all 查看原库，scoped 查看可按对象开启的玩法；0 关闭指定玩法。",
       "名称必须来自当前预设库；archived 只展示不执行，迁移到 Feature 的预设提示替代指令。",
-      "reset 重置变量并执行 reset-base；reload 从文件重载预设库。",
-      "应用／重置按预设权限判断，playable 默认 changemap，restricted 默认 root；reload 固定 root。"
+      "reset 重置变量、清除有权修改的定向玩法并执行 reset-base；reload 重载预设库，成功后清空定向规则。",
+      "应用按预设权限判断，playable 默认 changemap，restricted 默认 root。按对象设置已迁移项还需 root；reset 需默认 playable 权限，reload 需 root。"
     ],
     "Examples": [
       "/preset list all"
@@ -4477,12 +4477,12 @@
       ],
       [
         {
-          "Text": "reset 重置变量并执行 reset-base；reload 从文件重载预设库。"
+          "Text": "reset 重置变量、清除有权修改的定向玩法并执行 reset-base；reload 重载预设库，成功后清空定向规则。"
         }
       ],
       [
         {
-          "Text": "应用／重置按预设权限判断，playable 默认 changemap，restricted 默认 root；reload 固定 root。"
+          "Text": "应用按预设权限判断，playable 默认 changemap，restricted 默认 root。按对象设置已迁移项还需 root；reset 需默认 playable 权限，reload 需 root。"
         }
       ]
     ],
@@ -4604,7 +4604,7 @@
       "/info_cast <模块名>"
     ],
     "Parameters": [
-      "模块名取自已加载草人杯模块，向所有玩家广播该模块的玩法说明。"
+      "模块名取自已加载草台杯模块，向所有玩家广播该模块的玩法说明。"
     ],
     "Examples": [],
     "Notes": [],
@@ -4632,7 +4632,7 @@
           "Parameter": 0
         },
         {
-          "Text": "取自已加载草人杯模块，向所有玩家广播该模块的玩法说明。"
+          "Text": "取自已加载草台杯模块，向所有玩家广播该模块的玩法说明。"
         }
       ]
     ],
@@ -4640,10 +4640,10 @@
   },
   {
     "Name": "/reset_plu",
-    "Console": "reset_plu",
+    "Console": "css_reset_plu",
     "Module": "全局管理",
     "Summary": "恢复娱乐模块与托管变量",
-    "Permission": "聊天入口需@css/root；当前css_reset_plu控制台入口未做相同校验",
+    "Permission": "玩家需@css/root；服务器控制台用 css_reset_plu",
     "Usage": [
       "/reset_plu"
     ],
@@ -4840,7 +4840,9 @@
     "Examples": [
       "/hp_set all 1"
     ],
-    "Notes": [],
+    "Notes": [
+      "玩家用 /cchp 或 .hp 查询本回合伤害，结果只发给本人。"
+    ],
     "Sources": [
       "game-plugin/PluginSplit/CaorenCupQOL_SimpleHP/SimpleHpFeature.cs"
     ],
@@ -5174,7 +5176,7 @@
     ],
     "Notes": [],
     "Sources": [
-      "web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs"
+      "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs"
     ],
     "ColoredUsage": [
       [
@@ -5264,19 +5266,19 @@
     "Name": "/lobbyreminder",
     "Console": "css_lobbyreminder",
     "Module": "网页桥接",
-    "Summary": "大厅验证提醒开关",
+    "Summary": "大厅验证提醒模式",
     "Permission": "@css/root",
     "Usage": [
-      "/lobbyreminder <on|off|1|0>"
+      "/lobbyreminder [0|1|2|on|off]"
     ],
     "Parameters": [
-      "on/1开启；off/0关闭；无参数查询状态。",
+      "0/off 关闭，1/on 软提醒，2 绑定后才可加入队伍；无参数查询状态。",
       "必须由游戏内真人管理员执行，服务器控制台不支持此入口。"
     ],
     "Examples": [],
     "Notes": [],
     "Sources": [
-      "web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs"
+      "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs"
     ],
     "ColoredUsage": [
       [
@@ -5287,7 +5289,7 @@
           "Text": " "
         },
         {
-          "Text": "<on|off|1|0>",
+          "Text": "[0|1|2|on|off]",
           "Parameter": 0
         }
       ]
@@ -5295,7 +5297,7 @@
     "ColoredParameters": [
       [
         {
-          "Text": "on/1开启；off/0关闭；无参数查询状态。"
+          "Text": "0/off 关闭，1/on 软提醒，2 绑定后才可加入队伍；无参数查询状态。"
         }
       ],
       [
@@ -5307,13 +5309,13 @@
     "WorkedExamples": []
   },
   {
-    "Name": "/crcmenu_admin",
-    "Console": "css_crcmenu_admin",
+    "Name": "/ccmenu_admin",
+    "Console": "css_ccmenu_admin",
     "Module": "菜单",
     "Summary": "管理员菜单入口；简写 /ca",
     "Permission": "@css/root",
     "Usage": [
-      "/crcmenu_admin"
+      "/ccmenu_admin"
     ],
     "Parameters": [
       "无参数；打开管理员菜单，已打开时再次调用关闭。"
@@ -5326,7 +5328,7 @@
     "ColoredUsage": [
       [
         {
-          "Text": "/crcmenu_admin"
+          "Text": "/ccmenu_admin"
         }
       ]
     ],
@@ -5340,14 +5342,14 @@
     "WorkedExamples": []
   },
   {
-    "Name": "/crcvote_admin",
-    "Console": "css_crcvote_admin",
+    "Name": "/ccvote_admin",
+    "Console": "css_ccvote_admin",
     "Module": "投票",
     "Summary": "投票创建、确认和取消",
     "Permission": "@css/root",
     "Usage": [
-      "/crcvote_admin",
-      "/crcvote_admin create|start|cancel|discard"
+      "/ccvote_admin",
+      "/ccvote_admin create|start|cancel|discard"
     ],
     "Parameters": [
       "无参数打开管理页；create开始聊天填写，start提交已完成的草稿。",
@@ -5362,12 +5364,12 @@
     "ColoredUsage": [
       [
         {
-          "Text": "/crcvote_admin"
+          "Text": "/ccvote_admin"
         }
       ],
       [
         {
-          "Text": "/crcvote_admin"
+          "Text": "/ccvote_admin"
         },
         {
           "Text": " "

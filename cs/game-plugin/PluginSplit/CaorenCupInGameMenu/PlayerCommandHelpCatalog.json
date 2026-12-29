@@ -1,30 +1,67 @@
 [
   {
-    "Name": "/cm",
-    "Console": "css_cm",
-    "Module": "游戏菜单",
-    "Summary": "打开「本局与常用」",
-    "Permission": "所有玩家",
+    "Name": "/cchp",
+    "Console": "css_cchp",
+    "Module": "伤害查询",
+    "Summary": "查本回合伤害；简写 .hp",
+    "Permission": "本局允许查询的玩家",
     "Usage": [
-      "/cm"
+      "/cchp",
+      ".hp"
     ],
     "Parameters": [
-      "无参数。"
+      "无需参数。本局设置决定哪些阵营可查、是否需要先阵亡。"
     ],
     "Examples": [
-      "/cm"
+      ".hp"
     ],
     "Notes": [
-      "查看当前模式可用的操作，并可进入指令帮助、趣味数据和个人设置。"
+      "用 /cchp 可隐藏指令原文。两种写法的结果都只发给你。"
     ],
     "Sources": [
-      "cs/game-plugin/PluginSplit/CaorenCupInGameMenu/InGameMenuFeature.cs"
+      "cs/game-plugin/PluginSplit/CaorenCupQOL_SimpleHP/SimpleHpFeature.cs"
     ],
     "WorkedExamples": [
       {
         "Command": [
           {
-            "Text": "/cm"
+            "Text": ".hp"
+          }
+        ],
+        "Effect": [
+          {
+            "Text": "查看本回合对敌人造成的伤害，当前聊天频道会显示 .hp。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "/ccmenu",
+    "Console": "css_ccmenu",
+    "Module": "游戏菜单",
+    "Summary": "打开「本局与常用」；简写 /cm",
+    "Permission": "所有玩家",
+    "Usage": [
+      "/ccmenu"
+    ],
+    "Parameters": [
+      "无参数。"
+    ],
+    "Examples": [
+      "/ccmenu"
+    ],
+    "Notes": [
+      "查看当前模式可用的操作，并可进入指令帮助、趣味数据和个人设置。"
+    ],
+    "Sources": [
+      "cs/game-plugin/PluginSplit/CaorenCupInGameMenu/PersonalMenuFeature.cs"
+    ],
+    "WorkedExamples": [
+      {
+        "Command": [
+          {
+            "Text": "/ccmenu"
           }
         ],
         "Effect": [
@@ -36,19 +73,21 @@
     ]
   },
   {
-    "Name": "/cv",
-    "Console": "css_cv",
+    "Name": "/ccvote",
+    "Console": "css_ccvote",
     "Module": "游戏菜单",
-    "Summary": "打开投票",
+    "Summary": "打开投票；简写 /cv",
     "Permission": "所有玩家",
     "Usage": [
-      "/cv"
+      "/ccvote",
+      "/ccvote A",
+      "/ccvote result"
     ],
     "Parameters": [
-      "无参数。"
+      "不带参数打开投票；输入选项字母投票，输入 result 查看结果。"
     ],
     "Examples": [
-      "/cv"
+      "/ccvote"
     ],
     "Notes": [
       "有全服投票时，从菜单查看并投票。"
@@ -60,12 +99,48 @@
       {
         "Command": [
           {
-            "Text": "/cv"
+            "Text": "/ccvote"
           }
         ],
         "Effect": [
           {
             "Text": "有全服投票时，从菜单查看并投票。"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "Name": "/ccsource",
+    "Console": "css_ccsource",
+    "Module": "源码与许可",
+    "Summary": "获取对应版本源码和 GitHub 仓库地址",
+    "Permission": "所有玩家",
+    "Usage": [
+      "/ccsource"
+    ],
+    "Parameters": [
+      "无需参数。"
+    ],
+    "Examples": [
+      "/ccsource"
+    ],
+    "Notes": [
+      "只向你显示源码页 https://caorencup.icu/source#cs 和 GitHub 仓库 https://github.com/GrassBl0ck/caoren-cup"
+    ],
+    "Sources": [
+      "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs"
+    ],
+    "WorkedExamples": [
+      {
+        "Command": [
+          {
+            "Text": "/ccsource"
+          }
+        ],
+        "Effect": [
+          {
+            "Text": "在聊天栏查看对应版本、许可和仓库入口。"
           }
         ]
       }

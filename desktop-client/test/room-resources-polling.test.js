@@ -41,3 +41,38 @@ test('workshop status polls slowly when idle and stops on close', async () => {
   dialog.close();
   assert.equal(next, undefined);
 });
+
+test('a download error arriving after close cannot overwrite the reopened resource page', async () => {
+  const buttons = [];
+  const nodes = new Map();
+  let finish;
+  const delayed = new Promise(resolve => { finish = resolve; });
+  function node(type) {
+    const element = { append() {}, setAttribute() {}, addEventListener() {},
+      showModal() { this.open = true; }, close() { this.open = false; } };
+    if (type === 'button') buttons.push(element);
+    return element;
+  }
+  function get(id) {
+    if (!nodes.has(id)) nodes.set(id, node());
+    return nodes.get(id);
+  }
+  const rows = [{ id: '1', title: 'Map', name: 'map', bytes: 1, state: 'available' }];
+  vm.runInNewContext(code, {
+    document: { getElementById: get, createElement: node },
+    window: { addEventListener() {}, caorenDesktop: {
+      workshopMaps: async action => action === 'list' ? { rows } : delayed,
+    } },
+    setTimeout() {}, clearTimeout() {},
+  });
+  get('resources-open').onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  const pending = buttons[0].onclick();
+  get('resources-close').onclick();
+  get('resources-open').onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  finish({ error: 'old error' });
+  await pending;
+  assert.equal(get('resources-status').textContent, '');
+  assert.equal(buttons[0].disabled, false);
+});

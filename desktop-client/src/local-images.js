@@ -9,7 +9,15 @@ function installLocalImages(session, root, origin) {
   if (!images || typeof images !== 'object' || fs.statSync(archivePath).size !== size) throw new Error('图片资源包不完整');
   const file = fs.openSync(archivePath, 'r');
   const lookup = url => {
-    try { return images[decodeURIComponent(new URL(url).pathname)]; } catch { return undefined; }
+    let item;
+    try { item = images[decodeURIComponent(new URL(url).pathname)]; } catch { return; }
+    // Leave malformed entries on the website, even when the pack size matches.
+    if (!Array.isArray(item)) return;
+    const [offset, length, mime] = item;
+    if (!Number.isSafeInteger(offset) || offset < 0 ||
+        !Number.isSafeInteger(length) || length <= 0 || length > size - offset ||
+        typeof mime !== 'string' || !/^image\/[\w.+-]+$/i.test(mime)) return;
+    return item;
   };
   session.protocol.handle('caoren-image', async request => {
     const url = new URL(request.url);

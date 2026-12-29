@@ -54,6 +54,8 @@ public class EspFeature : ICaorenFeature
         _plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
         _plugin.RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
         _plugin.RegisterListener<Listeners.CheckTransmit>(OnCheckTransmit);
+        _plugin.RegisterListener<Listeners.OnMapEnd>(OnMapEnd);
+        _plugin.RegisterListener<Listeners.OnMapStart>(OnMapStart);
         _registered = true;
         _initialized = true;
         if (_disabledPersistedAutoStart)
@@ -92,6 +94,8 @@ public class EspFeature : ICaorenFeature
             try { _plugin.DeregisterEventHandler<EventPlayerDeath>(OnPlayerDeath); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect); } catch { }
             try { _plugin.RemoveListener<Listeners.CheckTransmit>(OnCheckTransmit); } catch { }
+            try { _plugin.RemoveListener<Listeners.OnMapEnd>(OnMapEnd); } catch { }
+            try { _plugin.RemoveListener<Listeners.OnMapStart>(OnMapStart); } catch { }
             _registered = false;
         }
         _initialized = false;
@@ -105,6 +109,15 @@ public class EspFeature : ICaorenFeature
         ApplyConfigStatus();
         _plugin.SaveConfig();
     }
+
+    private void OnMapEnd()
+    {
+        // STOP_ON_MAPCHANGE 由宿主终止，旧地图的对象和计时器引用均不可复用。
+        _glowTimer = null;
+        _playerData.Clear();
+    }
+
+    private void OnMapStart(string map) => ApplyConfigStatus();
 
     private void ApplyConfigStatus()
     {

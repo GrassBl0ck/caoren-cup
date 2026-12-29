@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getAbilityCatalog } from '../ability-catalog';
 import { sanitizeForPublic, sanitizeGameStateForViewer } from '../player-utils';
+import releasedRoles from '../released-ability-roles.json';
 import { createInitialSession } from '../session-manager';
 import { GamePhase } from '../types';
 
@@ -20,9 +21,10 @@ const createAbilitySession = () => {
     return session;
 };
 
-test('public session exposes an isolated ability catalog to every viewer', () => {
+test('public session exposes only the released ability catalog and isolates each viewer copy', () => {
     const session = createAbilitySession();
-    const expectedCatalog = getAbilityCatalog();
+    const released = new Set(Object.keys(releasedRoles));
+    const expectedCatalog = getAbilityCatalog().filter(ability => released.has(ability.id));
 
     for (const viewerId of ['a1', 'admin', 'spectator', null]) {
         const publicSession = sanitizeForPublic(session, viewerId);
@@ -127,7 +129,7 @@ test('a socket without current match membership receives only the simple match s
     assert.deepEqual(sanitizeGameStateForViewer(session, null), { matchStatus: 'ended' });
 });
 
-test('ability Ban votes are visible only to the viewer team before resolution', () => {
+test('ability Ban exposes team votes and gives officials confirmation progress only', () => {
     const session = createAbilitySession();
     session.phase = GamePhase.AbilityBan;
     session.abilityBanState = {
@@ -153,7 +155,7 @@ test('ability Ban votes are visible only to the viewer team before resolution', 
     assert.deepEqual(stateForA.confirmedPlayerIds, ['a1']);
     assert.deepEqual(stateForB.selections, { b1: ['assassin'], b2: ['witch'] });
     assert.deepEqual(stateForB.confirmedPlayerIds, ['b1']);
-    assert.deepEqual(stateForAdmin.selections, session.abilityBanState.selections);
+    assert.deepEqual(stateForAdmin.selections, {});
     assert.deepEqual(stateForAdmin.confirmedPlayerIds, ['a1', 'b1']);
     assert.deepEqual(stateForSpectator.selections, {});
     assert.deepEqual(stateForSpectator.confirmedPlayerIds, []);
@@ -161,7 +163,7 @@ test('ability Ban votes are visible only to the viewer team before resolution', 
     assert.deepEqual(stateForAnonymous.confirmedPlayerIds, []);
 
     stateForAdmin.orderedPlayers.A.push('changed');
-    stateForAdmin.selections.a1.push('balance');
+    stateForA.selections.a1.push('balance');
     stateForAdmin.confirmedPlayerIds.push('a2');
     assert.deepEqual(session.abilityBanState.orderedPlayers.A, ['a1', 'a2']);
     assert.deepEqual(session.abilityBanState.selections.a1, ['medic']);

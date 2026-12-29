@@ -11,13 +11,8 @@ public sealed record PauseSnapshot(
 
 public sealed class PauseCoordinator
 {
-    private static readonly TimeSpan TacticalPauseDuration = TimeSpan.FromSeconds(30);
-    private readonly Dictionary<RosterSide, int> _regulationTacticalPauses = new()
-    {
-        [RosterSide.A] = 0,
-        [RosterSide.B] = 0,
-    };
-    private readonly Dictionary<(int OvertimeIndex, RosterSide Roster), int> _overtimeTacticalPauses = new();
+    public static readonly TimeSpan TacticalPauseDuration = TimeSpan.FromSeconds(30);
+    private readonly Dictionary<(int OvertimeIndex, RosterSide Roster), int> _used = [];
     private readonly HashSet<RosterSide> _unpauseConfirmations = [];
     private MatchPauseState _state = MatchPauseState.Running;
     private RosterSide? _requestingRoster;
@@ -25,6 +20,18 @@ public sealed class PauseCoordinator
     private DateTimeOffset? _startedAt;
     private DateTimeOffset? _endsAt;
     private bool _adminForced;
+
+    internal PauseCoordinator Copy()
+    {
+        var copy = new PauseCoordinator();
+        copy.RestoreUsage(CaptureUsage());
+        if (_startedAt is { } start)
+        {
+            copy.Activate(_state, _requestingRoster, _reason!, start, _endsAt, _adminForced);
+            copy._unpauseConfirmations.UnionWith(_unpauseConfirmations);
+        }
+        return copy;
+    }
 
     public PauseSnapshot Snapshot => new(
         _state,
@@ -35,9 +42,32 @@ public sealed class PauseCoordinator
         _adminForced,
         _unpauseConfirmations.OrderBy(value => value).ToArray());
 
-    public int GetTacticalPausesUsed(RosterSide roster, int overtimeIndex) => overtimeIndex <= 0
-        ? _regulationTacticalPauses[roster]
-        : _overtimeTacticalPauses.GetValueOrDefault((overtimeIndex, roster));
+    public int GetTacticalPausesUsed(RosterSide roster, int overtimeIndex) =>
+        _used.GetValueOrDefault((Math.Max(0, overtimeIndex), roster));
+
+    private static int Limit(int overtimeIndex) => overtimeIndex <= 0 ? 4 : 1;
+
+    internal TacticalPauseUsage[] CaptureUsage() =>
+        _used.Select(pair => new TacticalPauseUsage(pair.Key.OvertimeIndex, pair.Key.Roster, pair.Value)).ToArray();
+
+    internal void RestoreUsage(IReadOnlyList<TacticalPauseUsage>? usage)
+    {
+        if (usage is null) return; // Snapshots from older bridges have no counts.
+        foreach (var entry in usage)
+        {
+            if (entry is null || entry.OvertimeIndex < 0 || !Enum.IsDefined(entry.Roster) || entry.Used <= 0)
+                continue;
+            var key = (entry.OvertimeIndex, entry.Roster);
+            _used[key] = Math.Max(_used.GetValueOrDefault(key), Math.Min(entry.Used, Limit(entry.OvertimeIndex)));
+        }
+    }
+
+    internal void BeginRoundRestorePause(DateTimeOffset now)
+    {
+        // Time already spent is not part of the score/round rollback.
+        ResetActivePause();
+        RequestTechnicalPause("round restore", now, atSafeBoundary: true);
+    }
 
     public MatchCommandResult RequestTacticalPause(
         RosterSide roster,
@@ -48,12 +78,10 @@ public sealed class PauseCoordinator
         var boundary = ValidatePlayerPauseBoundary(atSafeBoundary);
         if (!boundary.Ok) return boundary;
         var used = GetTacticalPausesUsed(roster, overtimeIndex);
-        var limit = overtimeIndex <= 0 ? 4 : 1;
-        if (used >= limit)
+        if (used >= Limit(overtimeIndex))
             return new(false, "TACTICAL_PAUSES_EXHAUSTED", "该队本阶段的战术暂停次数已经用完。");
 
-        if (overtimeIndex <= 0) _regulationTacticalPauses[roster] = used + 1;
-        else _overtimeTacticalPauses[(overtimeIndex, roster)] = used + 1;
+        _used[(Math.Max(0, overtimeIndex), roster)] = used + 1;
         Activate(MatchPauseState.TacticalPaused, roster, "tactical", now, now + TacticalPauseDuration, adminForced: false);
         return new(true, "PAUSED");
     }

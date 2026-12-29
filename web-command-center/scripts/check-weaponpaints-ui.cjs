@@ -144,7 +144,7 @@ assert.match(js, /rotation:\s*Number\(/, '保存时必须收集印花旋转');
 assert.doesNotMatch(js, /scale:\s*Number\([^\n]+\|\|\s*1/, '非法的印花缩放值不能被静默改写为 1');
 assert.match(js, /offsetZ:\s*Number\(/, '保存时必须收集挂件 Z 偏移');
 assert.match(js, /保存此手套/);
-assert.match(js, /weaponpaints-target[\s\S]{0,1200}loadTarget\(\);\s*await loadCatalog\(false\)/, '管理员切换玩家后必须同步刷新分组预览');
+assert.match(js, /weaponpaints-target'\)\?\.addEventListener\('change'[\s\S]{0,850}if \(await loadTarget\(\)\) await loadCatalog\(false\)/, '管理员切换玩家后必须同步刷新分组预览');
 assert.match(js, /forceRefresh/);
 assert.match(js, /stattrak/i);
 assert.match(js, /stickers/);

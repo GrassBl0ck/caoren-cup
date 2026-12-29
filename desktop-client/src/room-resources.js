@@ -7,6 +7,7 @@
   const status = document.getElementById('resources-status');
   const request = window.caorenDesktop.workshopMaps;
   const entries = new Map();
+  let generation = 0;
   let timer, refreshing = false, refreshAgain = false, lastError = '';
   function formatBytes(bytes) {
     return bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB' : (bytes / 1e6).toFixed(1) + ' MB';
@@ -25,11 +26,16 @@
     button.type = 'button';
     button.setAttribute('aria-label', '下载 ' + map.title);
     button.onclick = async () => {
+      const page = generation;
       button.disabled = true;
       try {
         const result = await request('download', map.id);
+        if (page !== generation) return;
         lastError = result.error || '';
-      } catch { lastError = '无法连接客户端，请重新打开资源页。'; }
+      } catch {
+        if (page !== generation) return;
+        lastError = '无法连接客户端，请重新打开资源页。';
+      }
       await refresh(true);
     };
     row.append(label, size, button);
@@ -45,11 +51,12 @@
       return;
     }
     clearTimeout(timer);
+    const page = generation;
     refreshing = true;
     let pending = false;
     try {
       const { rows, error, hint } = await request('list');
-      if (!dialog.open) return;
+      if (!dialog.open || page !== generation) return;
       let total = 0, ready = 0;
       for (const map of rows) {
         const { size, button } = entry(map);
@@ -62,21 +69,27 @@
       }
       summary.textContent = rows.length + ' 张地图 · 合计 ' + formatBytes(total) + ' · 已就绪 ' + ready + ' 张';
       status.textContent = lastError || error || hint || '';
-    } catch { status.textContent = '无法读取地图信息，请稍后重试。'; }
-    finally {
-      refreshing = false;
-      const delay = refreshAgain ? 0 : pending ? 2200 : 15000;
-      refreshAgain = false;
-      if (dialog.open) timer = setTimeout(refresh, delay);
+    } catch {
+      if (dialog.open && page === generation) status.textContent = '无法读取地图信息，请稍后重试。';
+    } finally {
+      if (page === generation) {
+        refreshing = false;
+        const delay = refreshAgain ? 0 : pending ? 2200 : 15000;
+        refreshAgain = false;
+        if (dialog.open) timer = setTimeout(refresh, delay);
+      }
     }
   }
   document.getElementById('resources-open').onclick = () => {
     if (dialog.open) return;
+    generation++;
+    refreshing = refreshAgain = false;
+    status.textContent = '';
     dialog.showModal();
     lastError = '';
     void refresh(true);
   };
   document.getElementById('resources-close').onclick = () => dialog.close();
-  dialog.addEventListener('close', () => clearTimeout(timer));
+  dialog.addEventListener('close', () => { if (!dialog.open) clearTimeout(timer); });
   window.addEventListener('focus', () => void refresh(true));
 })();

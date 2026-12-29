@@ -53,7 +53,7 @@
                         <Panel class="SettingsMenuDropdownContainer CaorenSettingsRow">
                             <Panel class="CaorenSettingDescription">
                                 <Label class="CaorenSettingName" text="指令帮助" />
-                                <Label class="CaorenSettingScope" text="草人杯管理员指令 · 按字母顺序浏览" />
+                                <Label class="CaorenSettingScope" text="草台杯管理员指令 · 按字母顺序浏览" />
                             </Panel>
                             <Button id="admin_help_open" class="PopupButton CaorenSettingAction">
                                 <Label class="" text="查看指令" />
@@ -209,7 +209,7 @@
                         </Panel>
                         <Panel class="CaorenPreferencesRow">
                             <Panel class="CaorenPreferenceDescription">
-                                <Label text="草人杯音量" class="CaorenSettingName" />
+                                <Label text="草台杯音量" class="CaorenSettingName" />
                                 <Label text="已接入：本插件投票提示音。其他组件及原生按钮音待接入。" class="CaorenSettingScope" />
                             </Panel>
                             <Panel class="CaorenRail">
@@ -260,7 +260,7 @@
                 <Button id="admin_exit" class="PopupButton HasTooltip">
                     <Label class="" text="退出" />
                     <Panel class="CaorenTooltip" hittest="false">
-                        <Label text="退出菜单并释放鼠标；快捷命令 css_crcmenu_exit。" class="CaorenTooltipText" />
+                        <Label text="退出菜单并释放鼠标；快捷命令 css_ccmenu_exit。" class="CaorenTooltipText" />
                     </Panel>
                 </Button>
             </Panel>

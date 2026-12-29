@@ -65,6 +65,9 @@ final class Erosion {
         centerZ = (int) Math.round(bases.stream().mapToInt(ArenaMap.Base::bedZ).average().orElseThrow());
         int distance = 0;
         for (var base : bases) distance = Math.max(distance, distance(base.forge().at(plugin.world())));
+        // Some maps put diamond islands farther out than every base (e.g. Impere).
+        for (var mineral : plugin.map().diamonds()) distance = Math.max(distance, distance(mineral.at(plugin.world())));
+        for (var mineral : plugin.map().emeralds()) distance = Math.max(distance, distance(mineral.at(plugin.world())));
         initial = distance + 32;
         int islandEdge = distance;
         for (var base : bases) {

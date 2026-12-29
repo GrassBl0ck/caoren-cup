@@ -9,6 +9,7 @@ public sealed class ChatMessageFormattingTests
     [Theory]
     [InlineData("[草人杯] 已开启")]
     [InlineData("[草人杯][草人杯] 已开启")]
+    [InlineData("[草台杯][草人杯] 已开启")]
     [InlineData("已开启")]
     public void Private_message_has_one_green_leading_tag(string input)
     {

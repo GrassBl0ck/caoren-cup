@@ -89,6 +89,11 @@ public static class AbilityRuntimeProtocol
         && string.Equals(confirmed.MatchId, snapshot.MatchId, StringComparison.Ordinal)
         && confirmed.Revision == snapshot.Revision;
 
+    public static bool HasConfirmedFormalRoster(bool abilityRequired, bool webConfirmed, AbilityRuntimeEnvelope? local,
+        string? matchId, int revision) =>
+        !abilityRequired || (webConfirmed && local is not null && revision > 0 && local.Revision == revision
+            && string.Equals(local.MatchId, matchId, StringComparison.Ordinal));
+
     private static void ValidateIdentity(AbilityRuntimeEnvelope envelope)
     {
         if (string.IsNullOrWhiteSpace(envelope.MatchId) || envelope.Revision <= 0 || envelope.RuntimeEpoch <= 0

@@ -54,6 +54,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (VoteNow < _nextAudioRefresh) return;
         _nextAudioRefresh = VoteNow + 0.25;
+        if (!_adminVoteViews.ContainsValue(AdminVoteView.Audio)) return;
         foreach (var player in VoteHumans())
             if (_adminVoteViews.GetValueOrDefault(player.SteamID.ToString()) == AdminVoteView.Audio && IsVoteAdministrator(player)) RenderAudioMenu(player);
     }

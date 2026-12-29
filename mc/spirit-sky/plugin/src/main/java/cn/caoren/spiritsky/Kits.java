@@ -22,7 +22,8 @@ final class Kits {
     ItemStack named(Material mat,String name,String type){
         ItemStack i=new ItemStack(mat);
         ItemMeta m=i.getItemMeta();
-        m.displayName(Component.text("[草台杯] "+name,NamedTextColor.GREEN));
+        m.customName(Component.text(name, NamedTextColor.GREEN)
+                .decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC, false));
         m.setUnbreakable(true);
         m.getPersistentDataContainer().set(key,PersistentDataType.STRING,type);
         i.setItemMeta(m);
@@ -34,9 +35,9 @@ final class Kits {
             case STATION->named(Material.BEACON,"部署哨站（对准槽位使用）",s.name());
             default->named(s==Rules.Stock.STRENGTH?Material.POTION:Material.SPLASH_POTION,switch(s){
                 case HEAL->"治疗";
-                case RESIST->"抗性 II · 2 秒";
-                case SPEED->"速度 I · 10 秒";
-                default->"力量 I · 8 秒";
+                case RESIST->"抗性 II 2 秒";
+                case SPEED->"速度 I 10 秒";
+                default->"力量 I 8 秒";
             }
             ,s.name());
         }
@@ -76,7 +77,7 @@ final class Kits {
         p.getInventory().setArmorContents(parts);
         switch(m.role){
             case DIRECTOR->{
-                p.getInventory().setItem(0,compass(m.side,"己方基地 · 载具菜单","HOME"));
+                p.getInventory().setItem(0,compass(m.side,"指向己方基地，右键管理载具","HOME"));
                 p.getInventory().setItem(1,compass(m.side.enemy(),"敌方基地","ENEMY"));
             }
             case ARCHOR->p.getInventory().setItem(0,named(Material.BOW,"弓","BOW"));

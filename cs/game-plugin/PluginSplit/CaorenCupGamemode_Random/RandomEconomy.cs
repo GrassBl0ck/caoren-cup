@@ -94,8 +94,10 @@ public sealed partial class RandomMatch
         lock (_gate) return _players.TryGetValue(id, out var player) ? Owned(player) : [];
     }
 
-    private void ReconcileOffers(Player player)
+    private void ReconcileOffers(Player player, bool replacing = false)
     {
+        // A replacement reserves the discarded slot until the new card takes it.
+        if (!replacing) SyncTeamSlots(player);
         var eligible = Eligible(player).ToDictionary(card => card.Key, StringComparer.Ordinal);
         if (!eligible.ContainsKey(player.Locked)) player.Locked = "";
         if (player.Skipped || !RoundOpen || !Trading || player.Round != Round) return;

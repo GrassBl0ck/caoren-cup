@@ -18,7 +18,7 @@ export const resolveSkinActor = (
     requestedSteamId: unknown,
     verifiedSteamIds: ReadonlySet<string>,
 ): ResolvedSkinActor => {
-    if (!player) throw new Error('请先登录草人杯大厅。');
+    if (!player) throw new Error('请先登录草台杯大厅。');
     const requested = String(requestedSteamId || '').trim();
     if (player.role === 'Admin') {
         if (!player.playerId) throw new Error('管理员会话无效。');

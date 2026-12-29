@@ -62,6 +62,16 @@ jobs:
 
       - name: Test split game plugins
         run: dotnet test cs/game-plugin/CaorenCup.sln -c Release --no-restore
+      - name: Replay waiting modes and gameplay events without a game server
+        run: |
+          dotnet run --project cs/tests/WaitingModeReplay -c Release
+          dotnet run --project cs/tests/HitReplay -c Release
+          dotnet run --project cs/tests/LifeEffectsReplay -c Release
+          dotnet run --project cs/tests/EquipmentReplay -c Release
+          dotnet run --project cs/tests/InventoryReplay -c Release
+          dotnet run --project cs/tests/RuleReplay -c Release
+      - name: Test admin module registration and state
+        run: dotnet test cs/admin-plugin.Tests/CaorenCup.Admin.Tests.csproj -c Release
       - name: Test independent duel
         run: dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
       - name: Test bridge
@@ -99,6 +109,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/Verify-Package.ps1 -OutputPath $outputPath.Trim()
 
+  quality-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify feature inventory and regression scope
+        run: |
+          python -B scripts/test_quality_audit.py
+          python -B scripts/quality_audit.py
+          python -B scripts/build-entertainment-catalog.py --check
+
   mc-static-checks:
     runs-on: ubuntu-latest
     steps:
@@ -109,8 +132,11 @@ jobs:
           python-version: '3.12'
       - name: Check retained Cushion Wars packs and source provenance
         run: |
+          python -B scripts/mc_public.py
           python -B mc/verify_sources.py
           python -B mc/cushion-wars/cushion-wars-a/tools/verify_pack.py
+      - name: Test source deployment offline
+        run: python -B scripts/test_source_deploy.py
       - name: Test MC package content and output safety
         run: python -B scripts/test_package_caoren_mc.py
 

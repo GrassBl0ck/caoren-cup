@@ -1,7 +1,11 @@
 package cn.caotaicup.network;
 
+import cn.caotaicup.menu.MenuIcon;
 import cn.caotaicup.core.CaotaiCupCore;
+import cn.caotaicup.core.ChatIcon;
+import cn.caotaicup.menu.ArcadeCatalog;
 import cn.caotaicup.menu.CaotaiCupMenu;
+import net.kyori.adventure.inventory.Book;
 import cn.caotaicup.core.CaotaiCupCore.MusicScene;
 import java.util.UUID;
 import java.io.IOException;
@@ -19,13 +23,13 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.entity.Player;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.player.PlayerDropItemEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.EquipmentSlot;
@@ -47,6 +51,8 @@ public final class NetworkGame implements Listener {
     private BiConsumer<Player, Page> extras;
     private Supplier<String> state;
     private final String command;
+    private final Book guide;
+    private final ChatIcon chatIcon;
     private final String permission;
     private final Map<Player, PermissionAttachment> managers = new HashMap<>();
 
@@ -54,7 +60,11 @@ public final class NetworkGame implements Listener {
         /** Null for spectators, eliminated and unassigned players. */
         String team(Player player);
         boolean waitingForPlayers();
+        default String selection(Player player) { return "选队和职业"; }
+        default boolean canReady(Player player) { return true; }
+        default void rosterLeft() {}
         default void revokeReady(Player player) {}
+        default String startProblem() { return null; }
         String startMatch();
         void withdraw(Player player);
     }
@@ -81,6 +91,14 @@ public final class NetworkGame implements Listener {
             throw new IllegalStateException("玩法目录和启动配置不一致：" + mode);
         }
         this.mode = (Mode) owner;
+        try {
+            guide = ArcadeCatalog.load().stream().filter(entry -> entry.key().equals(mode))
+                    .map(entry -> Book.book(Component.text(entry.name()), Component.text("草台杯"),
+                            java.util.Arrays.stream(entry.rules().split("[|]")).<Component>map(Component::text).toList()))
+                    .findFirst().orElse(null);
+        } catch (IOException problem) {
+            throw new IllegalStateException("无法读取玩法说明", problem);
+        }
         metric = switch (mode) {
             case "spiritsky" -> "部署哨站";
             case "cushion_a" -> "射箭";
@@ -96,7 +114,27 @@ public final class NetworkGame implements Listener {
         this.owner = owner;
         key = new NamespacedKey(owner, "network_menu");
         this.command = command;
+        this.chatIcon = ChatIcon.forMode(mode);
         this.permission = permission;
+        if (manualStart() && mode.startsWith("cushion_")) guardStartCommand();
+    }
+
+    public boolean manualStart() { return menu.arcadeEnabled(); }
+
+    // The standalone /cw and /cwb executors also accept local OP or a legacy match grant.
+    // In arcade mode check the live server role first, including aliases and direct dispatch.
+    private void guardStartCommand() {
+        var registered = java.util.Objects.requireNonNull(owner.getCommand(command));
+        var original = registered.getExecutor();
+        registered.setExecutor((sender, cmd, label, args) -> {
+            if (args.length > 0 && args[0].equalsIgnoreCase("start")
+                    && !(sender instanceof org.bukkit.command.ConsoleCommandSender)
+                    && (!(sender instanceof Player player) || !canManage(player))) {
+                CaotaiCupCore.commonReply(sender, "需要对局管理权限。");
+                return true;
+            }
+            return original.onCommand(sender, cmd, label, args);
+        });
     }
 
     public void ready(Supplier<String> checkpoint, BooleanSupplier abort) {
@@ -134,7 +172,6 @@ public final class NetworkGame implements Listener {
         if (player.hasPermission("caotaicup.manage.match")) {
             managers.put(player, player.addAttachment(owner, permission, true));
         }
-        player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, "候场时右键指南针，或按 Esc 打开游戏菜单。"));
     }
 
     @EventHandler public void quit(PlayerQuitEvent event) {
@@ -144,17 +181,19 @@ public final class NetworkGame implements Listener {
         session.changed(id);
         lastUse.remove(id);
         requests.remove(id);
+        if (mode.waitingForPlayers()) mode.rosterLeft();
         core.music(player, MusicScene.SILENT);
         PermissionAttachment attachment = managers.remove(player);
         if (attachment != null) attachment.remove();
     }
 
-    private void tell(Player player, String text) {
-        player.sendMessage(CaotaiCupCore.notice(NamedTextColor.GREEN, text));
+    public void announceCommon(String text) {
+        CaotaiCupCore.commonAnnouncement(Bukkit.getOnlinePlayers(), text);
+        owner.getLogger().info("[草台杯] " + text);
     }
 
     public void announce(String text) {
-        Component message = CaotaiCupCore.notice(NamedTextColor.RED, text);
+        Component message = chatIcon.line(NamedTextColor.RED, text);
         for (Player player : Bukkit.getOnlinePlayers()) player.sendMessage(message);
         owner.getLogger().info("[草台杯] " + text);
     }
@@ -167,7 +206,7 @@ public final class NetworkGame implements Listener {
         if (closing || switching() || session.channel(sender.getUniqueId()) == null) return false;
         if (!session.canDeliver(sender.getUniqueId(), team(sender))) {
             session.toggleChat(sender.getUniqueId(), null);
-            tell(sender, "队伍已变化，本条未发送。已切回全局聊天。");
+            CaotaiCupCore.commonReply(sender, "队伍已变化，本条未发送。已切回全局聊天。");
             return true;
         }
         var message = CaotaiCupCore.notice(NamedTextColor.YELLOW, sender.getName() + " » " + text);
@@ -191,7 +230,7 @@ public final class NetworkGame implements Listener {
     private void cancelCountdown() {
         if (session.remaining() == 0) return;
         session.cancelCountdown();
-        announce("准备条件变化，倒计时已取消，请重新准备。");
+        announceCommon("准备条件变化，倒计时已取消，请重新准备。");
     }
 
     private Map<UUID, String> roster() {
@@ -210,27 +249,28 @@ public final class NetworkGame implements Listener {
     private void toggleReady(Player player) {
         if (!mode.waitingForPlayers() || switching()) return;
         if (pending != null) {
-            tell(player, "正在保存上局战绩，请稍后准备。");
+            CaotaiCupCore.commonReply(player, "正在保存上局战绩，请稍后准备。");
             return;
         }
         if (skyReady != null) {
             player.performCommand(command + " ready");
             return;
         }
-        if (team(player) == null) {
-            var current = roster().values();
-            int red = java.util.Collections.frequency(current, "RED");
-            int blue = java.util.Collections.frequency(current, "BLUE");
-            player.performCommand(command + (red <= blue ? " join red" : " join blue"));
+        boolean autoJoin = team(player) == null;
+        if (autoJoin) {
+            var counts = teams();
+            player.performCommand(command + (counts.red <= counts.blue ? " join red" : " join blue"));
             if (team(player) == null) return;
         }
+        boolean counting = session.remaining() > 0;
         boolean ready = session.toggleReady(player.getUniqueId(), team(player));
-        tell(player, ready ? "已准备" : "已取消准备");
-        if (session.complete(roster(), teamSize.getAsInt())) {
+        if (!manualStart() && session.complete(roster(), teamSize.getAsInt())) {
             session.countdown();
-            announce("双方全员已准备，5 秒后开局。");
-        } else if (!ready) {
-            announce(player.getName() + " 已取消准备。");
+            announceCommon("双方全员已准备，5 秒后开局。");
+        } else if (counting && !ready) {
+            announceCommon(player.getName() + " 取消准备，倒计时已停止。");
+        } else if (!autoJoin) {
+            CaotaiCupCore.commonReply(player, ready ? "已准备" : "已取消准备");
         }
     }
 
@@ -241,7 +281,7 @@ public final class NetworkGame implements Listener {
                 pending = null;
             } catch (java.util.concurrent.CompletionException error) {
                 owner.getLogger().log(java.util.logging.Level.SEVERE, "战绩保存失败，保留原局重试", error.getCause());
-                announce("战绩保存失败，暂缓新局，稍后自动重试。");
+                announceCommon("战绩保存失败，暂缓新局，稍后自动重试。");
                 Bukkit.getScheduler().runTaskLater(owner, this::savePending, 200);
             }
             saving = null;
@@ -256,13 +296,13 @@ public final class NetworkGame implements Listener {
             String error = mode.startMatch();
             if (error != null) {
                 resetLobby();
-                announce("未能开局，请检查人数和候场状态后重新准备。");
+                announceCommon("未能开局，请检查人数和候场状态后重新准备。");
                 owner.getLogger().warning(error);
             }
         } else if (session.remaining() == 0) {
-            announce("参赛名单变化，倒计时已取消。");
+            announceCommon("参赛名单变化，倒计时已取消。");
         } else if (session.remaining() % 20 == 0) {
-            announce("距离开局还有 " + session.remaining() / 20 + " 秒。");
+            announceCommon("距离开局还有 " + session.remaining() / 20 + " 秒。");
         }
     }
 
@@ -328,10 +368,11 @@ public final class NetworkGame implements Listener {
             return;
         }
         Page page = new Page("确认退出本局？", false, state.get());
-        page.action(21, Material.SPRUCE_DOOR, "确认回厅 · 失去资格，计分局记负", () -> {
+        String consequence = smallMode != null && smallMode.getAsBoolean() ? "测试局不计战绩" : "本局计负";
+        page.action(21, Material.OAK_DOOR, "确认退赛并返回大厅，" + consequence, () -> {
             if (session.playing(player.getUniqueId())) leave(player, player, false);
         });
-        page.action(23, Material.BARRIER, "留在本局", () -> open(player));
+        page.action(23, Material.ARROW, "取消，留在本局", player::closeInventory);
         player.openInventory(page.inventory);
     }
 
@@ -340,11 +381,11 @@ public final class NetworkGame implements Listener {
         boolean removal = actor != null && actor != target;
         // Quit may be delayed or never arrive. Never auto-restore readiness after a failed transfer.
         if (mode.waitingForPlayers()) {
-            if (session.revokeReady(id)) announce("准备条件变化，倒计时已取消。");
+            if (session.revokeReady(id)) announceCommon("准备条件变化，倒计时已取消。");
             mode.revokeReady(target);
         }
         if (!menu.canTravel(target)) {
-            if (removal) tell(actor, "目标跨服通道尚未就绪，请稍后重试。");
+            if (removal) CaotaiCupCore.commonReply(actor, "目标跨服通道尚未就绪，请稍后重试。");
             return;
         }
         boolean withdrew = actor != null && session.playing(id);
@@ -362,13 +403,13 @@ public final class NetworkGame implements Listener {
         } catch (RuntimeException failure) {
             owner.getLogger().log(java.util.logging.Level.WARNING, "跨服请求未能发出", failure);
             String message = (withdrew ? "已退出本局。" : "") + "跨服请求未能发出，请重试。";
-            tell(target, message);
-            if (removal) tell(actor, target.getName() + "：" + message);
+            CaotaiCupCore.commonReply(target, message);
+            if (removal) CaotaiCupCore.commonReply(actor, target.getName() + "：" + message);
             return;
         }
         if (removal) {
             String result = withdrew ? "已移出本局，" : "";
-            announce(target.getName() + "：" + result + (disconnect ? "已发起断开连接请求。" : "已发起回厅请求。"));
+            announceCommon(target.getName() + "：" + result + (disconnect ? "已发起断开连接请求。" : "已发起回厅请求。"));
         }
     }
 
@@ -378,31 +419,51 @@ public final class NetworkGame implements Listener {
     }
 
     private void manage(Player actor, int index) {
-        var targets = Bukkit.getOnlinePlayers().stream().filter(p -> mayManage(actor, p)).toList();
+        var targets = Bukkit.getOnlinePlayers().stream().filter(p -> mayManage(actor, p))
+                .sorted(java.util.Comparator.comparing(Player::getName)).toList();
         Page page = new Page("管理玩家", true, state.get());
         for (int i = index; i < Math.min(index + 45, targets.size()); i++) {
             Player target = targets.get(i);
-            page.action(i - index, Material.PLAYER_HEAD, target.getName(), () -> confirmRemoval(actor, target));
+            page.action(i - index, Material.PLAYER_HEAD, target.getName(), () -> playerActions(actor, target, index));
         }
         if (targets.isEmpty()) page.button(22, Material.PAPER, "暂无可管理玩家", null);
         if (index > 0) page.action(45, Material.ARROW, "上一页", () -> manage(actor, index - 45));
         if (targets.size() > index + 45) page.action(53, Material.ARROW, "下一页", () -> manage(actor, index + 45));
-        page.action(49, Material.OAK_DOOR, "返回", () -> open(actor));
+        page.action(49, Material.ARROW, "返回管理菜单", () -> openManagement(actor));
         actor.openInventory(page.inventory);
     }
 
-    private void confirmRemoval(Player actor, Player target) {
-        Page page = new Page("确认管理 · " + target.getName(), true, state.get());
-        page.action(21, Material.SPRUCE_DOOR, "确认移回大厅", () -> remove(actor, target, false));
-        page.action(23, Material.BARRIER, "确认断开连接", () -> remove(actor, target, true));
-        page.action(49, Material.OAK_DOOR, "取消", () -> open(actor));
+    private void playerActions(Player actor, Player target, int index) {
+        if (!mayManage(actor, target)) {
+            CaotaiCupCore.commonReply(actor, "玩家已离线或权限已变化。");
+            manage(actor, index);
+            return;
+        }
+        Page page = new Page("管理 " + target.getName(), true, state.get());
+        if (actor.hasPermission("caotaicup.manage.move")) {
+            page.action(20, Material.OAK_DOOR, "移回大厅", () -> confirmRemoval(actor, target, false, index));
+        }
+        if (actor.hasPermission("caotaicup.manage.kick")) {
+            page.action(24, Material.BARRIER, "断开连接", () -> confirmRemoval(actor, target, true, index));
+        }
+        page.action(49, Material.ARROW, "返回玩家列表", () -> manage(actor, index));
+        actor.openInventory(page.inventory);
+    }
+
+    private void confirmRemoval(Player actor, Player target, boolean disconnect, int index) {
+        Page page = new Page("确认操作", true, state.get());
+        String name = target.getName();
+        page.action(21, disconnect ? Material.BARRIER : Material.OAK_DOOR,
+                disconnect ? "断开 " + name + " 的连接" : "将 " + name + " 移回大厅",
+                () -> remove(actor, target, disconnect));
+        page.action(23, Material.ARROW, "取消，返回玩家列表", () -> manage(actor, index));
         actor.openInventory(page.inventory);
     }
 
     private void remove(Player actor, Player target, boolean disconnect) {
         String permission = disconnect ? "caotaicup.manage.kick" : "caotaicup.manage.move";
         if (!mayManage(actor, target) || !actor.hasPermission(permission)) {
-            tell(actor, "目标或权限已变化，操作未执行。");
+            CaotaiCupCore.commonReply(actor, "目标或权限已变化，操作未执行。");
             return;
         }
         leave(target, actor, disconnect);
@@ -430,7 +491,7 @@ public final class NetworkGame implements Listener {
                 Bukkit.getScheduler().runTask(owner, () -> {
                     if (requests.remove(id, request) && player.isOnline()) {
                         if (player.getOpenInventory().getTopInventory() == loading.inventory) player.closeInventory();
-                        tell(player, "战绩暂时无法读取。");
+                        CaotaiCupCore.commonReply(player, "战绩暂时无法读取。");
                     }
                 });
             }
@@ -438,9 +499,9 @@ public final class NetworkGame implements Listener {
     }
 
     private void report(Player player, NetworkHistory.Report data, int index) {
-        Page page = new Page("本玩法战绩 · 最近 50 局", false, state.get());
+        Page page = new Page("本玩法战绩，最近 50 局", false, state.get());
         page.button(4, Material.BOOK, data.wins() + " 胜 " + data.losses() + " 负 " + data.draws()
-                + " 平 · " + metric + " " + data.actions(), null);
+                + " 平，" + metric + " " + data.actions(), null);
         for (int i = index; i < Math.min(index + 27, data.recent().size()); i++) {
             var row = data.recent().get(i);
             String outcome = switch (row.outcome()) {
@@ -450,13 +511,13 @@ public final class NetworkGame implements Listener {
                 case REMOVED -> "管理移出";
             };
             page.button(9 + i - index, Material.PAPER, DATE.format(java.time.Instant.ofEpochMilli(row.ended()))
-                    + " · " + outcome + " · " + metric + " " + row.actions(), null);
+                    + "，" + outcome + "，" + metric + " " + row.actions(), null);
         }
         if (index > 0) page.action(45, Material.ARROW, "上一页", () -> report(player, data, 0));
         if (data.recent().size() > index + 27) page.action(53, Material.ARROW, "下一页", () -> report(player, data, 27));
         page.action(47, Material.GOLD_INGOT, "胜场榜", () -> leaders(player, data.winners(), "胜场榜"));
         page.action(51, Material.EMERALD, metric + "榜", () -> leaders(player, data.performers(), metric + "榜"));
-        page.action(49, Material.OAK_DOOR, "返回", () -> open(player));
+        page.action(49, Material.ARROW, "返回", () -> open(player));
         player.openInventory(page.inventory);
     }
 
@@ -464,11 +525,11 @@ public final class NetworkGame implements Listener {
         Page page = new Page(title, false, state.get());
         int index = 0;
         for (var leader : leaders) {
-            page.button(index, Material.PLAYER_HEAD, (index + 1) + ". " + leader.name() + " · " + leader.value(), null);
+            page.button(index, Material.PLAYER_HEAD, (index + 1) + ". " + leader.name() + "，" + leader.value(), null);
             index++;
         }
         if (leaders.isEmpty()) page.button(22, Material.PAPER, "暂无记录", null);
-        page.action(49, Material.OAK_DOOR, "返回战绩", () -> history(player));
+        page.action(49, Material.ARROW, "返回战绩", () -> history(player));
         player.openInventory(page.inventory);
     }
 
@@ -486,25 +547,65 @@ public final class NetworkGame implements Listener {
     public void compass(int slot, Predicate<Player> waiting, UnaryOperator<ItemStack> mark) {
         var item = new ItemStack(Material.COMPASS);
         item.editMeta(meta -> {
-            meta.itemName(Component.text("游戏菜单 · 右键打开", NamedTextColor.GREEN));
+            meta.itemName(Component.text("右键打开玩家菜单", NamedTextColor.GREEN));
             meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 1);
         });
         var compass = mark.apply(item);
+        var management = new ItemStack(Material.COMPARATOR);
+        management.editMeta(meta -> {
+            meta.itemName(Component.text("右键管理对局", NamedTextColor.AQUA));
+            meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 3);
+        });
+        var controls = mark.apply(management);
         var ready = mark.apply(readyItem(true));
         var unready = mark.apply(readyItem(false));
+        var autoJoin = mark.apply(choice(Material.LIGHT_GRAY_DYE, "未选队，右键加入人数较少的一队并准备"));
+        var chooseRole = mark.apply(choice(Material.FEATHER, "右键选队和职业"));
+        var unassigned = mark.apply(choice(Material.WHITE_WOOL, "右键选队参赛"));
+        var full = mark.apply(choice(Material.CLOCK, "两队已满，等待空位"));
+        var red = mark.apply(choice(Material.RED_WOOL, "你在红队，右键换队或退出"));
+        var blue = mark.apply(choice(Material.BLUE_WOOL, "你在蓝队，右键换队或退出"));
         Bukkit.getScheduler().runTaskTimer(owner, () -> {
+            var teams = mode.waitingForPlayers() ? teams() : null;
             for (Player player : Bukkit.getOnlinePlayers()) {
                 var inventory = player.getInventory();
                 var current = inventory.getItem(slot);
                 boolean available = !player.isDead() && waiting.test(player);
+                var adminItem = inventory.getItem(6);
+                if (available && canManage(player)) {
+                    if (adminItem == null || adminItem.getType().isAir()) inventory.setItem(6, controls.clone());
+                } else if (isMenu(adminItem) && adminItem.getType() == Material.COMPARATOR) {
+                    inventory.setItem(6, null);
+                }
+                // Turn-based cushions already supply their own red and blue wool.
+                if (command.equals("cwb")) {
+                    var wool = inventory.getItem(0);
+                    if (available && (wool == null || wool.getType().isAir() || isMenu(wool))) {
+                        String side = team(player);
+                        ItemStack desired = side == null ? unassigned : "RED".equals(side) ? red : blue;
+                        if (!desired.equals(wool)) inventory.setItem(0, desired.clone());
+                    } else if (!available && isMenu(wool)) {
+                        inventory.setItem(0, null);
+                    }
+                }
                 var dye = inventory.getItem(7);
                 if (available && (dye == null || dye.getType().isAir() || isMenu(dye))) {
                     ItemStack desired = prepared(player) ? ready : unready;
+                    if (!mode.canReady(player)) desired = chooseRole;
+                    else if (teams != null && team(player) == null) desired = teams.full() ? full : autoJoin;
                     if (!desired.equals(dye)) inventory.setItem(7, desired.clone());
                 } else if (!available && isMenu(dye)) {
                     inventory.setItem(7, null);
                 }
                 if (available) {
+                    var holder = player.getOpenInventory().getTopInventory().getHolder(false);
+                    if (holder instanceof Page page && mode.waitingForPlayers()) {
+                        if (page.shownTeams != null && !page.shownTeams.equals(teams)) {
+                            if (teams != null && page.shownTeams.size() != teams.size()) open(player);
+                            else if (teams != null) drawTeams(player, page, teams);
+                        }
+                        if (page.startSlot >= 0 && canManage(player)) startButton(page, player, page.startSlot);
+                    }
                     if (current == null || current.getType().isAir()) inventory.setItem(slot, compass.clone());
                 } else if (isMenu(current)) {
                     inventory.setItem(slot, null);
@@ -513,10 +614,19 @@ public final class NetworkGame implements Listener {
         }, 2, 10);
     }
 
+    private ItemStack choice(Material material, String label) {
+        var item = new ItemStack(material);
+        item.editMeta(meta -> {
+            meta.itemName(Component.text(label, NamedTextColor.YELLOW));
+            meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 4);
+        });
+        return item;
+    }
+
     private ItemStack readyItem(boolean prepared) {
         ItemStack item = new ItemStack(prepared ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE);
         item.editMeta(meta -> {
-            meta.itemName(Component.text(prepared ? "已准备 · 右键取消" : "未准备 · 右键准备", NamedTextColor.YELLOW));
+            meta.itemName(Component.text(prepared ? "已准备，右键取消" : "未准备，右键准备", NamedTextColor.YELLOW));
             meta.getPersistentDataContainer().set(key, PersistentDataType.BYTE, (byte) 2);
         });
         return item;
@@ -530,13 +640,30 @@ public final class NetworkGame implements Listener {
     @EventHandler public void interact(PlayerInteractEvent event) {
         if (event.getHand() != EquipmentSlot.HAND || !isMenu(event.getItem())) return;
         event.setCancelled(true);
-        if (event.getAction() == Action.RIGHT_CLICK_AIR || event.getAction() == Action.RIGHT_CLICK_BLOCK) {
-            Player player = event.getPlayer();
-            int tick = Bukkit.getCurrentTick();
-            Integer last = lastUse.put(player.getUniqueId(), tick);
-            if (last != null && tick - last < 3) return;
-            if (event.getItem().getType() == Material.COMPASS) open(player);
-            else toggleReady(player);
+        if (event.getAction().isRightClick()) useControl(event.getPlayer(), event.getItem().getType());
+    }
+
+    @EventHandler public void target(PlayerInteractEntityEvent event) {
+        if (event.getHand() != EquipmentSlot.HAND) return;
+        var item = event.getPlayer().getInventory().getItemInMainHand();
+        if (!isMenu(item)) return;
+        event.setCancelled(true);
+        useControl(event.getPlayer(), item.getType());
+    }
+
+    private void useControl(Player player, Material icon) {
+        if (switching() || !mode.waitingForPlayers()) return;
+        switch (icon) {
+            case FEATHER -> player.performCommand(command);
+            case COMPASS, RED_WOOL, BLUE_WOOL, WHITE_WOOL -> open(player);
+            case COMPARATOR -> openManagement(player);
+            case LIME_DYE, LIGHT_GRAY_DYE -> {
+                int tick = Bukkit.getCurrentTick();
+                Integer last = lastUse.put(player.getUniqueId(), tick);
+                if (last != null && tick - last < 6) return;
+                if (prepared(player) == (icon == Material.LIME_DYE)) toggleReady(player);
+            }
+            default -> { }
         }
     }
 
@@ -550,6 +677,9 @@ public final class NetworkGame implements Listener {
 
     public final class Page implements InventoryHolder {
         private final long version = generation;
+        private Teams shownTeams;
+        private int startSlot = -1;
+        private String startProblem;
         private final Map<Integer, Runnable> callbacks = new HashMap<>();
 
         public void action(int slot, Material icon, String title, Runnable callback) {
@@ -571,76 +701,153 @@ public final class NetworkGame implements Listener {
         public boolean admin() { return admin; }
 
         public void button(int slot, Material icon, String title, String action) {
-            var item = new ItemStack(icon);
-            item.editMeta(meta -> meta.itemName(Component.text(title,
-                    action == null ? NamedTextColor.GRAY : NamedTextColor.YELLOW)));
-            inventory.setItem(slot, item);
-            if (action != null) actions.put(slot, action);
+            var label = Component.text(title, action == null ? NamedTextColor.GRAY : NamedTextColor.YELLOW);
+            inventory.setItem(slot, MenuIcon.of(icon, label));
+            callbacks.remove(slot);
+            if (action == null) actions.remove(slot);
+            else actions.put(slot, action);
         }
     }
 
-    private void open(Player player) {
+    private boolean canManage(Player player) {
+        return managers.containsKey(player) && player.hasPermission("caotaicup.manage.match");
+    }
+
+    private record Teams(int size, int red, int blue) {
+        boolean full() { return red >= size && blue >= size; }
+
+        String required() {
+            if (red == size && blue == size) return null;
+            return "红队 " + red + "/" + size + "，蓝队 " + blue + "/" + size + "，两队满员后可开局";
+        }
+    }
+
+    private Teams teams() {
+        if (teamSize == null) return null;
+        var sides = roster().values();
+        return new Teams(teamSize.getAsInt(), java.util.Collections.frequency(sides, "RED"),
+                java.util.Collections.frequency(sides, "BLUE"));
+    }
+
+    private void drawTeams(Player player, Page page, Teams teams) {
+        page.shownTeams = teams;
+        String side = team(player);
+        boolean red = "RED".equals(side);
+        boolean blue = "BLUE".equals(side);
+        boolean redFull = teams.red >= teams.size;
+        boolean blueFull = teams.blue >= teams.size;
+        page.button(10, Material.RED_WOOL, (red ? "你在红队" : redFull ? "红队已满" : "加入红队")
+                + "（" + teams.red + "/" + teams.size + "）", red || redFull ? null : "join red");
+        page.button(12, Material.BLUE_WOOL, (blue ? "你在蓝队" : blueFull ? "蓝队已满" : "加入蓝队")
+                + "（" + teams.blue + "/" + teams.size + "）", blue || blueFull ? null : "join blue");
+        if (side != null) page.button(16, Material.BARRIER, "退出队伍，不参加本局", "leave");
+        else if (teams.full()) page.button(22, Material.CLOCK, "两队已满，等待空位", null);
+        else page.action(22, Material.LIGHT_GRAY_DYE, "加入人数较少的一队并准备", () -> {
+            if (mode.waitingForPlayers() && team(player) == null) toggleReady(player);
+            open(player);
+        });
+    }
+
+    private void startButton(Page page, Player player, int slot) {
+        String blocked = teamSize != null ? teams().required() : mode.startProblem();
+        if (page.startSlot == slot && java.util.Objects.equals(page.startProblem, blocked)) return;
+        page.startSlot = slot;
+        page.startProblem = blocked;
+        if (blocked != null) {
+            page.button(slot, Material.CLOCK, blocked, null);
+            return;
+        }
+        page.action(slot, Material.GOLDEN_SWORD, "立即开局", () -> {
+            if (manualStart() && (!canManage(player) || busy() || !mode.waitingForPlayers())) {
+                CaotaiCupCore.commonReply(player, "权限或对局状态已变化，请稍后重试。");
+                return;
+            }
+            String error = mode.startMatch();
+            if (error != null) player.sendMessage(chatIcon.line(NamedTextColor.GREEN, error));
+        });
+    }
+
+    private void confirmStop(Player player) {
+        if (!canManage(player) || switching() || mode.waitingForPlayers()) return;
+        Page page = new Page("中止当前对局？", true, state.get());
+        page.button(21, Material.REDSTONE_BLOCK, "确认中止，本局不计战绩", smallMode == null ? "stop" : "admin cancel");
+        page.action(23, Material.ARROW, "取消，返回管理菜单", () -> openManagement(player));
+        player.openInventory(page.inventory);
+    }
+
+    private void openManagement(Player player) {
+        if (switching() || !canManage(player)) return;
+        String checkpoint = state.get();
+        boolean waiting = checkpoint != null && checkpoint.startsWith("waiting:");
+        var page = new Page("管理菜单", true, checkpoint);
+        if (smallMode != null) {
+            page.button(20, Material.PAPER, "查看对局状态", "admin status");
+            if (waiting) {
+                boolean small = smallMode.getAsBoolean();
+                page.button(22, Material.COMPARATOR, small ? "恢复正式 4v4" : "开启单人可玩的测试模式",
+                        small ? "admin test off" : "admin test on");
+            } else if (checkpoint != null) {
+                page.action(22, Material.REDSTONE_BLOCK, "中止本局", () -> confirmStop(player));
+            }
+        } else if (waiting) {
+            for (int size = 1; size <= 8; size++) {
+                boolean current = size == teamSize.getAsInt();
+                String label = (current ? "当前 " : "设置 ") + size + "v" + size;
+                if (!current && command.equals("cwb")) label += "，需重新选队";
+                page.button(9 + size, current ? Material.LIME_WOOL : Material.PLAYER_HEAD,
+                        label, current ? null : "size " + size);
+            }
+        } else if (checkpoint != null) {
+            page.action(22, Material.REDSTONE_BLOCK, "中止本局", () -> confirmStop(player));
+            extras.accept(player, page);
+        }
+        if (mode.waitingForPlayers() && checkpoint != null) {
+            startButton(page, player, 24);
+        }
+        page.action(31, Material.PLAYER_HEAD, "管理玩家", () -> manage(player, 0));
+        page.action(49, Material.ARROW, "返回", () -> open(player));
+        player.openInventory(page.inventory);
+    }
+
+    public void open(Player player) {
         if (switching()) return;
-        boolean admin = managers.containsKey(player) && player.hasPermission("caotaicup.manage.match");
         String checkpoint = state.get();
         boolean waiting = checkpoint != null && checkpoint.startsWith("waiting:");
         boolean countdown = checkpoint != null && checkpoint.startsWith("countdown:");
         String title = menu.currentGame();
-        if (smallMode != null) title += smallMode.getAsBoolean() ? " · 少人数" : " · 正式 4v4";
-        else title += " · " + teamSize.getAsInt() + "v" + teamSize.getAsInt();
-        Page page = new Page(title, admin, checkpoint);
+        if (smallMode != null) title += smallMode.getAsBoolean() ? "（少人数测试）" : "（4v4）";
+        else title += "（" + teamSize.getAsInt() + "v" + teamSize.getAsInt() + "）";
+        Page page = new Page(title, false, checkpoint);
         if (smallMode != null) {
-            page.button(13, Material.ELYTRA, waiting || countdown ? "选队、职业与准备" : "职业与载具菜单", "");
-            if (admin) {
-                page.button(20, Material.PAPER, "查看对局状态", "admin status");
-                if (waiting) {
-                    boolean small = smallMode.getAsBoolean();
-                    page.button(22, Material.COMPARATOR, small ? "恢复正式 4v4" : "开启少人数模式 · 1 人起",
-                            small ? "admin test off" : "admin test on");
-                } else if (checkpoint != null) {
-                    page.button(24, Material.BARRIER, "中止本局", "admin cancel");
-                }
-            }
+            page.button(13, Material.FEATHER, waiting || countdown ? mode.selection(player) : "职业与载具菜单", "");
         } else {
-            if (waiting) {
-                page.button(10, Material.RED_WOOL, "加入红队", "join red");
-                page.button(12, Material.BLUE_WOOL, "加入蓝队", "join blue");
-                page.button(16, Material.OAK_DOOR, "离开队伍", "leave");
-            }
+            if (waiting) drawTeams(player, page, teams());
             page.button(14, Material.PAPER, "查看战况", "status");
-            if (admin && waiting) {
-                for (int size = 1; size <= 8; size++) {
-                    boolean current = size == teamSize.getAsInt();
-                    String label = (current ? "当前 " : "设置 ") + size + "v" + size;
-                    if (!current && command.equals("cwb")) label += " · 需重新选队";
-                    page.button(35 + size, current ? Material.LIME_WOOL : Material.PLAYER_HEAD,
-                            label, current ? null : "size " + size);
-                }
-            } else if (admin && checkpoint != null) {
-                page.button(24, Material.BARRIER, "中止本局", "stop");
-            }
             extras.accept(player, page);
         }
-        if (mode.waitingForPlayers() && checkpoint != null) {
-            boolean ready = prepared(player);
-            page.action(19, ready ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE,
-                    ready ? "取消准备" : "准备", () -> toggleReady(player));
-            if (admin) page.action(25, Material.GOLDEN_SWORD, "立即开局 · 跳过准备倒计时", () -> {
-                String error = mode.startMatch();
-                if (error != null) tell(player, error);
-            });
+        if (guide != null) page.action(24, Material.WRITTEN_BOOK, "玩法说明", () -> player.openBook(guide));
+        if (waiting || countdown) {
+            if (mode.canReady(player) && (teamSize == null || team(player) != null)) {
+                boolean ready = prepared(player);
+                String label = ready ? "已准备，点击取消" : "未准备，点击准备";
+                page.action(22, ready ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE, label, () -> {
+                    if (mode.waitingForPlayers() && ready == prepared(player)) toggleReady(player);
+                    if (skyReady == null) open(player);
+                });
+            }
         }
-        page.action(45, Material.COMPARATOR, "个人设置", () -> core.settings(player));
-        page.action(46, Material.WRITABLE_BOOK, "本玩法战绩与排行榜", () -> history(player));
-        page.action(47, Material.OAK_SIGN, session.channel(player.getUniqueId()) == null
-                ? "全局聊天 · 切至团队" : "团队聊天 · 切至全局", () -> {
+        if (manualStart() && waiting && canManage(player)) startButton(page, player, 31);
+        page.action(46, Material.WRITABLE_BOOK, "战绩与排行榜", () -> history(player));
+        if (team(player) != null) page.action(47, Material.OAK_SIGN, session.channel(player.getUniqueId()) == null
+                ? "全局聊天，点击切到团队聊天" : "团队聊天，点击切到全局聊天", () -> {
             String side = team(player);
             boolean enabled = session.toggleChat(player.getUniqueId(), side);
-            tell(player, enabled ? "团队聊天 · ! 临时发全局" : side == null ? "当前没有队伍，使用全局聊天" : "已切回全局聊天");
+            CaotaiCupCore.commonReply(player, enabled ? "已切到团队聊天" : side == null ? "当前没有队伍，使用全局聊天" : "已切回全局聊天");
         });
-        if (admin) page.action(51, Material.PLAYER_HEAD, "管理玩家", () -> manage(player, 0));
-        page.button(49, Material.SPRUCE_DOOR, "返回大厅", "lobby");
-        if (admin && menu.hasAlternatives()) page.button(53, Material.NETHER_STAR, "切换玩法", "switch");
+        if (canManage(player) && !isMenu(player.getInventory().getItem(6))) {
+            page.action(51, Material.COMPARATOR, "管理菜单", () -> openManagement(player));
+        }
+        page.button(49, Material.OAK_DOOR, "返回大厅", "lobby");
         player.openInventory(page.inventory);
     }
 
@@ -662,7 +869,11 @@ public final class NetworkGame implements Listener {
         event.setCancelled(true);
         int eventSlot = event.getRawSlot();
         String action = page.actions.get(eventSlot);
-        if (action == null || !event.isLeftClick()) return;
+        var callback = page.callbacks.get(eventSlot);
+        boolean readBook = eventSlot == 24 && !page.admin && page.inventory.getItem(eventSlot) != null
+                && page.inventory.getItem(eventSlot).getType() == Material.WRITTEN_BOOK
+                && event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT;
+        if (action == null || !readBook && event.getClick() != org.bukkit.event.inventory.ClickType.LEFT) return;
         Bukkit.getScheduler().runTask(owner, () -> {
             if (!player.isOnline() || switching() || player.getOpenInventory().getTopInventory() != page.inventory) return;
             player.closeInventory();
@@ -670,19 +881,17 @@ public final class NetworkGame implements Listener {
                 open(player);
             } else if (action.equals("lobby")) {
                 back(player);
-            } else if (action.equals("switch") && player.hasPermission("caotaicup.manage.match")) {
-                menu.switchMenu(player);
             } else if (!java.util.Objects.equals(page.checkpoint, state.get())
-                    || (page.admin && !player.hasPermission("caotaicup.manage.match"))) {
+                    || (page.admin && !canManage(player))) {
                 open(player);
             } else {
-                if (page.callbacks.containsKey(eventSlot)) {
-                    page.callbacks.get(eventSlot).run();
+                if (callback != null) {
+                    callback.run();
                     return;
                 }
                 player.performCommand(action.isEmpty() ? command : command + " " + action);
-                if (action.startsWith("join ") || action.startsWith("size ") || action.startsWith("spawn ")
-                        || action.startsWith("admin test ") || action.equals("leave")) open(player);
+                if (action.startsWith("size ") || action.startsWith("admin test ")) openManagement(player);
+                else if (action.startsWith("join ") || action.startsWith("spawn ") || action.equals("leave")) open(player);
             }
         });
     }

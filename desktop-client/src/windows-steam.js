@@ -85,7 +85,7 @@ function launchWorldwide(steamExe, keyFile) {
   });
 }
 
-async function waitForCs2Window() {
+async function waitForCs2Window(signal) {
   const script = String.raw`
 $until = (Get-Date).AddSeconds(50)
 do {
@@ -97,10 +97,10 @@ exit 1
 `;
   try {
     await runFile(WINDOWS_POWERSHELL, ['-NoProfile', '-NonInteractive', '-Command', script], {
-      windowsHide: true, timeout: 55_000,
+      windowsHide: true, timeout: 55_000, signal,
     });
     // The game window can appear before Steam can deliver a connect link.
-    await delay(8000);
+    await delay(8000, undefined, { signal });
     return true;
   } catch {
     return false;

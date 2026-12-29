@@ -42,9 +42,16 @@ public sealed class AbilityCommandAndServiceTests
         var money = new FakeMoney(2_000);
         var service = new AbilityCommandService(charges);
         var valid = new ChargePurchaseContext(true, true, true, true, true);
+        var ledger = new SeatEconomyLedger();
+        ledger.Write(seat, money.Balance, 16_000);
+        var saved = new AbilityRolePlayer(seat);
+        var restoredAtSave = false;
 
-        Assert.True(service.BuyCharge(seat, valid, money, () => { }).Ok);
+        Assert.True(service.BuyCharge(seat, valid, money, () => restoredAtSave = ledger.TryRestore(saved)).Ok);
         Assert.Equal(1_000, money.Balance);
+        Assert.True(restoredAtSave);
+        Assert.Equal(money.Balance, saved.Money);
+        Assert.Equal("16000", seat.CrossRoundState[SeatEconomyLedger.MaximumStateKey]);
         Assert.Equal(1, seat.Charge);
         Assert.Equal("ALREADY_PURCHASED", service.BuyCharge(seat, valid, money, () => { }).Code);
 
@@ -80,6 +87,8 @@ public sealed class AbilityCommandAndServiceTests
         var seat = Seat(new("test-a", "测试A", 12, AbilityReleaseModel.A));
         var money = new FakeMoney(1_000);
         var service = new AbilityCommandService(new ChargeService());
+        var ledger = new SeatEconomyLedger();
+        ledger.Write(seat, money.Balance, 16_000);
 
         var result = service.BuyCharge(
             seat,
@@ -90,6 +99,9 @@ public sealed class AbilityCommandAndServiceTests
         Assert.False(result.Ok);
         Assert.Equal("PURCHASE_ROLLED_BACK", result.Code);
         Assert.Equal(1_000, money.Balance);
+        var restored = new AbilityRolePlayer(seat);
+        Assert.True(ledger.TryRestore(restored));
+        Assert.Equal(money.Balance, restored.Money);
         Assert.Equal(0, seat.Charge);
         Assert.False(seat.ChargePurchasedThisRound);
         Assert.Equal(1000, seat.NextChargePrice);
@@ -101,6 +113,8 @@ public sealed class AbilityCommandAndServiceTests
         var seat = Seat(new("test-a", "测试A", 12, AbilityReleaseModel.A));
         var money = new FakeMoney(1_000) { RejectCredit = true };
         var service = new AbilityCommandService(new ChargeService());
+        var ledger = new SeatEconomyLedger();
+        ledger.Write(seat, money.Balance, 16_000);
 
         var result = service.BuyCharge(
             seat,
@@ -110,6 +124,9 @@ public sealed class AbilityCommandAndServiceTests
 
         Assert.Equal("PURCHASE_CONSISTENCY_ERROR", result.Code);
         Assert.Equal(0, money.Balance);
+        var restored = new AbilityRolePlayer(seat);
+        Assert.True(ledger.TryRestore(restored));
+        Assert.Equal(money.Balance, restored.Money);
         Assert.Equal(0, seat.Charge);
         Assert.False(seat.ChargePurchasedThisRound);
         Assert.Equal(1000, seat.NextChargePrice);

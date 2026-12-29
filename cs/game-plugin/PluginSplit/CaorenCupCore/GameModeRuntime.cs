@@ -390,7 +390,7 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
                 _scheduleTimer(seconds, () => OnWarmupExpired(revision));
             }
             catch (Exception ex) { return FailAndRestore($"准备热身失败：{ex.Message}"); }
-            _notify($"已启动 {provider.Descriptor.DisplayName}，热身 {seconds} 秒，正在准备。");
+            _notify($"正在准备{provider.Descriptor.DisplayName}，热身时长 {seconds} 秒。");
             return GameModeResult.Ok($"正在准备{provider.Descriptor.DisplayName}热身。");
         }
         try
@@ -403,7 +403,7 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
                 var mapBeforePreset = _getCurrentMap();
                 afterPreset(() => CompleteQueuedWarmup(provider, seconds, revision, mapBeforePreset));
                 _scheduleTimer(seconds, () => OnWarmupExpired(revision));
-                _notify($"已启动 {provider.Descriptor.DisplayName}，热身 {seconds} 秒，正在准备。");
+                _notify($"正在准备{provider.Descriptor.DisplayName}，热身时长 {seconds} 秒。");
                 return GameModeResult.Ok($"正在准备{provider.Descriptor.DisplayName}热身。");
             }
 
@@ -653,7 +653,7 @@ public sealed partial class GameModeRuntime : ICaorenCupGameModeRuntime, IDispos
         try
         {
             var result = StopFormalMode();
-            if (!result.Success) Console.Error.WriteLine($"[草人杯] {result.Message}");
+            if (!result.Success) Console.Error.WriteLine($"[草台杯] {result.Message}");
         }
         finally { CaorenCupMatchAuthority.Release(this); }
     }

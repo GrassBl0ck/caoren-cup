@@ -28,13 +28,10 @@ public sealed partial class CaorenCupPlugin
     private PracticeRuntime? _practiceRuntime;
     private PracticeLineupStore? _practiceLineups;
     private readonly Dictionary<int, BridgeStatsCheckpoint> _bridgeStatsCheckpoints = [];
-    private readonly Dictionary<string, string> _pendingAbilitySyncDigests = new(StringComparer.Ordinal);
+    private readonly PendingAbilitySync _pendingAbilitySync = new();
     private AbilityRuntimeProtocol.AbilityRuntimeEnvelope? _confirmedAbilityRuntimeIdentity;
     private bool _abilityModeRequired;
     private bool _abilitySyncConfirmed;
-    private bool _practiceGodEnabled;
-    private bool _practiceImpactsEnabled = true;
-    private bool _practiceTrajectoryEnabled = true;
     private string _currentMatchController = string.Empty;
     private bool _webMatchRuntimeEnabled;
     private readonly object _practiceAuthorityOwner = new();
@@ -44,6 +41,23 @@ public sealed partial class CaorenCupPlugin
     private bool RuntimeOwnsMatch => _matchRuntimeBridge?.RequiresAuthority == true
         || MatchRuntimeOwnership.IsRequested(_config.CaorenMatchRuntimeEnabled || IsManagedFormalInstance,
             _webMatchRuntimeEnabled, _runtimeModeId, _currentMatchController);
+    private bool RequiresFormalAbilityRoster => _abilityModeRequired
+        || string.Equals(_runtimeModeId, "ability", StringComparison.OrdinalIgnoreCase);
+
+    private AbilityRuntimeProtocol.AbilityRuntimeEnvelope? ReadConfirmedAbilityIdentity()
+    {
+        var ability = CaorenCupAbilityAccess.TryGet();
+        if (ability is null) return null;
+        if (ability is not IConfirmedAbilityRosterSource source) return _confirmedAbilityRuntimeIdentity;
+        return source.ConfirmedRoster is { } roster
+            ? new("start", roster.MatchId, roster.Revision, roster.ContentDigest,
+                Math.Max(1, _matchRuntimeBridge?.Snapshot.RuntimeEpoch ?? 1))
+            : null;
+    }
+
+    private bool FormalAbilityGateOpen(bool required, string? matchId, int revision) =>
+        AbilityRuntimeProtocol.HasConfirmedFormalRoster(required, _abilitySyncConfirmed,
+            ReadConfirmedAbilityIdentity(), matchId, revision);
 
     private static bool IsManagedFormalInstance =>
         Guid.TryParseExact(Environment.GetEnvironmentVariable("CAOREN_FORMAL_MATCH_ID"), "D", out _);
@@ -68,8 +82,10 @@ public sealed partial class CaorenCupPlugin
     private void RegisterMatchCompatibilityCommands()
     {
         foreach (var commandName in MatchCompatibilityCommandNames)
-            AddCommand(commandName, "草人杯比赛/练习兼容命令", OnMatchCompatibilityCommand);
+            AddCommand(commandName, "草台杯比赛/练习兼容命令", OnMatchCompatibilityCommand);
 
+        // As for Core pause commands, route shared aliases before per-plugin callbacks.
+        AddCommandListener(null, OnSharedPracticeCommand, HookMode.Pre);
         AddCommandListener("say", OnReadyChat, HookMode.Pre);
         AddCommandListener("say_team", OnReadyChat, HookMode.Pre);
     }
@@ -89,9 +105,29 @@ public sealed partial class CaorenCupPlugin
         return HookResult.Continue;
     }
 
+    private static bool IsSharedPracticeAlias(string name) =>
+        name.Equals("css_god", StringComparison.OrdinalIgnoreCase)
+        || name.Equals("css_last", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool OwnsSharedPracticeAlias(string name, int argCount, PracticeStage stage) =>
+        stage == PracticeStage.Active && argCount == 1 && IsSharedPracticeAlias(name);
+
+    private HookResult OnSharedPracticeCommand(CCSPlayerController? player, CommandInfo command)
+    {
+        if (_practiceRuntime is not { Stage: PracticeStage.Active } practice) return HookResult.Continue;
+        var name = command.GetArg(0) ?? string.Empty;
+        if (!OwnsSharedPracticeAlias(name, command.ArgCount, practice.Stage)) return HookResult.Continue;
+        var parsed = PracticeCommandParser.Parse("." + name[4..]);
+        if (parsed.Command is null) return HookResult.Continue;
+        HandlePracticeCommand(player, command, parsed.Command);
+        return HookResult.Stop;
+    }
+
     private void OnMatchCompatibilityCommand(CCSPlayerController? player, CommandInfo command)
     {
         var commandName = (command.GetArg(0) ?? string.Empty).Trim();
+        // Shared names not consumed above belong to SimpleAdmin (e.g. /god <player>).
+        if (IsSharedPracticeAlias(commandName)) return;
         if (commandName.StartsWith("css_", StringComparison.OrdinalIgnoreCase)) commandName = commandName[4..];
         var arguments = Enumerable.Range(1, Math.Max(0, command.ArgCount - 1))
             .Select(command.ArgByIndex)
@@ -109,7 +145,7 @@ public sealed partial class CaorenCupPlugin
         var match = MatchCommandParser.Parse(text);
         if (!match.Ok || match.Command is null)
         {
-            ReplyToPlayer(player, $"[草人杯] 命令格式无效：{match.Code}");
+            ReplyToPlayer(player, $"[草台杯] 命令格式无效：{match.Code}");
             return;
         }
         HandleMatchCommand(player, match.Command);
@@ -127,22 +163,29 @@ public sealed partial class CaorenCupPlugin
         }
         if (_practiceRuntime is null)
         {
-            ReplyToPlayer(player, "[草人杯] 练习运行时尚未初始化。");
+            ReplyToPlayer(player, "[草台杯] 练习运行时尚未初始化。");
             return;
         }
         var isAdmin = player is null || AdminManager.PlayerHasPermissions(player, "@css/root");
-        if (parsed.Kind is PracticeCommandKind.Start or PracticeCommandKind.Stop or PracticeCommandKind.Clear or PracticeCommandKind.AddBot or PracticeCommandKind.AddCrouchedBot or PracticeCommandKind.RemoveBots or PracticeCommandKind.God or PracticeCommandKind.Impacts or PracticeCommandKind.Trajectory)
+        if (parsed.Kind is PracticeCommandKind.Start or PracticeCommandKind.Stop or PracticeCommandKind.Clear
+            or PracticeCommandKind.AddBot or PracticeCommandKind.AddCrouchedBot or PracticeCommandKind.RemoveBots
+            or PracticeCommandKind.God or PracticeCommandKind.Impacts or PracticeCommandKind.Trajectory)
         {
-            if (!isAdmin) { ReplyToPlayer(player,"[草人杯] 该全服练习操作仅管理员可用。");return; }
+            if (!isAdmin) { ReplyToPlayer(player,"[草台杯] 该全服练习操作仅管理员可用。");return; }
         }
         MatchCommandResult result;
         switch (parsed.Kind)
         {
             case PracticeCommandKind.Start:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以开启练习模式。"); return; }
+                if (_practiceRuntime.RequiresAuthority)
+                {
+                    ReplyToPlayer(player, _practiceRuntime.Stage == PracticeStage.Active
+                        ? "练习已开启。" : "练习尚未清理完成，请用 /exitprac 重试。");
+                    return;
+                }
                 if (CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle is GameModeLifecycleState.Live or GameModeLifecycleState.Warmup
-                    || CaorenCupPracticeState.IsPracticeActive || !CaorenCupMatchAuthority.TryAcquire(_practiceAuthorityOwner)) { ReplyToPlayer(player,"[草人杯] 其他模式正在控制比赛，不能开启练习。"); return; }
-                if (!_practiceRuntime.RequiresAuthority && CaorenCupCoreAccess.TryGet()?.GameModes is { } modes)
+                    || CaorenCupPracticeState.IsPracticeActive || !CaorenCupMatchAuthority.TryAcquire(_practiceAuthorityOwner)) { ReplyToPlayer(player,"[草台杯] 其他模式正在控制比赛，不能开启练习。"); return; }
+                if (CaorenCupCoreAccess.TryGet()?.GameModes is { } modes)
                 {
                     var previous = modes.RunningWaitingMode?.Id;
                     var stopped = modes.SuspendWaitingForHostedMatch();
@@ -158,7 +201,11 @@ public sealed partial class CaorenCupPlugin
                     () => _practiceModes?.ApplyHostedPreset("practice") == true);
                 break;
             case PracticeCommandKind.Stop:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以退出练习模式。"); return; }
+                if (!_practiceRuntime.RequiresAuthority)
+                {
+                    ReplyToPlayer(player, "练习尚未开启。");
+                    return;
+                }
                 result = _practiceRuntime.Stop();
                 break;
             case PracticeCommandKind.Rethrow:
@@ -169,11 +216,9 @@ public sealed partial class CaorenCupPlugin
                 break;
             case PracticeCommandKind.AddBot:
             case PracticeCommandKind.AddCrouchedBot:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以添加练习机器人。"); return; }
                 result = _practiceRuntime.AddBot(parsed.Kind == PracticeCommandKind.AddCrouchedBot);
                 break;
             case PracticeCommandKind.RemoveBots:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以移除机器人。"); return; }
                 result = _practiceRuntime.RemoveBots();
                 break;
             case PracticeCommandKind.CounterTerroristSpawn:
@@ -183,22 +228,19 @@ public sealed partial class CaorenCupPlugin
                 result = TeleportPracticePlayerToSpawn(player, PracticeSpawnSide.Terrorist);
                 break;
             case PracticeCommandKind.God:
-                result = _practiceRuntime.SetGodMode(!_practiceGodEnabled);
-                if (result.Ok) _practiceGodEnabled = !_practiceGodEnabled;
+                result = _practiceRuntime.SetGodMode(!_practiceRuntime.GodEnabled);
                 break;
             case PracticeCommandKind.Impacts:
-                result = _practiceRuntime.SetImpacts(!_practiceImpactsEnabled);
-                if (result.Ok) _practiceImpactsEnabled = !_practiceImpactsEnabled;
+                result = _practiceRuntime.SetImpacts(!_practiceRuntime.ImpactsEnabled);
                 break;
             case PracticeCommandKind.Trajectory:
-                result = _practiceRuntime.SetTrajectory(!_practiceTrajectoryEnabled);
-                if (result.Ok) _practiceTrajectoryEnabled = !_practiceTrajectoryEnabled;
+                result = _practiceRuntime.SetTrajectory(!_practiceRuntime.TrajectoryEnabled);
                 break;
             case PracticeCommandKind.Last:
             case PracticeCommandKind.SaveLineup:
             case PracticeCommandKind.LoadLineup:
             case PracticeCommandKind.DeleteLineup:
-                if (!IsRealPlayer(player)) { ReplyToPlayer(player, "[草人杯] 点位命令只能由游戏内玩家执行。"); return; }
+                if (!IsRealPlayer(player)) { ReplyToPlayer(player, "[草台杯] 点位命令只能由游戏内玩家执行。"); return; }
                 _ = HandlePracticeLineupCommandAsync(player!, parsed);
                 return;
             default:
@@ -207,24 +249,41 @@ public sealed partial class CaorenCupPlugin
         }
         if (_practiceRuntime.RequiresAuthority) CaorenCupPracticeState.EnterPractice();
         ReleasePracticeAuthorityIfIdle();
-        if (result.Ok && isAdmin && parsed.Kind is not (PracticeCommandKind.Last or PracticeCommandKind.SaveLineup or PracticeCommandKind.LoadLineup or PracticeCommandKind.DeleteLineup))
-            PrintToAllPlayers($"[草人杯] 练习设置已生效：{parsed.Kind}（{result.Code}）。");
-        else ReplyToPlayer(player, $"[草人杯] {result.Code}{(string.IsNullOrWhiteSpace(result.Message) ? string.Empty : "：" + result.Message)}");
+        var announcement = result.Ok ? parsed.Kind switch
+        {
+            PracticeCommandKind.Start => "练习已开启。",
+            PracticeCommandKind.Stop => "练习已结束。",
+            PracticeCommandKind.Clear => "已清除练习烟雾和燃烧区域。",
+            PracticeCommandKind.AddBot => "已请求添加练习机器人。",
+            PracticeCommandKind.AddCrouchedBot => "已请求添加机器人并开启机器人蹲下。",
+            PracticeCommandKind.RemoveBots => "已请求移除机器人。",
+            PracticeCommandKind.God => _practiceRuntime.GodEnabled ? "已请求开启练习无敌。" : "已请求关闭练习无敌。",
+            PracticeCommandKind.Impacts => _practiceRuntime.ImpactsEnabled ? "已开启弹着点显示。" : "已关闭弹着点显示。",
+            PracticeCommandKind.Trajectory => _practiceRuntime.TrajectoryEnabled ? "已开启投掷物轨迹预览。" : "已关闭投掷物轨迹预览。",
+            _ => null
+        } : null;
+        if (announcement is not null) PrintToAllPlayers(announcement);
+        else if (result.Ok) ReplyToPlayer(player, parsed.Kind == PracticeCommandKind.Rethrow
+            ? "已请求重投上一颗投掷物。" : "已传送到出生点。");
+        else ReplyToPlayer(player, string.IsNullOrWhiteSpace(result.Message)
+            ? $"练习操作失败：{result.Code}。" : result.Message);
     }
 
     private MatchCommandResult TeleportPracticePlayerToSpawn(
         CCSPlayerController? player,
         PracticeSpawnSide side)
     {
-        if (!IsRealPlayer(player) || _practiceRuntime?.Stage != PracticeStage.Active)
+        if (_practiceRuntime?.Stage != PracticeStage.Active)
             return new(false, "PRACTICE_INACTIVE", "练习模式尚未开启。");
+        if (!IsRealPlayer(player) || !player!.PawnIsAlive)
+            return new(false, "PLAYER_REQUIRED", "请在游戏内存活时使用出生点传送。");
         var designerName = side == PracticeSpawnSide.CounterTerrorist
             ? "info_player_counterterrorist"
             : "info_player_terrorist";
         var spawn = Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(designerName)
             .FirstOrDefault(entity => entity.IsValid && entity.AbsOrigin is not null);
         var pawn = player!.PlayerPawn?.Value;
-        if (spawn?.AbsOrigin is null || pawn is null)
+        if (spawn?.AbsOrigin is null || pawn is not { IsValid: true })
             return new(false, "SPAWN_NOT_FOUND", "当前地图没有找到对应出生点。");
         pawn.Teleport(
             new Vector(spawn.AbsOrigin.X, spawn.AbsOrigin.Y, spawn.AbsOrigin.Z),
@@ -237,25 +296,60 @@ public sealed partial class CaorenCupPlugin
         CCSPlayerController player,
         ParsedPracticeCommand parsed)
     {
-        if (_practiceLineups is null || _practiceRuntime?.Stage != PracticeStage.Active) return;
-        var steamId = player.SteamID.ToString();
         var mapName = SafeMapName();
+        if (_practiceLineups is null || _practiceRuntime?.Session is not { } session
+            || _practiceRuntime.MapName != mapName || player.UserId is not int userId || userId < 0)
+        {
+            ReplyToPlayer(player, "请在练习开启并完成连接后使用点位命令。");
+            return;
+        }
+        var slot = player.Slot;
+        var target = new PracticeLineupTarget(session, mapName, player.SteamID, userId, player.EntityHandle.Raw);
+        var steamId = target.SteamId.ToString();
+        var pawnHandle = player.PlayerPawn.Raw;
+        if (parsed.Kind == PracticeCommandKind.LoadLineup && !player.PawnIsAlive)
+        {
+            ReplyToPlayer(player, "请在存活时加载点位。");
+            return;
+        }
+
+        // Resolve the slot again on the game thread. Never carry the old native wrapper across I/O.
+        void Complete(Func<CCSPlayerController, string> action) => Server.NextFrame(() =>
+        {
+            if (_isUnloading || !_config.CaorenMatchRuntimeEnabled || _practiceRuntime is null) return;
+            try
+            {
+                var current = Utilities.GetPlayerFromSlot(slot);
+                if (!IsRealPlayer(current) || current!.Connected != PlayerConnectedState.Connected
+                    || !target.IsCurrent(_practiceRuntime, SafeMapName(), current.SteamID,
+                        current.UserId, current.EntityHandle.Raw)) return;
+                CaorenCupChat.PrintToChat(current, action(current));
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Practice lineup completion failed.");
+            }
+        });
         try
         {
             if (parsed.Kind == PracticeCommandKind.Last)
             {
                 var lineups = await _practiceLineups.ListAsync(steamId, mapName);
-                Server.NextFrame(() => ReplyToPlayer(player, lineups.Count == 0
-                    ? "[草人杯] 当前地图还没有保存点位。"
-                    : "[草人杯] 已保存点位：" + string.Join("、", lineups.Select(item => $"{item.Id}({item.Name})"))));
+                Complete(_ => lineups.Count == 0
+                    ? "当前地图还没有保存点位。"
+                    : "已保存点位：" + string.Join("、", lineups.Select(item => $"{item.Id}({item.Name})")));
                 return;
             }
             if (parsed.Kind == PracticeCommandKind.SaveLineup)
             {
                 var pawn = player.PlayerPawn?.Value;
-                if (pawn?.AbsOrigin is null || pawn.EyeAngles is null) return;
+                if (!player.PawnIsAlive || pawn?.AbsOrigin is null || pawn.EyeAngles is null)
+                {
+                    ReplyToPlayer(player, "请在存活时保存点位。");
+                    return;
+                }
                 var name = parsed.Arguments[0];
-                var id = "lineup-" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                var id = "lineup-" + Guid.NewGuid().ToString("N")[..12];
                 var grenade = PlayerEquipment(player).ActiveWeapon.Replace("weapon_", string.Empty, StringComparison.OrdinalIgnoreCase);
                 await _practiceLineups.SaveAsync(steamId, mapName, new PracticeLineup(
                     id,
@@ -267,32 +361,34 @@ public sealed partial class CaorenCupPlugin
                     pawn.AbsOrigin.Z,
                     pawn.EyeAngles.X,
                     pawn.EyeAngles.Y));
-                Server.NextFrame(() => ReplyToPlayer(player, $"[草人杯] 已保存点位 {id}：{name}"));
+                Complete(_ => $"已保存点位 {id}：{name}");
                 return;
             }
             var lineupId = parsed.Arguments[0];
             if (parsed.Kind == PracticeCommandKind.DeleteLineup)
             {
                 var removed = await _practiceLineups.DeleteAsync(steamId, mapName, lineupId);
-                Server.NextFrame(() => ReplyToPlayer(player, removed ? "[草人杯] 点位已删除。" : "[草人杯] 未找到该点位。"));
+                Complete(_ => removed ? "点位已删除。" : "未找到该点位。");
                 return;
             }
             var lineup = (await _practiceLineups.ListAsync(steamId, mapName)).FirstOrDefault(item => item.Id == lineupId);
-            Server.NextFrame(() =>
+            Complete(current =>
             {
-                var pawn = player.PlayerPawn?.Value;
-                if (lineup is null || pawn is null) { ReplyToPlayer(player, "[草人杯] 未找到该点位。"); return; }
+                if (lineup is null) return "未找到该点位。";
+                if (!current.PawnIsAlive || current.PlayerPawn.Raw != pawnHandle
+                    || current.PlayerPawn.Value is not { IsValid: true } pawn)
+                    return "角色已变化，请在存活时重新加载点位。";
                 pawn.Teleport(
                     new Vector(lineup.X, lineup.Y, lineup.Z),
                     new QAngle(lineup.Pitch, lineup.Yaw, 0),
                     new Vector(0, 0, 0));
-                ReplyToPlayer(player, $"[草人杯] 已加载点位：{lineup.Name}");
+                return $"已加载点位：{lineup.Name}";
             });
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Practice lineup command failed.");
-            Server.NextFrame(() => ReplyToPlayer(player, "[草人杯] 点位操作失败。"));
+            Complete(_ => "点位操作失败。");
         }
     }
 
@@ -300,7 +396,7 @@ public sealed partial class CaorenCupPlugin
     {
         if (_matchRuntimeBridge is null)
         {
-            ReplyToPlayer(player, "[草人杯] 比赛运行时尚未初始化。");
+            ReplyToPlayer(player, "[草台杯] 比赛运行时尚未初始化。");
             return;
         }
         var isAdmin = player is null || AdminManager.PlayerHasPermissions(player, "@css/root");
@@ -314,7 +410,7 @@ public sealed partial class CaorenCupPlugin
         {
             case MatchCommandKind.Ready:
             case MatchCommandKind.Unready:
-                if (!IsRealPlayer(player)) { ReplyToPlayer(player, "[草人杯] Ready 只能由正式玩家执行。"); return; }
+                if (!IsRealPlayer(player)) { ReplyToPlayer(player, "[草台杯] Ready 只能由正式玩家执行。"); return; }
                 ObserveRuntimePlayer(player!);
                 result = ApplyLocalRuntimeAction("set_ready", new Dictionary<string, object?>
                 {
@@ -328,15 +424,14 @@ public sealed partial class CaorenCupPlugin
                 }
                 break;
             case MatchCommandKind.Start:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以强制开赛。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] 只有管理员可以强制开赛。"); return; }
                 result = ApplyLocalRuntimeAction("begin_going_live", new Dictionary<string, object?>
                 {
                     ["force"] = parsed.Arguments.Contains("confirm", StringComparer.OrdinalIgnoreCase),
-                    ["abilitySyncConfirmed"] = !_abilityModeRequired || _abilitySyncConfirmed,
                 });
                 break;
             case MatchCommandKind.Pause:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] /pause (/p) 仅管理员可用；玩家请使用 /tac 或 /tech。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] /pause (/p) 仅管理员可用；玩家请使用 /tac 或 /tech。"); return; }
                 result = ApplyLocalRuntimeAction("force_pause", new Dictionary<string, object?>
                 {
                     ["reason"] = "administrator",
@@ -344,7 +439,7 @@ public sealed partial class CaorenCupPlugin
                 });
                 break;
             case MatchCommandKind.TechnicalPause:
-                if (roster is null) { ReplyToPlayer(player, "[草人杯] 无法识别你所属的 A/B 队。"); return; }
+                if (roster is null) { ReplyToPlayer(player, "[草台杯] 无法识别你所属的 A/B 队。"); return; }
                 result = ApplyLocalRuntimeAction("technical_pause", new Dictionary<string, object?>
                 {
                     ["reason"] = "player technical pause",
@@ -352,7 +447,7 @@ public sealed partial class CaorenCupPlugin
                 });
                 break;
             case MatchCommandKind.TacticalPause:
-                if (roster is null) { ReplyToPlayer(player, "[草人杯] 无法识别你所属的 A/B 队。"); return; }
+                if (roster is null) { ReplyToPlayer(player, "[草台杯] 无法识别你所属的 A/B 队。"); return; }
                 result = ApplyLocalRuntimeAction("tactical_pause", new Dictionary<string, object?>
                 {
                     ["roster"] = roster.Value.ToString(),
@@ -360,11 +455,11 @@ public sealed partial class CaorenCupPlugin
                 });
                 break;
             case MatchCommandKind.Unpause:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] /unpause (/up) 仅管理员可用，请联系管理员恢复比赛。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] /unpause (/up) 仅管理员可用，请联系管理员恢复比赛。"); return; }
                 result = ApplyLocalRuntimeAction("force_unpause", new Dictionary<string, object?>());
                 break;
             case MatchCommandKind.ForcePause:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以强制暂停。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] 只有管理员可以强制暂停。"); return; }
                 result = ApplyLocalRuntimeAction("force_pause", new Dictionary<string, object?>
                 {
                     ["reason"] = "administrator",
@@ -372,12 +467,12 @@ public sealed partial class CaorenCupPlugin
                 });
                 break;
             case MatchCommandKind.ForceUnpause:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以强制恢复。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] 只有管理员可以强制恢复。"); return; }
                 result = ApplyLocalRuntimeAction("force_unpause", new Dictionary<string, object?>());
                 break;
             case MatchCommandKind.Stop:
                 roster = _matchRuntimeBridge.CaptainRosterForSteamId(steamId);
-                if (roster is null) { ReplyToPlayer(player, "[草人杯] 只有双方队长可以确认 /stop。"); return; }
+                if (roster is null) { ReplyToPlayer(player, "[草台杯] 只有双方队长可以确认 /stop。"); return; }
                 result = ApplyLocalRuntimeAction("stop", new Dictionary<string, object?>
                 {
                     ["roster"] = roster.Value.ToString(),
@@ -385,11 +480,11 @@ public sealed partial class CaorenCupPlugin
                 });
                 break;
             case MatchCommandKind.Restore:
-                if (!isAdmin) { ReplyToPlayer(player, "[草人杯] 只有管理员可以恢复指定回合。"); return; }
+                if (!isAdmin) { ReplyToPlayer(player, "[草台杯] 只有管理员可以恢复指定回合。"); return; }
                 var round = int.Parse(parsed.Arguments[0]);
                 if (!parsed.Arguments.Contains("confirm", StringComparer.OrdinalIgnoreCase))
                 {
-                    ReplyToPlayer(player, $"[草人杯] 请再次输入 /restore {round} confirm 确认恢复。");
+                    ReplyToPlayer(player, $"[草台杯] 请再次输入 /restore {round} confirm 确认恢复。");
                     return;
                 }
                 result = ApplyLocalRuntimeAction("restore", new Dictionary<string, object?> { ["targetRound"] = round });
@@ -398,28 +493,28 @@ public sealed partial class CaorenCupPlugin
                 HandleCcMatchCommand(player, parsed);
                 return;
             default:
-                ReplyToPlayer(player, "[草人杯] 该命令属于练习模式或尚不适用于当前比赛。");
+                ReplyToPlayer(player, "[草台杯] 该命令属于练习模式或尚不适用于当前比赛。");
                 return;
         }
 
         DispatchPendingAbilityRestore();
         if (result.Ok && parsed.Kind == MatchCommandKind.Stop && result.Code == "WAITING_FOR_OTHER_CAPTAIN")
-            PrintToAllPlayers("[草人杯] 已收到一队 /stop，等待另一队队长确认。");
-        ReplyToPlayer(player, $"[草人杯] {result.Code}{(string.IsNullOrWhiteSpace(result.Message) ? string.Empty : "：" + result.Message)}");
+            PrintToAllPlayers("[草台杯] 已收到一队 /stop，等待另一队队长确认。");
+        ReplyToPlayer(player, $"[草台杯] {result.Code}{(string.IsNullOrWhiteSpace(result.Message) ? string.Empty : "：" + result.Message)}");
     }
 
     private void HandleCcMatchCommand(CCSPlayerController? player, ParsedMatchCommand parsed)
     {
         if (player is not null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            ReplyToPlayer(player, "[草人杯] 只有管理员可以使用 /ccmatch。");
+            ReplyToPlayer(player, "[草台杯] 只有管理员可以使用 /ccmatch。");
             return;
         }
         var subcommand = parsed.Arguments.FirstOrDefault() ?? "status";
         if (subcommand == "status")
         {
             var snapshot = _matchRuntimeBridge?.Snapshot ?? MatchRuntimeSnapshot.Empty;
-            ReplyToPlayer(player, $"[草人杯] {snapshot.Stage} A {snapshot.ScoreA}:{snapshot.ScoreB} B，epoch {snapshot.RuntimeEpoch}，暂停 {snapshot.PauseState}，待清理 {_matchRuntimeBridge?.PendingCleanup == true}");
+            ReplyToPlayer(player, $"[草台杯] {snapshot.Stage} A {snapshot.ScoreA}:{snapshot.ScoreB} B，epoch {snapshot.RuntimeEpoch}，暂停 {snapshot.PauseState}，待清理 {_matchRuntimeBridge?.PendingCleanup == true}");
             return;
         }
         var action = subcommand switch
@@ -439,15 +534,15 @@ public sealed partial class CaorenCupPlugin
         if (subcommand == "abort")
         {
             var result = StopHostedMatch();
-            ReplyToPlayer(player, $"[草人杯] {result.Code}");
+            ReplyToPlayer(player, $"[草台杯] {result.Code}");
             return;
         }
-        ReplyToPlayer(player, "[草人杯] 未知 /ccmatch 子命令。");
+        ReplyToPlayer(player, "[草台杯] 未知 /ccmatch 子命令。");
     }
 
     private MatchCommandResult ApplyLocalRuntimeAction(string action, IReadOnlyDictionary<string, object?> values)
     {
-        if (!RuntimeOwnsMatch || _matchRuntimeBridge is null) return new(false, "FEATURE_DISABLED", "当前未启用草人杯自有比赛运行时，该命令不能控制当前比赛。");
+        if (!RuntimeOwnsMatch || _matchRuntimeBridge is null) return new(false, "FEATURE_DISABLED", "当前未启用草台杯自有比赛运行时，该命令不能控制当前比赛。");
         if (!MatchRuntimeOwnership.CanClaim(RuntimeOwnsMatch,
             CaorenCupCoreAccess.TryGet()?.GameModes.State.Lifecycle,CaorenCupPracticeState.IsPracticeActive))
             return new(false,"CONTROLLER_CONFLICT");
@@ -461,14 +556,18 @@ public sealed partial class CaorenCupPlugin
             ["revision"] = snapshot.Revision,
             ["runtimeEpoch"] = snapshot.RuntimeEpoch,
         };
+        if (action == "begin_going_live")
+            payload["abilitySyncConfirmed"] = FormalAbilityGateOpen(RequiresFormalAbilityRoster, snapshot.MatchId, snapshot.Revision);
         var result = _matchRuntimeBridge.ApplyWebCommand(
             JsonSerializer.SerializeToElement(payload, _jsonOptions),
             RuntimeOwnsMatch,
             _currentMatchController);
         if (result.Ok && result.Code == "RESTORE_REQUESTED")
             CaorenCupChat.PrintToChatAll(result.Message);
-        else if (result.Ok && action is "begin_going_live" or "force_pause" or "force_unpause" or "restore" or "substitute")
-            PrintToAllPlayers($"[草人杯] 比赛运行时操作已生效：{action}。");
+        else if (result.Code == "UNPAUSED")
+            PrintToAllPlayers("已请求恢复比赛。");
+        else if (result.Ok && action is "begin_going_live" or "force_pause" or "restore" or "substitute")
+            PrintToAllPlayers($"[草台杯] 比赛运行时操作已生效：{action}。");
         if (result.Ok && action == "substitute")
         {
             SyncRuntimeRosterAssignmentsFromAdapter();
@@ -490,21 +589,35 @@ public sealed partial class CaorenCupPlugin
         });
     }
 
+    private readonly HostedTacticalPause _tacticalPause = new();
+
+    private void TickHostedTacticalPause()
+    {
+        if (_matchRuntimeBridge is not { IsActive: true } runtime
+            || runtime.Snapshot.PauseState != MatchPauseState.TacticalPaused) return;
+
+        var rules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules")
+            .FirstOrDefault()?.GameRules;
+        if (!_tacticalPause.IsDue(runtime, rules is { MatchWaitingForResume: true, FreezePeriod: true },
+            Server.EngineTime)) return;
+        var result = ApplyLocalRuntimeAction("force_unpause", new Dictionary<string, object?>());
+        if (result.Ok) RequestMatchStateHeartbeat();
+    }
+
     private void TryStartReadyMatch()
     {
-        var abilitySyncConfirmed = !_abilityModeRequired || _abilitySyncConfirmed;
         if (_matchRuntimeBridge is null) return;
         if (_matchRuntimeBridge.ExpirePendingRestore())
         {
-            CaorenCupChat.PrintToChatAll("恢复回合未收到 CS2 确认，比赛保持技术暂停，请管理员检查。");
+            CaorenCupChat.PrintToChatAll("恢复回合未收到 CS2 确认，比赛保持技术暂停，请管理员重新恢复回合。");
             RequestMatchStateHeartbeat();
         }
         if (_matchRuntimeBridge.TryFinishWarmup()) RequestMatchStateHeartbeat();
-        if (!_matchRuntimeBridge.CanAutomaticallyStart(abilitySyncConfirmed)) return;
+        var snapshot = _matchRuntimeBridge.Snapshot;
+        if (!_matchRuntimeBridge.CanAutomaticallyStart(FormalAbilityGateOpen(RequiresFormalAbilityRoster, snapshot.MatchId, snapshot.Revision))) return;
         var result = ApplyLocalRuntimeAction("begin_going_live", new Dictionary<string, object?>
         {
             ["force"] = false,
-            ["abilitySyncConfirmed"] = abilitySyncConfirmed,
         });
         if (result.Ok) RequestMatchStateHeartbeat();
     }
@@ -587,7 +700,7 @@ public sealed partial class CaorenCupPlugin
 
     private void DispatchAbilitySubstitution(IReadOnlyDictionary<string, object?> values)
     {
-        var confirmed = _confirmedAbilityRuntimeIdentity;
+        var confirmed = ReadConfirmedAbilityIdentity();
         var snapshot = _matchRuntimeBridge?.Snapshot;
         if (confirmed is null || snapshot is null) return;
         var envelope = confirmed with
@@ -618,7 +731,7 @@ public sealed partial class CaorenCupPlugin
     {
         var pending = _matchRuntimeBridge?.TakePendingAbilityRestore();
         var persistedStats = _matchRuntimeBridge?.TakePendingBridgeStatsRestore();
-        var confirmed = _confirmedAbilityRuntimeIdentity;
+        var confirmed = ReadConfirmedAbilityIdentity();
         if (pending is null) return;
         SyncRuntimeRosterAssignmentsFromAdapter();
         if (persistedStats is not null) RestoreBridgeStatsCheckpoint(persistedStats, pending.CheckpointId);
@@ -655,7 +768,9 @@ public sealed partial class CaorenCupPlugin
         var snapshot = _matchRuntimeBridge?.Snapshot;
         if (snapshot is null) return;
         var roundNumber = Math.Max(1, snapshot.CompletedRounds + 1);
-        if (_bridgeStatsCheckpoints.ContainsKey(roundNumber)) return;
+        // A replay reuses round numbers but must publish checkpoints for the new timeline.
+        if (_bridgeStatsCheckpoints.TryGetValue(roundNumber, out var prior)
+            && prior.RuntimeEpoch == snapshot.RuntimeEpoch) return;
         var stats = CapturePlayerStats();
         _bridgeStatsCheckpoints[roundNumber] = BridgeStatsCheckpoint.Capture(
             roundNumber,
@@ -707,9 +822,10 @@ public sealed partial class CaorenCupPlugin
 
     private void DispatchCaorenAbilityStop(string reason)
     {
-        var confirmed = _confirmedAbilityRuntimeIdentity;
+        var confirmed = ReadConfirmedAbilityIdentity();
         var snapshot = _matchRuntimeBridge?.Snapshot;
-        if (confirmed is null || snapshot is null) return;
+        if (confirmed is null || snapshot is null || confirmed.MatchId != snapshot.MatchId
+            || confirmed.Revision != snapshot.Revision) return;
         var envelope = confirmed with
         {
             Action = "stop",
@@ -729,7 +845,7 @@ public sealed partial class CaorenCupPlugin
         {
             var internalCommand = AbilityRuntimeProtocol.BuildInternalCommand(command);
             Server.ExecuteCommand($"{internalCommand.Name} {internalCommand.Argument}");
-            Logger.LogInformation("Stopped ability runtime after Caoren match completion: {Reason}", reason);
+            Logger.LogInformation("Requested ability runtime stop after Caoren match completion: {Reason}", reason);
         }
         catch (AbilityRuntimeProtocolException ex)
         {
@@ -739,7 +855,7 @@ public sealed partial class CaorenCupPlugin
 
     private void DispatchCaorenAbilityRoundStart(bool firstRound)
     {
-        var confirmed = _confirmedAbilityRuntimeIdentity;
+        var confirmed = ReadConfirmedAbilityIdentity();
         var snapshot = _matchRuntimeBridge?.Snapshot;
         if (confirmed is null || snapshot is null) return;
         try
@@ -790,7 +906,12 @@ public sealed partial class CaorenCupPlugin
             return true;
         }
 
-        _pendingAbilitySyncDigests[begin.SyncId] = begin.ContentDigest;
+        if (begin.MatchId != heartbeatCommand.HeartbeatMatchId || begin.MatchId != _currentMatchId)
+        {
+            Logger.LogWarning("Ignored ability sync for another match: {MatchId}", begin.MatchId);
+            return true;
+        }
+        _pendingAbilitySync.Begin(begin, heartbeatCommand.BarrierGeneration);
         try
         {
             _ = PostAbilitySyncProgressAsync(begin);
@@ -815,13 +936,12 @@ public sealed partial class CaorenCupPlugin
         try
         {
             var ack = AbilitySyncProtocol.Decode<AbilitySyncFinalAckEnvelope>(info.GetArg(1));
-            if (!_pendingAbilitySyncDigests.TryGetValue(ack.SyncId, out var expectedDigest)
-                || !string.Equals(expectedDigest, ack.ContentDigest, StringComparison.Ordinal))
+            if (_pendingAbilitySync.TakeMatching(ack, _heartbeatResponseOrder) is not { } expected)
             {
                 Logger.LogWarning("Ignored ability sync ACK with no matching bridge transaction: {SyncId}", ack.SyncId);
                 return;
             }
-            if (string.Equals(ack.Status, "success", StringComparison.OrdinalIgnoreCase))
+            if (ack.Status == "success" && ack.AppliedSeatCount == expected.ExpectedSeatCount)
             {
                 _confirmedAbilityRuntimeIdentity = new AbilityRuntimeProtocol.AbilityRuntimeEnvelope(
                     "start",
@@ -843,7 +963,7 @@ public sealed partial class CaorenCupPlugin
     {
         if (player is not null) return;
         if (AbilityRuntimeProtocol.ShouldDispatchAuthoritativeReady(
-                _confirmedAbilityRuntimeIdentity,
+                ReadConfirmedAbilityIdentity(),
                 _matchRuntimeBridge?.Snapshot,
                 _currentMatchController))
         {
@@ -853,6 +973,7 @@ public sealed partial class CaorenCupPlugin
 
     private void ResetEntertainmentAbilitySyncState(string? matchId)
     {
+        _pendingAbilitySync.Clear();
         _confirmedAbilityRuntimeIdentity = null;
         try
         {
@@ -888,8 +1009,7 @@ public sealed partial class CaorenCupPlugin
 
     private async Task PostAbilitySyncFinalAckAsync(AbilitySyncFinalAckEnvelope ack)
     {
-        if (!ShouldProcessPluginContinuation(_isUnloading)) return;
-        using var response = await _http.PostAsJsonAsync("api/plugin/ability-sync-ack", new
+        var payload = new
         {
             status = ack.Status,
             syncId = ack.SyncId,
@@ -899,10 +1019,32 @@ public sealed partial class CaorenCupPlugin
             appliedSeatCount = ack.AppliedSeatCount,
             errorCode = ack.ErrorCode,
             errorMessage = ack.ErrorMessage,
-        }, _jsonOptions);
-        if (!response.IsSuccessStatusCode)
+        };
+        const int maxAttempts = 3;
+        var cancellationToken = _outboundCts.Token;
+        for (var attempt = 1; attempt <= maxAttempts && ShouldProcessPluginContinuation(_isUnloading); attempt++)
         {
-            Logger.LogWarning("Ability sync final ACK rejected: {Status}", response.StatusCode);
+            try
+            {
+                if (attempt > 1) await Task.Delay(TimeSpan.FromMilliseconds(200 * (attempt - 1)), cancellationToken);
+                using var response = await _http.PostAsJsonAsync("api/plugin/ability-sync-ack", payload, _jsonOptions, cancellationToken);
+                if (response.IsSuccessStatusCode) return;
+                if (attempt == maxAttempts || ((int)response.StatusCode < 500
+                    && response.StatusCode != System.Net.HttpStatusCode.RequestTimeout))
+                {
+                    Logger.LogWarning("Ability sync final ACK rejected: {Status}", response.StatusCode);
+                    return;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception error) when (error is HttpRequestException or OperationCanceledException)
+            {
+                if (attempt == maxAttempts)
+                    Logger.LogWarning(error, "Unable to deliver ability sync final ACK for {SyncId}.", ack.SyncId);
+            }
         }
     }
 
@@ -945,7 +1087,7 @@ public sealed partial class CaorenCupPlugin
         {
             // Cleanup stays reachable even if the web/local enable flag changed after settlement.
             var cleanup = _matchRuntimeBridge.ApplyWebCommand(command.Payload, true, "caoren");
-            if (cleanup.Ok) PrintToAllPlayers("[草人杯] 比赛运行时待恢复状态已清理。");
+            if (cleanup.Ok) PrintToAllPlayers("[草台杯] 比赛运行时待恢复状态已清理。");
             else Logger.LogWarning("Runtime cleanup retry rejected: {Code}", cleanup.Code);
             return;
         }
@@ -955,6 +1097,21 @@ public sealed partial class CaorenCupPlugin
             return;
         }
         var action = command.Payload.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() : "";
+        if (action is "load" or "begin_going_live")
+        {
+            var required = RequiresFormalAbilityRoster || (action == "load"
+                && command.Payload.TryGetProperty("modeId", out var mode) && mode.ValueKind == JsonValueKind.String
+                && string.Equals(mode.GetString(), "ability", StringComparison.OrdinalIgnoreCase));
+            var matchId = command.Payload.TryGetProperty("matchId", out var match) && match.ValueKind == JsonValueKind.String
+                ? match.GetString() : null;
+            var revision = command.Payload.TryGetProperty("revision", out var rev) && rev.ValueKind == JsonValueKind.Number
+                && rev.TryGetInt32(out var value) ? value : 0;
+            if (!FormalAbilityGateOpen(required, matchId, revision))
+            {
+                Logger.LogWarning("Rejected match action: ABILITY_SYNC_BLOCKED ({Action})", action);
+                return;
+            }
+        }
         if (IsPracticeBlockingMatchAction(_practiceRuntime?.Stage ?? PracticeStage.Inactive, action)) return;
         if (action == "set_ready_from_web") RefreshRuntimeRosterPlayers();
         var result=_matchRuntimeBridge.ApplyWebCommand(command.Payload,true,_currentMatchController);
@@ -965,8 +1122,10 @@ public sealed partial class CaorenCupPlugin
         }
         if (result.Code == "RESTORE_REQUESTED")
             CaorenCupChat.PrintToChatAll(result.Message);
-        else if (action is "load" or "begin_warmup" or "begin_ready_check" or "begin_going_live" or "force_pause" or "force_unpause" or "restore" or "abort" or "substitute")
-            PrintToAllPlayers($"[草人杯] 比赛运行时操作已生效：{action}。");
+        else if (result.Code == "UNPAUSED")
+            PrintToAllPlayers("已请求恢复比赛。");
+        else if (action is "load" or "begin_warmup" or "begin_ready_check" or "begin_going_live" or "force_pause" or "restore" or "abort" or "substitute")
+            PrintToAllPlayers($"[草台杯] 比赛运行时操作已生效：{action}。");
         if (action == "load")
         {
             StartFormalBindingAdmission(_matchRuntimeBridge.Snapshot.MatchId);
@@ -1006,10 +1165,15 @@ public sealed partial class CaorenCupPlugin
         DispatchPendingAbilityRestore();
     }
 
-    private void CleanupAuthority(string reason)
+    internal void StopPracticeOnMapEnd()
     {
         _practiceRuntime?.Stop();
         ReleasePracticeAuthorityIfIdle();
+    }
+
+    private void CleanupAuthority(string reason)
+    {
+        StopPracticeOnMapEnd();
         _matchRuntimeBridge?.Cleanup(reason);
     }
 
@@ -1023,6 +1187,12 @@ public sealed partial class CaorenCupPlugin
         var rules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
         var result = _matchRuntimeBridge.OnNativeRoundStart(warmup,
             JsonSerializer.SerializeToElement(BuildLivePlayers(), _jsonOptions), rules?.TotalRoundsPlayed + 1);
+        if (result.Code is "RESTORE_FAILED" or "RESTORE_TIMEOUT")
+        {
+            CaorenCupChat.PrintToChatAll("回合恢复未完成，比赛保持技术暂停，请管理员重新恢复回合。");
+            RequestMatchStateHeartbeat();
+            return true;
+        }
         if (result.Ok) {
             if (result.Code == "ROUND_RESTORED")
             {

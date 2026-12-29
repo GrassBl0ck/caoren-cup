@@ -27,12 +27,16 @@ def compile_sources(files, target, dependencies):
                        "-cp", os.pathsep.join(map(str, dependencies)), "-d", target, *files])
 
 
-def build(name, directory, dest, libraries, descriptor="plugin.yml"):
+def build(name, directory, dest, libraries, descriptor="plugin.yml", *, extra_sources=()):
     src = directory / "src/main"
     classes = dest / name
     sources = sorted((src / "java").rglob("*.java"))
+    sources.extend(sorted(extra_sources))
     if name in {"CaotaiCupMenu", "CaotaiCupProxy"}:
         sources.append(MC / "platform/routing/Switchboard.java")
+        sources.append(MC / "platform/core/src/main/java/cn/caotaicup/core/ChatIcon.java")
+    if name == "CaotaiCupProxy":
+        sources.append(MC / "platform/menu/src/main/java/cn/caotaicup/menu/ArcadeCatalog.java")
     compile_sources(sources, classes, libraries)
     # A candidate rebuilt from the same sources must not change with file mtimes.
     with ZipFile(dest / (name + ".jar"), "x") as jar:
@@ -59,7 +63,7 @@ def main():
     players = build("CaotaiCupPlayers", MC / "platform/players", args.output, libraries)
     core = build("CaotaiCupCore", MC / "platform/core", args.output, libraries)
     menu = build("CaotaiCupMenu", MC / "platform/menu", args.output, libraries)
-    build("CaotaiCupLobby", MC / "platform/lobby", args.output, [players, core, menu, *libraries])
+    lobby = build("CaotaiCupLobby", MC / "platform/lobby", args.output, [players, core, menu, *libraries])
     game = build("CaotaiCupGamemode_BedWars", MC / "bedwars/plugin", args.output, [players, core, menu, *libraries])
     if args.velocity:
         if sha256(args.velocity.read_bytes()).hexdigest() != "b42e65870c967e066c4ec464fcebfa115658facb676e0cce6077116b094e0b78":
@@ -72,11 +76,18 @@ def main():
             subprocess.run(["java", "-ea", "-cp", os.pathsep.join(map(str, [proxy_tests, *dependencies])),
                             "cn.caotaicup.proxy.ProxyTests"], check=True)
     tests = args.output / "tests"
-    compile_sources(sorted((MC / "bedwars/tests").glob("*.java")), tests, [game])
+    test_sources = [*sorted((MC / "bedwars/tests").glob("*.java")),
+                    MC / "platform/core/tests/ChatTests.java", MC / "platform/core/tests/EffectTests.java",
+                    MC / "platform/menu/tests/ArcadeActivityTests.java",
+                    MC / "platform/lobby/tests/LobbyTests.java", MC / "platform/lobby/tests/HandGameTests.java"]
+    compile_sources(test_sources, tests, [game, core, lobby, menu, *libraries])
     subprocess.run(["java", "-cp", os.pathsep.join(map(str, [game, tests])),
                     "cn.caotaicup.bedwars.MatchTests"], check=True)
-    run_java("java", ["-ea", "-cp", os.pathsep.join(map(str, [game, tests, *libraries])),
-                      "cn.caotaicup.bedwars.HistoryTests"])
+    classpath = os.pathsep.join(map(str, [game, core, lobby, menu, tests, *libraries]))
+    for suite in ("cn.caotaicup.bedwars.HistoryTests", "cn.caotaicup.core.ChatTests",
+                  "cn.caotaicup.bedwars.ChatIconTests", "cn.caotaicup.core.EffectTests",
+                  "cn.caotaicup.menu.ArcadeActivityTests", "cn.caotaicup.lobby.LobbyTests", "cn.caotaicup.lobby.HandGameTests"):
+        run_java("java", ["-ea", "-cp", classpath, suite])
 
 
 if __name__ == "__main__":

@@ -69,3 +69,32 @@ test('managed manifest authenticates the version, size and digest before any upd
   assert.equal(progress, 1);
   assert.deepEqual(fs.readFileSync(file), payload);
 });
+
+test('partial update writes leave no debris and retries never overwrite another download', async t => {
+  const dir = directory(t);
+  const payload = Buffer.from('retry fixture');
+  const version = '2.8.9';
+  const bytes = payload.length;
+  const sha256 = crypto.createHash('sha256').update(payload).digest('hex');
+  const message = Buffer.from(['CaorenCup-Win64', version, bytes, sha256].join('\n'));
+  const signature = crypto.sign(null, message, privateKey).toString('base64');
+  const release = { version, minimumVersion: version, patch: { bytes, sha256, signature } };
+  const download = () => fetchUpdate(release, settings, dir, () => {}, async () => new Response(payload));
+  const files = require('node:fs/promises');
+  const write = files.writeFile;
+  const full = Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+  const fault = t.mock.method(files, 'writeFile', async (file, data, options) => {
+    await write(file, data.subarray(0, 2), options);
+    throw full;
+  });
+  await assert.rejects(download(), full);
+  fault.mock.restore();
+  assert.deepEqual(fs.readdirSync(dir), []);
+
+  const id = crypto.randomUUID();
+  t.mock.method(crypto, 'randomUUID', () => id);
+  const attempts = await Promise.allSettled([download(), download()]);
+  assert.equal(attempts.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(attempts.find(result => result.status === 'rejected').reason.code, 'EEXIST');
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'update-' + id + '.exe')), payload);
+});

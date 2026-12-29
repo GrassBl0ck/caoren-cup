@@ -2,9 +2,14 @@ package cn.caotaicup.bedwars;
 
 import cn.caotaicup.bedwars.BedWarsMatch.Hit;
 import cn.caotaicup.core.CaotaiCupCore;
+import cn.caotaicup.core.Effect;
+import cn.caotaicup.core.GameEffects;
 import java.time.Duration;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -12,144 +17,100 @@ import net.kyori.adventure.text.format.TextDecoration;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.inventory.Inventory;
-import org.bukkit.inventory.InventoryHolder;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.potion.PotionEffectType;
+
+import static cn.caotaicup.core.Effect.*;
 
 final class Cosmetics implements Listener {
-    private enum Style {
-        FINAL(Material.DIAMOND_SWORD, "最终击杀", "碎星"),
-        BED(Material.RED_BED, "拆床", "落樱"),
-        WIN(Material.FIREWORK_ROCKET, "胜利之舞", "环形星轨"),
-        TRAIL(Material.ARROW, "投掷拖尾", "青焰"),
-        SOUND(Material.NOTE_BLOCK, "击杀音效", "双音风铃"),
-        MESSAGE(Material.PAPER, "击杀消息", "下班打卡"),
-        SHOP(Material.CHEST, "商店皮肤", "深海集市");
-
-        final Material icon;
-        final String title;
-        final String name;
-
-        Style(Material icon, String title, String name) {
-            this.icon = icon;
-            this.title = title;
-            this.name = name;
-        }
-    }
-
-    private record Trail(Projectile entity, UUID match) {}
-    private static final class Page implements InventoryHolder {
-        final Inventory inventory = Bukkit.createInventory(this, 54, Component.text("起床战争 · 装扮"));
-        @Override public Inventory getInventory() { return inventory; }
-    }
-
+    // Bit positions from styles_v1 never follow the presentation order of the shared menu.
+    private static final Effect[] LEGACY = {FINAL, BED, VICTORY, TRAIL, SOUND, MESSAGE, SHOP};
+    private record Trail(Projectile entity, Player shooter, int style, int launched) {}
     private final BedWarsPlugin plugin;
-    private final CaotaiCupCore core = JavaPlugin.getPlugin(CaotaiCupCore.class);
+    private final CaotaiCupCore core;
+    private final GameEffects effects;
     private final NamespacedKey key;
     private final Map<UUID, Trail> trails = new HashMap<>();
+    private final Map<UUID, Integer> sprayed = new HashMap<>();
+    private final Set<UUID> welcomed = new HashSet<>();
     private int ticks;
     private long secondBedBeat;
 
     Cosmetics(BedWarsPlugin plugin) {
         this.plugin = plugin;
+        core = plugin.core();
+        effects = core.effects();
         key = new NamespacedKey(plugin, "styles_v1");
         Bukkit.getPluginManager().registerEvents(this, plugin);
     }
 
-    private boolean selected(Player player, Style style) {
-        return !plugin.retro() && player != null && (player.getPersistentDataContainer().getOrDefault(key,
-                PersistentDataType.INTEGER, 0) & (1 << style.ordinal())) != 0;
+    void importLegacy(Player player) {
+        var tags = player.getPersistentDataContainer();
+        if (!tags.has(key, PersistentDataType.INTEGER)) return;
+        int mask = tags.getOrDefault(key, PersistentDataType.INTEGER, 0);
+        var selected = EnumSet.noneOf(Effect.class);
+        for (int index = 0; index < LEGACY.length; index++) {
+            if ((mask & (1 << index)) != 0) selected.add(LEGACY[index]);
+        }
+        effects.importStyles(player, selected);
     }
-
-    boolean ocean(Player player) { return selected(player, Style.SHOP); }
 
     void open(Player player) {
-        Page page = new Page();
-        for (Style style : Style.values()) {
-            boolean active = selected(player, style);
-            var item = new ItemStack(style.icon);
-            String title = (active ? "◆ " : "") + style.title + " · " + style.name;
-            item.editMeta(meta -> meta.itemName(Component.text(title, active ? NamedTextColor.AQUA : NamedTextColor.WHITE)));
-            page.inventory.setItem(19 + style.ordinal(), item);
+        effects.open(player, plugin.menu()::show, plugin.events()::previewShop);
+    }
+
+    static boolean hidden(Player player) {
+        return player.isInvisible() || player.hasPotionEffect(PotionEffectType.INVISIBILITY);
+    }
+
+    private boolean maySee(Player viewer, Player subject) {
+        if (viewer == subject) return true;
+        if (plugin.compass().restricted(viewer) || !viewer.canSee(subject) || hidden(subject)) return false;
+        return viewer.getLocation().distanceSquared(subject.getLocation()) <= 24 * 24 && viewer.hasLineOfSight(subject);
+    }
+
+    void island(Player player, ArenaMap.Base base) {
+        if (!welcomed.add(player.getUniqueId())) return;
+        Location spawn = base.spawn(plugin.world());
+        Location flag = spawn.clone().add(spawn.getDirection().setY(0).multiply(3)).add(0, 2.15, 0);
+        effects.play(player, flag, ISLAND, effects.style(player, ISLAND));
+    }
+
+    boolean canSpray(Player player) {
+        return plugin.events().alive(player) && effects.style(player, SPRAY) != 0 && !hidden(player);
+    }
+
+    void spray(Player player) {
+        if (!canSpray(player)) return;
+        UUID id = player.getUniqueId();
+        if (ticks < sprayed.getOrDefault(id, 0)) {
+            Messages.tell(player, "喷绘还没干，请稍等");
+            return;
         }
-        page.inventory.setItem(50, Messages.controls("左键启用，再点恢复默认", "右键预览", "◆ 已启用"));
-        player.openInventory(page.inventory);
-    }
-
-    @EventHandler public void click(InventoryClickEvent event) {
-        if (!(event.getView().getTopInventory().getHolder() instanceof Page page)) return;
-        event.setCancelled(true);
-        int index = event.getRawSlot() - 19;
-        if (!(event.getWhoClicked() instanceof Player player) || index < 0 || index >= Style.values().length) return;
-        boolean preview = event.isRightClick();
-        if (!preview && !event.isLeftClick()) return;
-        Style style = Style.values()[index];
-        Bukkit.getScheduler().runTask(plugin, () -> {
-            if (!plugin.active(player) || player.getOpenInventory().getTopInventory() != page.inventory) return;
-            if (preview) {
-                player.closeInventory();
-                preview(player, style);
-            } else {
-                var tags = player.getPersistentDataContainer();
-                int mask = tags.getOrDefault(key, PersistentDataType.INTEGER, 0);
-                tags.set(key, PersistentDataType.INTEGER, mask ^ (1 << index));
-                core.cue(player);
-                open(player);
-            }
-        });
-    }
-
-    private void preview(Player player, Style style) {
-        Location ahead = player.getEyeLocation().add(player.getEyeLocation().getDirection().multiply(2));
-        switch (style) {
-            case SOUND -> sound(player, true);
-            case MESSAGE -> Messages.tell(player, "预览： " + player.getName() + " 击败了对手 · 下班了");
-            case SHOP -> plugin.events().previewShop(player);
-            case FINAL -> player.spawnParticle(Particle.END_ROD, ahead, 22, .4, .6, .4, .05);
-            case BED -> player.spawnParticle(Particle.CHERRY_LEAVES, ahead, 24, .8, .5, .8, .05);
-            case TRAIL -> player.spawnParticle(Particle.SOUL_FIRE_FLAME, ahead, 12, .3, .1, .3, .02);
-            case WIN -> {
-                for (int i = 0; i < 20; i++) {
-                    int step = i;
-                    UUID matchId = plugin.match().id();
-                    Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                        if (plugin.active(player) && plugin.ready() && matchId.equals(plugin.match().id())) {
-                            stars(player, player.getLocation(), step);
-                        }
-                    }, i * 2L);
-                }
-            }
+        var hit = player.rayTraceBlocks(5);
+        Location point = player.getEyeLocation();
+        var direction = point.getDirection();
+        if (hit == null) point.add(direction.multiply(3.2));
+        else point = hit.getHitPosition().toLocation(player.getWorld()).subtract(direction.multiply(.15));
+        sprayed.put(id, ticks + 120);
+        int choice = effects.style(player, SPRAY);
+        for (var viewer : plugin.world().getPlayers()) {
+            if (maySee(viewer, player)) effects.play(viewer, point, SPRAY, choice);
         }
     }
 
-    private void sound(Player player, boolean chime) {
-        float volume = core.volume(player);
-        if (volume == 0) return;
-        player.playSound(player.getLocation(), chime ? Sound.BLOCK_NOTE_BLOCK_CHIME
-                : Sound.ENTITY_EXPERIENCE_ORB_PICKUP, volume, 1f);
-        if (chime) player.playSound(player.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, volume * .65f, 1.5f);
-    }
-
-    private void bedBurst(Player viewer, ArenaMap.Base base, boolean petals) {
-        int level = core.visuals(viewer);
-        if (level == 0) return;
-        Location point = base.bed(plugin.world()).getLocation().toCenterLocation();
-        if (viewer.getLocation().distanceSquared(point) > 96 * 96) return;
-        viewer.spawnParticle(Particle.EXPLOSION, point, 1);
-        viewer.spawnParticle(petals ? Particle.CHERRY_LEAVES : Particle.FIREWORK, point,
-                14 * level, .65, .45, .65, .09);
+    void forget(UUID id) {
+        sprayed.remove(id);
+        trails.values().removeIf(trail -> trail.shooter.getUniqueId().equals(id));
     }
 
     private void bedTitle(Player viewer, String title) {
@@ -159,13 +120,14 @@ final class Cosmetics implements Listener {
     }
 
     void broken(Player player, ArenaMap.Base base) {
-        boolean petals = selected(player, Style.BED);
+        Location point = base.bed(plugin.world()).getLocation().toCenterLocation();
+        int choice = effects.style(player, BED);
         for (var viewer : plugin.world().getPlayers()) {
             boolean own = base.team().equals(plugin.match().participant(viewer.getUniqueId()).team());
             if (own) bedTitle(viewer, "你的床已被摧毁");
             Sound sound = own ? Sound.ENTITY_WITHER_DEATH : Sound.ENTITY_ENDER_DRAGON_GROWL;
             viewer.playSound(viewer.getLocation(), sound, (own ? .65f : .35f) * core.volume(viewer), 1.2f);
-            bedBurst(viewer, base, petals);
+            if (!plugin.compass().restricted(viewer)) effects.play(viewer, point, BED, choice);
         }
     }
 
@@ -180,7 +142,11 @@ final class Cosmetics implements Listener {
             bedTitle(viewer, "所有床已被摧毁");
             bedBeat(viewer, .75f);
             for (var base : plugin.map().bases()) {
-                if (!alreadyGone.contains(base.team())) bedBurst(viewer, base, false);
+                if (alreadyGone.contains(base.team()) || core.visuals(viewer) == 0) continue;
+                Location point = base.bed(plugin.world()).getLocation().toCenterLocation();
+                if (viewer.getLocation().distanceSquared(point) <= 24 * 24 && viewer.hasLineOfSight(point)) {
+                    viewer.spawnParticle(Particle.EXPLOSION, point, 1);
+                }
             }
         }
     }
@@ -188,7 +154,7 @@ final class Cosmetics implements Listener {
     void erosionStarts() {
         for (var viewer : plugin.world().getPlayers()) {
             viewer.showTitle(Title.title(Component.text("虚空侵蚀", NamedTextColor.LIGHT_PURPLE),
-                    Component.text("边界外禁建 · 4～5 秒后崩塌", NamedTextColor.GOLD)));
+                    Component.text("边界外禁建，4～5 秒后崩塌", NamedTextColor.GOLD)));
             viewer.playSound(viewer.getLocation(), Sound.ENTITY_ENDER_DRAGON_GROWL, .5f * core.volume(viewer), .85f);
         }
     }
@@ -197,7 +163,7 @@ final class Cosmetics implements Listener {
         float pitch = beds ? 1f + (5 - seconds) * .22f : (seconds <= 3 ? 1.6f : 1.1f);
         for (var viewer : plugin.world().getPlayers()) {
             viewer.showTitle(Title.title(Component.text(seconds, seconds <= 3 ? NamedTextColor.RED : NamedTextColor.GOLD),
-                    Component.text(beds ? "全场毁床" : "虚空侵蚀 · 撤往中岛", NamedTextColor.WHITE),
+                    Component.text(beds ? "全场毁床" : "虚空侵蚀，撤往中岛", NamedTextColor.WHITE),
                     Title.Times.times(Duration.ZERO, Duration.ofMillis(750), Duration.ofMillis(150))));
             viewer.playSound(viewer.getLocation(), Sound.BLOCK_NOTE_BLOCK_PLING,
                     .55f * core.volume(viewer), pitch);
@@ -258,7 +224,7 @@ final class Cosmetics implements Listener {
         return Component.translatable("death.attack." + key, victim, killer);
     }
 
-    void death(Player victim, UUID killerId, Hit cause, BedWarsMatch.Finish finish) {
+    void death(Player victim, UUID killerId, Hit cause, BedWarsMatch.Finish finish, boolean concealed) {
         boolean fell = finish == BedWarsMatch.Finish.VOID;
         UUID id = victim.getUniqueId();
         boolean eliminated = plugin.match().participant(id).state() == BedWarsMatch.State.ELIMINATED;
@@ -266,37 +232,43 @@ final class Cosmetics implements Listener {
         Component target = plugin.playerName(id);
         Component source = killerId == null ? null : plugin.playerName(killerId);
         Component suffix = Component.empty();
-        if (selected(killer, Style.MESSAGE)) suffix = suffix.append(Component.text(" · 下班了", NamedTextColor.GOLD));
+        int message = effects.style(killer, MESSAGE);
+        if (message != 0) suffix = suffix.append(Component.text("，" + MESSAGE.label(message), NamedTextColor.GOLD));
         if (eliminated) suffix = suffix.appendSpace()
-                .append(Component.text("最终击杀", NamedTextColor.AQUA, TextDecoration.BOLD));
+                .append(Component.text(killerId == null ? "已淘汰" : "最终击杀", NamedTextColor.AQUA, TextDecoration.BOLD));
         var standard = killLine(target, source, cause, fell, false).append(suffix);
         var chinese = killLine(target, source, cause, fell, true).append(suffix);
         plugin.announce(standard, chinese);
         if (eliminated) plugin.events().announceElimination(id);
-        boolean impact = killerId != null && cause.meleeImpact(finish);
-        if (killer != null && killer.getWorld() == plugin.world()) {
-            sound(killer, selected(killer, Style.SOUND));
-            if (impact) {
-                killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .8f * core.volume(killer), 1f);
+        if (killer == null || !plugin.active(killer) || killer.getWorld() != plugin.world()) return;
+        effects.chime(killer, effects.style(killer, SOUND));
+        boolean impact = cause.meleeImpact(finish);
+        if (impact) killer.playSound(killer.getLocation(), Sound.ENTITY_PLAYER_ATTACK_CRIT, .8f * core.volume(killer), 1f);
+
+        Effect effect = eliminated ? FINAL : KILL;
+        int style = effects.style(killer, effect);
+        var point = victim.getLocation().add(0, .85, 0);
+        for (Player viewer : plugin.world().getPlayers()) {
+            if (viewer == victim) continue;
+            // Off-screen void kills play beside the credited player, never at a hidden target.
+            if (fell || concealed || !maySee(viewer, victim) || !viewer.hasLineOfSight(point)) {
+                if (viewer == killer) effects.personal(killer, effect);
+                continue;
             }
-        }
-        if (!impact && !eliminated) return;
-        Location point = victim.getLocation().add(0, 1, 0);
-        for (var viewer : plugin.world().getPlayers()) {
-            int level = core.visuals(viewer);
-            if (level == 0) continue;
-            if (impact) viewer.spawnParticle(Particle.CRIT, point, level * 14, .36, .52, .36, .3);
-            if (eliminated) viewer.spawnParticle(selected(killer, Style.FINAL) ? Particle.END_ROD : Particle.FIREWORK,
-                    point, level * 12, .35, .5, .35, .07);
+            if (impact && core.visuals(viewer) > 0) {
+                viewer.spawnParticle(Particle.CRIT, point, core.visuals(viewer) * 9, .36, .52, .36, .3);
+            }
+            effects.play(viewer, point, effect, style);
         }
     }
 
-    @EventHandler(ignoreCancelled = true) public void projectile(ProjectileLaunchEvent event) {
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void projectile(ProjectileLaunchEvent event) {
         var shot = event.getEntity();
-        if (shot.getShooter() instanceof Player player && plugin.active(player) && plugin.ready()
-                && shot.getWorld() == plugin.world() && selected(player, Style.TRAIL)) {
-            trails.put(shot.getUniqueId(), new Trail(shot, plugin.match().id()));
-        }
+        if (!(shot.getShooter() instanceof Player player) || !plugin.events().alive(player)
+                || shot.getWorld() != plugin.world() || hidden(player) || trails.size() >= 64) return;
+        int style = effects.style(player, TRAIL);
+        if (style != 0) trails.put(shot.getUniqueId(), new Trail(shot, player, style, ticks));
     }
 
     void update() {
@@ -304,14 +276,18 @@ final class Cosmetics implements Listener {
             secondBedBeat = 0;
             for (Player viewer : plugin.world().getPlayers()) bedBeat(viewer, .5f);
         }
-        if (++ticks % 2 != 0) return;
-        trails.values().removeIf(trail -> !trail.entity.isValid() || !trail.match.equals(plugin.match().id()));
+        if (++ticks % 2 != 0 || trails.isEmpty()) return;
+        trails.values().removeIf(trail -> !trail.entity.isValid() || trail.entity.isOnGround()
+                || ticks - trail.launched > 100 || !plugin.events().alive(trail.shooter) || hidden(trail.shooter));
+        if (trails.isEmpty()) return;
+        var players = plugin.world().getPlayers();
+        var audience = new HashMap<Player, java.util.List<Player>>();
         for (Trail trail : trails.values()) {
-            for (Player viewer : plugin.world().getPlayers()) {
-                int level = core.visuals(viewer);
-                if (level == 2 || level == 1 && ticks % 6 == 0) {
-                    viewer.spawnParticle(Particle.SOUL_FIRE_FLAME, trail.entity.getLocation(), 1, 0, 0, 0, 0);
-                }
+            var point = trail.entity.getLocation();
+            var visible = audience.computeIfAbsent(trail.shooter, shooter -> players.stream()
+                    .filter(viewer -> core.visuals(viewer) > 0 && maySee(viewer, shooter)).toList());
+            for (Player viewer : visible) {
+                if (viewer.canSee(trail.entity)) effects.trail(viewer, point, trail.style);
             }
         }
     }
@@ -320,6 +296,8 @@ final class Cosmetics implements Listener {
         ticks = 0;
         secondBedBeat = 0;
         trails.clear();
+        sprayed.clear();
+        welcomed.clear();
     }
 
     void announceResult(String team) {
@@ -330,31 +308,24 @@ final class Cosmetics implements Listener {
             String title = team == null ? "平局" : won ? "胜利" : plugin.menu().label(team) + "获胜";
             var stats = plugin.match().combatStats(viewer.getUniqueId());
             viewer.showTitle(Title.title(Component.text(title, won ? NamedTextColor.GOLD : NamedTextColor.AQUA),
-                    Component.text("击杀 " + stats.kills() + " · 最终击杀 " + stats.finalKills()
-                            + " · 拆床 " + plugin.match().brokenBeds(viewer.getUniqueId())),
+                    Component.text("击杀 " + stats.kills() + "  最终击杀 " + stats.finalKills()
+                            + "  拆床 " + plugin.match().brokenBeds(viewer.getUniqueId())),
                     Title.Times.times(Duration.ofMillis(300), Duration.ofSeconds(4), Duration.ofSeconds(1))));
         }
     }
 
-    private void stars(Player viewer, Location center, int tick) {
-        double angle = tick * .35;
-        viewer.spawnParticle(Particle.END_ROD, center.clone().add(Math.cos(angle) * 1.4,
-                1 + Math.sin(tick * .4) * .6, Math.sin(angle) * 1.4), 2, .1, .1, .1, 0);
-    }
-
     void celebrate(String team) {
-        if (team == null || ++ticks % 3 != 0) return;
-        var players = plugin.world().getPlayers();
-        for (var viewer : players) {
-            if (!core.celebrations(viewer) || core.visuals(viewer) == 0) continue;
-            if (core.visuals(viewer) == 1 && ticks % 9 != 0) continue;
-            for (var winner : players) {
-                var member = plugin.match().participant(winner.getUniqueId());
-                if (!team.equals(member.team()) || member.state() == BedWarsMatch.State.WITHDRAWN
-                        || member.state() == BedWarsMatch.State.REMOVED) continue;
-                if (selected(winner, Style.WIN)) stars(viewer, winner.getLocation(), ticks);
-                else if (ticks % 15 == 0) viewer.spawnParticle(Particle.HAPPY_VILLAGER,
-                        winner.getLocation().add(0, 1.5, 0), 4, .5, .4, .5, .1);
+        if (team == null || ticks++ % 100 != 0) return;
+        for (var winner : plugin.world().getPlayers()) {
+            var member = plugin.match().participant(winner.getUniqueId());
+            if (!team.equals(member.team()) || member.state() == BedWarsMatch.State.WITHDRAWN
+                    || member.state() == BedWarsMatch.State.REMOVED) continue;
+            int style = effects.style(winner, VICTORY);
+            var center = winner.getLocation().add(0, .58, 0);
+            for (var viewer : plugin.world().getPlayers()) {
+                if (core.celebrations(viewer) && maySee(viewer, winner)) {
+                    effects.play(viewer, center, VICTORY, style);
+                }
             }
         }
     }

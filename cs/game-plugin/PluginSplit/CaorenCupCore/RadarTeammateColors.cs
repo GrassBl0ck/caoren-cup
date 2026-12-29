@@ -132,6 +132,6 @@ public sealed partial class CaorenCupCorePlugin
     {
         if (_warnedSchemaUnavailable) return;
         _warnedSchemaUnavailable = true;
-        Console.WriteLine($"[草人杯] RadarColor: schema field {SchemaClass}.{ColorField} is unavailable; teammate colors were not changed.");
+        Console.WriteLine($"[草台杯] RadarColor: schema field {SchemaClass}.{ColorField} is unavailable; teammate colors were not changed.");
     }
 }

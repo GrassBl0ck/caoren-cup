@@ -93,7 +93,7 @@ final class Blasts implements Listener {
             Location loc = entity.getLocation();
             if (entity instanceof TNTPrimed tnt) {
                 chunks.keepTicking(loc.getChunk());
-                tnt.customName(Component.text("TNT · " + (tnt.getFuseTicks() + 19) / 20 + " 秒"));
+                tnt.customName(Component.text("TNT " + (tnt.getFuseTicks() + 19) / 20 + " 秒"));
             } else if (entity instanceof WindCharge wind && loc.distanceSquared(shot.start) > 100) {
                 wind.explode();
             } else if (!events.inside(loc) || entity.getTicksLived() > 400 || loc.getY() < plugin.map().buildMin() - 20

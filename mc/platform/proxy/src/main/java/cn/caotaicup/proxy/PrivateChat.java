@@ -13,9 +13,13 @@ import net.kyori.adventure.text.format.NamedTextColor;
 /** Resolve names against currently authenticated proxy players, never a backend nickname. */
 final class PrivateChat implements SimpleCommand {
     private final ProxyServer proxy;
+    private final java.util.function.BiPredicate<Player, Player> allowed;
     private final Map<UUID, UUID> last = new ConcurrentHashMap<>();
 
-    PrivateChat(ProxyServer proxy) { this.proxy = proxy; }
+    PrivateChat(ProxyServer proxy, java.util.function.BiPredicate<Player, Player> allowed) {
+        this.proxy = proxy;
+        this.allowed = allowed;
+    }
 
     void remove(UUID id) {
         last.remove(id);
@@ -23,7 +27,7 @@ final class PrivateChat implements SimpleCommand {
     }
 
     private static void tell(Player player, String text) {
-        player.sendMessage(CaotaiCupProxy.notice(NamedTextColor.GREEN, text));
+        player.sendMessage(CaotaiCupProxy.message(text));
     }
 
     @Override public void execute(Invocation invocation) {
@@ -48,10 +52,14 @@ final class PrivateChat implements SimpleCommand {
             tell(from, "请选择另一位在线玩家");
             return;
         }
+        if (!allowed.test(from, to)) {
+            tell(from, "对局期间无法与该玩家私聊");
+            return;
+        }
         String body = String.join(" ", Arrays.copyOfRange(args, reply ? 0 : 1, args.length)).strip();
         if (body.isBlank()) return;
-        tell(from, "你 → " + to.getUsername() + " » " + body);
-        tell(to, from.getUsername() + " → 你 » " + body);
+        from.sendMessage(CaotaiCupProxy.textNotice(NamedTextColor.GREEN, "你 → " + to.getUsername() + " » " + body));
+        to.sendMessage(CaotaiCupProxy.textNotice(NamedTextColor.GREEN, from.getUsername() + " → 你 » " + body));
         last.put(sender, to.getUniqueId());
         last.put(to.getUniqueId(), sender);
     }

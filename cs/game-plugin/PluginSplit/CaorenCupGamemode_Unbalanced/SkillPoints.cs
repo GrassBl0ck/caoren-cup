@@ -78,16 +78,21 @@ internal sealed class SkillPoints(Random? random = null)
     {
         _modeActive = false;
         SetEnabled(false);
+        ResetRound();
     }
 
-    private void SetEnabled(bool enabled)
+    internal void SetEnabled(bool enabled)
     {
         _enabled = enabled;
-        if (!enabled)
-        {
-            _pointsT = _pointsCT = 0;
-            ResetRound();
-        }
+        // A mid-round toggle only clears balances, not the per-round limits.
+        if (!enabled) _pointsT = _pointsCT = 0;
+    }
+
+    internal static bool TryParseAdjustment(string input, out int value, out bool relative)
+    {
+        var token = input.Trim();
+        relative = token.StartsWith('+') || token.StartsWith('-');
+        return int.TryParse(token, out value);
     }
 
     // --- 集成指令处理器 ---
@@ -148,10 +153,6 @@ internal sealed class SkillPoints(Random? random = null)
         {
             (_pointsT, _pointsCT) = (_pointsCT, _pointsT);
             MatchJournal.Adjust("unbalanced", $"交换余额：T {_pointsT}，CT {_pointsCT}");
-            _spentRoundT = 0;
-            _spentRoundCT = 0;
-            _roundModeT = RoundSpendMode.None;
-            _roundModeCT = RoundSpendMode.None;
             CaorenCupChat.PrintToChatAll($"\u0004[技能点]\u0001 已交换双方点数。当前 \u0007T={_pointsT}\u0001，\u000CCT={_pointsCT}");
             return;
         }
@@ -164,10 +165,7 @@ internal sealed class SkillPoints(Random? random = null)
                 return;
             }
 
-            string arg2 = info.GetArg(2);
-            bool isRelative = arg2.StartsWith('+') || arg2.StartsWith('-');
-
-            if (!int.TryParse(arg2, out int val))
+            if (!TryParseAdjustment(info.GetArg(2), out int val, out bool isRelative))
             {
                 CaorenCupCommandHelp.Reply(player, "/sp");
                 return;

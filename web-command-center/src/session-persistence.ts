@@ -3,17 +3,27 @@ import path from 'path';
 import { randomUUID } from 'crypto';
 import { GamePhase, GameSession } from './types';
 import { createInitialSession, getSession, setSession } from './session-manager';
+import { readStoredTaskTemplate } from './task-system';
 import { clearFlowUndoHistory } from './flow-undo-manager';
 import { GAME_MODE_MANIFESTS, modeUsesUndercoverFlow, modeUsesUnbalancedRoster, normalizeGameModeId, normalizeGameModeOverrides } from './game-mode';
 
 import { isFormalMatchId } from './formal-server-lifecycle';
 import { supportsFormalMatchMode } from './match-runtime-types';
+import { lockedAbilityRoleIds } from './ability-role-pool';
+import { invalidateAbilitySyncForRolePool } from './ability-sync-orchestrator';
 
 const SNAPSHOT_VERSION = 3;
 const SNAPSHOT_DIR = path.resolve(__dirname, '..', 'runtime');
 const SNAPSHOT_PATH = path.join(SNAPSHOT_DIR, 'live-session-snapshot.json');
 
 let saveTimer: NodeJS.Timeout | null = null;
+const retryDelays = [100, 300, 750];
+const retryableErrors = new Set(['EBUSY', 'EPERM', 'EACCES', 'EMFILE', 'ENFILE', 'EIO', 'ENOSPC']);
+
+function cancelScheduledSave() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = null;
+}
 
 const clonePlain = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
@@ -108,7 +118,7 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
     } as GameSession;
 
     restored.players = restored.players || {};
-    restored.playerOrder = Array.isArray(restored.playerOrder) ? restored.playerOrder : Object.keys(restored.players);
+    restored.playerOrder = Array.isArray(raw.playerOrder) ? restored.playerOrder : Object.keys(restored.players);
     for (const [id, seat] of Object.entries(restored.players)) {
         if (seat.role === 'Admin' && !seat.identityId) delete restored.players[id];
     }
@@ -138,7 +148,13 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
     if (gameModeId === 'random' || gameModeId === 'chaos') restored.matchOptions.gameModeCvarOverrides = {};
     restored.matchOptions.matchMode = restored.matchOptions.matchMode === 'duel' ? 'duel' : 'competitive';
     restored.bridgeProtocolCapabilities = { matchRuntime: 0, abilitySync: 0 };
-    if (restored.formalServer?.matchId !== restored.matchId || !isFormalMatchId(restored.matchId))
+    restored.bridgeAbilityRoleIds = undefined;
+    restored.bridgeHeartbeatInstanceId = undefined;
+    if (restored.phase === GamePhase.PreGameSetup && restored.matchOptions.abilityModeEnabled === true && lockedAbilityRoleIds(restored))
+        invalidateAbilitySyncForRolePool(restored, '网页服务已恢复，等待本场游戏服重新确认职业配置。');
+    const host = restored.formalServer;
+    const pendingEarlyCancellation = host?.stage === 'cancelling' && host.openedDuringAbilityDraft === true;
+    if (!isFormalMatchId(host?.matchId) || (!pendingEarlyCancellation && host?.matchId !== restored.matchId))
         restored.formalServer = undefined;
     const canRestoreFormalMatch = restored.matchOptions.matchRuntimeEnabled === true
         && supportsFormalMatchMode(gameModeId)
@@ -194,24 +210,51 @@ const normalizeRestoredSession = (raw: any, version: 1 | 2 | 3): GameSession => 
     restored.timerPhase = null;
     if (version >= 2
         && restored.phase === GamePhase.AbilityBan
+        && !restored.abilityBanState?.resolvedAbilityIds
         && typeof restored.abilityBanState?.timeoutAt === 'number'
         && Number.isFinite(restored.abilityBanState.timeoutAt)) {
         restored.timerEndAt = restored.abilityBanState.timeoutAt;
         restored.timerPhase = GamePhase.AbilityBan;
     } else if (version >= 2
         && restored.phase === GamePhase.AbilityDraft
-        && !restored.abilityDraftState?.failure
-        && typeof restored.abilityDraftState?.timeoutAt === 'number'
+        && restored.abilityDraftState
+        && !restored.abilityDraftState.failure
+        && restored.abilityDraftState.currentBatchIndex < restored.abilityDraftState.batches.length
+        && typeof restored.abilityDraftState.timeoutAt === 'number'
         && Number.isFinite(restored.abilityDraftState.timeoutAt)) {
         restored.timerEndAt = restored.abilityDraftState.timeoutAt;
         restored.timerPhase = GamePhase.AbilityDraft;
     }
     restored.rollTimeout = undefined;
+    // Presence belongs to the current process. Readiness and scores belong to the room.
+    if (restored.liveGameData) {
+        restored.liveGameData.pluginConnected = false;
+        delete restored.liveGameData.lastPluginHeartbeatAt;
+    }
     for (const player of Object.values(restored.players)) {
+        player.isOnline = false;
         if (player.gameRole !== 'Undercover') player.undercoverTaskAckStage = undefined;
         else if (player.undercoverTaskAckStage !== 'received' && player.undercoverTaskAckStage !== 'read') player.undercoverTaskAckStage = 'none';
     }
     return restored;
+};
+
+const validBpState = (room: Partial<GameSession>): boolean => {
+    const ban = room.abilityBanState;
+    const draft = room.abilityDraftState;
+    if (room.phase === GamePhase.AbilityBan && !ban) return false;
+    if (room.phase === GamePhase.AbilityDraft && !draft) return false;
+    const strings = (list: unknown) => Array.isArray(list) && list.every(item => typeof item === 'string');
+    const record = (value: unknown) => !!value && typeof value === 'object' && !Array.isArray(value);
+    if (ban && (!Number.isFinite(ban.timeoutAt) || !strings(ban.orderedPlayers?.A) || !strings(ban.orderedPlayers?.B)
+        || !record(ban.selections) || !Object.values(ban.selections).every(strings)
+        || !strings(ban.confirmedPlayerIds) || (ban.resolvedAbilityIds !== undefined && !strings(ban.resolvedAbilityIds)))) return false;
+    if (!draft) return true;
+    return Number.isFinite(draft.timeoutAt) && Array.isArray(draft.batches)
+        && draft.batches.every(batch => (batch?.team === 'A' || batch?.team === 'B') && strings(batch.playerIds))
+        && Number.isInteger(draft.currentBatchIndex) && draft.currentBatchIndex >= 0 && draft.currentBatchIndex <= draft.batches.length
+        && strings(draft.bannedAbilityIds) && strings(draft.confirmedPlayerIds) && record(draft.choices)
+        && Array.isArray(draft.assignments) && draft.assignments.every(seat => seat && typeof seat.playerId === 'string');
 };
 
 export const deserializeSessionSnapshot = (snapshot: unknown): GameSession | null => {
@@ -223,12 +266,27 @@ export const deserializeSessionSnapshot = (snapshot: unknown): GameSession | nul
         || Array.isArray(parsed.session)) {
         return null;
     }
-    return normalizeRestoredSession(parsed.session, parsed.version);
+    const room = parsed.session as Partial<GameSession>;
+    if (room.phase === undefined || !Object.values(GamePhase).includes(room.phase)
+        || !room.players || typeof room.players !== 'object' || Array.isArray(room.players)
+        || Object.values(room.players).some(seat => !seat || typeof seat !== 'object' || Array.isArray(seat))
+        || (room.teams != null && (!Array.isArray(room.teams.A?.players) || !Array.isArray(room.teams.B?.players)))) {
+        return null;
+    }
+    try {
+        if (parsed.version >= 2 && !validBpState(room)) return null;
+        const restored = normalizeRestoredSession(room, parsed.version);
+        restored.taskTemplate = readStoredTaskTemplate(restored.taskTemplate);
+        return restored.taskTemplate ? restored : null;
+    } catch {
+        return null;
+    }
 };
 
 export const restoreSessionSnapshotData = (parsed: unknown): boolean => {
     const restored = deserializeSessionSnapshot(parsed);
     if (!restored) return false;
+    cancelScheduledSave();
     setSession(restored);
     clearFlowUndoHistory();
     return true;
@@ -290,32 +348,56 @@ export const writeSnapshotAtomically = (
     }
 };
 
+// A boot into an empty lobby must not overwrite the only copy of an unreadable or newer snapshot.
+let snapshotWriteBlocked = false;
+
 export const restoreSessionSnapshot = (): boolean => {
-    if (!fs.existsSync(SNAPSHOT_PATH)) return false;
+    snapshotWriteBlocked = false;
+    let raw: string;
     try {
-        const parsed = JSON.parse(fs.readFileSync(SNAPSHOT_PATH, 'utf8'));
-        return restoreSessionSnapshotData(parsed);
+        raw = fs.readFileSync(SNAPSHOT_PATH, 'utf8');
     } catch (err) {
-        console.warn('[SessionPersistence] failed to restore snapshot:', err);
+        if ((err as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        snapshotWriteBlocked = true;
+        console.warn('[SessionPersistence] cannot read snapshot; writes suspended to preserve the original:', err);
         return false;
     }
+    try {
+        if (restoreSessionSnapshotData(JSON.parse(raw))) return true;
+    } catch (err) {
+        if (!(err instanceof SyntaxError)) throw err;
+    }
+    const backup = SNAPSHOT_PATH + '.unrestored-' + randomUUID();
+    try {
+        fs.copyFileSync(SNAPSHOT_PATH, backup, fs.constants.COPYFILE_EXCL);
+        console.warn('[SessionPersistence] invalid or unsupported snapshot preserved at', backup);
+    } catch (err) {
+        snapshotWriteBlocked = true;
+        console.warn('[SessionPersistence] backup failed; snapshot saves suspended until restore succeeds:', err);
+    }
+    return false;
 };
 
-export const saveSessionSnapshotNow = () => {
+function saveSnapshot(attempt: number): boolean {
+    cancelScheduledSave();
+    if (snapshotWriteBlocked) return false;
     try {
         const payload = serializeSessionSnapshot(getSession());
         writeSnapshotAtomically(SNAPSHOT_PATH, payload);
         return true;
     } catch (err) {
-        console.warn('[SessionPersistence] failed to save snapshot:', err);
+        if (attempt < retryDelays.length && retryableErrors.has((err as NodeJS.ErrnoException)?.code)) {
+            saveTimer = setTimeout(() => saveSnapshot(attempt + 1), retryDelays[attempt]);
+        } else {
+            console.warn('[SessionPersistence] failed to save snapshot:', err);
+        }
         return false;
     }
-};
+}
+
+export const saveSessionSnapshotNow = () => saveSnapshot(0);
 
 export const scheduleSessionSnapshotSave = () => {
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        saveTimer = null;
-        saveSessionSnapshotNow();
-    }, 500);
+    // Coalesce into the first deadline, so a steady stream of updates cannot postpone it forever.
+    if (!saveTimer && !snapshotWriteBlocked) saveTimer = setTimeout(saveSessionSnapshotNow, 500);
 };

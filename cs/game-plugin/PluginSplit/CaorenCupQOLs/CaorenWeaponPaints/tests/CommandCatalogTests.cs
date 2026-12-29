@@ -5,6 +5,19 @@ namespace CaorenCup.WeaponPaints.Tests;
 
 public sealed class CommandCatalogTests
 {
+    [Theory]
+    [InlineData("\"/music\"", true)]
+    [InlineData("!SKIN", true)]
+    [InlineData(".ws", true)]
+    [InlineData("!1", false)]
+    [InlineData("0.12", false)]
+    [InlineData("/musicbox", false)]
+    [InlineData("取消", false)]
+    public void OnlyExactSkinCommandsInterruptPendingInput(string text, bool expected)
+    {
+        Assert.Equal(expected, SkinCommandCatalog.IsPlayerCommand(text, ["/", "!", "."]));
+    }
+
     [Fact]
     public void ReleaseVersion_DoesNotContainDevelopmentSuffix()
     {

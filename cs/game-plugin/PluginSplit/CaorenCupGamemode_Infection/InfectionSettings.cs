@@ -10,7 +10,7 @@ internal sealed class InfectionSettings(Func<string, InfectionSettingAccess> bin
 {
     private sealed record Entry(string Name, InfectionSettingAccess Access, decimal Before, decimal Applied)
     {
-        internal bool Incomplete { get; set; } = true;
+        internal decimal OwnedValue { get; set; } = Applied;
     }
     private readonly List<Entry> _entries = [];
 
@@ -63,10 +63,11 @@ internal sealed class InfectionSettings(Func<string, InfectionSettingAccess> bin
         {
             if (entry.Before == entry.Applied) continue;
             _entries.Add(entry);
-            entry.Access.Write(entry.Applied);
-            if (entry.Access.Read() != entry.Applied)
+            // Record a clamped or partial write immediately, never infer ownership on a later retry.
+            try { entry.Access.Write(entry.Applied); }
+            finally { entry.OwnedValue = entry.Access.Read(); }
+            if (entry.OwnedValue != entry.Applied)
                 throw new InvalidOperationException($"生化首测设置 {entry.Name} 未生效。");
-            entry.Incomplete = false;
         }
     }
 
@@ -78,7 +79,7 @@ internal sealed class InfectionSettings(Func<string, InfectionSettingAccess> bin
             try
             {
                 var current = entry.Access.Read();
-                if (current != entry.Before && (entry.Incomplete || current == entry.Applied))
+                if (current != entry.Before && current == entry.OwnedValue)
                 {
                     entry.Access.Write(entry.Before);
                     if (entry.Access.Read() != entry.Before)

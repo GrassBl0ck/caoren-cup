@@ -83,6 +83,28 @@ internal sealed class DuelPreferredWeaponSelection
 
 internal static class DuelRuntimePolicy
 {
+    internal static void QueuePrimary(Dictionary<string, string> pending,
+        Dictionary<string, PendingAwpRequest> requests, string steamId, string weapon)
+    {
+        requests.Remove(steamId);
+        pending[steamId] = weapon;
+    }
+
+    // Preserve the current stage's restrictions, but never promise a weapon
+    // that the next round cannot equip.
+    internal static DuelStage? SelectionStage(DuelGameConfig config, int round)
+    {
+        // Activation precedes the first round event; initial loadouts have not been applied yet.
+        if (round == 0)
+        {
+            if (config.PistolRounds > 0) return DuelStage.Pistol;
+            return config.RifleRounds > 0 ? DuelStage.Rifle : DuelStage.Sniper;
+        }
+        if (round >= config.TotalRounds) return null;
+        if (round >= config.PistolRounds + config.RifleRounds) return DuelStage.Sniper;
+        return round <= config.PistolRounds ? DuelStage.Pistol : DuelStage.Rifle;
+    }
+
     private static readonly HashSet<string> NonFirearmWeapons = new(StringComparer.OrdinalIgnoreCase)
     {
         "weapon_bayonet",

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Game>../../game-plugin</Game>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Game)/ICaorenFeature.cs" />
+    <Compile Include="$(Game)/Features/ClassicPresetRules.cs" />
+    <Compile Include="$(Game)/Features/ManagedCvarScope.cs" />
+    <Compile Include="$(Game)/Features/ModifierFeature.cs" />
+    <Compile Include="$(Game)/Features/MovementRulesFeature.cs" />
+    <Compile Include="$(Game)/Features/PresetFeature.cs" />
+    <None Include="$(Game)/module-configs/presets.grass.json" Link="presets.grass.json" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Game)/Features/RuleReset.cs" />
+  </ItemGroup>
+</Project>

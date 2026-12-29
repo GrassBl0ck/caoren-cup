@@ -1,8 +1,20 @@
 using System.Globalization;
+using CaorenCup.Contracts.MatchRuntime;
 
 namespace Caoren.AbilityMode;
 
-public sealed record BalanceRoundContext(int RoundNumber, int RegulationRoundsPerHalf, bool IsOvertime);
+public sealed record BalanceRoundContext(int RoundNumber, int RegulationRoundsPerHalf, bool IsOvertime)
+{
+    public static BalanceRoundContext? FromFormalMatch(MatchRuntimeSnapshot snapshot)
+    {
+        if (snapshot.SideSwapPending
+            || snapshot.Stage is not (MatchStage.GoingLive or MatchStage.FirstHalf or MatchStage.SecondHalf or MatchStage.Overtime))
+            return null;
+        // The formal controller owns MR12 and overtime. The engine may use a much
+        // larger round limit solely to keep it from ending the match on its own.
+        return new(snapshot.CompletedRounds + 1, 12, snapshot.OvertimeIndex > 0);
+    }
+}
 public sealed record BalanceUltimateResult(bool Ok, bool EmptyCast, int GeneratedDamageEvents);
 public sealed record TemporaryHealthDamageResult(int AbsorbedTemporaryHealth, int RemainingLifeDamage);
 

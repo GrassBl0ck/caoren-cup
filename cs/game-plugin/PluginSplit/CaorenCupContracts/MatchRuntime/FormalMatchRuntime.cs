@@ -35,6 +35,10 @@ public sealed class FormalMatchRuntime
     private readonly CompetitiveMatchRuntime _runtime = new();
     private readonly MatchCombatOutbox _combatOutbox = new();
     private DateTimeOffset? _warmupEndsAt;
+    private enum RestoreGate { None, RetryRequired, AwaitingResume }
+    private RestoreGate _restoreGate;
+    public bool RestoreRetryRequired => _restoreGate == RestoreGate.RetryRequired;
+
     private (RestorePlan Plan, DateTimeOffset Deadline)? _pendingNativeRestore;
     private MatchDefinition? _definition;
     private RosterSeatManager? _roster;
@@ -80,6 +84,7 @@ public sealed class FormalMatchRuntime
     public MatchRuntimeSnapshot HeartbeatSnapshot => Snapshot with
     {
         ReadySeats = _ready?.GetSeatStatuses(),
+        TacticalPauses = _pauses?.CaptureUsage(),
         WarmupEndsAtUnixMs = _warmupEndsAt?.ToUnixTimeMilliseconds(),
     };
 
@@ -111,7 +116,7 @@ public sealed class FormalMatchRuntime
 
     public MatchCommandResult ApplyWebCommand(JsonElement payload, bool featureEnabled, string? matchController)
     {
-        if (!featureEnabled) return Failure("FEATURE_DISABLED", "草人杯正式比赛运行时尚未启用。");
+        if (!featureEnabled) return Failure("FEATURE_DISABLED", "草台杯正式比赛运行时尚未启用。");
         if (!string.Equals(matchController, "caoren", StringComparison.OrdinalIgnoreCase))
             return Failure("CONTROLLER_CONFLICT", "当前比赛未交由草台杯正式比赛流程控制。");
         if (payload.ValueKind != JsonValueKind.Object)
@@ -132,6 +137,10 @@ public sealed class FormalMatchRuntime
         if (action == "load") return Load(payload);
         var identity = ValidateIdentity(payload);
         if (!identity.Ok) return identity;
+        if (!IsActive && action != "abort")
+            return Failure("RUNTIME_INACTIVE", "草台杯正式比赛运行时未激活。");
+        if (RestoreRetryRequired && action is ("force_unpause" or "confirm_unpause"))
+            return Failure("RESTORE_FAILED", "回合尚未恢复完整，请管理员重新恢复回合后再继续。");
         var expectedStage = ReadString(payload, "expectedStage");
         var currentStage = JsonNamingPolicy.CamelCase.ConvertName(Snapshot.Stage.ToString());
         if (!string.IsNullOrWhiteSpace(expectedStage)
@@ -178,6 +187,11 @@ public sealed class FormalMatchRuntime
         if (AcquireServerAuthority() is { } conflict) return conflict;
 
         try { return RestoreWebState(definitionPayload, snapshot, restorePoints); }
+        catch (Exception ex)
+        {
+            Cleanup("recovery failed");
+            return Failure("RECOVERY_FAILED", $"恢复比赛失败：{ex.Message}");
+        }
         finally { ReleaseServerAuthorityIfIdle(); }
     }
 
@@ -186,14 +200,31 @@ public sealed class FormalMatchRuntime
         MatchRuntimeSnapshot snapshot,
         IEnumerable<RoundRestorePoint>? restorePoints)
     {
+        var points = restorePoints?.ToArray() ?? [];
+        if (points.Any(point => point is null || point.RoundNumber <= 0
+            || string.IsNullOrWhiteSpace(point.ValveBackupFile)
+            || point.MatchSnapshot is not { } saved
+            || saved.MatchId != snapshot.MatchId || saved.Revision != snapshot.Revision
+            || saved.RuntimeEpoch <= 0 || saved.RuntimeEpoch > snapshot.RuntimeEpoch
+            || point.BridgeStats?.Values.Any(stats => stats is null) == true))
+            return Failure("INVALID_RESTORE_POINT", "回合恢复点损坏或不属于当前比赛。");
+
         var loaded = Load(definitionPayload);
         if (!loaded.Ok) return loaded;
         var recovered = _runtime.RecoverFromWeb(snapshot);
         if (!recovered.Ok) return recovered;
-        if (_backups is not null && restorePoints is not null)
-            foreach (var restorePoint in restorePoints) _backups.CreateRestorePoint(restorePoint);
+        // A failed reapply has already advanced the epoch, but has not opened
+        // the new round. Only the old timeline's target checkpoint exists.
+        var incompleteRewind = snapshot.PauseState == MatchPauseState.TechnicalPaused
+            && snapshot.CurrentRoundKey is null
+            && points.Any(point => point.RoundNumber == snapshot.CompletedRounds + 1
+                && point.MatchSnapshot.RuntimeEpoch < snapshot.RuntimeEpoch);
+        if (incompleteRewind || snapshot.PauseState is MatchPauseState.Restoring or MatchPauseState.RestorePending)
+            _restoreGate = RestoreGate.RetryRequired;
+        foreach (var point in points) _backups!.CreateRestorePoint(point);
         _roster?.SetTeamAEngineSide(snapshot.TeamAEngineSide);
         if (snapshot.ReadySeats is { } seats) _ready?.RestoreConfirmations(seats);
+        _pauses?.RestoreUsage(snapshot.TacticalPauses);
         if (snapshot.Stage == MatchStage.Staging) return recovered;
 
         _formalConfigApplied = true;
@@ -218,7 +249,7 @@ public sealed class FormalMatchRuntime
 
     public MatchCommandResult OnNativeRoundStart(bool isWarmup, JsonElement? players = null, int? engineRound = null)
     {
-        if (!IsActive) return Failure("RUNTIME_INACTIVE", "草人杯正式比赛运行时未激活。");
+        if (!IsActive) return Failure("RUNTIME_INACTIVE", "草台杯正式比赛运行时未激活。");
         if (isWarmup) return Failure("WARMUP_IGNORED", "暖身回合不属于正式比赛。");
         if (Snapshot.Stage == MatchStage.GoingLive)
         {
@@ -230,6 +261,12 @@ public sealed class FormalMatchRuntime
                 _demoStarted = true;
             }
         }
+
+        // The round event may arrive before the periodic timeout check.
+        if (ExpirePendingRestore())
+            return Failure("RESTORE_TIMEOUT", "等待恢复回合超时，请管理员重新恢复回合。");
+        if (_pendingNativeRestore is null && RestoreRetryRequired)
+            return Failure("RESTORE_PENDING", "等待管理员重新恢复回合。");
 
         var restored = false;
         if (_pendingNativeRestore is { } pending)
@@ -253,6 +290,8 @@ public sealed class FormalMatchRuntime
     {
         if (_pendingNativeRestore is not null)
             return new(false, "RESTORE_PENDING", "正在等待 CS2 载入回合。");
+        if (_restoreGate != RestoreGate.None)
+            return new(false, "RESTORE_PENDING", "恢复的回合尚未继续。");
         var roundKey = Snapshot.CurrentRoundKey;
         if (roundKey is null) return new(false, "NO_OPEN_ROUND", "当前没有可结算的正式回合。");
         var rosterWinner = winner == Snapshot.TeamAEngineSide ? RosterSide.A : RosterSide.B;
@@ -272,6 +311,9 @@ public sealed class FormalMatchRuntime
     {
         _warmupEndsAt = null;
         _pendingNativeRestore = null;
+        _restoreGate = RestoreGate.None;
+        PendingAbilityRestore = null;
+        PendingBridgeStatsRestore = null;
         var abort = Snapshot.Stage is MatchStage.Disabled or MatchStage.Completed or MatchStage.Aborted
             ? new MatchCommandResult(true, "ALREADY_INACTIVE")
             : _runtime.Abort(string.IsNullOrWhiteSpace(reason) ? "runtime cleanup" : reason);
@@ -492,15 +534,11 @@ public sealed class FormalMatchRuntime
             return Failure("INVALID_STAGE", "当前阶段不能使用战术暂停。");
         var roster = ParseRoster(ReadString(payload, "roster"));
         var requestedAt = ReadLong(payload, "requestedAt");
-        var result = _pauses.RequestTacticalPause(
+        return ApplyPauseChange(next => next.RequestTacticalPause(
             roster,
             Snapshot.OvertimeIndex,
             DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(0, requestedAt)),
-            atSafeBoundary: true);
-        if (!result.Ok) return result;
-        _host.PauseMatch();
-        _runtime.SetPauseState(MatchPauseState.TacticalPaused);
-        return result;
+            atSafeBoundary: true));
     }
 
     private MatchCommandResult TechnicalPause(JsonElement payload)
@@ -510,35 +548,46 @@ public sealed class FormalMatchRuntime
             and not MatchStage.Halftime and not MatchStage.OvertimeHalftime)
             return Failure("INVALID_STAGE", "当前阶段不能使用技术暂停。");
         var requestedAt = ReadLong(payload, "requestedAt");
-        var result = _pauses.RequestTechnicalPause(
+        return ApplyPauseChange(next => next.RequestTechnicalPause(
             ReadString(payload, "reason"),
             DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(0, requestedAt)),
-            atSafeBoundary: true);
-        if (!result.Ok) return result;
-        _host.PauseMatch();
-        _runtime.SetPauseState(MatchPauseState.TechnicalPaused);
-        return result;
+            atSafeBoundary: true));
     }
 
     private MatchCommandResult ForceUnpause()
     {
         if (_pauses is null) return Failure("RUNTIME_NOT_READY", "暂停服务尚未初始化。");
-        var result = _pauses.ForceUnpause();
-        if (!result.Ok) return result;
-        _host.UnpauseMatch();
-        _runtime.SetPauseState(MatchPauseState.Running);
-        return result;
+        return ApplyPauseChange(next => next.ForceUnpause());
     }
 
     private MatchCommandResult ConfirmUnpause(JsonElement payload)
     {
         if (_pauses is null) return Failure("RUNTIME_NOT_READY", "暂停服务尚未初始化。");
-        var result = _pauses.ConfirmUnpause(ParseRoster(ReadString(payload, "roster")));
-        if (result.Code == "UNPAUSED")
+        return ApplyPauseChange(next => next.ConfirmUnpause(ParseRoster(ReadString(payload, "roster"))));
+    }
+
+    private MatchCommandResult ApplyPauseChange(Func<PauseCoordinator, MatchCommandResult> change)
+    {
+        // Commit votes and quota only after the host accepts the transition.
+        var next = _pauses!.Copy();
+        var result = change(next);
+        if (!result.Ok) return result;
+        var state = next.Snapshot.State;
+        if (state != Snapshot.PauseState)
         {
-            _host.UnpauseMatch();
-            _runtime.SetPauseState(MatchPauseState.Running);
+            try
+            {
+                if (state == MatchPauseState.Running) _host.UnpauseMatch();
+                else _host.PauseMatch();
+            }
+            catch (Exception ex)
+            {
+                return Failure("PAUSE_FAILED", $"切换暂停状态失败：{ex.Message}");
+            }
+            _runtime.SetPauseState(state);
+            if (state == MatchPauseState.Running) _restoreGate = RestoreGate.None;
         }
+        _pauses = next;
         return result;
     }
 
@@ -549,13 +598,9 @@ public sealed class FormalMatchRuntime
             and not MatchStage.Halftime and not MatchStage.OvertimeHalftime)
             return Failure("INVALID_STAGE", "当前阶段不能强制暂停。");
         var requestedAt = ReadLong(payload, "requestedAt");
-        var result = _pauses.ForcePause(
+        return ApplyPauseChange(next => next.ForcePause(
             ReadString(payload, "reason"),
-            DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(0, requestedAt)));
-        if (!result.Ok) return result;
-        _host.PauseMatch();
-        _runtime.SetPauseState(MatchPauseState.TechnicalPaused);
-        return result;
+            DateTimeOffset.FromUnixTimeMilliseconds(Math.Max(0, requestedAt))));
     }
 
     private MatchCommandResult Substitute(JsonElement payload)
@@ -598,14 +643,13 @@ public sealed class FormalMatchRuntime
     {
         if (_backups is null) return Failure("RUNTIME_NOT_READY", "回合备份服务尚未初始化。");
         var target = new RestoreTarget(this);
-        if (!_host.WaitForEngineRestore) return FinishRestore(plan, _backups.CommitRestore(plan, target));
-
         var request = _backups.BeginRestore(plan, target);
         if (!request.Ok)
         {
             target.EnterTechnicalPause();
             return Failure(request.Code, request.Message);
         }
+        if (!_host.WaitForEngineRestore) return FinishRestore(plan, _backups.CompleteRestore(plan, target));
         _pendingNativeRestore = (plan, _time.GetUtcNow().AddSeconds(12));
         return new(true, "RESTORE_REQUESTED", $"已请求恢复第 {plan.Target.RoundNumber} 回合，等待 CS2 确认。");
     }
@@ -614,18 +658,26 @@ public sealed class FormalMatchRuntime
     {
         if (_pendingNativeRestore is not { } pending || _time.GetUtcNow() < pending.Deadline) return false;
         _pendingNativeRestore = null;
+        _restoreGate = RestoreGate.RetryRequired;
         new RestoreTarget(this).EnterTechnicalPause();
         return true;
     }
 
     private MatchCommandResult FinishRestore(RestorePlan plan, RestoreCommitResult result)
     {
-        if (result.Ok)
-            PendingBridgeStatsRestore = plan.Target.BridgeStats?.ToDictionary(
-                pair => pair.Key,
-                pair => pair.Value with { },
-                StringComparer.Ordinal);
-        if (result.Ok && _demoStarted && _definition is not null)
+        // A failed rewind cannot be resumed: neither stats nor ability state was delivered.
+        _restoreGate = result.Ok ? RestoreGate.AwaitingResume : RestoreGate.RetryRequired;
+        if (!result.Ok)
+        {
+            PendingAbilityRestore = null;
+            PendingBridgeStatsRestore = null;
+            return Failure(result.Code, result.Message);
+        }
+        PendingBridgeStatsRestore = plan.Target.BridgeStats?.ToDictionary(
+            pair => pair.Key,
+            pair => pair.Value with { },
+            StringComparer.Ordinal);
+        if (_demoStarted && _definition is not null)
         {
             _host.StopDemo();
             _host.StartDemo(_definition);
@@ -696,14 +748,13 @@ public sealed class FormalMatchRuntime
 
         public void ReapplyRosterAndCvars()
         {
-            owner._host.ApplyFormalMatchConfig();
             owner._roster?.SetTeamAEngineSide(owner.Snapshot.TeamAEngineSide);
+            owner._host.ApplyFormalMatchConfig();
         }
 
         public void EnterTechnicalPause()
         {
-            owner._pauses = new PauseCoordinator();
-            owner._pauses.RequestTechnicalPause("round restore", DateTimeOffset.UtcNow, atSafeBoundary: true);
+            owner._pauses!.BeginRoundRestorePause(owner._time.GetUtcNow());
             owner._runtime.SetPauseState(MatchPauseState.TechnicalPaused);
         }
     }

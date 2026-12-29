@@ -1,3 +1,4 @@
+using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -11,6 +12,155 @@ namespace CS2_SimpleAdmin;
 
 public partial class CS2_SimpleAdmin
 {
+    internal static void RefreshVoice(CCSPlayerController player)
+    {
+        var muted = PlayerPenaltyManager.IsPenalized(player.Slot, PenaltyType.Mute, out _);
+        var silenced = PlayerPenaltyManager.IsPenalized(player.Slot, PenaltyType.Silence, out _);
+        player.VoiceFlags = muted || silenced ? VoiceFlags.Muted : VoiceFlags.Normal;
+    }
+
+    private static int MuteCode(PenaltyType type) => type switch
+    {
+        PenaltyType.Mute => 1,
+        PenaltyType.Silence => 2,
+        _ => 0
+    };
+
+    private static string MuteLabel(PenaltyType type) => type switch
+    {
+        PenaltyType.Mute => "语音禁言",
+        PenaltyType.Silence => "全禁言",
+        _ => "文字禁言"
+    };
+
+    private static void ReplyToIssuer(ulong? issuer, string message)
+    {
+        var current = issuer.HasValue ? Helper.GetPlayerFromSteamid64(issuer.Value) : null;
+        if (!issuer.HasValue || current != null)
+            CaorenCupChat.Reply(current, message);
+    }
+
+    private void QueueMute(CCSPlayerController? caller, SteamID id, PlayerInfo? target,
+        PenaltyType type, int time, string reason, string? callerName)
+    {
+        var issuer = caller?.SteamID;
+        var admin = caller != null && caller.UserId.HasValue ? PlayersInfo.GetValueOrDefault(caller.SteamID) : null;
+        if (caller != null && caller.UserId.HasValue && admin == null)
+        {
+            CaorenCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
+            return;
+        }
+
+        callerName ??= caller?.PlayerName ?? _localizer?["sa_console"] ?? "Console";
+        var announce = caller == null || !SilentPlayers.Contains(caller.Slot);
+        var manager = MuteManager;
+        var steamId = id.SteamId64;
+        var label = MuteLabel(type);
+        var name = target?.Name ?? steamId.ToString();
+        _ = manager.Queue.Enqueue(async () =>
+        {
+            var start = Time.ActualDateTime();
+            var penaltyId = target == null
+                ? await manager.AddMuteBySteamid(steamId, admin, reason, time, MuteCode(type), start)
+                : await manager.MutePlayer(target, admin, reason, time, MuteCode(type), start);
+
+            await Server.NextWorldUpdateAsync(() =>
+            {
+                if (penaltyId == null)
+                {
+                    ReplyToIssuer(issuer, $"{name} 的{label}保存失败，请检查数据库后重试。");
+                    return;
+                }
+
+                var player = Helper.GetPlayerFromSteamid64(steamId);
+                if (player != null)
+                {
+                    PlayerPenaltyManager.AddPenalty(player.Slot, type, start.AddMinutes(time), time);
+                    if (type != PenaltyType.Gag) RefreshVoice(player);
+                    if (PlayersInfo.TryGetValue(steamId, out var current))
+                    {
+                        if (type == PenaltyType.Gag) current.TotalGags++;
+                        else if (type == PenaltyType.Mute) current.TotalMutes++;
+                        else current.TotalSilences++;
+                    }
+
+                    NotifyPenalty(player, player.PlayerName, callerName, type, time, reason, announce);
+                    if (!announce) ReplyToIssuer(issuer, $"{player.PlayerName} 的{label}已保存。");
+                    Helper.SendDiscordPenaltyMessage(issuer, callerName, player, reason, time, type, _localizer);
+                }
+                else
+                {
+                    var displayName = target?.Name ??
+                        DisconnectedPlayers.FirstOrDefault(p => p.SteamId.SteamId64 == steamId)?.Name;
+                    NotifyPenalty(null, displayName, callerName, type, time, reason, announce);
+                    if (!announce || string.IsNullOrWhiteSpace(displayName))
+                        ReplyToIssuer(issuer, $"{name} 的{label}已保存，玩家当前离线。");
+                    Helper.SendDiscordPenaltyMessage(issuer, callerName, steamId.ToString(), reason, time, type, _localizer);
+                }
+
+                if (target == null)
+                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(id, admin, type, reason, time, penaltyId);
+                else
+                    SimpleAdminApi?.OnPlayerPenaltiedEvent(target, admin, type, reason, time, penaltyId);
+            });
+        });
+    }
+
+    private void QueueUnmute(CCSPlayerController? caller, string callerSteamId, string pattern,
+        string reason, PenaltyType type)
+    {
+        var issuer = caller?.SteamID;
+        var announce = caller == null || !SilentPlayers.Contains(caller.Slot);
+        ulong? steamId = null;
+        if (Helper.ValidateSteamId(pattern, out var id) && id != null)
+            steamId = id.SteamId64;
+        else
+        {
+            var matches = Helper.GetPlayerFromName(pattern);
+            if (matches.Count == 1) steamId = matches[0].SteamID;
+        }
+
+        var manager = MuteManager;
+        var label = MuteLabel(type);
+        _ = manager.Queue.Enqueue(async () =>
+        {
+            var affected = await manager.UnmutePlayer(steamId?.ToString() ?? pattern, callerSteamId,
+                reason, MuteCode(type), steamId.HasValue);
+            await Server.NextWorldUpdateAsync(() =>
+            {
+                if (affected == null)
+                {
+                    ReplyToIssuer(issuer, $"解除 {pattern} 的{label}失败，请检查数据库后重试。");
+                    return;
+                }
+                if (affected.Length == 0)
+                {
+                    ReplyToIssuer(issuer, $"未找到 {pattern} 可解除的{label}。");
+                    return;
+                }
+
+                var offline = 0;
+                foreach (var account in affected)
+                {
+                    var player = Helper.GetPlayerFromSteamid64(account);
+                    if (player == null)
+                    {
+                        offline++;
+                        continue;
+                    }
+
+                    PlayerPenaltyManager.RemovePenaltiesByType(player.Slot, type);
+                    if (type != PenaltyType.Gag) RefreshVoice(player);
+                    if (announce) CaorenCupChat.PrintToChatAll($"已解除 {player.PlayerName} 的{label}。");
+                }
+                if (!announce)
+                    ReplyToIssuer(issuer, $"已解除 {affected.Length} 名玩家的{label}。");
+                else if (offline > 0)
+                    ReplyToIssuer(issuer, $"已解除 {offline} 名离线玩家的{label}。");
+            });
+        });
+    }
+
     /// <summary>
     /// Processes the 'gag' command, applying a muted penalty to target players with optional time and reason.
     /// </summary>
@@ -38,7 +188,7 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Helper.ParsePenaltyTime(command.GetArg(2));
+        if (!PenaltyDuration.TryRead(caller, command, out var time)) return;
         
         playersToTarget.ForEach(player =>
         {
@@ -70,49 +220,12 @@ public partial class CS2_SimpleAdmin
         if (!caller.CanTarget(player)) return;
         if (!CheckValidMute(caller, time)) return;
 
-        // Set default caller name if not provided
-        callerName ??= caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
-
-        // Get player and admin information
-        var playerInfo = PlayersInfo[player.SteamID];
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
-        // Asynchronously handle gag logic
-        Task.Run(async () =>
+        if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            int? penaltyId = await MuteManager.MutePlayer(playerInfo, adminInfo, reason, time);
-            await Server.NextWorldUpdateAsync(() =>
-            {
-                SimpleAdminApi?.OnPlayerPenaltiedEvent(playerInfo, adminInfo, PenaltyType.Gag, reason, time,
-                    penaltyId);
-            });
-        });
-
-        // Add penalty to the player's penalty manager
-        PlayerPenaltyManager.AddPenalty(player.Slot, PenaltyType.Gag, Time.ActualDateTime().AddMinutes(time), time);
-
-        // Determine message keys and arguments based on gag time (permanent or timed)
-        var (messageKey, activityMessageKey, playerArgs, adminActivityArgs) = time == 0
-            ? ("sa_player_gag_message_perm", "sa_admin_gag_message_perm",
-                [reason, "CALLER"],
-                ["CALLER", player.PlayerName, reason])
-            : ("sa_player_gag_message_time", "sa_admin_gag_message_time",
-                new object[] { reason, time, "CALLER" },
-                new object[] { "CALLER", player.PlayerName, reason, time });
-
-        // Display center message to the gagged player
-        Helper.DisplayCenterMessage(player, messageKey, callerName, playerArgs);
-
-        // Display admin activity message to other players
-        if (caller == null || !SilentPlayers.Contains(caller.Slot))
-        {
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
+            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            return;
         }
 
-        // Increment the player's total gags count
-        PlayersInfo[player.SteamID].TotalGags++;
-
-        // Log the gag command and send Discord notification
         if (!silent)
         {
             if (command == null)
@@ -121,7 +234,7 @@ public partial class CS2_SimpleAdmin
                 Helper.LogCommand(caller, command);
         }
 
-        Helper.SendDiscordPenaltyMessage(caller, player, reason, time, PenaltyType.Gag, _localizer);
+        QueueMute(caller, target.SteamId, target, PenaltyType.Gag, time, reason, callerName);
     }
     
     /// <summary>
@@ -137,8 +250,6 @@ public partial class CS2_SimpleAdmin
         var callerName = !string.IsNullOrEmpty(caller?.PlayerName) 
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
-        
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         var player = Helper.GetPlayerFromSteamid64(steamid.SteamId64);
 
@@ -154,18 +265,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(steamid))
                 return;
             
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid.SteamId64, adminInfo, reason, time, 3);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamid, adminInfo, PenaltyType.Gag, reason, time,
-                        penaltyId);
-                });
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.SteamId64.ToString(), reason, time, PenaltyType.Gag, _localizer);
+            QueueMute(caller, steamid, null, PenaltyType.Gag, time, reason, callerName);
         }
     }
 
@@ -189,7 +289,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand("Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -200,11 +300,8 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
         if (!CheckValidMute(caller, time)) return;
-
-        // Get player and admin info
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         // Attempt to match player based on SteamID
         var player = Helper.GetPlayerFromSteamid64(steamid);
@@ -222,20 +319,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(new SteamID(steamId.SteamId64)))
                 return;
 
-            // Asynchronous gag operation for offline players
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid, adminInfo, reason, time);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamId, adminInfo, PenaltyType.Gag, reason, time,
-                        penaltyId);
-                });
-            });
-
-            Helper.SendDiscordPenaltyMessage(caller, steamid.ToString(), reason, time, PenaltyType.Gag, _localizer);
-
-            command.ReplyToCommand($"Player with steamid {steamid} is not online. Gag has been added offline.");
+            QueueMute(caller, steamId, null, PenaltyType.Gag, time, reason, callerName);
         }
 
         // Log the gag command and respond to the command
@@ -263,58 +347,13 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            command.ReplyToCommand($"Too short pattern to search.");
+            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
         Helper.LogCommand(caller, command);
 
-        // Check if pattern is a valid SteamID64
-        if (Helper.ValidateSteamId(pattern, out var steamId) && steamId != null)
-        {
-            var player = Helper.GetPlayerFromSteamid64(steamId.SteamId64);
-
-            if (player != null && player.IsValid)
-            {
-                PlayerPenaltyManager.RemovePenaltiesByType(player.Slot, PenaltyType.Gag);
-
-                Task.Run(async () =>
-                {
-                    await MuteManager.UnmutePlayer(player.SteamID.ToString(), callerSteamId, reason);
-                });
-
-                command.ReplyToCommand($"Ungaged player {player.PlayerName}.");
-                return;
-            }
-        }
-
-        // If not a valid SteamID64, check by player name
-        var nameMatches = Helper.GetPlayerFromName(pattern);
-        var namePlayer = nameMatches.Count == 1 ? nameMatches.FirstOrDefault() : null;
-
-        if (namePlayer != null && namePlayer.IsValid)
-        {
-            PlayerPenaltyManager.RemovePenaltiesByType(namePlayer.Slot, PenaltyType.Gag);
-
-            if (namePlayer.UserId.HasValue && PlayersInfo[namePlayer.SteamID].TotalGags > 0)
-                PlayersInfo[namePlayer.SteamID].TotalGags--;
-
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(namePlayer.SteamID.ToString(), callerSteamId, reason);
-            });
-
-            command.ReplyToCommand($"Ungaged player {namePlayer.PlayerName}.");
-        }
-        else
-        {
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(pattern, callerSteamId, reason);
-            });
-
-            command.ReplyToCommand($"Ungaged offline player with pattern {pattern}.");
-        }
+        QueueUnmute(caller, callerSteamId, pattern, reason, PenaltyType.Gag);
     }
 
     /// <summary>
@@ -344,7 +383,7 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
         
-        var time = Helper.ParsePenaltyTime(command.GetArg(2));
+        if (!PenaltyDuration.TryRead(caller, command, out var time)) return;
 
         playersToTarget.ForEach(player =>
         {
@@ -376,52 +415,12 @@ public partial class CS2_SimpleAdmin
         if (!caller.CanTarget(player)) return;
         if (!CheckValidMute(caller, time)) return;
 
-        // Set default caller name if not provided
-        callerName ??= caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
-
-        // Get player and admin information
-        var playerInfo = PlayersInfo[player.SteamID];
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
-        // Set player's voice flags to muted
-        player.VoiceFlags = VoiceFlags.Muted;
-
-        // Asynchronously handle mute logic
-        Task.Run(async () =>
+        if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            int? penaltyId = await MuteManager.MutePlayer(playerInfo, adminInfo, reason, time, 1);
-            await Server.NextWorldUpdateAsync(() =>
-            {
-                SimpleAdminApi?.OnPlayerPenaltiedEvent(playerInfo, adminInfo, PenaltyType.Mute, reason, time,
-                    penaltyId);
-            });
-        });
-
-        // Add penalty to the player's penalty manager
-        PlayerPenaltyManager.AddPenalty(player.Slot, PenaltyType.Mute, Time.ActualDateTime().AddMinutes(time), time);
-
-        // Determine message keys and arguments based on mute time (permanent or timed)
-        var (messageKey, activityMessageKey, playerArgs, adminActivityArgs) = time == 0
-            ? ("sa_player_mute_message_perm", "sa_admin_mute_message_perm",
-                [reason, "CALLER"],
-                ["CALLER", player.PlayerName, reason])
-            : ("sa_player_mute_message_time", "sa_admin_mute_message_time",
-                new object[] { reason, time, "CALLER" },
-                new object[] { "CALLER", player.PlayerName, reason, time });
-
-        // Display center message to the muted player
-        Helper.DisplayCenterMessage(player, messageKey, callerName, playerArgs);
-
-        // Display admin activity message to other players
-        if (caller == null || !SilentPlayers.Contains(caller.Slot))
-        {
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
+            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            return;
         }
 
-        // Increment the player's total mutes count
-        PlayersInfo[player.SteamID].TotalMutes++;
-
-        // Log the mute command and send Discord notification
         if (!silent)
         {
             if (command == null)
@@ -430,7 +429,7 @@ public partial class CS2_SimpleAdmin
                 Helper.LogCommand(caller, command);
         }
 
-        Helper.SendDiscordPenaltyMessage(caller, player, reason, time, PenaltyType.Mute, _localizer);
+        QueueMute(caller, target.SteamId, target, PenaltyType.Mute, time, reason, callerName);
     }
 
     /// <summary>
@@ -453,7 +452,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand("Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -464,11 +463,8 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
         if (!CheckValidMute(caller, time)) return;
-
-        // Get player and admin info
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         // Attempt to match player based on SteamID
         var player = Helper.GetPlayerFromSteamid64(steamid);
@@ -486,20 +482,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(new SteamID(steamId.SteamId64)))
                 return;
 
-            // Asynchronous mute operation for offline players
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid, adminInfo, reason, time, 1);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamId, adminInfo, PenaltyType.Mute, reason, time,
-                        penaltyId);
-                });
-            });
-
-            Helper.SendDiscordPenaltyMessage(caller, steamid.ToString(), reason, time, PenaltyType.Mute, _localizer);
-            
-            command.ReplyToCommand($"Player with steamid {steamid} is not online. Mute has been added offline.");
+            QueueMute(caller, steamId, null, PenaltyType.Mute, time, reason, callerName);
         }
 
         // Log the mute command and respond to the command
@@ -520,8 +503,6 @@ public partial class CS2_SimpleAdmin
         var callerName = !string.IsNullOrEmpty(caller?.PlayerName) 
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
-        
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         var player = Helper.GetPlayerFromSteamid64(steamid.SteamId64);
 
@@ -537,18 +518,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(steamid))
                 return;
             
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid.SteamId64, adminInfo, reason, time, 1);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamid, adminInfo, PenaltyType.Mute, reason, time,
-                        penaltyId);
-                });
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.SteamId64.ToString(), reason, time, PenaltyType.Mute, _localizer);
+            QueueMute(caller, steamid, null, PenaltyType.Mute, time, reason, callerName);
         }
     }
 
@@ -574,60 +544,13 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            command.ReplyToCommand("Too short pattern to search.");
+            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
         Helper.LogCommand(caller, command);
 
-        // Check if pattern is a valid SteamID64
-        if (Helper.ValidateSteamId(pattern, out var steamId) && steamId != null)
-        {
-            var player = Helper.GetPlayerFromSteamid64(steamId.SteamId64);
-
-            if (player != null && player.IsValid)
-            {
-                PlayerPenaltyManager.RemovePenaltiesByType(player.Slot, PenaltyType.Mute);
-                player.VoiceFlags = VoiceFlags.Normal;
-
-                Task.Run(async () =>
-                {
-                    await MuteManager.UnmutePlayer(player.SteamID.ToString(), callerSteamId, reason, 1);
-                });
-
-                command.ReplyToCommand($"Unmuted player {player.PlayerName}.");
-                return;
-            }
-        }
-
-        // If not a valid SteamID64, check by player name
-        var nameMatches = Helper.GetPlayerFromName(pattern);
-        var namePlayer = nameMatches.Count == 1 ? nameMatches.FirstOrDefault() : null;
-
-        if (namePlayer != null && namePlayer.IsValid)
-        {
-            PlayerPenaltyManager.RemovePenaltiesByType(namePlayer.Slot, PenaltyType.Mute);
-            namePlayer.VoiceFlags = VoiceFlags.Normal;
-
-            if (namePlayer.UserId.HasValue && PlayersInfo[namePlayer.SteamID].TotalMutes > 0)
-                PlayersInfo[namePlayer.SteamID].TotalMutes--;
-
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(namePlayer.SteamID.ToString(), callerSteamId, reason, 1);
-            });
-
-            command.ReplyToCommand($"Unmuted player {namePlayer.PlayerName}.");
-        }
-        else
-        {
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(pattern, callerSteamId, reason, 1);
-            });
-
-            command.ReplyToCommand($"Unmuted offline player with pattern {pattern}.");
-        }
+        QueueUnmute(caller, callerSteamId, pattern, reason, PenaltyType.Mute);
     }
 
     /// <summary>
@@ -658,7 +581,7 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Helper.ParsePenaltyTime(command.GetArg(2));
+        if (!PenaltyDuration.TryRead(caller, command, out var time)) return;
         
         playersToTarget.ForEach(player =>
         {
@@ -690,50 +613,12 @@ public partial class CS2_SimpleAdmin
         if (!caller.CanTarget(player)) return;
         if (!CheckValidMute(caller, time)) return;
 
-        // Set default caller name if not provided
-        callerName ??= caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
-
-        // Get player and admin information
-        var playerInfo = PlayersInfo[player.SteamID];
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
-
-        // Asynchronously handle silence logic
-        Task.Run(async () =>
+        if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            int? penaltyId = await MuteManager.MutePlayer(playerInfo, adminInfo, reason, time, 2); 
-            await Server.NextWorldUpdateAsync(() =>
-            {
-                SimpleAdminApi?.OnPlayerPenaltiedEvent(playerInfo, adminInfo, PenaltyType.Silence, reason, time,
-                    penaltyId);
-            });
-        });
-
-        // Add penalty to the player's penalty manager
-        PlayerPenaltyManager.AddPenalty(player.Slot, PenaltyType.Silence, Time.ActualDateTime().AddMinutes(time), time);
-        player.VoiceFlags = VoiceFlags.Muted;
-
-        // Determine message keys and arguments based on silence time (permanent or timed)
-        var (messageKey, activityMessageKey, playerArgs, adminActivityArgs) = time == 0
-            ? ("sa_player_silence_message_perm", "sa_admin_silence_message_perm",
-                [reason, "CALLER"],
-                ["CALLER", player.PlayerName, reason])
-            : ("sa_player_silence_message_time", "sa_admin_silence_message_time",
-                new object[] { reason, time, "CALLER" },
-                new object[] { "CALLER", player.PlayerName, reason, time });
-
-        // Display center message to the silenced player
-        Helper.DisplayCenterMessage(player, messageKey, callerName, playerArgs);
-
-        // Display admin activity message to other players
-        if (caller == null || !SilentPlayers.Contains(caller.Slot))
-        {
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
+            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            return;
         }
 
-        // Increment the player's total silences count
-        PlayersInfo[player.SteamID].TotalSilences++;
-
-        // Log the silence command and send Discord notification
         if (!silent)
         {
             if (command == null)
@@ -742,7 +627,7 @@ public partial class CS2_SimpleAdmin
                 Helper.LogCommand(caller, command);
         }
 
-        Helper.SendDiscordPenaltyMessage(caller, player, reason, time, PenaltyType.Silence, _localizer);
+        QueueMute(caller, target.SteamId, target, PenaltyType.Silence, time, reason, callerName);
     }
 
     /// <summary>
@@ -766,7 +651,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            command.ReplyToCommand("Invalid SteamID64.");
+            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -777,11 +662,8 @@ public partial class CS2_SimpleAdmin
         
         reason = string.IsNullOrWhiteSpace(reason) ? _localizer?["sa_unknown"] ?? "Unknown" : reason;
 
-        var time = Math.Max(0, Helper.ParsePenaltyTime(command.GetArg(2)));
+        if (!PenaltyDuration.TryRead(caller, command, out var time, omitted: 0)) return;
         if (!CheckValidMute(caller, time)) return;
-
-        // Get player and admin info
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         // Attempt to match player based on SteamID
         var player = Helper.GetPlayerFromSteamid64(steamid);
@@ -799,20 +681,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(new SteamID(steamId.SteamId64)))
                 return;
 
-            // Asynchronous silence operation for offline players
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid, adminInfo, reason, time, 2);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamId, adminInfo, PenaltyType.Silence, reason,
-                        time, penaltyId);
-                });
-            });
-
-            Helper.SendDiscordPenaltyMessage(caller, steamid.ToString(), reason, time, PenaltyType.Silence, _localizer);
-
-            command.ReplyToCommand($"Player with steamid {steamid} is not online. Silence has been added offline.");
+            QueueMute(caller, steamId, null, PenaltyType.Silence, time, reason, callerName);
         }
 
         // Log the silence command and respond to the command
@@ -833,8 +702,6 @@ public partial class CS2_SimpleAdmin
         var callerName = !string.IsNullOrEmpty(caller?.PlayerName) 
             ? caller.PlayerName 
             : (_localizer?["sa_console"] ?? "Console");
-        
-        var adminInfo = caller != null && caller.UserId.HasValue ? PlayersInfo[caller.SteamID] : null;
 
         var player = Helper.GetPlayerFromSteamid64(steamid.SteamId64);
 
@@ -850,18 +717,7 @@ public partial class CS2_SimpleAdmin
             if (!caller.CanTarget(steamid))
                 return;
             
-            // Asynchronous ban operation if player is not online or not found
-            Task.Run(async () =>
-            {
-                int? penaltyId = await MuteManager.AddMuteBySteamid(steamid.SteamId64, adminInfo, reason, time, 2);
-                await Server.NextWorldUpdateAsync(() =>
-                {
-                    SimpleAdminApi?.OnPlayerPenaltiedAddedEvent(steamid, adminInfo, PenaltyType.Silence, reason,
-                        time, penaltyId);
-                });
-            });
-            
-            Helper.SendDiscordPenaltyMessage(caller, steamid.SteamId64.ToString(), reason, time, PenaltyType.Silence, _localizer);
+            QueueMute(caller, steamid, null, PenaltyType.Silence, time, reason, callerName);
         }
     }
 
@@ -887,64 +743,13 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            command.ReplyToCommand("Too short pattern to search.");
+            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
         
         Helper.LogCommand(caller, command);
 
-        // Check if pattern is a valid SteamID64
-        if (Helper.ValidateSteamId(pattern, out var steamId) && steamId != null)
-        {
-            var player = Helper.GetPlayerFromSteamid64(steamId.SteamId64);
-
-            if (player != null && player.IsValid)
-            {
-                PlayerPenaltyManager.RemovePenaltiesByType(player.Slot, PenaltyType.Silence);
-
-                // Reset voice flags to normal
-                player.VoiceFlags = VoiceFlags.Normal;
-
-                Task.Run(async () =>
-                {
-                    await MuteManager.UnmutePlayer(player.SteamID.ToString(), callerSteamId, reason, 2); // Unmute by type 2 (silence)
-                });
-
-                command.ReplyToCommand($"Unsilenced player {player.PlayerName}.");
-                return;
-            }
-        }
-
-        // If not a valid SteamID64, check by player name
-        var nameMatches = Helper.GetPlayerFromName(pattern);
-        var namePlayer = nameMatches.Count == 1 ? nameMatches.FirstOrDefault() : null;
-
-        if (namePlayer != null && namePlayer.IsValid)
-        {
-            PlayerPenaltyManager.RemovePenaltiesByType(namePlayer.Slot, PenaltyType.Silence);
-
-            // Reset voice flags to normal
-            namePlayer.VoiceFlags = VoiceFlags.Normal;
-
-            if (namePlayer.UserId.HasValue && PlayersInfo[namePlayer.SteamID].TotalSilences > 0)
-                PlayersInfo[namePlayer.SteamID].TotalSilences--;
-
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(namePlayer.SteamID.ToString(), callerSteamId, reason, 2); // Unmute by type 2 (silence)
-            });
-
-            command.ReplyToCommand($"Unsilenced player {namePlayer.PlayerName}.");
-        }
-        else
-        {
-            Task.Run(async () =>
-            {
-                await MuteManager.UnmutePlayer(pattern, callerSteamId, reason, 2); // Unmute by type 2 (silence)
-            });
-
-            command.ReplyToCommand($"Unsilenced offline player with pattern {pattern}.");
-        }
+        QueueUnmute(caller, callerSteamId, pattern, reason, PenaltyType.Silence);
     }
     
     /// <summary>

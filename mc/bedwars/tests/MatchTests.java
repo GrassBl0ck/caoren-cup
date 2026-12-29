@@ -33,7 +33,7 @@ public final class MatchTests {
         BedWarsMatch match = lobby();
         match.choose(A, "red");
         match.choose(B, "blue");
-        if (!match.startNow()) throw new AssertionError("duel");
+        if (!match.startNow(true)) throw new AssertionError("duel");
         return match;
     }
 
@@ -42,16 +42,40 @@ public final class MatchTests {
         match.tick();
     }
 
+    private static void lobbyStatus() {
+        var game = lobby();
+        game.name(A, "甲");
+        game.name(B, "乙");
+        game.choose(A, "blue");
+        game.setReady(A, true);
+        check(game.lobbyStatus().equals(new BedWarsMatch.LobbyStatus(2, 1, true)), "spectator not counted");
+        check(game.waitingNames(null).equals(List.of("乙")) && game.participant(B).team() == null,
+                "preview never chooses a team");
+        game.choose(B, "blue");
+        check(!game.lobbyStatus().canStart() && !game.startNow(true), "same-team start disabled");
+        check(game.waitingNames("blue").equals(List.of("甲", "乙")), "see selected players");
+        game.waitingSpectator(B, false);
+        check(game.lobbyStatus().canStart() && !game.participant(B).ready(), "automatic choice restores eligibility");
+        game.disconnect(A);
+        check(game.lobbyStatus().entrants() == 1 && !game.lobbyStatus().canStart(), "leaver removed from count");
+        game.choose(C, "blue");
+        check(game.startNow(true) && game.participant(C).competing(), "eligible roster can start");
+        game.die(C, B);
+        check(game.participant(C).competing(), "pending respawn still requires forfeit confirmation");
+        game.forceEliminate(C);
+        check(!game.participant(C).competing(), "eliminated players no longer forfeit");
+    }
+
     private static void formats() {
         BedWarsMatch match = new BedWarsMatch(List.of("red", "blue"), () -> time);
         match.join(A, false);
-        check(!match.startNow(), "single player rejected");
+        check(!match.startNow(true), "single player rejected");
         match.choose(A, "blue");
         for (UUID id : List.of(B, C, D)) {
             match.join(id, false);
             match.choose(id, "red");
         }
-        check(match.startNow() && match.participant(D).team().equals("red"), "1v3 retained");
+        check(match.startNow(true) && match.participant(D).team().equals("red"), "1v3 retained");
         match.breakBed(A, "red");
         match.disconnect(B);
         match.join(B, false);
@@ -64,32 +88,56 @@ public final class MatchTests {
         List<String> colors = List.of("red", "blue", "green", "yellow", "pink", "white", "cyan", "gray");
         match = new BedWarsMatch(colors, () -> time);
         for (int i = 0; i < colors.size(); i++) match.join(UUID.randomUUID(), false);
-        check(match.startNow() && match.beds().equals(Set.copyOf(colors)), "eight teams filled");
+        check(match.startNow(true) && match.beds().equals(Set.copyOf(colors)), "eight teams filled");
     }
 
-    private static void countdown() {
+    private static void spectatorTeamSelection() {
+        var match = lobby();
+        match.choose(A, "red");
+        match.setReady(A, true);
+        match.waitingSpectator(A, true);
+        check(!match.choose(A, "missing") && !match.setReady(A, true)
+                && match.participant(A).state() == SPECTATOR, "invalid choice leaves spectator out");
+        check(!match.choose(D, "blue"), "cannot select before admission");
+        check(match.choose(A, "blue") && match.participant(A).state() == BedWarsMatch.State.WAITING
+                && match.participant(A).team().equals("blue") && !match.participant(A).ready(),
+                "a valid pick returns a spectator to the roster unready");
+        check(match.setReady(A, true) && match.choose(A, "blue") && match.participant(A).ready(),
+                "reselecting the same team preserves readiness");
+        check(match.choose(B, "red") && match.startNow(true) && match.participant(A).team().equals("blue"),
+                "manual team survives start");
+        check(!match.choose(C, "red") && match.participant(C).state() == SPECTATOR
+                && !match.choose(A, "red"), "live match rejects stale picks");
+    }
+
+    private static void manualStart() {
         BedWarsMatch match = lobby();
         match.choose(A, "red");
         match.choose(B, "red");
-        check(!match.startNow(), "admin cannot start one team");
+        check(!match.startNow(true), "admin cannot start one team");
         match.setReady(A, true);
         match.setReady(B, true);
-        check(match.phase() != COUNTDOWN, "one team cannot auto start");
+        check(!match.startNow(true), "even ready players on one team cannot start");
         match.choose(B, "blue");
         check(!match.participant(B).ready(), "switch clears readiness");
         match.setReady(B, true);
-        advance(match, 4999);
-        check(match.phase() == COUNTDOWN, "spectators ignored");
+        advance(match, 6000);
+        check(match.phase() == BedWarsMatch.Phase.WAITING && match.participant(A).ready(),
+                "ready is a status, not an automatic start");
+        check(!match.startNow(false), "ready players cannot start without administrator permission");
         match.setReady(B, false);
-        advance(match, 1);
-        check(match.phase() != PLAYING, "cancel before start");
+        check(!match.participant(B).ready(), "ready can still be cancelled");
         match.setReady(B, true);
         match.join(D, false);
-        advance(match, 5000);
-        check(match.phase() != PLAYING, "new player cancels countdown");
-        match.setReady(D, true);
-        advance(match, 5000);
-        check(match.phase() == PLAYING && !match.startNow(), "start once");
+        match.waitingSpectator(D, true);
+        advance(match, 6000);
+        check(match.phase() == BedWarsMatch.Phase.WAITING, "spectating cannot trigger a start");
+        match.waitingSpectator(D, false);
+        match.disconnect(D);
+        advance(match, 6000);
+        check(match.phase() == BedWarsMatch.Phase.WAITING, "departure cannot trigger a start");
+        match.join(D, false);
+        check(match.startNow(true) && !match.startNow(true), "admin can start once without every ready flag");
         check(match.participant(D).team().equals("green"), "fill smallest team");
         check(match.beds().equals(Set.of("red", "blue", "green")), "no empty team beds");
     }
@@ -194,7 +242,7 @@ public final class MatchTests {
         match.join(B, false);
         match.choose(A, "red");
         match.choose(B, "blue");
-        check(match.startNow(), "start with independent clocks");
+        check(match.startNow(true), "start with independent clocks");
         match.die(B, A);
         wall[0] += 60_000;
         match.tick();
@@ -265,43 +313,69 @@ public final class MatchTests {
         check(match.forceResult("blue") && !match.result().recordStats() && !match.forceResult(null), "forced result locks");
         match = lobby();
         match.waitingSpectator(B, true);
-        check(!match.startNow(), "spectator cannot satisfy minimum");
+        check(!match.startNow(true), "spectator cannot satisfy minimum");
         match.waitingSpectator(B, false);
-        check(match.startNow(), "rejoin before start");
+        check(match.startNow(true), "rejoin before start");
         BedWarsMatch next = lobby();
         check(!next.id().equals(match.id()) && !next.participant(A).ready()
                 && next.participant(A).team() == null, "next match independent");
     }
 
+    private static void mapPages() {
+        var duel = new MapRotation.Format(false, 2);
+        var quad = new MapRotation.Format(false, 4);
+        var eight = new MapRotation.Format(false, 8);
+        var retro = new MapRotation.Format(true, 2);
+        var entries = new java.util.ArrayList<MapRotation.Entry>();
+        var expected = new java.util.ArrayList<String>();
+        for (int i = 0; i < 73; i++) {
+            entries.add(new MapRotation.Entry("duel-" + i, duel));
+            expected.add("duel-" + i);
+            entries.add(new MapRotation.Entry("retro-" + i, retro));
+            if (i < 36) entries.add(new MapRotation.Entry("quad-" + i, quad));
+        }
+        entries.add(new MapRotation.Entry("eight", eight));
+        var maps = new MapRotation(entries);
+        var visible = new java.util.ArrayList<String>();
+        for (int i = 0; i < 3; i++) visible.addAll(maps.page(duel, i).entries());
+        check(visible.equals(expected), "pagination lists only the selected ruleset and team count");
+        check(maps.page(duel, 1).entries().getFirst().equals("duel-36"), "filter before pagination");
+        check(maps.page(duel, 2).entries().equals(List.of("duel-72")), "last partial page");
+        check(maps.page(quad, 9).index() == 0 && maps.page(quad, 0).total() == 1, "no empty trailing pages");
+        check(maps.page(eight, -1).entries().getFirst().equals("eight"), "single eight-team map");
+        check(maps.page(retro, 2).entries().equals(List.of("retro-72")), "retro does not leak classic maps");
+        check(maps.compatible(new MapRotation.Format(true, 8)).isEmpty(), "absent combinations stay unavailable");
+        check(maps.mode() == MapRotation.Mode.FIXED, "browsing does not change rotation");
+    }
+
     private static void rotation() {
-        var maps = new MapRotation(List.of(new MapRotation.Entry("a", 2), new MapRotation.Entry("b", 4),
-                new MapRotation.Entry("c", 2), new MapRotation.Entry("d", 2), new MapRotation.Entry("e", 8)));
+        var two = new MapRotation.Format(false, 2);
+        var four = new MapRotation.Format(false, 4);
+        var eight = new MapRotation.Format(false, 8);
+        var maps = new MapRotation(List.of(new MapRotation.Entry("a", two), new MapRotation.Entry("b", four),
+                new MapRotation.Entry("retro", new MapRotation.Format(true, 2)),
+                new MapRotation.Entry("c", two), new MapRotation.Entry("d", two), new MapRotation.Entry("e", eight)));
         var random = new java.util.Random(9);
-        check(maps.choose("a", 2, random).equals("a"), "fixed map");
+        check(maps.choose("a", two, random).equals("a"), "fixed map");
         maps.setMode(MapRotation.Mode.SEQUENCE);
-        check(maps.choose("a", 2, random).equals("c"), "skip incompatible");
-        check(maps.choose("d", 2, random).equals("a"), "wrap sequence");
-        maps.setMode(MapRotation.Mode.VOTE);
-        check(!maps.vote(A, "b", 2), "no vote for incompatible map");
-        maps.vote(A, "d", 2);
-        maps.vote(A, "c", 2);
-        check(maps.count("d") == 0 && maps.choose("a", 2, random).equals("c"), "one vote per player");
-        maps.vote(B, "a", 2);
-        Set<String> winners = new java.util.HashSet<>();
-        for (int n = 0; n < 30; n++) winners.add(maps.choose("a", 2, random));
-        check(winners.equals(Set.of("a", "c")), "only tied leaders");
+        check(maps.choose("a", two, random).equals("c"), "skip incompatible");
+        check(maps.choose("d", two, random).equals("a"), "wrap sequence");
+        maps.setMode(MapRotation.Mode.RANDOM);
+        Set<String> candidates = new java.util.HashSet<>();
+        for (int n = 0; n < 30; n++) candidates.add(maps.choose("a", two, random));
+        check(candidates.equals(Set.of("a", "c", "d")), "random uses exactly the supported teams");
+        check(maps.choose("e", eight, random).equals("e"), "single compatible map");
+        maps.setMode(MapRotation.Mode.FIXED);
+        check(maps.choose("c", two, random).equals("c"), "administrator fixes the chosen map");
         BedWarsMatch selected = duel();
         var before = selected.id();
         selected.retarget(List.of("yellow", "blue", "gray", "red"));
         check(selected.id().equals(before) && selected.participant(A).team().equals("red")
-                && selected.participant(B).team().equals("blue"), "voted map keeps roster");
+                && selected.participant(B).team().equals("blue"), "automatic map rotation keeps roster");
         selected.retarget(List.of("green", "blue", "white", "yellow"));
         String remapped = selected.participant(A).team();
         check(Set.of("green", "white").contains(remapped) && selected.beds().equals(Set.of(remapped, "blue")),
                 "unavailable color remapped once");
-        maps.remove(A);
-        maps.remove(B);
-        check(maps.choose("e", 8, random).equals("e"), "no votes stays within supported count");
     }
 
     private static void sharedPurchases() {
@@ -404,7 +478,7 @@ public final class MatchTests {
         match.join(B, false);
         match.choose(A, "Red");
         match.choose(B, "Blue");
-        check(match.startNow(), "retro four bases two players");
+        check(match.startNow(true), "retro four bases two players");
         var timeline = match.timeline();
         check(timeline.remaining() == 1200 && !timeline.jump(960), "no diamond or emerald phases");
         match.disconnect(B);
@@ -464,9 +538,12 @@ public final class MatchTests {
         delayedEvents();
         clockRules();
         sharedPurchases();
+        mapPages();
         rotation();
+        lobbyStatus();
         formats();
-        countdown();
+        spectatorTeamSelection();
+        manualStart();
         lossOfBed();
         reconnect();
         respawn();

@@ -137,6 +137,8 @@ export function registerDesktopRoomRoutes(app: Express, dep: DesktopRoomDependen
             ])) as typeof publicState.players,
             formalServer: room.formalServer,
             formalServerAvailable: publicState.formalServerAvailable,
+            formalServerCanOpen: publicState.formalServerCanOpen,
+            formalServerEarlyConnection: publicState.formalServerEarlyConnection,
             matchRuntime: room.matchRuntime && {
                 stage: room.matchRuntime.stage,
                 readySeats: publicState.matchRuntime?.readySeats?.filter((seat: { seatId: string }) => seat.seatId === player?.playerId),

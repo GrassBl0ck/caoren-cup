@@ -47,6 +47,7 @@ public sealed partial class CaorenCupPlugin
         public int Assists { get; set; }
         public int Damage { get; set; }
         public int Equipment { get; set; }
+        public AbilityRoundUsage? Ability;
         public List<string> Purchases { get; } = [];
         public Dictionary<string, long> Metrics { get; } = [];
         public double Seconds { get; set; }
@@ -238,7 +239,9 @@ public sealed partial class CaorenCupPlugin
             or MatchStage.SecondHalf or MatchStage.Overtime;
         if (!hosted && mode?.Lifecycle != GameModeLifecycleState.Live) return;
         var name = hosted ? _runtimeModeId : mode!.ModeId;
-        if (name is not ("competitive" or "rush" or "random" or "chaos" or "duel" or "undercover" or "infection" or "unbalanced")) return;
+        // A reloaded bridge can see the first round before its next web heartbeat.
+        if (hosted && _matchRuntimeBridge?.ModeId == "ability") name = "ability";
+        if (name is not ("competitive" or "rush" or "random" or "chaos" or "duel" or "undercover" or "infection" or "unbalanced" or "ability")) return;
         if (!Guid.TryParse(hosted ? formal!.MatchId : mode!.MatchId, out var id)) return;
         var rules = Utilities.FindAllEntitiesByDesignerName<CCSGameRulesProxy>("cs_gamerules").FirstOrDefault()?.GameRules;
         if (rules is not { WarmupPeriod: false }) return;
@@ -248,8 +251,13 @@ public sealed partial class CaorenCupPlugin
             var halftime = ConVar<bool>.Find("mp_halftime")?.Value == true;
             int limit = ConVar<int>.Find("mp_maxrounds")?.Value ?? 0;
             var settings = mode?.CvarOverrides?.ToDictionary() ?? new Dictionary<string,string>();
-            settings["开局回合上限"] = limit.ToString();
-            settings["开局换边"] = halftime ? "是" : "否";
+            if (hosted && name == "ability")
+                settings["赛制"] = "常规赛每半场 12 回合，平分进入加时";
+            else
+            {
+                settings["开局回合上限"] = limit.ToString();
+                settings["开局换边"] = halftime ? "是" : "否";
+            }
             if (!hosted && mode != null) settings["热身秒数"] = mode.WarmupSeconds.ToString();
             _game = new(id, name, SafeMapName()) { Formal = hosted, Half = halftime ? limit / 2 : 0, Rules = settings };
         }
@@ -338,6 +346,12 @@ public sealed partial class CaorenCupPlugin
         r.EndSeconds = r.Elapsed;
         r.Winner = _game.Logical(e.Winner);
         r.Reason = reason.ToString();
+        if (_game.Mode == "ability" && CaorenCupAbilityAccess.TryGet() is IAbilityHistorySource source)
+        {
+            var snapshot = _game.Formal ? _matchRuntimeBridge?.Snapshot : null;
+            if (source.ReadRoundUsage(_game.Formal ? _game.Id.ToString("D") : null, snapshot?.CurrentRoundKey) is { } usage)
+                RecordAbilities(r.Players.Values, usage);
+        }
         if (r.Reason.Contains("Surrender", StringComparison.OrdinalIgnoreCase)) _game.Surrender = true;
         Server.NextFrame(() =>
         {
@@ -353,6 +367,17 @@ public sealed partial class CaorenCupPlugin
         if (game.Mode is "random" or "chaos" && r.Review is null && r.Winner == 0) return;
         if (game.Mode == "infection" && !r.Assigned) return;
         SendHistory(game, ProjectRound(game, r, r.EndSeconds ?? r.Elapsed), "playing");
+    }
+
+    internal static IReadOnlyDictionary<string, long> ProjectMetrics(string mode,
+        IReadOnlyDictionary<string, long> common, IReadOnlyDictionary<string, long>? specific)
+    {
+        if (specific == null) return common;
+        if (mode != "chaos" || common.Count == 0) return specific;
+        // Keep the bridge's side changes, utility damage, MVP and cash spent.
+        var result = new Dictionary<string, long>(common);
+        foreach (var (key, value) in specific) result.TryAdd(key, value);
+        return result;
     }
 
     private static object ProjectRound(HistoryGame game, HistoryRound r, double seconds)
@@ -384,7 +409,7 @@ public sealed partial class CaorenCupPlugin
                 deaths = line?.Deaths ?? p.Deaths,
                 assists = line?.Assists ?? p.Assists,
                 damage = line?.Damage ?? p.Damage,
-                metrics = line?.Metrics ?? p.Metrics,
+                metrics = ProjectMetrics(game.Mode, p.Metrics, line?.Metrics),
                 cards = line?.Cards,
                 slots = line?.Slots,
                 levels = line?.Levels,
@@ -393,7 +418,7 @@ public sealed partial class CaorenCupPlugin
                 trades = line?.Trades,
                 tickets = line?.Tickets,
                 economy = line?.Economy,
-                detail = line?.Detail
+                detail = line?.Detail ?? p.Ability?.Name
             });
         }
         return new
@@ -406,7 +431,7 @@ public sealed partial class CaorenCupPlugin
             r.Reason,
             partial = r.Gap || r.Winner == null || (game.Mode == "random" && report == null),
             group = report?.Group,
-            rules = report?.Rules,
+            rules = report?.Rules ?? (game.Mode == "ability" ? AbilityRoundDetails(r.Players.Values) : null),
             ruleVersion = report?.RuleVersion,
             modifierIds = report?.ModifierIds,
             title = report?.Title,

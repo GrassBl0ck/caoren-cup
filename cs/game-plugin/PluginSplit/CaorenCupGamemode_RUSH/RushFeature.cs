@@ -4,6 +4,8 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Events;
 using CaorenCup.Contracts;
 
+[assembly: System.Runtime.CompilerServices.InternalsVisibleTo("CaorenCup.GamePlugin.Tests")]
+
 namespace CaorenCup.Gamemodes.Rush;
 
 /// <summary>官方 RUSH 模式的统一 Gamemode 启动入口。</summary>
@@ -12,8 +14,8 @@ public sealed class CaorenCupRushPlugin : BasePlugin
     private readonly RushGameModeProvider _provider = new();
     private bool _loaded;
 
-    public override string ModuleName => "CaorenCup RUSH";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup RUSH";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)
@@ -42,13 +44,10 @@ public sealed class CaorenCupRushPlugin : BasePlugin
 
     private HookResult OnBeginNewMatch(EventBeginNewMatch @event, GameEventInfo info)
     {
-        if (!_loaded || !RushModePlan.IsRushMap(Server.MapName) ||
-            CaorenCupCoreAccess.TryGet()?.GameModes.State is not
-                { ModeId: "rush", Lifecycle: GameModeLifecycleState.Live } state) return HookResult.Continue;
+        if (!_loaded || !RushModePlan.IsRushMap(Server.MapName)) return HookResult.Continue;
 
-        // Castle wins can reset the native limit. Restore this match's limit, not a hardcoded 15.
-        var limit = _provider.RoundLimit(state);
-        Server.ExecuteCommand(RushModePlan.RoundLimitCommand(limit));
+        if (_provider.NewMatchCommand(CaorenCupCoreAccess.TryGet()?.GameModes.State) is { } command)
+            Server.ExecuteCommand(command);
         return HookResult.Continue;
     }
 
@@ -97,6 +96,18 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider, IWarmupPa
     }
 
     private int _presetRoundLimit = 15;
+    private bool _endingWarmup;
+
+    internal string? NewMatchCommand(ActiveGameModeState? state)
+    {
+        if (state?.ModeId != "rush") return null;
+        // Core publishes Live only after mp_warmup_end returns. The event can arrive inside that call.
+        if (state.Lifecycle != GameModeLifecycleState.Live &&
+            !(_endingWarmup && state.Lifecycle == GameModeLifecycleState.Warmup)) return null;
+
+        // A castle win can reset the native limit again, even in the same match.
+        return RushModePlan.RoundLimitCommand(RoundLimit(state));
+    }
 
     public int RoundLimit(ActiveGameModeState state) =>
         int.TryParse(state.CvarOverrides?.GetValueOrDefault("mp_maxrounds"), out var rounds) && rounds is >= 1 and <= 100
@@ -117,7 +128,9 @@ public sealed class RushGameModeProvider : ICaorenCupGameModeProvider, IWarmupPa
 
     public GameModeResult OnLiveStarted(GameModeRuntimeContext context)
     {
-        context.ExecuteServerCommand("mp_warmup_end");
+        _endingWarmup = true;
+        try { context.ExecuteServerCommand("mp_warmup_end"); }
+        finally { _endingWarmup = false; }
         return GameModeResult.Ok("RUSH 正式比赛已开始。");
     }
 

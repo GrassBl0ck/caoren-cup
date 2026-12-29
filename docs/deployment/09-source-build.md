@@ -9,7 +9,7 @@
 安装 Git 后在自己的开发目录执行，标签改为目标 Release。
 
 ```text
-git clone --branch v2.2.1 https://github.com/GrassBl0ck/caoren-cup.git
+git clone --branch v2.10.0 https://github.com/GrassBl0ck/caoren-cup.git
 cd caoren-cup
 git rev-parse HEAD
 ```
@@ -45,7 +45,7 @@ dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 
 CS 插件和测试统一使用 `net10.0`，包括小游戏与换肤。下载 SDK 与运行框架附带的运行时分别核对。[微软 .NET 安装说明](https://learn.microsoft.com/en-us/dotnet/core/install/windows)
 
-仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.8.5 基线为 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
+仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.10.0 使用 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
 
 ```text
 dotnet list cs/game-plugin/CaorenCup.csproj package --no-restore
@@ -63,7 +63,7 @@ dotnet publish cs/game-plugin/CaorenCup.csproj -c Release -o release-build/funco
 
 ## 4. MC 构建与当前缺口
 
-在仓库根目录执行 `java -version`、`javac -version`、`python --version`，应分别为 Java/JDK 25 和 Python 3.12。2.9 起床及公共组件按 [MC 打包说明](../../mc/README.md) 构建，使用独立的 Purpur 26.4.1 依赖和 Velocity 程序；[安装时](../../mc/INSTALL.md) 区分新旧实例。下列坐垫战争命令只用旧版依赖。
+在仓库根目录执行 `java -version`、`javac -version`、`python --version`，应分别为 Java/JDK 25 和 Python 3.12。2.10 起床、竞技玩法、其他可选后端及公共组件按 [MC 打包说明](../../mc/README.md) 构建，使用独立的 Purpur 26.4.1 依赖和 Velocity 程序，跨时代编译另需 OldCombatMechanics 2.8.0 的 API；[安装时](../../mc/INSTALL.md) 区分新旧实例。下列坐垫战争命令只用旧版依赖。
 
 ```text
 python -B mc/cushion-wars/cushion-wars-a/tools/test_match_rules.py

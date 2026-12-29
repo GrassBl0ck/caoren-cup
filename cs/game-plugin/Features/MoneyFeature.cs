@@ -16,7 +16,14 @@ public partial class MoneyFeature : ICaorenFeature
 
     private CaorenCupPlugin _plugin = null!;
     private MoneySettings _settings = null!;
-    private readonly Dictionary<ulong, int> _moneyBeforeDeath = new();
+    private readonly Dictionary<uint, int> _moneyBeforeDeath = new();
+    private readonly Dictionary<uint, Action> _pendingAwards = new();
+
+    private void CancelAwards()
+    {
+        _moneyBeforeDeath.Clear();
+        _pendingAwards.Clear();
+    }
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -24,6 +31,13 @@ public partial class MoneyFeature : ICaorenFeature
 
         // 注册整合型控制台指令
         plugin.AddCommand("css_cash", "设置经济倍率: css_cash <t/ct/all/0> <倍数> [1/0回合奖励]", OnCommandCash);
+
+        plugin.RegisterListener<Listeners.OnMapEnd>(CancelAwards);
+        plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            CancelAwards();
+            return HookResult.Continue;
+        });
 
         // 事件监听
         plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeathPre, HookMode.Pre);
@@ -33,13 +47,15 @@ public partial class MoneyFeature : ICaorenFeature
 
     public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
     {
+        CancelAwards();
         _settings = config.Money;
     }
 
-    public void OnUnload() { }
+    public void OnUnload() => CancelAwards();
 
     public void SetEnabled(bool enabled)
     {
+        CancelAwards();
         _settings.Enabled = enabled;
     }
 
@@ -108,6 +124,7 @@ public partial class MoneyFeature : ICaorenFeature
 
         // 应用配置 (后覆盖机制)
         _plugin.TakeOverTemporary("cash");
+        CancelAwards();
         _settings.Target = target;
         _settings.Multiplier = multiplier;
         _settings.EnableRoundBonus = enableRoundBonus;
@@ -116,7 +133,7 @@ public partial class MoneyFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string roundStr = enableRoundBonus ? "包含回合奖励" : "仅击杀奖励";
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 获得金钱变为 {multiplier}倍 ({roundStr})");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 获得金钱变为 {multiplier}倍 ({roundStr})");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
@@ -135,11 +152,14 @@ public partial class MoneyFeature : ICaorenFeature
         // 判断阵营
         if (!IsTarget(killer)) return HookResult.Continue;
 
-        if(_bonus!=null && killer.TeamNum==@event.Userid?.TeamNum)return HookResult.Continue;
+        uint id = killer.EntityHandle.Raw;
+        FinishPending(id);
+        _moneyBeforeDeath.Remove(id);
+        if (_bonus != null && killer.TeamNum == @event.Userid?.TeamNum) return HookResult.Continue;
         var services = killer.InGameMoneyServices;
         if (services != null)
         {
-            _moneyBeforeDeath[killer.SteamID] = services.Account;
+            _moneyBeforeDeath[id] = services.Account;
         }
 
         return HookResult.Continue;
@@ -153,56 +173,58 @@ public partial class MoneyFeature : ICaorenFeature
         if (killer == null || !killer.IsValid || killer == @event.Userid) return HookResult.Continue;
         if (!IsTarget(killer)) return HookResult.Continue;
 
-        ulong steamId = killer.SteamID;
-        if (!_moneyBeforeDeath.TryGetValue(steamId, out int beforeMoney)) return HookResult.Continue;
-        _moneyBeforeDeath.Remove(steamId);
-
-        var capturedSettings=_settings;
-        uint controller=killer.EntityHandle.Raw;
-        _plugin.AddTimer(0.1f, () =>
-        {
-            if (!killer.IsValid || killer.EntityHandle.Raw!=controller || !ReferenceEquals(_settings,capturedSettings) || !_settings.Enabled) return;
-
-            var result = ApplyMultiplierFromActualAward(killer, beforeMoney, _settings.Multiplier);
-            if (result.Changed)
-            {
-                PrintCashAdjustment(killer, "击杀奖励", result.BaseAward, _settings.Multiplier, result.ActualDelta, result.NewMoney);
-            }
-        });
+        if (_moneyBeforeDeath.Remove(killer.EntityHandle.Raw, out int beforeMoney))
+            ScheduleAward(killer, beforeMoney, 0.1f, "击杀奖励");
 
         return HookResult.Continue;
     }
 
-    // --- 游戏逻辑 2: 回合结束奖励 ---
+    // 同一玩家的两个余额差窗口不能重叠。下一笔奖励开始前先结清上一笔，
+    // 让新快照包含已补发的差额，原定时器随后只能跳过。
+    private void FinishPending(uint id)
+    {
+        if (_pendingAwards.Remove(id, out var finish)) finish();
+    }
+
+    private void ScheduleAward(CCSPlayerController player, int beforeMoney, float delay, string reason)
+    {
+        uint id = player.EntityHandle.Raw;
+        byte team = player.TeamNum;
+        float multiplier = _settings.Multiplier;
+        Action finish = () =>
+        {
+            if (!_settings.Enabled || !player.IsValid || player.EntityHandle.Raw != id ||
+                player.TeamNum != team || !IsTarget(player)) return;
+
+            var result = ApplyMultiplierFromActualAward(player, beforeMoney, multiplier);
+            if (result.Changed)
+                PrintCashAdjustment(player, reason, result.BaseAward, multiplier, result.ActualDelta, result.NewMoney);
+        };
+        _pendingAwards[id] = finish;
+        _plugin.AddTimer(delay, () =>
+        {
+            if (_pendingAwards.TryGetValue(id, out var pending) && ReferenceEquals(pending, finish))
+                FinishPending(id);
+        });
+    }
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
-        if (!_settings.Enabled || !_settings.EnableRoundBonus || _settings.Multiplier == 1.0f) return HookResult.Continue;
+        if (!_settings.Enabled || _settings.Multiplier == 1.0f) return HookResult.Continue;
 
-        int winnerTeam = @event.Winner; // 2=T, 3=CT
-        if (winnerTeam != 2 && winnerTeam != 3) return HookResult.Continue; // 平局不处理
+        // 即便只开击杀倍率，也不能把随后发放的胜负奖金算进末杀。
+        foreach (var id in _pendingAwards.Keys.ToArray()) FinishPending(id);
 
-        foreach (var p in Utilities.GetPlayers())
+        int winnerTeam = @event.Winner;
+        if (!_settings.EnableRoundBonus || winnerTeam is not (2 or 3)) return HookResult.Continue;
+
+        foreach (var player in Utilities.GetPlayers())
         {
-            if (p == null || !p.IsValid || p.TeamNum < 2 || p.InGameMoneyServices == null) continue;
+            if (player == null || !player.IsValid || player.TeamNum < 2 ||
+                player.InGameMoneyServices == null || !IsTarget(player)) continue;
 
-            if (IsTarget(p))
-            {
-                int beforeMoney = p.InGameMoneyServices.Account;
-
-                // 为了防止在引擎刚刚发完钱的一瞬间冲突，延时 0.5 秒补发差额
-                _plugin.AddTimer(0.5f, () =>
-                {
-                    if (!p.IsValid) return;
-
-                    var result = ApplyMultiplierFromActualAward(p, beforeMoney, _settings.Multiplier);
-                    if (result.Changed)
-                    {
-                        string reason = p.TeamNum == winnerTeam ? "回合胜利奖励" : "回合失败奖励";
-                        PrintCashAdjustment(p, reason, result.BaseAward, _settings.Multiplier, result.ActualDelta, result.NewMoney);
-                    }
-                });
-            }
+            string reason = player.TeamNum == winnerTeam ? "回合胜利奖励" : "回合失败奖励";
+            ScheduleAward(player, player.InGameMoneyServices.Account, 0.5f, reason);
         }
 
         return HookResult.Continue;
@@ -228,14 +250,11 @@ public partial class MoneyFeature : ICaorenFeature
         if (actualAward == 0) return CashAdjustmentResult.NoChange;
 
         // 差额 = 游戏实际已经发的钱 * (倍率 - 1)
-        int extra = (int)Math.Round(actualAward * (multiplier - 1.0f));
+        double extra = Math.Round(actualAward * (multiplier - 1.0f));
         if (extra == 0) return CashAdjustmentResult.NoChange;
 
-        int newMoney = current + extra;
-        int maxMoney = GetMaxMoney();
-
-        if (newMoney < 0) newMoney = 0;
-        if (newMoney > maxMoney) newMoney = maxMoney;
+        // 先限幅再转整数，避免大倍率溢出后把正奖励清零。
+        int newMoney = (int)Math.Clamp(current + extra, 0d, GetMaxMoney());
 
         int actualDelta = newMoney - current;
         if (actualDelta == 0) return CashAdjustmentResult.NoChange;

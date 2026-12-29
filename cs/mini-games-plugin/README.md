@@ -14,7 +14,7 @@ CS2 Mini Games 是一个基于 CounterStrikeSharp 的《Counter-Strike 2》服�
 
 ## 构建与本地验证
 
-在仓库根目录执行：
+在仓库的 `cs/mini-games-plugin/` 目录执行：
 
 ```powershell
 dotnet build '.\CS2MiniGames.sln' -c Release
@@ -26,10 +26,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File '.\scripts\Verify-Package.ps
 
 ## 安装目录
 
-将 Release 输出目录的内容完整复制到 CounterStrikeSharp 插件目录。首次安装不能只复制主 DLL，必须带上 SQLite 托管依赖和 Linux x64 原生依赖。合集将 `CaorenCupContracts.dll` 放在 `addons/counterstrikesharp/shared/CaorenCupContracts/`；单独安装本组件时也应按这个位置安装，不在插件目录放第二份：
+使用服务器合集时保留下面的目录层级。单独构建时，将 Release 输出目录的内容完整复制到目标插件目录。首次安装不能只复制主 DLL，必须带上 SQLite 托管依赖和 Linux x64 原生依赖。合集将 `CaorenCupContracts.dll` 放在 `addons/counterstrikesharp/shared/CaorenCupContracts/`；单独安装本组件时也应按这个位置安装，不在插件目录放第二份：
 
 ```text
-game/csgo/addons/counterstrikesharp/plugins/CS2MiniGames/
+game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupMiniGames/CS2MiniGames/
 ├── CS2MiniGames.dll
 ├── CS2MiniGames.deps.json
 ├── Microsoft.Data.Sqlite.dll
@@ -50,7 +50,7 @@ game/csgo/addons/counterstrikesharp/configs/plugins/CS2MiniGames/CS2MiniGames.js
 
 ## 命令
 
-游戏内聊天可使用 `/命令名`，控制台可使用对应的 `css_命令名`：
+游戏聊天输入 `/minigames` 查看可用项目。按 Tab 退出当前小游戏，随后可切换另一款。游戏内用 `/命令名`，控制台用对应的 `css_命令名`：
 
 | 聊天命令 | 控制台命令 | 用途 |
 | --- | --- | --- |

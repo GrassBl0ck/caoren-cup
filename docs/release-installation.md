@@ -1,12 +1,23 @@
-# 草人杯版本包安装说明
+# 草台杯版本包安装说明
 
 首次安装或升级时，请先按[服主地址配置](deployment/11-server-addresses.md)填写本站网址和游戏地址。
 
-首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。草人杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。见[环境准备](deployment/02-environment.md#wsl2)和[验证状态](deployment/10-reference.md)。
+首次安装请按[完整部署指南](deployment/README.md)选择系统和组件。发行包根目录 `INSTALL.md` 的此链接由打包器指向随包的 `guide/docs/deployment/README.md`。草台杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。见[环境准备](deployment/02-environment.md#wsl2)和[验证状态](deployment/10-reference.md)。
 
-## v2.8.9 完整合集
+## v2.10.0 完整安装与升级
 
-普通服聊天框输入 `/ccbind` 获取网页登录码，`/ccbind bind` 获取绑定码。请同时更新网站与桥接插件。随机乱斗的选卡布局和绑定提示依赖配套的工坊资源，核对资源版本后再启用新版界面。
+使用同版发行包。新装按下列入口操作，无需逐版套用历史补丁。升级请先保留配置、账号、战绩、世界和玩家存档，再按清单合并程序和资源。
+
+- **CS**：按 [CS 开服指南](deployment/04-cs.md) 安装 `addons/`、`cfg/` 和 `maps/`，保留插件分类层级及共享接口。桥接和小游戏已在服务器合集内。不要并行加载旧版单挑、旧管理员组件或独立贪吃蛇。菜单、投票和异能界面需要匹配的工坊资源 3810054981。RUSH 决胜局补丁单独准备。
+- **生化领地**：升级时一并替换生化插件和插件目录内的 `maps/*.territory.json`，保留自己的玩法配置。原版地图由游戏提供。若提示导航或拓扑不符，请核对地图版本、散装导航文件和领地配置，勿只改摘要强行开赛。
+- **异能**：默认开放 13 个职业。若调整名单，游戏服与网站须使用相同的配置；显式关闭的职业继续关闭。选边后可在禁选期间进服。详见[职业池与开赛条件](../web-command-center/docs/ability-v223-integration.md)。
+- **网站与客户端**：按[网站说明](deployment/03-web.md)配置站点、邮箱、桥接和下载入口。官网版在客户端「账户中心」点「绑定此账号」。只有开放网页参赛的站点才提供网页登录码。自建服 Windows 客户端另装，按[站点设置](../desktop-client/SERVER-SETUP.md)填写本站地址。
+- **MC**：使用独立 MC 服务器包。网络入口为正版 Java 26.4.1，默认起床战争；九款竞技玩法、灵空战锋、两款坐垫战争和跨时代实验按需启用。按[MC 安装说明](../mc/INSTALL.md)准备世界和依赖，旧版 26.3 另装。
+- **对应源码**：网站 `/source`、游戏内 `/ccsource`、桌面客户端「更多 → 源码与许可」提供相应入口。核对随包 `SOURCE.md` 和各组件许可，按[运行版本源码配置](source-access.md)提供对应版本。
+
+## v2.8.9 完整合集（历史）
+
+启用网页参赛时，在普通服聊天框输入 `/ccbind` 获取网页登录码，`/ccbind bind` 获取绑定码。请同时更新网站与桥接插件。随机乱斗的选卡布局和绑定提示依赖配套的工坊资源，核对资源版本后再启用新版界面。
 
 新服从本版完整合集安装，跳过下方历史版本的逐版补丁步骤。旧服先停服并备份，在原有目录合并本版 `addons/`、`cfg/` 和 `maps/`，保留自定义配置和数据。旧服若自定义了单挑配置，请核对 `mp_freezetime 0`。使用旧版独立小游戏或管理插件的服务器仍需按下文迁移，避免加载两份。
 
@@ -65,7 +76,7 @@
 
 - CaorenCupServer：确认发布的服务器插件合集，包括共享契约及必要 gamedata。
 - CaorenCupWeb：网页程序、静态页面与网页换肤数据。
-- CaorenCupMC：MC 自研插件、数据包、小游戏固定资源下载工具、实验内容和完整收录源码。内部分玩法目录，安装步骤见 MC 包的 INSTALL.md。
+- CaorenCupMC：MC 自研插件、数据包、地图转换工具、实验内容和完整收录源码。内部分玩法目录，安装步骤见 MC 包的 INSTALL.md。
 
 服务器包从当前仓库项目构建，按 scripts/server-package-manifest.json 明确列出组件。当前清单从已固定版本的派生源码构建管理员插件及 FunCommands；贪吃蛇属于 CS2MiniGames，不再分发独立插件。不要用生产插件目录补齐构建产物。
 
@@ -104,10 +115,18 @@ RUSH 的 DLL 与资源补丁是两个交付环节。tools/rush/ 只包含补丁�
 
 ## 发布范围与许可
 
-2.0.0 保留既有稳定线的 HTTPS、个人统计、换肤入口、单挑发装修复与 Friends Vine。弗一把目前已归档并半永久暂停，不随本包发布；ParticleMenu、私有 Diagnostics、接口探针插件、开发控件和音频能力探针代码、Wingman、Ultimates 也不随本包发布。弗一把未来是否恢复需要重新确认，不应从本发布说明推断其仍在开发。已验收的试听素材属于资源清单内容，不因排除能力探针代码而自动删除。
+本版按发行清单提供服务端组件。独立诊断工具不随包安装，CaorenCupFunCommands 保留既有性能统计调用。
 
-MC 自研代码采用 MIT；OldCombatMechanics 保留 MPL-2.0。坐垫战争仍待真人玩法验收，跨时代 PvP 为实验与观察原型。第三方游玩地图、世界、音频与其数据包源码不随当前仓库或发行包分发，由管理员自行准备，不在 CS 服务器包中安装；第三方组件不能统一解释为 MIT。
+MC 公开玩法采用 AGPL-3.0-only，平台和公共接口采用 MPL-2.0；OldCombatMechanics 保留 MPL-2.0。坐垫战争仍待真人玩法验收，跨时代 PvP 为实验与观察原型。第三方游玩地图、世界、音频与其数据包源码不随当前仓库或发行包分发，由管理员自行准备，不在 CS 服务器包中安装；第三方组件保留各自许可。
 
-CaorenCup 主体许可证见 licenses/CaorenCup-MIT.txt。CS2MiniGames 和 CaorenWeaponPaints 保留各自 GPL-3.0 许可证及上游说明，不能把它们整体标为 MIT；分发二进制时同时提供可获得的对应版本源码，位置见 SOURCE.md。
+自 2.10 起，公开自研代码默认采用 GPL-3.0-only。安装时按下表核对随包许可。
+
+| 发行包 | 组件与许可文件 |
+|---|---|
+| CS2 服务器 | 自研服务端插件和原生组件适用 AGPL-3.0-only，见 `licenses/CaorenCup-AGPL-3.0-only.txt`。共享契约 `CaorenCupContracts` 和共享配置 `ModeConfigs/` 适用 GPL-3.0-only，见 `licenses/CaorenCup-GPL-3.0-only.txt`。 |
+| 网站 | 后端适用 AGPL-3.0-only，见 `LICENSE`。前端自研代码适用 GPL-3.0-only，见 `GPL-3.0-only.txt`。具体范围见 `LICENSING.md`。 |
+| MC 服务器 | 公开玩法、平台及通用工具的许可范围见 `source/LICENSING.md`。 |
+
+SimpleAdmin、FunCommands、CS2MiniGames 和 CaorenWeaponPaints 派生组件保留各自的 GPLv3 许可及上游说明。对应版本的源码入口见各包的 `SOURCE.md`。运行修改过的 AGPL 服务时，请向所有通过网络与其交互的用户显著提供免费获取实际运行版本对应源码的入口，包括所需的构建和安装脚本。
 
 加载成功、自动化测试、资源分发和真人游玩验收分别记录。安装新包不会自动执行比赛重置、数据迁移、工坊提交、框架升级或备份清理。

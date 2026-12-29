@@ -3,7 +3,12 @@ import subprocess
 from pathlib import Path
 import importlib.util,json,tempfile,unittest,zipfile
 import hashlib
+import sys
+import tomllib
+from contextlib import redirect_stderr
+from io import StringIO
 from unittest.mock import patch
+from mc_public import Policy, check_index
 import package_mc_network as network
 from package_mc_network import legacy_plugins, validate_proxy
 
@@ -13,6 +18,56 @@ package=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package)
 
 class McPackageTests(unittest.TestCase):
+    def test_private_addon_stays_out_of_public_source(self):
+        for name in ('adapter/GooseMenus.java', 'client/client-lock.json', 'build_private.py',
+                     'bridge/CupRules.java', 'README.md', 'maps/oak_court.yml'):
+            for mode in ('goose-duck', 'gooseduck', 'quiet'):
+                self.assertFalse(package.is_source_file(Path(mode) / name))
+        self.assertTrue(package.is_source_file(Path('platform/host/stack.py')))
+
+    def test_policy_denies_unknown_pending_and_private_games(self):
+        data = json.loads((ROOT / "mc/publication.json").read_bytes())
+        data["games"]["next"] = {"status": "pending"}
+        policy = Policy(json.dumps(data))
+        for key in ("next", "unknown", "quiet", "goose-duck", "gooseduck"):
+            for path in (f"{key}/build.py", f"platform/pack/chat/{key}.png", f"platform/{key}/Main.java"):
+                self.assertFalse(policy.allows(path))
+            for path in (f"source/{key}/Main.java", f"plugins/CaotaiCupGamemode_{key}.jar"):
+                with self.assertRaises(ValueError):
+                    policy.check_bundle(path)
+        self.assertTrue(policy.allows("chain/src/Game.java"))
+        self.assertTrue(package.is_source_file("platform/arcade/arcade.tsv"))
+        self.assertFalse(package.is_source_file("future/README.md"))
+        self.assertFalse(policy.allows("chain/../quiet/Main.java"))
+        self.assertFalse(policy.allows("platform/core/src/quiet/Main.java"))
+        policy.check_bundle("optional/modes/cushion_a/plugins/CaotaiCupGamemode_cushion_a.jar")
+
+    def test_forced_private_add_is_rejected_by_index_check(self):
+        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
+        mc = self.root / "mc"
+        mc.mkdir()
+        for name in (".gitignore", "publication.json"):
+            (mc / name).write_bytes((ROOT / "mc" / name).read_bytes())
+        for name in ("quiet", "goose-duck", "not-registered"):
+            (mc / name).mkdir()
+            path = mc / name / "Secret.java"
+            path.write_bytes(b"fixture")
+            subprocess.run(["git", "check-ignore", "-q", str(path)], cwd=self.root, check=True)
+            subprocess.run(["git", "add", "-f", "--", str(path)], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "mc/publication.json"], cwd=self.root, check=True)
+        with self.assertRaisesRegex(ValueError, "goose-duck.*not-registered.*quiet"):
+            check_index(self.root)
+
+    def test_final_zip_rejects_unregistered_source(self):
+        stage = self.root / "stage"
+        folder = stage / "source" / "next"
+        folder.mkdir(parents=True)
+        (folder / "Example.java").write_bytes(b"fixture")
+        target = self.root / "unsafe.zip"
+        with self.assertRaisesRegex(ValueError, "Unapproved"):
+            package.write_bundle(stage, target, "v2.10.0", {})
+        self.assertFalse(target.exists())
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory(prefix='mc-package-test-')
         self.addCleanup(folder.cleanup)
@@ -132,7 +187,67 @@ class McPackageTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Legacy input changed'):
                 legacy_plugins(bundle, [source], self.root, self.root, self.root / 'paper')
 
-    def test_optional_games_are_separate_and_need_explicit_registration(self):
+    def test_source_guard_catches_modified_packager_and_new_mc_input(self):
+        scripts = self.root / "scripts"
+        scripts.mkdir()
+        (scripts / "deployment-guide-manifest.json").write_text(
+            json.dumps({"files": [], "installationSources": ["docs/install.md"]}), encoding="utf8")
+        packager = scripts / "package_mc_network.py"
+        packager.write_bytes(b"fixture")
+        self.commit_fixture(self.root, "scripts")
+        self.assertEqual(len(package.checked_source_commit(self.root)), 40)
+        packager.write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "Commit the MC sources"):
+            package.checked_source_commit(self.root)
+        packager.write_bytes(b"fixture")
+        (self.root / "mc").mkdir()
+        (self.root / "mc/New.java").write_bytes(b"new")
+        with self.assertRaisesRegex(ValueError, "Commit the MC sources"):
+            package.checked_source_commit(self.root)
+
+    def test_210_refuses_legacy_or_missing_compile_inputs(self):
+        base = ["package-caoren-mc.py", "--version", "v2.10.0", "--purpur-libraries", "purpur",
+                "--velocity", "velocity.jar", "--output-root", str(self.root)]
+        for extra in ([], ["--paper-libraries", "libs"],
+                      ["--paper-libraries", "libs", "--legacy-bundle", "old.zip", "--ocm-jar", "ocm.jar"]):
+            error = StringIO()
+            with self.subTest(extra=extra), patch.object(sys, "argv", base + extra), redirect_stderr(error):
+                with self.assertRaises(SystemExit):
+                    package.main()
+                self.assertIn("2.10+ requires", error.getvalue())
+                self.assertFalse((self.root / "release-output").exists())
+
+    def test_ocm_api_requires_correct_name_version_and_both_types(self):
+        for name, version, complete in (("OCM", "2.8.0", True), ("OldCombatMechanics", "2.9.0", True),
+                                        ("OldCombatMechanics", "2.8.0", False)):
+            path = self.root / f"{name}-{version}.jar"
+            with zipfile.ZipFile(path, "x") as archive:
+                archive.writestr("plugin.yml", f"name: {name}\nversion: {version}\n")
+                folder = "kernitus/plugin/OldCombatMechanics/api/"
+                archive.writestr(folder + "OldCombatMechanicsAPI.class", b"fixture")
+                if complete:
+                    archive.writestr(folder + "PlayerModesetChangeEvent.class", b"fixture")
+            with self.subTest(name=name, version=version, complete=complete), self.assertRaises(ValueError):
+                network.check_ocm_api(path)
+
+    def test_nested_resources_reject_private_and_unreviewed_assets(self):
+        for index, name in enumerate(("assets/caotaicup/textures/font/chat/quiet.png",
+                                      "assets/caotaicup/textures/font/chat/gooseduck.png",
+                                      "assets/caotaicup/textures/font/chat/unlisted.png",
+                                      "assets/caotaicup/sounds/music/demo.ogg", "../secret.txt", "other.jar")):
+            path = self.root / f"resource-{index}.zip"
+            with zipfile.ZipFile(path, "x") as pack:
+                pack.writestr("pack.mcmeta", b"{}")
+                pack.writestr(name, b"fixture")
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                network.validate_resource_pack(ROOT / "mc", path)
+
+    def test_unapproved_network_ids_fail_before_building(self):
+        for name in ("partyhub", "goose-duck", "gooseduck", "quiet", "new-game"):
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, "Unapproved"):
+                network.check_public_modes(ROOT / "mc", [name])
+
+    def optional_fixture(self):
         built = self.root / 'plugins'
         built.mkdir()
         for plugin in network.COMMON:
@@ -148,7 +263,10 @@ class McPackageTests(unittest.TestCase):
                 jar.writestr('plugin.yml', f"name: {name}\nversion: {network.PLUGIN_VERSION}\nmain: demo.{entry}\napi-version: '26.4.1'\n")
                 jar.writestr(f'demo/{entry}.class', b'fixture')
         (output / 'modes.toml').write_text('\n'.join(games), encoding='utf8')
-        stage = self.root / 'stage'
+        return built, menu, self.root / 'stage'
+
+    def test_optional_games_are_separate_and_need_explicit_registration(self):
+        built, menu, stage = self.optional_fixture()
         with patch.object(network.subprocess, 'run'):
             games = network.stage_optional(ROOT / 'mc', self.root, stage, self.root, built, menu,
                                            package.validate_plugin, package.copy)
@@ -160,6 +278,39 @@ class McPackageTests(unittest.TestCase):
             self.assertEqual({p.name for p in (folder / 'plugins').glob('*.jar')},
                              {f'CaotaiCupGamemode_{mode}.jar', *(n + '.jar' for n in network.COMMON)})
             self.assertEqual((folder / 'world/datapacks' / menu.name).read_bytes(), menu.read_bytes())
+
+    def test_210_stages_all_public_modes_but_enables_none_by_default(self):
+        built, menu, stage = self.optional_fixture()
+        combat = self.root / "CrossEraCombat-0.1.0-dev.jar"
+        combat.write_bytes(b"fixture")
+        extra = {}
+        for mode, (_, entry) in {**network.ARENA_GAMES, **network.CROSSAGE}.items():
+            plugin = "CaotaiCupGamemode_" + mode
+            path = self.root / (plugin + ".jar")
+            with zipfile.ZipFile(path, "x") as jar:
+                jar.writestr("plugin.yml", f"name: {plugin}\nversion: {network.PLUGIN_VERSION}\n"
+                                           f"main: demo.{entry}\napi-version: '26.4'\n")
+                jar.writestr(f"demo/{entry}.class", b"fixture")
+            extra[mode] = path
+        with patch.object(network.subprocess, "run"), patch.object(network, "build_additional_modes", return_value=extra):
+            games = network.stage_optional(ROOT / "mc", self.root, stage, self.root, built, menu,
+                                           package.validate_plugin, package.copy, combat=combat)
+        expected = {"spiritsky", "cushion_a", "cushion_b", "terrain", "blastball", "chain", "gravity",
+                    "disaster", "ricochet", "grapple", "devour", "vector", "crossage"}
+        self.assertEqual(set(games), expected)
+        self.assertTrue(games["crossage"]["experimental"])
+        self.assertTrue(games["crossage"]["requiresExternalOCM"])
+        self.assertFalse(list(stage.rglob("modes.toml")))
+        sample = stage / "optional/modes.example.toml"
+        catalog = tomllib.loads(sample.read_text(encoding="utf8"))["games"]
+        self.assertEqual(catalog, {mode: game["name"] for mode, game in games.items()})
+        for mode in expected:
+            folder = stage / "optional/modes" / mode
+            plugins = {f"CaotaiCupGamemode_{mode}.jar", *(name + ".jar" for name in network.COMMON)}
+            if mode == "crossage":
+                plugins.add(combat.name)
+            self.assertEqual(plugins, {p.name for p in (folder / "plugins").iterdir()})
+            self.assertEqual((folder / "world/datapacks" / menu.name).read_bytes(), menu.read_bytes())
 
     def test_menu_pack_has_pause_dialog_and_no_world(self):
         target = self.root / 'menu.zip'

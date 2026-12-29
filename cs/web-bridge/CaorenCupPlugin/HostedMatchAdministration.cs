@@ -47,7 +47,8 @@ public sealed partial class CaorenCupPlugin
         var adapter = _matchRuntimeBridge!;
         var snapshot = adapter.Snapshot;
         var live = snapshot.Stage is MatchStage.FirstHalf or MatchStage.SecondHalf or MatchStage.Overtime;
-        var round = live && snapshot.CurrentRoundKey is not null ? snapshot.CompletedRounds + 1 : (int?)null;
+        var round = live && (snapshot.CurrentRoundKey is not null || adapter.RestoreRetryRequired)
+            ? snapshot.CompletedRounds + 1 : (int?)null;
         var backups = adapter.RestorePoints
             .Where(point => round is { } current && point.RoundNumber <= current
                 && File.Exists(Path.Combine(Server.GameDirectory, "csgo", point.ValveBackupFile)))
@@ -57,7 +58,7 @@ public sealed partial class CaorenCupPlugin
             DescribeHostedMatchStatus(snapshot, adapter.ModeId ?? _runtimeModeId),
             [],
             snapshot.Stage == MatchStage.Staging,
-            live && snapshot.PauseState is not (MatchPauseState.RestorePending or MatchPauseState.Restoring),
+            live && !adapter.RestoreRetryRequired && snapshot.PauseState is not (MatchPauseState.RestorePending or MatchPauseState.Restoring),
             snapshot.PauseState != MatchPauseState.Running,
             adapter.RequiresAuthority,
             backups);

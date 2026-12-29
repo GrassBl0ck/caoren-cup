@@ -18,9 +18,9 @@ export function smtpDelivery(env: NodeJS.ProcessEnv = process.env): ((message: V
     const labels = { register: '注册账号', 'bind-email': '绑定邮箱', 'reset-password': '重设密码' } as const;
     return async (message) => {
         const info = await transport.sendMail({
-            from: { name: '[草人杯]', address: from }, to: message.email,
-            subject: `[草人杯]${labels[message.purpose]}验证码`,
-            text: `[草人杯]你正在${labels[message.purpose]}。验证码：${message.code}\n${message.expiresInMinutes} 分钟内有效，仅能使用一次。\n请勿将验证码提供给他人。如果不是你本人操作，请忽略此邮件。`,
+            from: { name: '[草台杯]', address: from }, to: message.email,
+            subject: `[草台杯]${labels[message.purpose]}验证码`,
+            text: `[草台杯]你正在${labels[message.purpose]}。验证码：${message.code}\n${message.expiresInMinutes} 分钟内有效，仅能使用一次。\n请勿将验证码提供给他人。如果不是你本人操作，请忽略此邮件。`,
         });
         if (!info.accepted?.length || info.rejected?.length) throw new Error('smtp_recipient_rejected');
     };

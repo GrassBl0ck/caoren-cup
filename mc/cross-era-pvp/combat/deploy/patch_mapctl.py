@@ -3,7 +3,11 @@ import argparse
 import hashlib
 from pathlib import Path
 
-ORIGINAL_SHA256 = '5b896fca0fd84db1b83927c79c4512cfac0241674d3c00e4cbf951072fa2d4fa'
+# Imported launcher and the 2.10 display-name update only. PRELUDE is a stored patch marker.
+LAUNCHER_SHA256 = {
+    '5b896fca0fd84db1b83927c79c4512cfac0241674d3c00e4cbf951072fa2d4fa',
+    '2c4372f9ea84235c76292eb198e89a0aac08679a71dbd6f137228860a8251b91',
+}
 ANCHOR = '    exec "$JAVA_BIN" -Xms1G -Xmx3G -Dfile.encoding=UTF-8 \\\n'
 WORLD = '        --world "$WORLD_DIR_NAME"\n'
 PRELUDE = '''    # [草人杯] Only load the selected map's additional plugin directory.
@@ -17,10 +21,10 @@ PATCHED_WORLD = '        --world "$WORLD_DIR_NAME" "${plugin_args[@]}"\n'
 def render(original: str) -> str:
     if PRELUDE in original:
         restored = original.replace(PRELUDE, '', 1).replace(PATCHED_WORLD, WORLD, 1)
-        if hashlib.sha256(restored.encode('utf-8')).hexdigest() == ORIGINAL_SHA256:
+        if hashlib.sha256(restored.encode('utf-8')).hexdigest() in LAUNCHER_SHA256:
             return original
         raise ValueError('Existing launcher delta differs from the recorded version')
-    if hashlib.sha256(original.encode('utf-8')).hexdigest() != ORIGINAL_SHA256:
+    if hashlib.sha256(original.encode('utf-8')).hexdigest() not in LAUNCHER_SHA256:
         raise ValueError('Launcher changed; inspect its actual delta before patching')
     if original.count(ANCHOR) != 1 or original.count(WORLD) != 1:
         raise ValueError('Ambiguous launcher anchors')

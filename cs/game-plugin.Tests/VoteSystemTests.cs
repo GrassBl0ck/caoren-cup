@@ -12,6 +12,22 @@ public sealed class VoteSystemTests
         return vote;
     }
 
+    [Theory]
+    [InlineData(129.999, true)]
+    [InlineData(130, false)]
+    [InlineData(131, false)]
+    public void Admin_cancel_cannot_override_an_expired_vote(double now, bool allowed)
+    {
+        var vote = Start("a", "b");
+        vote.Cast(vote.Active!.Id, "a", "A", 110);
+        Assert.Equal(allowed, vote.Cancel(VoteEndReason.AdministratorCancelled, now));
+        var result = vote.LastResult!;
+        Assert.Equal(allowed ? VoteEndReason.AdministratorCancelled : VoteEndReason.Timeout, result.EndReason);
+        if (!allowed) Assert.Equal("A", result.WinnerOptionId);
+        vote.Advance(132);
+        Assert.Same(result, vote.LastResult);
+    }
+
     [Fact]
     public void All_eligible_voters_finish_early_and_result_has_counts()
     {

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../game-plugin/Features/AmmoFeature.cs" />
+    <Compile Include="../../game-plugin/Features/ArmorFeature.cs" />
+    <Compile Include="../../game-plugin/Features/MoneyFeature.cs" />
+    <Compile Include="../../game-plugin/Features/LoadoutFeature.cs" />
+    <Compile Include="../../game-plugin/Features/ManagedCvarScope.cs" />
+    <Compile Include="../../game-plugin/Features/RuleReset.cs" />
+  </ItemGroup>
+</Project>

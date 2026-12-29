@@ -9,35 +9,56 @@ namespace CS2_SimpleAdmin.Managers;
 
 internal class CacheManager: IDisposable
 {
-    private readonly ConcurrentDictionary<int, BanRecord> _banCache = [];
-    private readonly ConcurrentDictionary<ulong, List<BanRecord>> _steamIdIndex = [];
-    private readonly ConcurrentDictionary<uint, List<BanRecord>> _ipIndex = [];
+    // Database writes are serialized by Penalties. Readers keep using the
+    // last complete cache while a full reload is in progress.
+    private sealed class CacheData
+    {
+        internal readonly ConcurrentDictionary<int, BanRecord> Bans = [];
+        internal readonly ConcurrentDictionary<ulong, HashSet<IpRecord>> PlayerIps = [];
+        internal HashSet<uint> IgnoredIps = [];
+        internal Dictionary<ulong, List<BanRecord>> BySteamId = [];
+        internal Dictionary<uint, List<BanRecord>> ByIp = [];
+    }
 
-    private readonly ConcurrentDictionary<ulong, HashSet<IpRecord>> _playerIpsCache = [];
-    private HashSet<uint> _cachedIgnoredIps = [];
-    
+    private volatile CacheData _data = new();
     private DateTime _lastUpdateTime = DateTime.MinValue;
     private DateTime? _lastDatabaseTime = null; // Track actual time from database
     private bool _isInitialized;
     private bool _disposed;
     
+    // The transaction already committed. Do not wait for a second connection
+    // to invalidate a scheduled kick, even if the previous refresh failed.
+    internal void MarkUnbanned(IEnumerable<int> ids)
+    {
+        foreach (var id in ids)
+        {
+            _data.Bans.AddOrUpdate(id, new BanRecord { Id = id, Status = "UNBANNED" },
+                (_, ban) => ban with { Status = "UNBANNED" });
+        }
+        RebuildIndexes(_data);
+    }
+
+    internal bool IsInactive(int id) =>
+        _data.Bans.TryGetValue(id, out var record) &&
+        record.StatusEnum is BanStatus.EXPIRED or BanStatus.UNBANNED;
+
     /// <summary>
     /// Initializes and builds the ban and IP cache from the database. Loads bans, player IP history, and config settings.
     /// </summary>
     /// <returns>Asynchronous task representing the initialization process.</returns>
-    public async Task InitializeCacheAsync()
+    public Task InitializeCacheAsync() => _isInitialized ? Task.CompletedTask : ForceReInitializeCacheAsync();
+
+    public async Task<bool> ForceReInitializeCacheAsync()
     {
-        if (CS2_SimpleAdmin.DatabaseProvider == null) return;
-        if (!CS2_SimpleAdmin.ServerLoaded) return;
-        if (_isInitialized) return;
-        
+        if (CS2_SimpleAdmin.DatabaseProvider == null || !CS2_SimpleAdmin.ServerLoaded || _disposed) return false;
+
         try
         {
-            Clear();
-            _cachedIgnoredIps = CS2_SimpleAdmin.Instance.Config.OtherSettings.IgnoredIps
-                .AsValueEnumerable()
-                .Select(IpHelper.IpToUint)
-                .ToHashSet();
+            var next = new CacheData
+            {
+                IgnoredIps = CS2_SimpleAdmin.Instance.Config.OtherSettings.IgnoredIps
+                    .AsValueEnumerable().Select(IpHelper.IpToUint).ToHashSet()
+            };
 
             await using var connection = await CS2_SimpleAdmin.DatabaseProvider.CreateConnectionAsync();
             List<BanRecord> bans;
@@ -86,7 +107,7 @@ internal class CacheManager: IDisposable
                     // When we encounter a new steamid, save the previous one
                     if (record.steamid != currentSteamId && currentSteamId != 0)
                     {
-                        _playerIpsCache[currentSteamId] = currentIpSet;
+                        next.PlayerIps[currentSteamId] = currentIpSet;
                         currentIpSet = new HashSet<IpRecord>(new IpRecordComparer());
                         latestIpTimestamps.Clear();
                     }
@@ -109,49 +130,37 @@ internal class CacheManager: IDisposable
                 // Don't forget the last steamid
                 if (currentSteamId != 0)
                 {
-                    _playerIpsCache[currentSteamId] = currentIpSet;
+                    next.PlayerIps[currentSteamId] = currentIpSet;
                 }
             }
 
             foreach (var ban in bans.AsValueEnumerable())
-                _banCache.TryAdd(ban.Id, ban);
-            
-            RebuildIndexes();
-            
+                next.Bans.TryAdd(ban.Id, ban);
+
+            RebuildIndexes(next);
+            if (_disposed) return false;
+            _data = next;
+            _lastDatabaseTime = null;
             _lastUpdateTime = Time.ActualDateTime().AddSeconds(-1);
             _isInitialized = true;
+            return true;
         }
-        catch (Exception e)
+        catch (Exception ex)
         {
-            Console.WriteLine(e.ToString());
+            CS2_SimpleAdmin._logger?.LogError(ex, "Ban cache reload failed.");
+            return false;
         }
     }
-    
-    /// <summary>
-    /// Clears all cached data and reinitializes the cache from the database.
-    /// </summary>
-    /// <returns>Asynchronous task representing the reinitialization process.</returns>
-    public async Task ForceReInitializeCacheAsync()
-    {
-        _isInitialized = false;
-        
-        _banCache.Clear();
-        _playerIpsCache.Clear();
-        _cachedIgnoredIps = [];
-        _lastUpdateTime = DateTime.MinValue;
-        
-        await InitializeCacheAsync();
-    }
-    
+
     /// <summary>
     /// Refreshes the in-memory cache with updated or new data from the database since the last update time.
     /// Also updates multi-account IP history if enabled.
     /// </summary>
     /// <returns>Asynchronous task representing the refresh operation.</returns>
-    public async Task RefreshCacheAsync()
+    public async Task<bool> RefreshCacheAsync()
     {
-        if (CS2_SimpleAdmin.DatabaseProvider == null) return;
-        if (!_isInitialized) return;
+        if (CS2_SimpleAdmin.DatabaseProvider == null || _disposed) return false;
+        if (!_isInitialized) return await ForceReInitializeCacheAsync();
 
         try
         {
@@ -178,7 +187,7 @@ internal class CacheManager: IDisposable
                     player_steamid AS PlayerSteamId,
                     player_ip AS PlayerIp,
                     status AS Status
-                    FROM `sa_bans` WHERE updated_at > @lastUpdate OR created > @lastUpdate ORDER BY updated_at DESC
+                    FROM `sa_bans` WHERE updated_at >= @lastUpdate OR created >= @lastUpdate ORDER BY updated_at DESC
                     """,
                     new { lastUpdate = lastCheckTime }
                 )).ToList();
@@ -187,7 +196,7 @@ internal class CacheManager: IDisposable
                 var updatedList = new List<BanRecord>();
                 foreach (var ban in updatedBans_Query)
                 {
-                    if (!_banCache.TryGetValue(ban.Id, out var cachedBan))
+                    if (!_data.Bans.TryGetValue(ban.Id, out var cachedBan))
                     {
                         // New ban
                         updatedList.Add(ban);
@@ -204,9 +213,6 @@ internal class CacheManager: IDisposable
                     allIds = (await connection.QueryAsync<int>("SELECT id FROM sa_bans")).ToHashSet();
                 }
                 updatedBans = updatedList;
-
-                // Update last check time to current database time
-                _lastDatabaseTime = currentDatabaseTime;
             }
             else
             {
@@ -221,7 +227,7 @@ internal class CacheManager: IDisposable
                     player_steamid AS PlayerSteamId,
                     player_ip AS PlayerIp,
                     status AS Status
-                    FROM `sa_bans` WHERE server_id = @serverId AND (updated_at > @lastUpdate OR created > @lastUpdate) ORDER BY updated_at DESC
+                    FROM `sa_bans` WHERE server_id = @serverId AND (updated_at >= @lastUpdate OR created >= @lastUpdate) ORDER BY updated_at DESC
                     """,
                     new { serverId = CS2_SimpleAdmin.ServerId, lastUpdate = lastCheckTime }
                 )).ToList();
@@ -230,7 +236,7 @@ internal class CacheManager: IDisposable
                 var updatedList = new List<BanRecord>();
                 foreach (var ban in updatedBans_Query)
                 {
-                    if (!_banCache.TryGetValue(ban.Id, out var cachedBan))
+                    if (!_data.Bans.TryGetValue(ban.Id, out var cachedBan))
                     {
                         // New ban
                         updatedList.Add(ban);
@@ -250,37 +256,8 @@ internal class CacheManager: IDisposable
                     )).ToHashSet();
                 }
                 updatedBans = updatedList;
-
-                // Update last check time to current database time
-                _lastDatabaseTime = currentDatabaseTime;
             }
 
-            // Optimization: Only process deletions if we have the full ID list
-            if (allIds != null)
-            {
-                foreach (var id in _banCache.Keys)
-                {
-                    if (allIds.Contains(id) || !_banCache.TryRemove(id, out var ban)) continue;
-
-                    if (ban.PlayerSteamId != null &&
-                        _steamIdIndex.TryGetValue(ban.PlayerSteamId.Value, out var steamBans))
-                    {
-                        steamBans.RemoveAll(b => b.Id == id);
-                        if (steamBans.Count == 0)
-                            _steamIdIndex.TryRemove(ban.PlayerSteamId.Value, out _);
-                    }
-
-                    if (string.IsNullOrWhiteSpace(ban.PlayerIp) ||
-                        !IpHelper.TryConvertIpToUint(ban.PlayerIp, out var ipUInt) ||
-                        !_ipIndex.TryGetValue(ipUInt, out var ipBans)) continue;
-                    {
-                        ipBans.RemoveAll(b => b.Id == id);
-                        if (ipBans.Count == 0)
-                            _ipIndex.TryRemove(ipUInt, out _);
-                    }
-                }
-            }
-            
             if (CS2_SimpleAdmin.Instance.Config.OtherSettings.CheckMultiAccountsByIp)
             {
                 var ipHistory = (await connection.QueryAsync<(ulong steamid, string? name, uint address, DateTime used_at)>(
@@ -306,109 +283,87 @@ internal class CacheManager: IDisposable
                         new IpRecordComparer()
                     );
 
-                    _playerIpsCache.AddOrUpdate(
+                    _data.PlayerIps.AddOrUpdate(
                         group.Key,
                         _ => ipSet,
                         (_, existingSet) =>
                         {
+                            var updated = new HashSet<IpRecord>(existingSet, existingSet.Comparer);
                             foreach (var newEntry in ipSet)
                             {
-                                existingSet.Remove(newEntry);
-                                existingSet.Add(newEntry);
+                                updated.Remove(newEntry);
+                                updated.Add(newEntry);
                             }
 
-                            return existingSet;
+                            return updated;
                         });
                 }
             }
 
-            // Update cache with new/modified bans
-            var needsRebuild = false;
+            if (allIds != null)
+            {
+                foreach (var id in _data.Bans.Keys)
+                    if (!allIds.Contains(id)) _data.Bans.TryRemove(id, out _);
+            }
             foreach (var ban in updatedBans)
-            {
-                if (_banCache.TryGetValue(ban.Id, out var oldBan) && oldBan.Status != ban.Status)
-                {
-                    // Ban status changed (e.g., ACTIVE -> EXPIRED/UNBANNED), need to rebuild indexes
-                    needsRebuild = true;
-                }
-                _banCache.AddOrUpdate(ban.Id, ban, (_, _) => ban);
-            }
+                _data.Bans[ban.Id] = ban;
+            if (allIds != null || updatedBans.Any()) RebuildIndexes(_data);
 
-            // Rebuild indexes if there were updates or status changes
-            if (updatedBans.Any() || needsRebuild)
-            {
-                RebuildIndexes();
-            }
-
+            // Revisit the boundary second; SQLite timestamps have second precision.
+            _lastDatabaseTime = currentDatabaseTime;
             _lastUpdateTime = Time.ActualDateTime().AddSeconds(-1);
+            return true;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            CS2_SimpleAdmin._logger?.LogError(ex, "Ban cache refresh failed.");
+            return false;
         }
     }
 
-    /// <summary>
-    /// Rebuilds the internal indexes for fast lookup of active bans by Steam ID and IP address.
-    /// Clears and repopulates both indexes based on the current in-memory ban cache.
-    /// </summary>
-    private void RebuildIndexes()
+    private static void RebuildIndexes(CacheData data)
     {
-        _steamIdIndex.Clear();
-        _ipIndex.Clear();
-
-        // Optimization: Cache config value to avoid repeated property access
-        var banType = CS2_SimpleAdmin.Instance.Config.OtherSettings.BanType;
-        var checkIpBans = banType != 0;
-
-        // Optimization: Pre-filter only ACTIVE bans to avoid checking status in loop
-        var activeBans = _banCache.Values.Where(b => b.StatusEnum == BanStatus.ACTIVE);
-
-        foreach (var ban in activeBans)
+        var bySteamId = new Dictionary<ulong, List<BanRecord>>();
+        var byIp = new Dictionary<uint, List<BanRecord>>();
+        var checkIpBans = CS2_SimpleAdmin.Instance.Config.OtherSettings.BanType != 0;
+        foreach (var ban in data.Bans.Values)
         {
-            // Index by Steam ID
-            if (ban.PlayerSteamId.HasValue)
+            if (ban.StatusEnum != BanStatus.ACTIVE) continue;
+            if (ban.PlayerSteamId is ulong steamId)
             {
-                var steamId = ban.PlayerSteamId.Value;
-                if (!_steamIdIndex.TryGetValue(steamId, out var steamList))
-                {
-                    steamList = new List<BanRecord>();
-                    _steamIdIndex[steamId] = steamList;
-                }
-                steamList.Add(ban);
+                if (!bySteamId.TryGetValue(steamId, out var list)) bySteamId[steamId] = list = [];
+                list.Add(ban);
             }
-
-            // Index by IP (only if IP bans are enabled)
             if (checkIpBans && !string.IsNullOrEmpty(ban.PlayerIp) &&
-                IpHelper.TryConvertIpToUint(ban.PlayerIp, out var ipUInt))
+                IpHelper.TryConvertIpToUint(ban.PlayerIp, out var ip))
             {
-                if (!_ipIndex.TryGetValue(ipUInt, out var ipList))
-                {
-                    ipList = new List<BanRecord>();
-                    _ipIndex[ipUInt] = ipList;
-                }
-                ipList.Add(ban);
+                if (!byIp.TryGetValue(ip, out var list)) byIp[ip] = list = [];
+                list.Add(ban);
             }
         }
+        // Never clear or edit a published list while a game-thread reader enumerates it.
+        data.BySteamId = bySteamId;
+        data.ByIp = byIp;
     }
-    
+
     /// <summary>
     /// Retrieves all ban records currently stored in the cache.
     /// </summary>
     /// <returns>List of all <see cref="BanRecord"/> objects.</returns>
-    public List<BanRecord> GetAllBans() => _banCache.Values.ToList();
+    public List<BanRecord> GetAllBans() => _data.Bans.Values.ToList();
     
     /// <summary>
     /// Retrieves only active ban records from the cache.
     /// </summary>
     /// <returns>List of active <see cref="BanRecord"/> objects.</returns>
-    public List<BanRecord> GetActiveBans() => _banCache.Values.Where(b => b.StatusEnum == BanStatus.ACTIVE).ToList();
+    public List<BanRecord> GetActiveBans() => _data.Bans.Values.Where(b => b.StatusEnum == BanStatus.ACTIVE).ToList();
     
     /// <summary>
     /// Retrieves all ban records for a specific player by their Steam ID.
     /// </summary>
     /// <param name="steamId">64-bit Steam ID of the player.</param>
     /// <returns>List of <see cref="BanRecord"/> objects associated with the Steam ID.</returns>
-    public List<BanRecord> GetPlayerBansBySteamId(ulong steamId) => _steamIdIndex.TryGetValue(steamId, out var bans) ? bans : [];
+    public List<BanRecord> GetPlayerBansBySteamId(ulong steamId) => _data.BySteamId.TryGetValue(steamId, out var bans) ? bans : [];
     
     /// <summary>
     /// Gets all known Steam accounts that have used the specified IP address.
@@ -425,7 +380,7 @@ internal class CacheManager: IDisposable
         // Optimization: Direct lookup using HashSet.Contains instead of TryGetValue
         var searchRecord = new IpRecord(ipAsUint, default, null!);
 
-        foreach (var (steamId, ipSet) in _playerIpsCache)
+        foreach (var (steamId, ipSet) in _data.PlayerIps)
         {
             // Optimization: Single pass through the set
             foreach (var entry in ipSet)
@@ -453,7 +408,7 @@ internal class CacheManager: IDisposable
     {
         if (CS2_SimpleAdmin.Instance.Config.OtherSettings.BanType == 0) return false;
         var ipUInt = IpHelper.IpToUint(ipAddress);
-        return !_cachedIgnoredIps.Contains(ipUInt) && _ipIndex.ContainsKey(ipUInt);
+        return !_data.IgnoredIps.Contains(ipUInt) && _data.ByIp.ContainsKey(ipUInt);
     }
     
     // public bool IsPlayerBanned(ulong? steamId, string? ipAddress)
@@ -481,13 +436,13 @@ internal class CacheManager: IDisposable
     public bool IsPlayerBanned(string playerName, ulong? steamId, string? ipAddress)
     {
         BanRecord? record;
-        if (steamId.HasValue && _steamIdIndex.TryGetValue(steamId.Value, out var steamRecords))
+        if (steamId.HasValue && _data.BySteamId.TryGetValue(steamId.Value, out var steamRecords))
         {
             record = steamRecords.FirstOrDefault(r => r.StatusEnum == BanStatus.ACTIVE);
             if (record != null)
             {
                 // Double-check the ban is still active in cache (handle race conditions)
-                if (_banCache.TryGetValue(record.Id, out var cachedBan) && cachedBan.StatusEnum == BanStatus.ACTIVE)
+                if (_data.Bans.TryGetValue(record.Id, out var cachedBan) && cachedBan.StatusEnum == BanStatus.ACTIVE)
                 {
                     if ((string.IsNullOrEmpty(record.PlayerIp) && !string.IsNullOrEmpty(ipAddress)) ||
                         (!record.PlayerSteamId.HasValue))
@@ -505,14 +460,14 @@ internal class CacheManager: IDisposable
 
         if (string.IsNullOrEmpty(ipAddress) ||
             !IpHelper.TryConvertIpToUint(ipAddress, out var ipUInt) ||
-            _cachedIgnoredIps.Contains(ipUInt) ||
-            !_ipIndex.TryGetValue(ipUInt, out var ipRecords)) return false;
+            _data.IgnoredIps.Contains(ipUInt) ||
+            !_data.ByIp.TryGetValue(ipUInt, out var ipRecords)) return false;
 
         record = ipRecords.FirstOrDefault(r => r.StatusEnum == BanStatus.ACTIVE);
         if (record == null) return false;
 
         // Double-check the ban is still active in cache (handle race conditions)
-        if (!_banCache.TryGetValue(record.Id, out var cachedBanIp) || cachedBanIp.StatusEnum != BanStatus.ACTIVE)
+        if (!_data.Bans.TryGetValue(record.Id, out var cachedBanIp) || cachedBanIp.StatusEnum != BanStatus.ACTIVE)
             return false;
 
         if ((string.IsNullOrEmpty(record.PlayerIp) && !string.IsNullOrEmpty(ipAddress)) ||
@@ -601,13 +556,13 @@ internal class CacheManager: IDisposable
     /// <returns>True if the player or their known IPs are banned, otherwise false.</returns>
     public bool IsPlayerOrAnyIpBanned(string playerName, ulong steamId, string? ipAddress)
     {
-        if (_steamIdIndex.TryGetValue(steamId, out var steamBans))
+        if (_data.BySteamId.TryGetValue(steamId, out var steamBans))
         {
             var activeBan = steamBans.FirstOrDefault(b => b.StatusEnum == BanStatus.ACTIVE);
             if (activeBan != null)
             {
                 // Double-check the ban is still active in cache (handle race conditions)
-                if (_banCache.TryGetValue(activeBan.Id, out var cachedBan) && cachedBan.StatusEnum == BanStatus.ACTIVE)
+                if (_data.Bans.TryGetValue(activeBan.Id, out var cachedBan) && cachedBan.StatusEnum == BanStatus.ACTIVE)
                 {
                     if (string.IsNullOrEmpty(activeBan.PlayerName) || string.IsNullOrEmpty(activeBan.PlayerIp) && !string.IsNullOrEmpty(ipAddress))
                         _ = Task.Run(() => UpdatePlayerData(playerName, steamId, ipAddress));
@@ -623,17 +578,17 @@ internal class CacheManager: IDisposable
         if (!IpHelper.TryConvertIpToUint(ipAddress, out var ipUInt))
             return false;
 
-        if (_cachedIgnoredIps.Contains(ipUInt))
+        if (_data.IgnoredIps.Contains(ipUInt))
             return false;
 
-        if (!_ipIndex.TryGetValue(ipUInt, out var ipBanRecords))
+        if (!_data.ByIp.TryGetValue(ipUInt, out var ipBanRecords))
             return false;
 
         var ipBan = ipBanRecords.FirstOrDefault(r => r.StatusEnum == BanStatus.ACTIVE);
         if (ipBan == null)
             return false;
 
-        if (!_banCache.TryGetValue(ipBan.Id, out var cachedIpBan) || cachedIpBan.StatusEnum != BanStatus.ACTIVE)
+        if (!_data.Bans.TryGetValue(ipBan.Id, out var cachedIpBan) || cachedIpBan.StatusEnum != BanStatus.ACTIVE)
             return false;
 
         var expireOldIpBans = CS2_SimpleAdmin.Instance.Config.OtherSettings.ExpireOldIpBans;
@@ -670,7 +625,7 @@ internal class CacheManager: IDisposable
         if (!IpHelper.TryConvertIpToUint(ipAddress, out var ipUint))
             return false;
 
-        return _playerIpsCache.TryGetValue(steamId, out var ipData) && 
+        return _data.PlayerIps.TryGetValue(steamId, out var ipData) &&
                ipData.Contains(new IpRecord(ipUint, default, null!));
     }
     
@@ -728,7 +683,7 @@ internal class CacheManager: IDisposable
         await using var connection = await CS2_SimpleAdmin.DatabaseProvider.CreateConnectionAsync();
         await connection.ExecuteAsync(baseSql, parameters);
         
-        if (steamId.HasValue && _steamIdIndex.TryGetValue(steamId.Value, out var steamRecords))
+        if (steamId.HasValue && _data.BySteamId.TryGetValue(steamId.Value, out var steamRecords))
         {
             foreach (var rec in steamRecords.Where(r => r.StatusEnum == BanStatus.ACTIVE))
             {
@@ -741,7 +696,7 @@ internal class CacheManager: IDisposable
         }
 
         if (!string.IsNullOrEmpty(ipAddress) && IpHelper.TryConvertIpToUint(ipAddress, out var ipUInt) 
-                                             && _ipIndex.TryGetValue(ipUInt, out var ipRecords))
+                                             && _data.ByIp.TryGetValue(ipUInt, out var ipRecords))
         {
             foreach (var rec in ipRecords.Where(r => r.StatusEnum == BanStatus.ACTIVE))
             {
@@ -754,24 +709,14 @@ internal class CacheManager: IDisposable
         }
     }
 
-    private void Clear()
-    {
-        _steamIdIndex.Clear();
-        _ipIndex.Clear();
-
-        _banCache.Clear();
-        _playerIpsCache.Clear();
-        _cachedIgnoredIps.Clear();
-    }
-    
     /// <summary>
     /// Clears and disposes of all cached data and marks the object as disposed.
     /// </summary>
     public void Dispose()
     {
         if (_disposed) return;
-        Clear();
         _disposed = true;
+        _data = new CacheData();
     }
 }
 

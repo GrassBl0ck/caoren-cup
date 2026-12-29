@@ -245,7 +245,9 @@ final class Events implements Listener {
         if(!(e.getWhoClicked() instanceof Player p))return;
         if(e.getView().getTopInventory().getHolder() instanceof Menus.Holder h){
             e.setCancelled(true);
-            if(e.getRawSlot()>=0&&e.getRawSlot()<h.inventory.getSize())g.menus.click(p,h,e.getRawSlot());
+            if (e.getClick() == ClickType.LEFT && e.getRawSlot() >= 0 && e.getRawSlot() < h.inventory.getSize()) {
+                g.menus.click(p, h, e.getRawSlot());
+            }
         }
         else if(locked(p))e.setCancelled(true);
     }
@@ -317,10 +319,15 @@ final class Events implements Listener {
         Member m=g.member(e.getPlayer());
         if(m!=null&&!m.away){
             String root=e.getMessage().split(" ",2)[0].toLowerCase(Locale.ROOT);
-            if(!root.equals("/sss")&&!root.equals("/caorenspiritsky:sss")){
-                e.setCancelled(true);
-                g.tell(e.getPlayer(),"对局区域内请使用 /sss；切换玩法前需管理员取消对局。");
-            }
+            if (root.equals("/sss") || root.equals("/caorenspiritsky:sss")) return;
+            if (g.plugin.networked() && switch (root) {
+                case "/l", "/leave", "/caotaicupmenu:l", "/caotaicupmenu:leave" -> true;
+                default -> false;
+            }) return; // Use the platform's normal withdrawal confirmation, never a direct teleport.
+            e.setCancelled(true);
+            g.tell(e.getPlayer(), g.plugin.networked()
+                    ? "请打开游戏菜单操作。要返回大厅，可输入 /l。"
+                    : "请用 /sss 打开游戏菜单。");
         }
     }
     void prune(){

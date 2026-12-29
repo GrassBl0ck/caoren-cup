@@ -15,6 +15,14 @@ public enum SkinCommandTarget
 
 public static class SkinCommandCatalog
 {
+    public static bool IsPlayerCommand(string input, IEnumerable<string> triggers)
+    {
+        var text = input.Trim().Trim('"').Trim();
+        return triggers.Any(prefix => prefix.Length > 0 &&
+            text.StartsWith(prefix, StringComparison.Ordinal) &&
+            PlayerCommands.ContainsKey(text[prefix.Length..]));
+    }
+
     public static readonly IReadOnlyDictionary<string, SkinCommandTarget> PlayerCommands =
         new Dictionary<string, SkinCommandTarget>(StringComparer.OrdinalIgnoreCase)
         {

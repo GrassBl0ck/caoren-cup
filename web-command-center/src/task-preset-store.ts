@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { TaskTemplate } from './types';
-import { getDefaultTaskTemplate } from './task-system';
+import { getDefaultTaskTemplate, isTaskTemplate, readStoredTaskTemplate } from './task-system';
+import { writePrivateFile } from './identity/private-store-files';
 
 export interface TaskPresetRecord {
     id: string;
@@ -27,36 +28,59 @@ const validateName = (name: unknown, presets: TaskPresetRecord[], ignoreId?: str
 export const getTaskPresetPath = () => PRESET_PATH;
 
 export const saveTaskPresets = (presets: TaskPresetRecord[]): void => {
-    fs.mkdirSync(path.dirname(PRESET_PATH), { recursive: true });
-    const temp = `${PRESET_PATH}.tmp`;
-    fs.writeFileSync(temp, JSON.stringify(presets, null, 2), 'utf8');
-    fs.renameSync(temp, PRESET_PATH);
+    try {
+        writePrivateFile(fs, PRESET_PATH, JSON.stringify(presets, null, 2));
+    } catch {
+        throw new Error('任务预设未能写入，请稍后重试。');
+    }
 };
 
 export const loadTaskPresets = (): TaskPresetRecord[] => {
+    let raw: string;
     try {
-        if (!fs.existsSync(PRESET_PATH)) {
-            const defaults = [defaultRecord()];
-            saveTaskPresets(defaults);
-            return defaults;
-        }
-        const parsed = JSON.parse(fs.readFileSync(PRESET_PATH, 'utf8'));
-        if (!Array.isArray(parsed)) throw new Error('预设文件格式不是数组。');
-        const valid = parsed.filter((p: any) => p && typeof p.id === 'string' && typeof p.name === 'string' && p.taskTemplate?.cells && Array.isArray(p.taskTemplate?.lines));
-        if (!valid.some(p => p.id === 'system-default')) throw new Error('缺少系统默认预设。');
-        return valid;
+        raw = fs.readFileSync(PRESET_PATH, 'utf8');
     } catch (error) {
-        if (fs.existsSync(PRESET_PATH)) fs.renameSync(PRESET_PATH, `${PRESET_PATH}.corrupt-${Date.now()}.json`);
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
+            throw new Error('任务预设读取失败，原文件已保留，请稍后重试。');
         const defaults = [defaultRecord()];
         saveTaskPresets(defaults);
-        console.warn('[TaskPresetStore] 已从损坏文件恢复系统默认预设：', error);
         return defaults;
     }
+
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw.replace(/^\uFEFF/, '')); }
+    catch { parsed = null; }
+    const rows = Array.isArray(parsed) ? parsed : [];
+    const valid: TaskPresetRecord[] = [];
+    const seen = new Set<string>();
+    for (const entry of rows) {
+        if (typeof entry?.id !== 'string' || !entry.id || seen.has(entry.id)
+            || typeof entry.name !== 'string' || !entry.name.trim()) continue;
+        const template = readStoredTaskTemplate(entry.taskTemplate);
+        if (!template) continue;
+        entry.taskTemplate = template;
+        if (entry.id === 'system-default') entry.system = true;
+        valid.push(entry);
+        seen.add(entry.id);
+    }
+    if (valid.length === rows.length && seen.has('system-default')) return valid;
+    if (!seen.has('system-default')) valid.unshift(defaultRecord());
+
+    // Copy, don't move: a failed repair must leave the original at its usual path.
+    try {
+        fs.copyFileSync(PRESET_PATH, `${PRESET_PATH}.corrupt-${uuidv4()}.json`, fs.constants.COPYFILE_EXCL);
+    } catch {
+        throw new Error('任务预设结构异常且无法备份，原文件已保留，请检查存储后重试。');
+    }
+    saveTaskPresets(valid);
+    console.warn('[TaskPresetStore] 预设异常，原件已备份，已恢复系统默认和可用预设。');
+    return valid;
 };
 
 export const getTaskPreset = (id: string) => loadTaskPresets().find(p => p.id === id);
 
 export const createTaskPreset = (name: string, taskTemplate: TaskTemplate): TaskPresetRecord => {
+    if (!isTaskTemplate(taskTemplate)) throw new Error('任务模板结构不完整，请检查格子、连线和替换任务。');
     const presets = loadTaskPresets();
     const now = Date.now();
     const record = { id: uuidv4(), name: validateName(name, presets), taskTemplate: clone(taskTemplate), createdAt: now, updatedAt: now };

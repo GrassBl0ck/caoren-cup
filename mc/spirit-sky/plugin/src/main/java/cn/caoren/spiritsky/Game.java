@@ -26,7 +26,7 @@ final class Game {
         if(testMode==enabled)return true;
         testMode=enabled;
         members.values().forEach(m->m.ready=false);
-        announce(enabled?"已开启少人数测试：至少 1 人，允许空队和无 Director；请重新准备。":"已恢复正式 4v4 模式，请重新准备。");
+        announce(enabled?"少人数测试已开启，1 人就能测试，不必选驾驶员。请重新准备。":"已恢复正式 4v4 模式，请重新准备。");
         return true;
     }
     long tick,startTick,countdownAt,endingAt;
@@ -40,7 +40,7 @@ final class Game {
         combat=new Combat(this);
         fleet=new Fleet(this);
         menus=new Menus(this);
-        for(Rules.Side side:Rules.Side.values())bars.put(side,Bukkit.createBossBar("[草台杯] "+label(side)+"基地",side==Rules.Side.RED?BarColor.RED:BarColor.BLUE,BarStyle.SOLID));
+        for(Rules.Side side:Rules.Side.values())bars.put(side,Bukkit.createBossBar(label(side)+"基地",side==Rules.Side.RED?BarColor.RED:BarColor.BLUE,BarStyle.SOLID));
         cleanupOwned();
         // Offline matches must keep ticking, even when no player supplies chunk tickets.
         for(int x=Math.floorDiv((int)map.bounds[0],16);x<=Math.floorDiv((int)map.bounds[1]-1,16);x++)
@@ -53,16 +53,28 @@ final class Game {
     void tell(org.bukkit.command.CommandSender p,String text){
         p.sendMessage(plugin.notice(text, NamedTextColor.GREEN));
     }
-    void announce(String text){
+    private void commonReply(Player player, String text) {
+        player.sendMessage(plugin.commonNotice(text, NamedTextColor.GREEN));
+    }
+
+    private void announceCommon(String text) {
+        broadcast(text, plugin.commonNotice(text, NamedTextColor.RED));
+    }
+
+    void announce(String text) {
+        broadcast(text, plugin.notice(text, NamedTextColor.RED));
+    }
+
+    private void broadcast(String text, Component message) {
         if (plugin.networked()) {
-            for (Player player : map.world.getPlayers()) player.sendMessage(plugin.notice(text, NamedTextColor.RED));
+            for (Player player : map.world.getPlayers()) player.sendMessage(message);
         } else {
-            for(Member m:members.values()){
-                Player p=m.player();
-                if(p!=null)p.sendMessage(plugin.notice(text, NamedTextColor.RED));
+            for (Member member : members.values()) {
+                Player player = member.player();
+                if (player != null) player.sendMessage(message);
             }
         }
-        plugin.getLogger().info("[草台杯] "+text);
+        plugin.getLogger().info("[草台杯] " + text);
     }
     void team(Rules.Side side,String text){
         for(Member m:members.values())if(m.side==side&&m.player()!=null)m.player().sendMessage(plugin.notice(text, NamedTextColor.YELLOW));
@@ -100,12 +112,12 @@ final class Game {
     }
     void join(Player p,boolean observer){
         if(state==Rules.State.FAULT){
-            tell(p,"恢复尚未完成，暂不能加入。");
+            commonReply(p,"恢复尚未完成，暂不能加入。");
             return;
         }
         Member old=members.get(p.getUniqueId());
         if(running()&&old==null&&!observer){
-            tell(p,"本局已开始，新玩家只能观战。");
+            commonReply(p,"本局已开始，新玩家只能观战。");
             return;
         }
         if(old!=null&&!old.away){
@@ -155,9 +167,13 @@ final class Game {
         Player p=m.player();
         if(p==null||m.away)return;
         p.leaveVehicle();
-        p.setGameMode(m.observer?GameMode.SPECTATOR:GameMode.ADVENTURE);
+        // Native spectator mode hides the waiting hotbar. The actual game still uses it.
+        boolean waitingObserver = plugin.networked() && m.observer
+                && (state == Rules.State.LOBBY || state == Rules.State.COUNTDOWN);
+        p.setGameMode(m.observer && !waitingObserver ? GameMode.SPECTATOR : GameMode.ADVENTURE);
         p.teleport(map.lobby);
         p.setAllowFlight(m.observer);
+        if (waitingObserver) p.setFlying(true);
         p.setFireTicks(0);
         p.setFallDistance(0);
         m.dead=false;
@@ -197,7 +213,7 @@ final class Game {
             members.remove(m.id);
             if (state == Rules.State.COUNTDOWN && !m.observer) {
                 state = Rules.State.LOBBY;
-                announce("参赛者离线，开局倒计时已取消。");
+                announceCommon("参赛者离线，开局倒计时已取消。");
             }
         } else if(running()&&!m.observer)disconnect(m);
         else{
@@ -248,9 +264,9 @@ final class Game {
     }
     void selectTeam(Player p,Rules.Side side){
         Member m=members.get(p.getUniqueId());
-        if(m==null||running()||state==Rules.State.ENDING||m.observer)return;
+        if(m==null||running()||state==Rules.State.ENDING||m.observer||m.side==side)return;
         if(members.values().stream().filter(x->!x.observer&&x.side==side&&!x.away&&x!=m).count()>=4){
-            tell(p,"这队已经满员。");
+            commonReply(p,"这队已经满员。");
             return;
         }
         plugin.rosterChanged(p);
@@ -263,7 +279,7 @@ final class Game {
     }
     void selectRole(Player p,Rules.Role role){
         Member m=members.get(p.getUniqueId());
-        if(m==null||m.side==null||running()||state==Rules.State.ENDING||m.observer)return;
+        if(m==null||m.side==null||running()||state==Rules.State.ENDING||m.observer||m.role==role)return;
         long others=members.values().stream().filter(x->x!=m&&!x.observer&&!x.away&&x.side==m.side&&x.role==role).count();
         if((role==Rules.Role.DIRECTOR&&others>=1)||(role==Rules.Role.DEFENDER&&others>=2)){
             tell(p,"该职业已达到队伍上限。");
@@ -280,18 +296,18 @@ final class Game {
         if (plugin.switching()) return;
         Member m=members.get(p.getUniqueId());
         if (plugin.networked() && (m == null || m.observer || m.away || m.role == null)) {
-            tell(p,"请先加入准备区、选择队伍和职业。");
+            commonReply(p,"请先加入准备区、选择队伍和职业。");
             menus.open(p);
             return;
         }
         if(m==null||m.role==null||m.observer||running()||state==Rules.State.ENDING)return;
         m.ready=!m.ready;
         cancelCountdown();
-        if(validRoster()){
+        if(plugin.autoStart() && validRoster()){
             state=Rules.State.COUNTDOWN;
             int delay = plugin.networked() ? 100 : Rules.Param.COUNTDOWN_TICKS.i();
             countdownAt=tick+delay;
-            announce("全员准备完成，"+String.format(Locale.ROOT,"%.1f",delay/20d)+" 秒后开始。");
+            announceCommon("全员准备完成，"+String.format(Locale.ROOT,"%.1f",delay/20d)+" 秒后开始。");
         }
         menus.open(p);
     }
@@ -317,7 +333,7 @@ final class Game {
     void cancelCountdown(){
         if(state==Rules.State.COUNTDOWN&&!validRoster()){
             state=Rules.State.LOBBY;
-            announce("准备条件变化，开局倒计时已取消。");
+            announceCommon("准备条件变化，开局倒计时已取消。");
         }
     }
     void start(){ start(true); }
@@ -484,20 +500,23 @@ final class Game {
         for(Rules.Side side:Rules.Side.values()){
             Combat.Building b=combat.base(side);
             BossBar bar=bars.get(side);
-            bar.setTitle("[草台杯] "+(testMode?"【测试】 ":"")+label(side)+"基地 "+(int)Math.ceil(b.hp)+" / "+Rules.Param.BASE_HP.v());
+            bar.setTitle((testMode ? "测试  " : "") + label(side) + "基地 "
+                    + (int) Math.ceil(b.hp) + " / " + Rules.Param.BASE_HP.i());
             bar.setProgress(Math.clamp(b.hp/Rules.Param.BASE_HP.v(),0,1));
         }
         for(Member m:members.values()){
             Player p=m.player();
             if(p==null||m.away)continue;
             String text=m.dead?"复活 "+String.format(Locale.ROOT,"%.1f",Math.max(0,m.respawnAt-tick)/20d)+" 秒":m.waitingDirector?"等待驾驶权交接":m.observer?"观战中":"己方恶魂 "+fleet.status(m.side);
-            var hit=p.getWorld().rayTraceEntities(p.getEyeLocation(),p.getEyeLocation().getDirection(),40,.3,e->e!=p&&owned(e));
+            var eye = p.getEyeLocation();
+            var hit = p.getWorld().rayTrace(eye, eye.getDirection(), 40, FluidCollisionMode.NEVER,
+                    true, .3, entity -> entity != p && owned(entity) && p.canSee(entity));
             if(hit!=null&&hit.getHitEntity()!=null){
                 String hp=combat.healthText(hit.getHitEntity());
                 if(hp==null)hp=fleet.healthText(hit.getHitEntity());
-                if(hp!=null)text+=" | "+hp;
+                if (hp != null) text += "    " + hp;
             }
-            p.sendActionBar(Component.text("[草台杯] "+text,NamedTextColor.GREEN));
+            p.sendActionBar(Component.text(text, NamedTextColor.GREEN));
         }
     }
     void shutdown(){

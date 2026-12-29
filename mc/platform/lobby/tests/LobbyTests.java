@@ -10,6 +10,69 @@ public final class LobbyTests {
         return game.step(floor.x() + .5, floor.y() + 1, floor.z() + .5, true, time);
     }
 
+    private static void arcadeNavigation() {
+        assert ArcadePlayers.soloAvailable("random_parkour") && !ArcadePlayers.canPractice("random_parkour");
+        assert ArcadePlayers.soloAvailable("chain") && ArcadePlayers.canPractice("chain");
+        assert !ArcadePlayers.soloAvailable("platform_drop") && !ArcadePlayers.soloAvailable("twolf");
+        assert ArcadePlayers.title("mutouren", "一二三木头人").equals("一二三木头人（1+）");
+        assert ArcadePlayers.title("random_parkour", "随机跑酷").equals("随机跑酷（1+）");
+        assert ArcadePlayers.title("platform_drop", "高台占水").equals("高台占水（2+）");
+        assert ArcadePlayers.minimum("twolf") == 3 && ArcadePlayers.minimum("quiet") == 4;
+        assert ArcadePlayers.minimum("gooseduck") == 4 && ArcadePlayers.minimum("spiritsky") == 8;
+        assert ArcadePlayers.minimum("chain") == 2 && ArcadePlayers.detail("chain").contains("单人只能练习");
+        assert ArcadePlayers.minimum("disaster/snow") == 2 && ArcadePlayers.detail("disaster/snow").contains("至少 2 人");
+        var categories = ArcadeCategory.values();
+        assert categories.length == 8 && categories[0] == ArcadeCategory.ORIGINAL;
+        var slots = new HashSet<Integer>();
+        var keys = new HashSet<String>();
+        for (var category : categories) {
+            assert category.slot >= 9 && category.slot < 45 && slots.add(category.slot);
+            assert keys.add(category.key);
+            if (category == ArcadeCategory.ORIGINAL) continue;
+            assert ArcadeCategory.primary(category.key) == category;
+            for (boolean original : new boolean[]{false, true}) {
+                int views = 0;
+                for (var view : categories) {
+                    if (view.includes(category.key, original)) views++;
+                }
+                assert category.includes(category.key, original);
+                assert ArcadeCategory.ORIGINAL.includes(category.key, original) == original;
+                assert views == (original ? 2 : 1);
+            }
+        }
+        assert slots.equals(java.util.Set.of(10, 12, 14, 16, 28, 30, 32, 34));
+        assert keys.equals(java.util.Set.of("original", "team", "arena", "race", "party", "mystery", "survival", "mind"));
+        slots.clear();
+        for (int i = 0; i < 28; i++) {
+            int slot = ArcadeCategory.gameSlot(i);
+            assert slot >= 10 && slot <= 43 && slot % 9 != 0 && slot % 9 != 8 && slots.add(slot);
+        }
+        assert ArcadeCategory.gameSlot(7) == 19;
+        assert ArcadeCategory.gameSlot(14) == 28;
+        try {
+            ArcadeCategory.gameSlot(28);
+            throw new AssertionError("game overlaps navigation row");
+        } catch (IllegalArgumentException expected) {
+            // An oversized category must not overwrite the return button.
+        }
+        System.out.println("PASS: eight categories, original aliases, reserved navigation slots");
+    }
+
+    private static void credits() {
+        var book = new StringBuilder("\uFEFF");
+        for (int i = 1; i <= 64; i++) {
+            if (i > 1) book.append("---\r\n");
+            book.append("第 ").append(i).append(" 页\r\n\r\n署名---保留\r\n");
+        }
+        var pages = ArcadeCredits.pages(book.toString());
+        assert pages.size() == 64;
+        for (int i = 1; i <= 64; i++) {
+            assert pages.get(i - 1).equals("第 " + i + " 页\n\n署名---保留");
+        }
+        assert ArcadeCredits.pages("甲\n---\n乙").equals(java.util.List.of("甲", "乙"));
+        System.out.println("PASS: 64 credit pages, BOM, CRLF, LF, embedded dashes and blank lines");
+    }
+
     private static void parkour() {
         var game = new LobbyChallenge(new Random(0));
         assert ISLANDS.size() == 17 && new HashSet<>(ISLANDS).size() == 17;
@@ -42,31 +105,30 @@ public final class LobbyTests {
         assert stand(game, ISLANDS.getLast(), 9050) == Event.NONE;
         assert stand(game, START, 9100) == Event.START;
         assert game.passed() == 0;
-        assert stand(game, LANDING, 9200) == Event.CANCEL;
+        assert stand(game, new Point(565, 133, -323), 9200) == Event.CANCEL;
         assert stand(game, START, 9300) == Event.START;
         game.cancel();
         assert stand(game, ISLANDS.getFirst(), 9400) == Event.NONE;
         assert game.phase() == Phase.IDLE;
     }
 
-    private static void launch() {
+    private static void landingAndAim() {
         var game = new LobbyChallenge(new Random(1));
-        assert stand(game, PAD, 100) == Event.LAUNCH;
-        assert stand(game, PAD, 150) == Event.NONE;
-        assert game.step(565, 138, -317, true, 500) == Event.NONE;
-        assert stand(game, LANDING, 1100) == Event.LAND;
-        assert stand(game, PAD, 1200) == Event.NONE;
-        assert stand(game, PAD, 3100) == Event.NONE; // No repeated bounce while standing still.
-        assert stand(game, LANDING, 3200) == Event.NONE;
-        assert stand(game, PAD, 3300) == Event.LAUNCH;
+        assert stand(game, new Point(565, 133, -308), 0) == Event.NONE;
+        assert stand(game, START, 50) == Event.START;
+        var first = ISLANDS.getFirst();
+        assert game.step(563.5, 133, -342.5, false, 100) == Event.NONE;
+        assert game.step(563.5, 133, -342.5, true, 150) == Event.CHECKPOINT;
+        assert game.elapsed(150) == 100;
+        assert game.step(565, 131.4, -348, false, 200) == Event.FALL;
         game.cancel();
-        assert stand(game, LANDING, 3400) == Event.NONE;
-        assert stand(game, PAD, 3500) == Event.NONE;
-        assert stand(game, LANDING, 3600) == Event.NONE;
-        assert stand(game, PAD, 6300) == Event.LAUNCH;
-        assert stand(game, PAD, 9100) == Event.LAND;
-        assert stand(game, ISLANDS.getLast(), 9200) == Event.NONE;
-        assert game.passed() == 0;
+        assert game.phase() == Phase.IDLE;
+        var target = TARGETS.get(1);
+        assert aimedAt(target,565.5,135.4,-273,0,0,1,12);
+        assert aimedAt(target,566.1,135.4,-273,0,0,1,12);
+        assert !aimedAt(target,566.3,135.4,-273,0,0,1,12);
+        assert !aimedAt(target,565.5,135.4,-273,0,0,1,9);
+        assert !aimedAt(target,565.5,135.4,-273,0,0,-1,12);
     }
 
     private static void shooting() {
@@ -128,15 +190,21 @@ public final class LobbyTests {
     }
 
     public static void main(String[] args) {
+        var licenseBook = SourceGuide.book(java.util.List.of());
+        assert licenseBook.pages().size() == 6;
+        assert licenseBook.pages().getFirst().children().get(0).clickEvent() != null;
+        assert licenseBook.pages().getFirst().children().get(1).clickEvent() != null;
         if (!LobbyTests.class.desiredAssertionStatus()) throw new IllegalStateException("Use -ea");
+        arcadeNavigation();
+        credits();
         parkour();
-        launch();
+        landingAndAim();
         shooting();
         shootingDeadline();
         assert improves(true, null, 2000) && improves(true, 2000L, 1999);
         assert !improves(true, 2000L, 2000) && !improves(true, 2000L, 2010);
         assert improves(false, null, 0) && improves(false, 2L, 3);
         assert !improves(false, 3L, 2) && !improves(false, 3L, 3);
-        System.out.println("PASS: 17 islands, drops, skips, pad, range, timing, isolation, cancellation, bests");
+        System.out.println("PASS: 17 islands, drops, skips, landing, edge aim, range, timing, isolation, cancellation, bests");
     }
 }

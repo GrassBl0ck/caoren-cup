@@ -1,5 +1,6 @@
 using Caoren;
 using CaorenCup.Contracts;
+using CaorenCup.Contracts.MatchRuntime;
 using CaorenCup.Features;
 using CaorenCup.Gamemodes.Ability;
 using CounterStrikeSharp.API;
@@ -9,12 +10,13 @@ using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Events;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
+using Microsoft.Extensions.Logging;
 using System.Numerics;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace Caoren.AbilityMode;
 
-public sealed class CounterStrikeAbilityRuntimeAdapter
+public sealed partial class CounterStrikeAbilityRuntimeAdapter
 {
     private readonly BasePlugin _plugin;
     private readonly RuntimePersistence _persistence;
@@ -23,14 +25,14 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     private readonly AbilityRoleRegistry _roleRegistry;
     private readonly AbilityRoleCoordinator _roles;
     private readonly Dictionary<string, Queue<DamagePreparation>> _pendingDamage = new(StringComparer.Ordinal);
+    private readonly Dictionary<(AbilitySeatState Seat, int Generation), CapitalistKillRewardObservation> _pendingCapitalistAwards = new();
     private readonly Dictionary<string, DamagePreparation> _lastDamageByVictim = new(StringComparer.Ordinal);
     private readonly Dictionary<string, float> _baselineVelocityBySteamId = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, Vector3> _lastDecoyLandingBySeat = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> _baselineMaxHealthBySteamId = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, PlayerButtons> _previousButtonsBySteamId = new(StringComparer.Ordinal);
     private readonly AbilityHudSurface _standaloneHud = new();
+    private CounterStrikeUtilityShotSpread? _utilityShotSpread;
     private Timer? _hudTimer;
-    private float _roundStartedAt;
+    private float? _freezeEndedAt;
     private int _roundSequence;
     private int _callbackGeneration;
     private bool _registered;
@@ -52,7 +54,9 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         _roleRegistry = AbilityRoleRegistry.Create(roleSettings);
         _persistence = new RuntimePersistence(statePath, catalog);
         Controller = new AbilityRuntimeController(catalog, _persistence, _roleRegistry);
-        _roles = new AbilityRoleCoordinator(_roleRegistry, Controller.Movement, maximumMoney: GetMaximumMoney);
+        _roles = new AbilityRoleCoordinator(_roleRegistry, Controller.Movement, maximumMoney: GetMaximumMoney,
+            witchUltimate: ApplyWitchUltimate, istaruUltimate: PrepareIstaruRewind);
+        Controller.Runtime.BeforeRoundChange += _roles.OnRoundEnded;
         _commands = new AbilityCommandService(Controller.Runtime.Charges, _roles.ActiveHandlers);
         _damagePipeline.Replacements.Add(new RoleMedicDamageReplacement(this));
         _damagePipeline.AttackerModifiers.Add(new RoleAttackerDamageModifier(this));
@@ -86,35 +90,58 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         _plugin.AddCommand("css_ability_hud_toggle", "切换异能屏幕 HUD", OnAbilityHudToggleCommand);
         _plugin.AddCommand("ability_hud_toggle", "切换异能屏幕 HUD", OnAbilityHudToggleCommand);
         _plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart, HookMode.Post);
+        _plugin.RegisterEventHandler<EventRoundFreezeEnd>(OnFreezeEnd, HookMode.Post);
         _plugin.RegisterEventHandler<EventRoundPrestart>(OnRoundPrestart, HookMode.Post);
         _plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd, HookMode.Post);
         _plugin.RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn, HookMode.Post);
+        _plugin.RegisterEventHandler<EventPlayerJump>(OnTankJump, HookMode.Post);
         _plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath, HookMode.Post);
+        _plugin.RegisterEventHandler<EventPlayerDeath>(OnAbilityCandidateDeath, HookMode.Pre);
         _plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post);
         _plugin.RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect, HookMode.Post);
         _plugin.RegisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post);
         _plugin.RegisterEventHandler<EventBombPlanted>(OnBombPlanted, HookMode.Post);
         _plugin.RegisterEventHandler<EventBombDefused>(OnBombDefused, HookMode.Post);
         _plugin.RegisterEventHandler<EventDecoyStarted>(OnDecoyStarted, HookMode.Post);
+        _plugin.RegisterEventHandler<EventGrenadeThrown>(OnUtilityGrenadeThrown, HookMode.Post);
+        _plugin.RegisterEventHandler<EventPlayerBlind>(OnUtilityPlayerBlind, HookMode.Post);
         _plugin.RegisterEventHandler<EventPlayerChat>(OnPlayerChat, HookMode.Pre);
         _plugin.RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnPlayerTakeDamagePre);
+        _plugin.RegisterListener<Listeners.OnPlayerButtonsChanged>(OnAbilityButtonsChanged);
+        _plugin.RegisterListener<Listeners.CheckTransmit>(OnAbilityCheckTransmit);
         _plugin.RegisterListener<Listeners.OnTick>(OnTick);
+        RegisterUtilityAcquireHook();
+        RegisterUtilityShotSpread();
+        RegisterIstaruNative();
         _registered = true;
         if (Controller.Hud.IsRunning) StartHudTimer();
-        Server.ExecuteCommand("css_ability_runtime_ready");
     }
 
     public AbilitySyncConfig? LoadConfirmedConfig() =>
         _persistence.LoadConfirmedConfigAsync().GetAwaiter().GetResult();
 
-    public AbilityRoleValidationResult ValidateRoleConfig(AbilitySyncConfig config) =>
-        _roleRegistry.ValidateSelectedRoles(config);
+    public AbilityRoleValidationResult ValidateRoleConfig(AbilitySyncConfig config)
+    {
+        var roles = _roleRegistry.ValidateSelectedRoles(config);
+        if (roles.Ok && config.AbilityModeEnabled && _utilityShotSpread is null
+            && config.Seats.Any(seat => seat.AbilityId == "utility_specialist"))
+            return new(false, "PROTOTYPE_UNAVAILABLE", "当前服务端尚未通过道具手强闪散布验收。");
+        if (roles.Ok && config.AbilityModeEnabled && _istaruNative is null
+            && config.Seats.Any(seat => seat.AbilityId == "istaru"))
+            return new(false, "PROTOTYPE_UNAVAILABLE", "当前服务端版本未验证伊斯塔露完整回溯。");
+        return roles;
+    }
 
     public void SaveConfirmedConfig(AbilitySyncConfig config) =>
         _persistence.SaveConfirmedConfigAsync(config).GetAwaiter().GetResult();
 
+    internal RuntimeInitializationResult CommitConfirmedConfig(AbilitySyncConfig config) =>
+        Controller.CommitConfirmedConfigAsync(config, _roles).GetAwaiter().GetResult();
+
     public RuntimeInitializationResult ApplyConfirmedConfig(AbilitySyncConfig config)
     {
+        if (config.AbilityModeEnabled && ValidateRoleConfig(config) is { Ok: false } validation)
+            return new(false, Code: validation.Code);
         var result = Controller.InitializeFromConfirmedAsync(config).GetAwaiter().GetResult();
         if (result.Ok && Controller.Runtime.State is { } state)
             _roles.BindSeats(state.Seats.Values);
@@ -124,14 +151,16 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     public void ClearRuntime()
     {
         LocalRoundAuthority = false;
+        ClearIstaruHistory();
+        ReleaseIstaruRoundClock();
         _callbackGeneration++;
+        _berserkerRecoil.Clear();
         _pendingDamage.Clear();
-        _lastDecoyLandingBySeat.Clear();
+        ClearCandidateRoundState();
         _lastDamageByVictim.Clear();
         RestoreManagedMovement();
         RestoreManagedHealth();
         _roles.ClearAll();
-        _previousButtonsBySteamId.Clear();
         StopHudTimer();
         _pendingDamage.Clear();
         _lastDamageByVictim.Clear();
@@ -140,7 +169,13 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     public void Unload(bool hotReload)
     {
+        _istaruPreparation = null;
+        _rewindWarmup.Cancel();
+        _rewindWarmup.Dispose();
+        ClearIstaruHistory();
+        ReleaseIstaruRoundClock();
         _callbackGeneration++;
+        _berserkerRecoil.Clear();
         if (Controller.Runtime.State is not null)
         {
             SynchronizeAllOnlineRolePlayers();
@@ -156,22 +191,30 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             _roles.ClearAll();
             Controller.ClearAsync().GetAwaiter().GetResult();
         }
-        _previousButtonsBySteamId.Clear();
         if (_registered)
         {
+            UnregisterUtilityAcquireHook();
+            UnregisterUtilityShotSpread();
             try { _plugin.DeregisterEventHandler<EventRoundStart>(OnRoundStart, HookMode.Post); } catch { }
+            try { _plugin.DeregisterEventHandler<EventRoundFreezeEnd>(OnFreezeEnd, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventRoundPrestart>(OnRoundPrestart, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventRoundEnd>(OnRoundEnd, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn, HookMode.Post); } catch { }
+            try { _plugin.DeregisterEventHandler<EventPlayerJump>(OnTankJump, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerDeath>(OnPlayerDeath, HookMode.Post); } catch { }
+            try { _plugin.DeregisterEventHandler<EventPlayerDeath>(OnAbilityCandidateDeath, HookMode.Pre); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventBombPlanted>(OnBombPlanted, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventDecoyStarted>(OnDecoyStarted, HookMode.Post); } catch { }
+            try { _plugin.DeregisterEventHandler<EventGrenadeThrown>(OnUtilityGrenadeThrown, HookMode.Post); } catch { }
+            try { _plugin.DeregisterEventHandler<EventPlayerBlind>(OnUtilityPlayerBlind, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventBombDefused>(OnBombDefused, HookMode.Post); } catch { }
             try { _plugin.DeregisterEventHandler<EventPlayerChat>(OnPlayerChat, HookMode.Pre); } catch { }
             try { _plugin.RemoveListener<Listeners.OnPlayerTakeDamagePre>(OnPlayerTakeDamagePre); } catch { }
+            try { _plugin.RemoveListener<Listeners.OnPlayerButtonsChanged>(OnAbilityButtonsChanged); } catch { }
+            try { _plugin.RemoveListener<Listeners.CheckTransmit>(OnAbilityCheckTransmit); } catch { }
             try { _plugin.RemoveListener<Listeners.OnTick>(OnTick); } catch { }
             _registered = false;
         }
@@ -196,7 +239,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[草人杯] Invalid ability runtime command: {ex.Message}");
+            Console.WriteLine($"[草台杯] Invalid ability runtime command: {ex.Message}");
         }
     }
 
@@ -233,7 +276,6 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         var next = Math.Max(1, ResolveEngineRoundSequence() ?? (_roundSequence + 1));
         var roundKey = BuildRoundKey(state.MatchId, next);
         if (state.CurrentRoundKey == roundKey) return;
-        _roles.OnRoundEnded();
         var result = Controller.OnRoundStartAsync(roundKey).GetAwaiter().GetResult();
         if (result.Ok && Controller.Runtime.State is { } refreshed)
         {
@@ -244,18 +286,17 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     private void DispatchEnvelope(AbilityRuntimeEnvelope envelope, string expectedAction)
     {
-        if (expectedAction == "round_start"
-            && Controller.Runtime.State?.CurrentRoundKey != envelope.RoundKey)
-            _roles.OnRoundEnded();
         var result = Controller.HandleAsync(envelope).GetAwaiter().GetResult();
+        if (result.Code == "DUPLICATE_ROUND") return;
             if (!result.Ok)
             {
-                Console.WriteLine($"[草人杯] Ability runtime command rejected: {result.Code} {result.Message}");
+                Console.WriteLine($"[草台杯] Ability runtime command rejected: {result.Code} {result.Message}");
                 return;
             }
             if (expectedAction is "start" or "round_start" or "restore")
             {
                 _callbackGeneration++;
+                ClearIstaruHistory();
                 if (expectedAction == "restore")
                 {
                     _pendingDamage.Clear();
@@ -269,12 +310,14 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
                     rolePlayer.Seat.AbilityId == "tank" && rolePlayer.HasManagedHealthSnapshot))
                     ApplyRolePlayer(tank);
                 _roundSequence = ParseRoundSequence(envelope.RoundKey);
-                _roundStartedAt = Server.CurrentTime;
+                _freezeEndedAt = null;
                 BindCurrentPlayers(false);
                 StartHudTimer();
             }
             else if (expectedAction == "stop")
             {
+                ClearIstaruHistory();
+                ReleaseIstaruRoundClock();
                 _callbackGeneration++;
                 _pendingDamage.Clear();
                 _lastDamageByVictim.Clear();
@@ -294,13 +337,16 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
         if (!IsRunning()) return HookResult.Continue;
+        ClearIstaruHistory();
+        ClearCandidateRoundState();
         if (LocalRoundAuthority) AdvanceLocalRound();
         // 中途分配的职业在回合开始时统一生效，避免交火中途属性突变。
         ApplyPendingSeatChanges();
-        _roundStartedAt = Server.CurrentTime;
+        _freezeEndedAt = null;
         var authoritativeRoundKey = Controller.Runtime.State?.CurrentRoundKey;
         if (string.IsNullOrWhiteSpace(authoritativeRoundKey)) return HookResult.Continue;
         _roundSequence = ParseRoundSequence(authoritativeRoundKey);
+        _berserkerRecoil.Clear();
         if (Controller.Runtime.State is { } currentState) _roles.BindSeats(currentState.Seats.Values);
         _pendingDamage.Clear();
         _lastDamageByVictim.Clear();
@@ -308,13 +354,21 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         return HookResult.Continue;
     }
 
+    private HookResult OnFreezeEnd(EventRoundFreezeEnd @event, GameEventInfo info)
+    {
+        // The first-round guide can extend or shorten the freeze. A later rewind
+        // can move RoundStartTime but must not restart the shopping clock.
+        if (IsRunning()) _freezeEndedAt ??= Server.CurrentTime;
+        return HookResult.Continue;
+    }
+
     private HookResult OnRoundPrestart(EventRoundPrestart @event, GameEventInfo info)
     {
-        if (!IsRunning()) return HookResult.Continue;
-        var round = ResolveEngineRoundSequence() ?? Math.Max(1, _roundSequence);
-        var maxRounds = Math.Max(2, ConVar<int>.Find("mp_maxrounds")?.Value ?? 24);
-        var perHalf = Math.Max(1, maxRounds / 2);
-        var context = new BalanceRoundContext(round, perHalf, round > maxRounds);
+        ApplyIstaruRoundClock();
+        if (Controller.Runtime.State is not { Lifecycle: AbilityRuntimeLifecycle.Running } state) return HookResult.Continue;
+        var context = ReadFormalAbilitySnapshot(state) is { } formal
+            ? BalanceRoundContext.FromFormalMatch(formal) : StandaloneBalanceRound();
+        if (context is null) return HookResult.Continue;
         SynchronizeAllOnlineRolePlayers();
         foreach (var rolePlayer in _roles.Players)
         {
@@ -326,9 +380,15 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         return HookResult.Continue;
     }
 
+    private BalanceRoundContext StandaloneBalanceRound()
+    {
+        var round = ResolveEngineRoundSequence() ?? Math.Max(1, _roundSequence);
+        var maxRounds = Math.Max(2, ConVar<int>.Find("mp_maxrounds")?.Value ?? 24);
+        return new(round, Math.Max(1, maxRounds / 2), round > maxRounds);
+    }
+
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
-        _lastDecoyLandingBySeat.Clear();
         var state = Controller.Runtime.State;
         if (state?.Lifecycle != AbilityRuntimeLifecycle.Running || state.CurrentRoundKey is null)
             return HookResult.Continue;
@@ -341,7 +401,11 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             "B" => RoundOutcome.TeamBWin,
             _ => RoundOutcome.Draw,
         };
-        Controller.OnRoundCompletedAsync(state.CurrentRoundKey, outcome).GetAwaiter().GetResult();
+        var settled = Controller.OnRoundCompletedAsync(state.CurrentRoundKey, outcome).GetAwaiter().GetResult();
+        if (!settled.Counted) return HookResult.Continue;
+        ClearIstaruHistory();
+        foreach (var rolePlayer in _roles.Players)
+            _roles.GlassCannon.OnRoundEnded(rolePlayer.Seat);
         _roles.OnRoundEnded();
         ApplyAllRolePlayers();
         Controller.FlushNowAsync().GetAwaiter().GetResult();
@@ -357,6 +421,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         var wasConnected = seat.IsConnected;
         Controller.Runtime.Reconnect(seat.CurrentSteamId);
         seat.BeginLife(roundKey);
+        _candidatePoisonMovement.Remove(seat.SeatId);
         SynchronizeRolePlayer(player!, seat, restoreLedgerOnReconnect: !wasConnected);
         if (_roles.GetPlayer(seat.SeatId) is { } rolePlayer)
         {
@@ -366,6 +431,8 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
                 : 100;
             _roles.OnSpawn(rolePlayer, originalMax);
             ApplyRolePlayer(rolePlayer);
+            if (seat.AbilityId is "glass_cannon" or "tank" && pawn is { IsValid: true })
+                ConfirmSpawnHealth(player!, seat, pawn.EntityHandle.Raw, originalMax);
         }
         Controller.ScheduleCurrent();
         ApplyMovement(player!, seat);
@@ -386,9 +453,14 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             if (attackerSeat is not null)
                 SynchronizeRolePlayer(attacker!, attackerSeat, restoreLedgerOnReconnect: false);
         }
+        if (attackerSeat is null || attackerSeat == victimSeat)
+            attackerSeat = GetCandidateDeathSeat(victim!, victimSeat) ?? attackerSeat;
         var result = Controller.OnDeathAsync(lifeKey, victimSeat.SeatId, attackerSeat?.SeatId).GetAwaiter().GetResult();
+        SettleCandidateSnowScore(victimSeat, lifeKey, attackerSeat, attacker, result.Counted);
         if (result.Counted)
         {
+            if (victimSeat.AbilityId == "glass_cannon" && IsCurrentRoundOngoing(state))
+                ApplyGlassCannonExplosion(victim!, victimSeat);
             if (_roles.GetPlayer(victimSeat.SeatId) is { } victimRole) _roles.OnDeath(victimRole);
             if (attackerSeat is not null && _roles.GetPlayer(attackerSeat.SeatId) is { } attackerRole
                 && attackerRole.IsAlive && attackerSeat.RosterTeam != victimSeat.RosterTeam
@@ -397,7 +469,9 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
                 _roles.OnConfirmedKill(attackerRole, defeatedRole);
                 ApplyRolePlayer(attackerRole);
             }
-            if (attacker is not null) ObserveCapitalistReward(attacker, EconomySource.KillReward);
+            if (attacker is not null && attackerSeat is { AbilityId: "capitalist", IsConnected: true }
+                && attackerSeat.RosterTeam != victimSeat.RosterTeam && IsCurrentRoundOngoing(state))
+                QueueCapitalistKillReward(attacker, attackerSeat, state);
             Controller.ScheduleCurrent();
             Controller.Hud.SetPrompt(victimSeat.SeatId, "死亡，充能 +2", DateTimeOffset.UtcNow);
             if (attackerSeat is not null && attackerSeat.RosterTeam != victimSeat.RosterTeam)
@@ -410,10 +484,22 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     private HookResult OnDecoyStarted(EventDecoyStarted @event, GameEventInfo info)
     {
-        if (!IsRunning() || @event.Userid is not { IsValid: true }) return HookResult.Continue;
-        var seat = FindSeat(@event.Userid);
-        if (seat?.AbilityId == "sky_courier")
-            _lastDecoyLandingBySeat[seat.SeatId] = new Vector3(@event.X, @event.Y, @event.Z);
+        if (!IsCurrentRoundOngoing(Controller.Runtime.State) || !TryParticipant(@event.Userid, out var player)
+            || !player!.PawnIsAlive || FindSeat(player) is not { AbilityId: "sky_courier" } seat
+            || !_roles.SkyCourier.IsPrepared(seat) || player.PlayerPawn.Value is not { IsValid: true } pawn)
+            return HookResult.Continue;
+        var origin = new Vector3(@event.X, @event.Y, @event.Z);
+        var used = _roles.SkyCourier.TryTeleport(seat, origin,
+            candidate => VerifyAbilityLanding(pawn, origin, candidate),
+            point =>
+            {
+                if (!pawn.IsValid || !player.PawnIsAlive || player.PlayerPawn.Value?.EntityHandle.Raw != pawn.EntityHandle.Raw)
+                    return false;
+                pawn.Teleport(ToEngineVector(point), null, ToEngineVector(Vector3.Zero));
+                return true;
+            });
+        if (used.Ok) Controller.ScheduleCurrent();
+        Controller.Hud.SetPrompt(seat.SeatId, used.Ok ? "诱饵传送成功。" : used.Message, DateTimeOffset.UtcNow);
         return HookResult.Continue;
     }
 
@@ -433,29 +519,18 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
 
     private HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
     {
-        if (!IsRunning() || !TryRealPlayer(@event.Userid, out var player)) return HookResult.Continue;
+        if (!IsCurrentRoundOngoing(Controller.Runtime.State) || !TryParticipant(@event.Userid, out var player))
+            return HookResult.Continue;
         var seat = FindSeat(player!);
         if (seat?.AbilityId != "berserker" || !_roles.Berserker.IsUltimateActive(seat))
             return HookResult.Continue;
-        var kind = ClassifyDamage("weapon_" + (@event.Weapon ?? string.Empty));
-        if (kind != RoleDamageKind.Firearm) return HookResult.Continue;
         var pawn = player!.PlayerPawn?.Value;
         var weapon = pawn?.WeaponServices?.ActiveWeapon.Value;
-        if (pawn is not { IsValid: true } || weapon is not { IsValid: true }) return HookResult.Continue;
-        if (_roles.Berserker.ShouldPreserveAmmo(seat, WeaponUseKind.MagazineFirearm))
-        {
-            weapon.Clip1 += 1;
-            Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_iClip1");
-        }
-        var rate = _roles.Berserker.GetFireRateMultiplier(seat);
-        ScalePrimaryAttackDelay(weapon, rate);
-        var recoil = _roles.Berserker.GetPerShotRecoilMultiplier(seat);
-        var generation = _callbackGeneration;
-        _plugin.AddTimer(0.01f, () =>
-        {
-            if (generation != _callbackGeneration || !IsRunning()) return;
-            ScaleCurrentRecoil(player, recoil);
-        });
+        if (pawn is not { IsValid: true } || weapon is not { IsValid: true }
+            || !CounterStrikeRoleAdapterRules.MatchesFirearm(@event.Weapon ?? string.Empty, weapon.DesignerName,
+                weapon.As<CEconEntity>().AttributeManager.Item.ItemDefinitionIndex))
+            return HookResult.Continue;
+        QueueBerserkerShot(player, pawn, weapon, seat);
         return HookResult.Continue;
     }
 
@@ -463,13 +538,30 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     {
         if (!IsRunning() || !TryParticipant(@event.Userid, out var victim)) return HookResult.Continue;
         var victimSeat = FindSeat(victim!);
-        if (victimSeat is null || !_pendingDamage.TryGetValue(victimSeat.SeatId, out var queue) || queue.Count == 0)
+        var actualHealthLoss = Math.Max(0, @event.DmgHealth);
+        var roundOngoing = IsCurrentRoundOngoing(Controller.Runtime.State);
+        if (roundOngoing && actualHealthLoss > 0)
+        {
+            if (victimSeat is not null) _roles.RecordActualHealthLoss(victimSeat, actualHealthLoss);
+            if (_roleRegistry.IsEnabled("assassin") && TryParticipant(@event.Attacker, out var attacker)
+                && FindSeat(attacker!) is { } attackerSeat && attackerSeat != victimSeat)
+                _roles.Assassin.ObserveActualHealthDamage(attackerSeat, actualHealthLoss, DateTimeOffset.UtcNow);
+        }
+        if (victimSeat is null) return HookResult.Continue;
+        if (IsCandidateDamageVictim(victim!))
+        {
+            _lastDamageByVictim.Remove(victimSeat.SeatId);
+            return HookResult.Continue;
+        }
+        if (!_pendingDamage.TryGetValue(victimSeat.SeatId, out var queue) || queue.Count == 0)
             return HookResult.Continue;
         var prepared = queue.Dequeue();
         if (queue.Count == 0) _pendingDamage.Remove(victimSeat.SeatId);
-        _damagePipeline.CompleteAfterEngine(prepared, Math.Max(0, @event.DmgHealth), finalDeath: false);
-        _roles.RecordActualHealthLoss(victimSeat, Math.Max(0, @event.DmgHealth));
+        _damagePipeline.CompleteAfterEngine(prepared, actualHealthLoss, finalDeath: false);
         SynchronizeRolePlayer(victim!, victimSeat, restoreLedgerOnReconnect: false);
+        if (_roleRegistry.IsEnabled("witch") && FindSeat(prepared.Context.AttackerSeatId) is { AbilityId: "witch" } witch
+            && roundOngoing)
+            _roles.Witch.ObserveHit(witch, victimSeat, actualHealthLoss, prepared.Context.PeriodicSourceId, DateTimeOffset.UtcNow);
         _lastDamageByVictim[victimSeat.SeatId] = prepared;
         return HookResult.Continue;
     }
@@ -505,30 +597,64 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         return HookResult.Continue;
     }
 
+    internal void PrepareLocalWarmup(TimeSpan remaining)
+    {
+        if (LocalRoundAuthority && Controller.Runtime.State is { Lifecycle: AbilityRuntimeLifecycle.Running } state)
+            PrepareIstaru(state.MatchId, remaining);
+    }
+
+    private void PrepareHostedWarmup()
+    {
+        // Hosted matches do not call the local provider. Observe only an armed
+        // roster and the controller's actual warmup, never a sync/restore ACK.
+        if (LocalRoundAuthority || Controller.Runtime.State is not
+            { Lifecycle: AbilityRuntimeLifecycle.Armed, CurrentRoundKey: null } state
+            || _istaruPreparation?.CanStart(state.MatchId) != true
+            || CaorenCupCoreAccess.TryGet() is not ICaorenCupFormalMatch host
+            || host.FormalMatch.ModeId != "ability"
+            || host.FormalMatch.Snapshot.Stage != MatchStage.Warmup) return;
+
+        var remaining = IstaruWarmup.HostedTime(state, host.FormalMatch.HeartbeatSnapshot, DateTimeOffset.UtcNow);
+        if (remaining.HasValue) PrepareIstaru(state.MatchId, remaining.Value);
+    }
+
+    private void PrepareIstaru(string matchId, TimeSpan remaining)
+    {
+        if (_istaruPreparation?.CanStart(matchId) != true || _rewindWarmup.IsCancellationRequested) return;
+        _istaruPreparation.Run(matchId, remaining);
+    }
+
     private void OnTick()
     {
-        if (!IsRunning()) return;
+        if (!IsRunning())
+        {
+            if (_istaruPreparation is { Pending: true }) PrepareHostedWarmup();
+            return;
+        }
+        TickIstaruCapture();
+        TickCandidateRoles();
         foreach (var player in Utilities.GetPlayers())
         {
-            if (!TryRealPlayer(player, out var realPlayer) || !realPlayer!.PawnIsAlive) continue;
-            var seat = FindSeat(realPlayer);
-            if (seat?.AbilityId != "tank") continue;
-            var steamId = realPlayer.SteamID.ToString();
-            var current = realPlayer.Buttons;
-            _previousButtonsBySteamId.TryGetValue(steamId, out var previous);
-            _previousButtonsBySteamId[steamId] = current;
-            var newlyPressed = (current & PlayerButtons.Jump) != 0 && (previous & PlayerButtons.Jump) == 0;
-            if (!newlyPressed || _roles.Tank.GetOwnJumpMultiplier(seat, DateTimeOffset.UtcNow) >= 1) continue;
-            var generation = _callbackGeneration;
-            _plugin.AddTimer(0.01f, () =>
-            {
-                if (generation != _callbackGeneration || !IsRunning()
-                    || _roles.Tank.GetOwnJumpMultiplier(seat, DateTimeOffset.UtcNow) >= 1) return;
-                var pawn = realPlayer.PlayerPawn?.Value;
-                if (pawn is not { IsValid: true } || pawn.AbsVelocity.Z <= 0) return;
-                pawn.AbsVelocity.Z *= 0.9f;
-            });
+            if (!TryParticipant(player, out _) || !player.PawnIsAlive
+                || player.PlayerPawn.Value is not { IsValid: true } pawn || FindSeat(player) is not { } seat) continue;
+            if (seat.AbilityId == "assassin" && TryRealPlayer(player, out _))
+                ObserveAssassinMovement(seat, pawn);
+            if (seat.AbilityId == "berserker")
+                ObserveBerserkerRecoil(pawn, seat);
         }
+    }
+
+    private HookResult OnTankJump(EventPlayerJump @event, GameEventInfo info)
+    {
+        if (!IsCurrentRoundOngoing(Controller.Runtime.State) || !TryParticipant(@event.Userid, out var player)
+            || player is not { PawnIsAlive: true, PlayerPawn.Value: { IsValid: true, MoveType: MoveType_t.MOVETYPE_WALK } pawn }
+            || pawn.WaterLevel != 0 || FindSeat(player) is not { AbilityId: "tank" } seat) return HookResult.Continue;
+
+        var velocity = pawn.AbsVelocity;
+        var multiplier = _roles.Tank.GetOwnJumpSpeedMultiplier(seat, DateTimeOffset.UtcNow);
+        if (velocity.Z > 0 && multiplier < 1)
+            pawn.Teleport(null, null, new CounterStrikeSharp.API.Modules.Utils.Vector(velocity.X, velocity.Y, (float)(velocity.Z * multiplier)));
+        return HookResult.Continue;
     }
 
     private void OnChargeCommand(CCSPlayerController? player, CommandInfo info)
@@ -542,28 +668,35 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         BuyCharge(player);
     }
 
-    private void BuyCharge(CCSPlayerController player)
+    internal void BuyCharge(CCSPlayerController player)
     {
         var seat = FindSeat(player);
-        if (seat is null)
+        if (seat is not { IsConnected: true })
         {
             CaorenCupChat.PrintToChat(player, "当前玩家未绑定异能比赛席位。");
             return;
         }
         SynchronizeRolePlayer(player, seat, restoreLedgerOnReconnect: false);
         var pawn = player.PlayerPawn?.Value;
-        var context = new ChargePurchaseContext(
-            IsRunning(),
-            true,
-            player.PawnIsAlive,
-            IsNormalBuyTime(),
-            pawn is { IsValid: true } && pawn.InBuyZone);
-        int price = seat.NextChargePrice;
+        var price = seat.NextChargePrice;
+        var buyTime = ManagedCvarScope.FindVariable("mp_buytime") switch
+        {
+            { Type: ConVarType.Float32 } cvar => cvar.As<float>().Value,
+            { Type: ConVarType.Int32 } cvar => cvar.As<int>().Value,
+            _ => 20f
+        };
+        var rules = ReadGameRules();
+        var context = CreateBoundChargePurchaseContext(Controller.Runtime.State, player.PawnIsAlive,
+            pawn is { IsValid: true, InBuyZone: true }, Server.CurrentTime, _freezeEndedAt ?? rules?.RoundStartTime,
+            rules?.FreezePeriod == true, rules is not { WarmupPeriod: false, BuyTimeEnded: false }, buyTime);
+        var money = new CounterStrikeMoneyAccount(player);
         var result = _commands.BuyCharge(
             seat,
             context,
-            new CounterStrikeMoneyAccount(player),
+            money,
             () => Controller.FlushNowAsync().GetAwaiter().GetResult());
+        if (_roles.GetPlayer(seat.SeatId) is { } rolePlayer)
+            rolePlayer.Money = Math.Max(0, money.Balance);
         CaorenCupChat.PrintToChat(player, result.Message);
         if (result.Ok) Controller.Hud.SetPrompt(seat.SeatId, $"购买充能 +1（-${price}）", DateTimeOffset.UtcNow);
     }
@@ -595,38 +728,54 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             CaorenCupChat.PrintToChat(player, "当前玩家未绑定异能比赛席位。");
             return;
         }
-        SynchronizeAllOnlineRolePlayers();
+        var context = CreateBoundUltimateContext(Controller.Runtime.State, player.PawnIsAlive);
+        if (context.IsFormalPhase && context.IsAlive)
+            SynchronizeAllOnlineRolePlayers();
         var result = _commands.UseUltimate(
             seat,
-            new(IsRunning(), IsRunning(), true, player.PawnIsAlive, true),
+            context,
             () => Controller.FlushNowAsync().GetAwaiter().GetResult());
         if (result.Ok)
         {
             ApplyAllRolePlayers();
+            if (seat.AbilityId == "berserker" && player.PlayerPawn.Value is { IsValid: true } pawn)
+                ObserveBerserkerRecoil(pawn, seat);
             Controller.ScheduleCurrent();
         }
         CaorenCupChat.PrintToChat(player, result.Message);
         if (!result.Ok) Controller.Hud.SetPrompt(seat.SeatId, result.Message, DateTimeOffset.UtcNow);
     }
 
+    internal static AbilityUseContext CreateBoundUltimateContext(AbilityMatchState? state, bool isAlive) =>
+        new(IsValidMatch: state?.Lifecycle == AbilityRuntimeLifecycle.Running,
+            IsFormalPhase: IsCurrentRoundOngoing(state), IsSeatBound: true,
+            IsAlive: isAlive, ProfessionConditionsValid: true);
+
     private HookResult OnPlayerTakeDamagePre(CCSPlayerPawn victimPawn, CTakeDamageInfo damageInfo)
     {
-        if (!IsRunning() || victimPawn is not { IsValid: true }) return HookResult.Continue;
-        var victim = victimPawn.Controller.Value as CCSPlayerController;
-        var attackerPawn = damageInfo.Attacker.Value?.As<CCSPlayerPawn>();
-        var attacker = attackerPawn?.Controller.Value as CCSPlayerController;
+        if (!IsRunning() || victimPawn is not { IsValid: true } || damageInfo.Handle == _activeCandidateDamage) return HookResult.Continue;
+        var victim = victimPawn.Controller.Value?.As<CCSPlayerController>();
+        var attackerEntity = damageInfo.Attacker.Value;
+        var attackerPawn = attackerEntity is { IsValid: true, DesignerName: "player" } playerEntity
+            ? playerEntity.As<CCSPlayerPawn>() : null;
+        var attacker = attackerEntity is { IsValid: true, DesignerName: "cs_player_controller" } controllerEntity
+            ? controllerEntity.As<CCSPlayerController>() : attackerPawn?.Controller.Value?.As<CCSPlayerController>();
         var victimSeat = victim is null ? null : FindSeat(victim);
         if (victimSeat is null) return HookResult.Continue;
         var attackerSeat = attacker is null ? null : FindSeat(attacker);
-        var damageDesignerName = damageInfo.Ability.Value?.DesignerName
+        var damageDesignerName = ClassifyCandidateDamageSource(attackerSeat, damageInfo) ?? damageInfo.Ability.Value?.DesignerName
             ?? attackerPawn?.WeaponServices?.ActiveWeapon.Value?.DesignerName
             ?? string.Empty;
         var damageKind = ClassifyDamage(damageDesignerName);
+        if (attackerSeat?.AbilityId is ("assassin" or "glass_cannon" or "snow_golem" or "utility_specialist") && damageKind == RoleDamageKind.Firearm
+            && (damageInfo.BitsDamageType & (DamageTypes_t.DMG_BULLET | DamageTypes_t.DMG_BUCKSHOT)) == 0)
+            damageKind = RoleDamageKind.Other;
         if (attackerSeat is not null)
         {
             SynchronizeRolePlayer(attacker!, attackerSeat, restoreLedgerOnReconnect: false);
         }
         SynchronizeRolePlayer(victim!, victimSeat, restoreLedgerOnReconnect: false);
+        ObserveCandidateDamage(victim!, victimSeat, attacker, attackerSeat, damageKind, damageInfo);
         var prepared = _damagePipeline.Prepare(new DamageContext
         {
             AttackerSeatId = attackerSeat?.SeatId,
@@ -637,9 +786,13 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             WeaponType = damageDesignerName,
             RoleDamageKind = damageKind,
             FrontAngleDegrees = CalculateFrontAngle(victimPawn, attackerPawn),
+            IsAirborne = victimSeat.AbilityId == "sky_courier" && IsAbilityAirborne(victimPawn),
+            IsFallDamage = (damageInfo.BitsDamageType & DamageTypes_t.DMG_FALL) != 0,
+            IsFullyInvincible = HasRewindProtection(victimSeat),
             IsValidEntity = true,
             IsFormalRound = true,
             IsEnemySource = attackerSeat is not null && attackerSeat.RosterTeam != victimSeat.RosterTeam,
+            PeriodicSourceId = damageKind == RoleDamageKind.DamageOverTime ? $"dot:{damageInfo.Inflictor.Raw}:{damageDesignerName}" : null,
         });
         if (prepared.BlockedByInvincibility)
         {
@@ -675,11 +828,11 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         _standaloneHud.RemoveEntity();
     }
 
-    public CombatAbilityView? ReadHud(CCSPlayerController player)
+    public CombatAbilityView? ReadHud(CCSPlayerController player, bool includeHidden = false)
     {
         if (!IsRunning() || !TryRealPlayer(player, out var realPlayer)) return null;
         var seat = FindSeat(realPlayer!);
-        if (seat is null || !Controller.Hud.IsVisible(seat.SeatId)) return null;
+        if (seat is null || (!includeHidden && !Controller.Hud.IsVisible(seat.SeatId))) return null;
         var view = BuildHudSnapshot(seat);
         var status = view.IsReady && !realPlayer!.PawnIsAlive ? "等待复活" : view.ActiveStatus;
         return new(view.RoleName, view.ChargeLabel, status,
@@ -794,12 +947,14 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         if (rolePlayer is null) return;
         var pawn = player.PlayerPawn?.Value;
         rolePlayer.DisplayName = player.PlayerName;
-        rolePlayer.IsConnected = true;
+        rolePlayer.IsConnected = seat.IsConnected;
         rolePlayer.IsAlive = player.PawnIsAlive;
         if (pawn is { IsValid: true })
         {
             rolePlayer.BaseHealth = Math.Max(0, pawn.Health);
             rolePlayer.RoleMaxHealth = Math.Max(1, pawn.MaxHealth);
+            if (seat.AbilityId == "glass_cannon" && player.PawnIsAlive)
+                EnforceGlassCannonHealth(player, pawn, rolePlayer);
             if (pawn.AbsOrigin is { } origin)
                 rolePlayer.Position = new Vector3(origin.X, origin.Y, origin.Z);
             if (seat.AbilityId == "tank")
@@ -825,9 +980,11 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         }
         else if (money is not null)
         {
-            rolePlayer.Money = Math.Max(0, money.Account);
-            ledger.Synchronize(rolePlayer, GetMaximumMoney());
+            ledger.ObserveBalance(rolePlayer, money.Account, GetMaximumMoney());
         }
+        if (money is not null && seat.IsConnected && _pendingCapitalistAwards.TryGetValue((seat, _callbackGeneration), out var observation)
+            && player.ActionTrackingServices?.MatchStats is { } stats)
+            _pendingCapitalistAwards[(seat, _callbackGeneration)] = observation with { LastObservedKillReward = stats.KillReward };
     }
 
     private void ApplyRolePlayer(AbilityRolePlayer rolePlayer)
@@ -840,23 +997,56 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         {
             GetOrCaptureBaselineMaxHealth(player, pawn);
             var desiredMax = Math.Max(1, rolePlayer.RoleMaxHealth);
-            if (pawn.MaxHealth != desiredMax)
-            {
-                pawn.MaxHealth = desiredMax;
-                Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iMaxHealth");
-            }
-            var desiredHealth = Math.Clamp(rolePlayer.BaseHealth, 0, desiredMax);
-            if (pawn.Health != desiredHealth)
-            {
-                pawn.Health = desiredHealth;
-                Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
-            }
+            WriteRoleHealth(pawn, desiredMax, Math.Clamp(rolePlayer.BaseHealth, 0, desiredMax));
         }
         var money = player.InGameMoneyServices;
         if (money is not null && money.Account != rolePlayer.Money)
         {
             money.Account = Math.Clamp(rolePlayer.Money, 0, GetMaximumMoney());
             Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
+        }
+    }
+
+    private void ConfirmSpawnHealth(CCSPlayerController player, AbilitySeatState seat, uint pawnHandle, int originalMax)
+    {
+        // The engine can write the spawned pawn's health again after the spawn event.
+        Server.NextFrame(() =>
+        {
+            if (!IsRunning() || player is not { IsValid: true, PawnIsAlive: true }
+                || player.PlayerPawn.Value is not { IsValid: true } pawn || pawn.EntityHandle.Raw != pawnHandle
+                || !ReferenceEquals(FindSeat(player), seat) || _roles.GetPlayer(seat.SeatId) is not { } current)
+                return;
+            if (seat.AbilityId == "glass_cannon")
+            {
+                EnforceGlassCannonHealth(player, pawn, current);
+                return;
+            }
+            if (!_roles.Tank.ReconcileSpawn(current, originalMax, pawn.Health, pawn.MaxHealth,
+                    ReadGameRules()?.FreezePeriod == true)) return;
+            WriteRoleHealth(pawn, current.RoleMaxHealth, current.BaseHealth);
+        });
+    }
+
+    private void EnforceGlassCannonHealth(CCSPlayerController player, CCSPlayerPawn pawn, AbilityRolePlayer role)
+    {
+        var baseline = GetOrCaptureBaselineMaxHealth(player, pawn);
+        var maximum = _roles.GlassCannon.GetRoleMaxHealth(role.Seat, baseline);
+        role.RoleMaxHealth = maximum;
+        role.BaseHealth = Math.Clamp(pawn.Health, 0, maximum);
+        WriteRoleHealth(pawn, maximum, role.BaseHealth);
+    }
+
+    private static void WriteRoleHealth(CCSPlayerPawn pawn, int maximum, int health)
+    {
+        if (pawn.MaxHealth != maximum)
+        {
+            pawn.MaxHealth = maximum;
+            Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iMaxHealth");
+        }
+        if (pawn.Health != health)
+        {
+            pawn.Health = health;
+            Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iHealth");
         }
     }
 
@@ -888,19 +1078,19 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         _seatsDirty = false;
         if (Controller.Runtime.State is null) return;
         var config = SeatConfigProvider?.Invoke();
-        if (config is null || config.Seats.Count == 0) return;
+        if (config is null || !LocalRoundAuthority) return;
 
-        var validation = _roleRegistry.ValidateSelectedRoles(config);
+        var validation = ValidateRoleConfig(config);
         if (!validation.Ok)
         {
-            Console.WriteLine($"[草人杯] 中途席位同步被拒绝：{validation.Message}");
+            Console.WriteLine($"[草台杯] 中途席位同步被拒绝：{validation.Message}");
             return;
         }
 
         var sync = Controller.Runtime.SynchronizeSeats(config.Seats);
         if (!sync.Ok)
         {
-            Console.WriteLine($"[草人杯] 中途席位同步失败：{sync.Code}");
+            Console.WriteLine($"[草台杯] 中途席位同步失败：{sync.Code}");
             return;
         }
         if (sync.Added.Count == 0 && sync.Removed.Count == 0 && sync.Updated.Count == 0) return;
@@ -917,9 +1107,10 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             ApplyMovement(participant!, seat);
         }
         ApplyAllRolePlayers();
-        _persistence.SaveConfirmedConfigAsync(config).GetAwaiter().GetResult();
-        Controller.ScheduleCurrent();
-        Console.WriteLine($"[草人杯] 中途席位已生效：新增 {sync.Added.Count}，移除 {sync.Removed.Count}，改职业 {sync.Updated.Count}。");
+        // Keep the original match identity. The runtime snapshot carries the current
+        // local seats, just like a substitution, without rewriting a web confirmation.
+        Controller.FlushNowAsync().GetAwaiter().GetResult();
+        Console.WriteLine($"[草台杯] 中途席位已生效：新增 {sync.Added.Count}，移除 {sync.Removed.Count}，改职业 {sync.Updated.Count}。");
     }
 
     private int GetOrCaptureBaselineMaxHealth(CCSPlayerController player, CCSPlayerPawn pawn)
@@ -960,59 +1151,59 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
             new Vector2(attacker.AbsOrigin.X, attacker.AbsOrigin.Y));
     }
 
-    private void ObserveCapitalistReward(CCSPlayerController player, EconomySource source)
+    private void QueueCapitalistKillReward(CCSPlayerController player, AbilitySeatState seat, AbilityMatchState state)
+    {
+        if (player.ActionTrackingServices?.MatchStats is not { } stats || player.InGameMoneyServices is null)
+            return;
+        var key = (Seat: seat, Generation: _callbackGeneration);
+        var total = stats.KillReward;
+        if (!_pendingCapitalistAwards.TryAdd(key, new(total, total))) return;
+
+        // A kill is paid after player_death. Batch same-frame deaths and read the engine's
+        // kill-only counter, not the wallet delta (which can include other rewards or refunds).
+        var round = state.CurrentRoundKey;
+        var steamId = seat.CurrentSteamId;
+        Server.NextFrame(() =>
+        {
+            if (!_pendingCapitalistAwards.Remove(key, out var observation)
+                || key.Generation != _callbackGeneration || !ReferenceEquals(state, Controller.Runtime.State)
+                || round != state.CurrentRoundKey || !seat.IsConnected || seat.CurrentSteamId != steamId
+                || !player.IsValid || !ReferenceEquals(FindSeat(player), seat)
+                || player.ActionTrackingServices?.MatchStats is not { } settledStats) return;
+            var earned = observation.EarnedSince(settledStats.KillReward);
+            if (earned > 0)
+                ObserveCapitalistReward(player, EconomySource.KillReward, earned);
+        });
+    }
+
+    private void ObserveCapitalistReward(CCSPlayerController player, EconomySource source, int? engineReward = null)
     {
         var seat = FindSeat(player);
-        if (seat?.AbilityId != "capitalist" || _roles.GetPlayer(seat.SeatId) is not { } rolePlayer) return;
+        if (seat is not { AbilityId: "capitalist", IsConnected: true }
+            || _roles.GetPlayer(seat.SeatId) is not { } rolePlayer) return;
         var services = player.InGameMoneyServices;
         if (services is null) return;
         var previous = rolePlayer.Money;
+        if (engineReward is null && _pendingCapitalistAwards.TryGetValue((seat, _callbackGeneration), out var pending)
+            && player.ActionTrackingServices?.MatchStats is { } stats)
+        {
+            previous = pending.BalanceBeforeOtherReward(previous, stats.KillReward);
+            _pendingCapitalistAwards[(seat, _callbackGeneration)] = pending with { LastObservedKillReward = stats.KillReward };
+        }
         rolePlayer.Money = Math.Max(0, services.Account);
         var maximumMoney = GetMaximumMoney();
-        if (_roles.Capitalist.ApplyObservedRewardBonus(rolePlayer, previous, source, maximumMoney) > 0)
+        var bonus = engineReward is { } earned
+            ? _roles.Capitalist.ApplyEngineRewardBonus(rolePlayer, earned, source, maximumMoney)
+            : _roles.Capitalist.ApplyObservedRewardBonus(rolePlayer, previous, source, maximumMoney);
+        if (bonus > 0)
         {
-            ApplyRolePlayer(rolePlayer);
+            services.Account = rolePlayer.Money;
+            Utilities.SetStateChanged(player, "CCSPlayerController", "m_pInGameMoneyServices");
             Controller.ScheduleCurrent();
         }
         else
         {
             new SeatEconomyLedger().Synchronize(rolePlayer, maximumMoney);
-        }
-    }
-
-    private static void ScalePrimaryAttackDelay(CBasePlayerWeapon weapon, double rate)
-    {
-        if (rate <= 1 || weapon is not { IsValid: true }) return;
-        try
-        {
-            var remaining = weapon.NextPrimaryAttackTick - Server.TickCount;
-            if (remaining <= 1 || remaining > 256) return;
-            weapon.NextPrimaryAttackTick = Server.TickCount + Math.Max(1, (int)Math.Round(remaining / rate));
-            Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
-        }
-        catch
-        {
-            // 引擎实体可能在换枪时失效；只跳过本次更新。
-        }
-    }
-
-    private static void ScaleCurrentRecoil(CCSPlayerController player, double multiplier)
-    {
-        try
-        {
-            var pawn = player.PlayerPawn?.Value;
-            if (pawn is not { IsValid: true }) return;
-            dynamic dynamicPawn = pawn;
-            QAngle current = dynamicPawn.AimPunchAngle;
-            dynamicPawn.AimPunchAngle = new QAngle(
-                (float)(current.X * multiplier),
-                (float)(current.Y * multiplier),
-                (float)(current.Z * multiplier));
-            Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_aimPunchAngle");
-        }
-        catch
-        {
-            // CounterStrikeSharp schema 差异时保留原始后坐力，等待真实服务器验证。
         }
     }
 
@@ -1030,16 +1221,44 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         return counts["A"] > counts["B"] ? "A" : "B";
     }
 
-    private bool IsNormalBuyTime()
+    internal static ChargePurchaseContext CreateBoundChargePurchaseContext(AbilityMatchState? state, bool isAlive,
+        bool isInBuyZone, float now, float? freezeEnd, bool frozen, bool buyClosed, float buySeconds) =>
+        new(IsValidMatch: state?.Lifecycle == AbilityRuntimeLifecycle.Running, IsSeatBound: true,
+            IsAlive: isAlive, IsBuyTime: IsCurrentRoundOngoing(state) && !buyClosed
+                && (frozen || (freezeEnd is { } start && now >= start && now - start <= Math.Max(0f, buySeconds))),
+            IsInBuyZone: isInBuyZone);
+
+    private void RegisterUtilityShotSpread()
     {
-        var freeze = ConVar<int>.Find("mp_freezetime")?.Value ?? 15;
-        var buy = ManagedCvarScope.FindVariable("mp_buytime") switch
+        if (!_roleRegistry.IsEnabled("utility_specialist")) return;
+        try
         {
-            { Type: ConVarType.Float32 } cvar => cvar.As<float>().Value,
-            { Type: ConVarType.Int32 } cvar => cvar.As<int>().Value,
-            _ => 20f
-        };
-        return Server.CurrentTime - _roundStartedAt <= Math.Max(0, freeze) + Math.Max(0, buy);
+            _utilityShotSpread = CounterStrikeUtilityShotSpread.Install(ShouldScaleUtilityShot);
+            if (_utilityShotSpread is null)
+                _plugin.Logger.LogWarning("当前引擎或 CounterStrikeSharp 版本未验收道具手强闪散布。");
+        }
+        catch (Exception exception)
+        {
+            _plugin.Logger.LogWarning(exception, "无法启用道具手强闪散布。");
+        }
+    }
+
+    private void UnregisterUtilityShotSpread()
+    {
+        try { _utilityShotSpread?.Dispose(); }
+        catch (Exception exception) { _plugin.Logger.LogWarning(exception, "无法卸载道具手强闪散布。"); }
+        finally { _utilityShotSpread = null; }
+    }
+
+    private bool ShouldScaleUtilityShot(CCSWeaponBase weapon)
+    {
+        if (!IsCurrentRoundOngoing(Controller.Runtime.State) || !CaorenCupDamageSources.IsGun(weapon.DesignerName)
+            || weapon.OwnerEntity.Value is not { IsValid: true, DesignerName: "player" } owner) return false;
+        var pawn = owner.As<CCSPlayerPawn>();
+        var player = pawn.Controller.Value?.As<CCSPlayerController>();
+        return TryParticipant(player, out var shooter) && shooter is { PawnIsAlive: true }
+            && shooter.PlayerPawn.Raw == pawn.EntityHandle.Raw && FindSeat(shooter) is { } seat
+            && _roles.UtilitySpecialist.IsFlashPenaltyActive(seat, DateTimeOffset.UtcNow);
     }
 
     private static int GetMaximumMoney() =>
@@ -1048,7 +1267,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
     private bool IsRunning() => Controller.Runtime.State?.Lifecycle == AbilityRuntimeLifecycle.Running;
 
     /// <summary>按身份键（真人 SteamID / bot:名字）查找席位。</summary>
-    private AbilitySeatState? FindSeat(CCSPlayerController player) =>
+    internal AbilitySeatState? FindSeat(CCSPlayerController player) =>
         Controller.Runtime.State?.Seats.Values.FirstOrDefault(seat => seat.CurrentSteamId == AbilityIdentity.KeyFor(player));
 
     private AbilitySeatState? FindSeat(string? seatId) => seatId is not null
@@ -1111,7 +1330,7 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
         public double Apply(DamageContext context)
         {
             var seat = adapter.FindSeat(context.AttackerSeatId);
-            return seat is null ? 1 : adapter._roles.GetOutgoingDamageMultiplier(seat, context.RoleDamageKind, context.FrontAngleDegrees);
+            return seat is null ? 1 : adapter._roles.GetOutgoingDamageMultiplier(seat, context.RoleDamageKind, context.FrontAngleDegrees, context.WeaponType);
         }
     }
 
@@ -1145,7 +1364,9 @@ public sealed class CounterStrikeAbilityRuntimeAdapter
                     seat,
                     context.IsTrueDamage,
                     context.RoleDamageKind,
-                    context.FrontAngleDegrees);
+                    context.FrontAngleDegrees,
+                    context.IsAirborne,
+                    context.IsFallDamage);
         }
     }
 

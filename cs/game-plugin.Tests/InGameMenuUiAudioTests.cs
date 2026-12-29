@@ -21,6 +21,30 @@ public sealed class InGameMenuUiAudioTests
         Assert.Equal(expected, ResetCommandPolicy.Run(server, root, () => calls++));
         Assert.Equal(expected ? 1 : 0, calls);
     }
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Failed_preference_write_is_not_committed_by_another_player(bool core)
+    {
+        var path = TestPath("preference.json");
+        var shared = new PlayerPreferenceStore(path);
+        var menu = new MenuPreferences(path);
+        void Set(string id, int value)
+        {
+            if (core) shared.Set(id, volume: value);
+            else menu.Set(id, volume: value);
+        }
+        Set("a", 42);
+        Directory.CreateDirectory(path + ".tmp");
+        var failure = Record.Exception(() => Set("a", 10));
+        Assert.True(failure is IOException or UnauthorizedAccessException);
+        Directory.Delete(path + ".tmp");
+        Set("b", 23);
+        var restart = new PlayerPreferenceStore(path);
+        Assert.Equal(42, restart.Get("a").Volume);
+        Assert.Equal(23, restart.Get("b").Volume);
+    }
+
     [Fact]
     public void One_percent_values_survive_legacy_and_core_reload()
     {

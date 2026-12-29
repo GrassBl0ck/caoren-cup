@@ -10,6 +10,18 @@ public sealed class AbilityRuntimeBridgeProtocolTests
 {
     private const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+    [Fact]
+    public void Formal_ability_start_requires_matching_local_and_web_confirmation()
+    {
+        var local = new AbilityRuntimeProtocol.AbilityRuntimeEnvelope("start", "match-1", 3, Digest, 1);
+        Assert.True(AbilityRuntimeProtocol.HasConfirmedFormalRoster(false, false, null, "match-1", 3));
+        Assert.True(AbilityRuntimeProtocol.HasConfirmedFormalRoster(true, true, local, "match-1", 3));
+        Assert.False(AbilityRuntimeProtocol.HasConfirmedFormalRoster(true, false, local, "match-1", 3));
+        Assert.False(AbilityRuntimeProtocol.HasConfirmedFormalRoster(true, true, null, "match-1", 3));
+        Assert.False(AbilityRuntimeProtocol.HasConfirmedFormalRoster(true, true, local, "match-2", 3));
+        Assert.False(AbilityRuntimeProtocol.HasConfirmedFormalRoster(true, true, local, "match-1", 2));
+    }
+
     [Theory]
     [InlineData("start", "css_ability_runtime_start")]
     [InlineData("round_start", "css_ability_runtime_round_start")]

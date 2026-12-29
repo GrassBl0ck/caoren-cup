@@ -1,9 +1,32 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace Caoren;
+
+public static class AbilityCatalogContract
+{
+    private static readonly CatalogData Data = ReadCatalog();
+
+    public static string Version => Data.CatalogVersion;
+    public static IReadOnlyList<AbilityCatalogRole> Roles { get; } = Array.AsReadOnly(Data.Roles);
+
+    private static CatalogData ReadCatalog()
+    {
+        using var stream = typeof(AbilityCatalogContract).Assembly.GetManifestResourceStream("CaorenCup.AbilityCatalogContract.json")
+            ?? throw new InvalidOperationException("缺少异能职业目录协议。");
+        var catalog = JsonSerializer.Deserialize<CatalogData>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        return catalog is { CatalogVersion.Length: > 0, Roles.Length: > 0 }
+            ? catalog : throw new InvalidOperationException("异能职业目录为空。");
+    }
+
+    private sealed record CatalogData(string CatalogVersion, AbilityCatalogRole[] Roles);
+}
+
+public sealed record AbilityCatalogRole(string Id, string Name, string PassiveDescription, string ActiveDescription,
+    string ChargeModel, bool GlobalUnique = false);
 
 public sealed record AbilitySyncSeat
 {
@@ -180,9 +203,9 @@ public static class AbilitySyncValidator
     private static AbilitySyncValidationResult Fail(string code, string message) => new(false, code, message);
 }
 
-public sealed class AbilitySyncApplier(AbilitySyncValidationContext context)
+public sealed class AbilitySyncApplier(AbilitySyncValidationContext context, AbilitySyncConfig? current = null)
 {
-    public AbilitySyncConfig? Current { get; private set; }
+    public AbilitySyncConfig? Current { get; private set; } = current is null ? null : Copy(current);
 
     public AbilitySyncApplyResult Apply(AbilitySyncConfig config)
     {
@@ -200,20 +223,47 @@ public sealed class AbilitySyncApplier(AbilitySyncValidationContext context)
             {
                 return new(true, false, true);
             }
+            if (string.Equals(Current.MatchId, config.MatchId, StringComparison.Ordinal))
+            {
+                if (config.Revision < Current.Revision)
+                    return new(false, false, false, "STALE_REVISION", "同步修订号已过期。");
+                if (config.Revision == Current.Revision)
+                    return new(false, false, false, "REVISION_CONTENT_MISMATCH", "同一修订号的职业配置内容不一致。");
+            }
         }
 
-        Current = config with
-        {
-            BannedAbilityIds = [.. config.BannedAbilityIds],
-            Seats = [.. config.Seats.Select(seat => seat with { })],
-        };
+        Current = Copy(config);
         return new(true, true, false);
     }
+
+    private static AbilitySyncConfig Copy(AbilitySyncConfig config) => config with
+    {
+        BannedAbilityIds = [.. config.BannedAbilityIds],
+        Seats = [.. config.Seats.Select(seat => seat with { })],
+    };
 }
 
 public static class AbilitySyncInternalProtocol
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private const string AckCommand = "css_ability_sync_ack";
+    private const int ConsoleCommandMaxLength = 511;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        // This JSON is Base64URL-encoded for the engine console, never embedded in HTML.
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static string FormatFinalAck(AbilitySyncFinalAckEnvelope ack)
+    {
+        var command = AckCommand + " " + Encode(ack);
+        if (command.Length <= ConsoleCommandMaxLength) return command;
+        // Keep the acknowledgement and its machine-readable failure code even when
+        // the diagnostic text would otherwise make CS2 discard the whole command.
+        command = AckCommand + " " + Encode(ack with { ErrorMessage = null });
+        return command.Length <= ConsoleCommandMaxLength ? command
+            : throw new InvalidOperationException("异能同步回执身份过长。");
+    }
 
     public static T Decode<T>(string encoded)
     {
@@ -247,6 +297,10 @@ public sealed record AbilitySyncBeginEnvelope(
     [property: JsonPropertyName("bannedAbilityIds")] List<string> BannedAbilityIds,
     [property: JsonPropertyName("expectedSeatCount")] int ExpectedSeatCount,
     [property: JsonPropertyName("contentDigest")] string ContentDigest);
+
+public sealed record AbilitySyncBansEnvelope(
+    [property: JsonPropertyName("syncId")] string SyncId,
+    [property: JsonPropertyName("bannedAbilityIds")] List<string> BannedAbilityIds);
 
 public sealed record AbilitySyncSeatEnvelope(
     [property: JsonPropertyName("syncId")] string SyncId,

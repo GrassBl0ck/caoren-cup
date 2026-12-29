@@ -28,7 +28,7 @@ public static class CaorenCupModuleRegistry
         {
             if (Modules.TryGetValue(module.Key, out var existing) &&
                 !ReferenceEquals(existing.Owner, module.Owner))
-                throw new InvalidOperationException($"CaorenCup module key already registered: {module.Key}");
+                throw new InvalidOperationException($"Caotai Cup module key already registered: {module.Key}");
             Modules[module.Key] = module;
         }
     }

@@ -125,21 +125,18 @@ public class BladeAuraFeature : ICaorenFeature
         string weaponName = @event.Weapon;
         if (!weaponName.Contains("knife") && !weaponName.Contains("bayonet")) return HookResult.Continue;
 
-        bool isMatch = _config.Aura.Target == "all" ||
-                      (_config.Aura.Target == "t" && attacker.TeamNum == (byte)CsTeam.Terrorist) ||
-                      (_config.Aura.Target == "ct" && attacker.TeamNum == (byte)CsTeam.CounterTerrorist);
-        if (!isMatch) return HookResult.Continue;
+        if (!KbFeature.MatchesAttacker(_config.Aura.Target, attacker)) return HookResult.Continue;
 
         var aPawn = attacker.PlayerPawn.Value;
-        if (aPawn == null) return HookResult.Continue;
+        if (aPawn?.AbsOrigin is not { } origin || aPawn.EyeAngles is not { } angles) return HookResult.Continue;
 
         bool isHeavy = (attacker.Buttons & PlayerButtons.Attack2) != 0;
 
-        float eyeZ = aPawn.AbsOrigin!.Z + ((aPawn.Flags & (uint)PlayerFlags.FL_DUCKING) != 0 ? 46f : 64f);
-        Vector eyePos = new Vector(aPawn.AbsOrigin.X, aPawn.AbsOrigin.Y, eyeZ);
+        float eyeZ = origin.Z + ((aPawn.Flags & (uint)PlayerFlags.FL_DUCKING) != 0 ? 46f : 64f);
+        Vector eyePos = new Vector(origin.X, origin.Y, eyeZ);
 
-        float yaw = aPawn.EyeAngles!.Y * (float)(Math.PI / 180.0);
-        float pitch = aPawn.EyeAngles.X * (float)(Math.PI / 180.0);
+        float yaw = angles.Y * (float)(Math.PI / 180.0);
+        float pitch = angles.X * (float)(Math.PI / 180.0);
 
         Vector aForward = new Vector(
             (float)(Math.Cos(yaw) * Math.Cos(pitch)),
@@ -154,9 +151,9 @@ public class BladeAuraFeature : ICaorenFeature
             if (enemy == null || !enemy.IsValid || !enemy.PawnIsAlive || enemy.TeamNum == attacker.TeamNum) continue;
 
             var ePawn = enemy.PlayerPawn.Value;
-            if (ePawn == null) continue;
+            if (ePawn?.AbsOrigin is not { } position || ePawn.Health <= 0 || ePawn.EyeAngles is not { } facing) continue;
 
-            Vector enemyBody = new Vector(ePawn.AbsOrigin!.X, ePawn.AbsOrigin.Y, ePawn.AbsOrigin.Z + 32f);
+            Vector enemyBody = new Vector(position.X, position.Y, position.Z + 32f);
 
             Vector dirToEnemy = new Vector(enemyBody.X - eyePos.X, enemyBody.Y - eyePos.Y, enemyBody.Z - eyePos.Z);
             float distToEnemy = (float)Math.Sqrt(dirToEnemy.X * dirToEnemy.X + dirToEnemy.Y * dirToEnemy.Y + dirToEnemy.Z * dirToEnemy.Z);
@@ -167,7 +164,7 @@ public class BladeAuraFeature : ICaorenFeature
             float dotCone = (aForward.X * dirToEnemy.X) + (aForward.Y * dirToEnemy.Y) + (aForward.Z * dirToEnemy.Z);
             if (dotCone < 0.95f) continue;
 
-            float eYaw = ePawn.EyeAngles!.Y * (float)(Math.PI / 180.0);
+            float eYaw = facing.Y * (float)(Math.PI / 180.0);
             Vector eForward = new Vector((float)Math.Cos(eYaw), (float)Math.Sin(eYaw), 0);
             Vector aForward2D = new Vector((float)Math.Cos(yaw), (float)Math.Sin(yaw), 0);
 
@@ -189,18 +186,15 @@ public class BladeAuraFeature : ICaorenFeature
             // 如果伤害经过长距离衰减后，低于设定的最低阈值（如15），则判定为“剑气溃散”，不再造成任何效果！
             if (finalDamage < _config.Aura.MinDamage) continue;
 
-            // 施加伤害
-            ApplyAuraDamage(ePawn, finalDamage);
-
-            // 爽快反馈给开枪者
-            attacker.PrintToCenterHtml($"<font color='cyan'>☄ 击中敌方! 剑气伤害: {finalDamage}</font>");
-
-            // 【核心修改点：消除莫名其妙感的信息反馈】
-            // 给受击者发送警告提示，让他们知道自己是被什么东西打中的
-            enemy.PrintToCenterHtml($"<font color='red'>⚠ 警告：遭到穿墙剑气波及 (-{finalDamage} HP) ⚠</font>");
+            int lost = ApplyAuraDamage(ePawn, finalDamage);
+            if (lost > 0)
+            {
+                attacker.PrintToCenterHtml($"<font color='cyan'>☄ 击中敌方! 剑气伤害: {lost}</font>");
+                enemy.PrintToCenterHtml($"<font color='red'>⚠ 警告：遭到穿墙剑气波及 (-{lost} HP) ⚠</font>");
+            }
 
             // 联动击退模块
-            if (_config.Aura.AllowKb && _config.Kb.Enabled)
+            if (_config.Aura.AllowKb && _config.Kb.Enabled && KbFeature.MatchesAttacker(_config.Kb.Target, attacker))
             {
                 ApplyLinkedKnockback(ePawn, aPawn, finalDamage);
             }
@@ -209,25 +203,22 @@ public class BladeAuraFeature : ICaorenFeature
         return HookResult.Continue;
     }
 
-    private void ApplyAuraDamage(CCSPlayerPawn victimPawn, int damage)
+    private int ApplyAuraDamage(CCSPlayerPawn victimPawn, int damage)
     {
-        if (victimPawn.Health <= 0) return;
-
-        int newHp = victimPawn.Health - damage;
+        int before = victimPawn.Health;
         int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
-        if (newHp < minHp)
-        {
-            newHp = minHp;
-        }
-        CaorenCupUtils.ApplyModuleHealth(_plugin, victimPawn, newHp);
+        if (before <= minHp) return 0;
+        if (!CaorenCupUtils.ApplyModuleHealth(_plugin, victimPawn, Math.Max(minHp, before - damage))) return 0;
         CaorenCup.Contracts.CaorenCupAudioAccess.Play("gameplay.blade.damage", source: victimPawn);
+        return before - victimPawn.Health;
     }
 
     private void ApplyLinkedKnockback(CCSPlayerPawn victimPawn, CCSPlayerPawn attackerPawn, int damage)
     {
         var scale = damage / 50f * _config.Kb.Multiplier;
-        CaorenCup.Contracts.CaorenCupPlayerMovement.Knockback(victimPawn, attackerPawn,
-            _config.Kb.Horizontal * scale, _config.Kb.Vertical);
+        float horizontal = _config.Kb.Horizontal * scale;
+        if (!float.IsFinite(horizontal) || !float.IsFinite(_config.Kb.Vertical)) return;
+        CaorenCup.Contracts.CaorenCupPlayerMovement.Knockback(victimPawn, attackerPawn, horizontal, _config.Kb.Vertical);
     }
 
     public string GetHelpEntry() => "/aura - 无极剑气(挥刀远程伤害)管理";

@@ -179,7 +179,7 @@ export const normalizeGameModeOverrides = (modeId: GameModeId, raw: unknown): Re
     const definition = allowed.get(name);
     if (!definition || typeof value !== 'string') continue;
     if (!validateModeCvar(definition, value)) continue;
-    result[name] = value;
+    result[name] = definition.type === 'boolean' ? value.toLowerCase() : value;
   }
   return result;
 };
@@ -195,6 +195,8 @@ export const validateModeCvar = (definition: GameModeCvarDefinition, value: stri
   }
   if (definition.type === 'boolean') return ['0', '1', 'true', 'false'].includes(value.toLowerCase());
   // Match the game command's Int32 representation without advertising a gameplay ceiling.
+  if (definition.type === 'integer' && !/^[+-]?\d+$/.test(value)) return false;
+  if (definition.type === 'decimal' && !/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return false;
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return false;
   if (definition.type === 'integer' && !Number.isInteger(numeric)) return false;

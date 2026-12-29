@@ -1,10 +1,11 @@
 import { createHash } from 'crypto';
+import contract from './ability-catalog-contract.json';
 
 import { AbilityAssignment, AbilityId, AbilitySyncState, RosterTeam } from './types';
 
 export const ABILITY_SYNC_PROTOCOL_VERSION = 1;
 export const ABILITY_SYNC_COMMAND_TYPE = 'ABILITY_SYNC';
-export const ABILITY_SYNC_CATALOG_VERSION = 'ability-catalog-v1';
+export const ABILITY_SYNC_CATALOG_VERSION = contract.catalogVersion;
 export const ABILITY_SYNC_GLOBAL_UNIQUE_IDS = new Set<AbilityId>(['istaru']);
 
 export type AbilitySyncSide = 'CT' | 'T';
@@ -91,6 +92,8 @@ export interface AbilitySyncFinalAck {
 const error = (code: string, message: string): AbilitySyncValidationError => ({ code, message });
 
 const oppositeSide = (side: AbilitySyncSide): AbilitySyncSide => side === 'CT' ? 'T' : 'CT';
+const compareSeatIds = (left: { playerId: string }, right: { playerId: string }): number =>
+    left.playerId === right.playerId ? 0 : left.playerId < right.playerId ? -1 : 1;
 
 export const buildAbilitySyncConfig = (input: AbilitySyncConfigBuildInput): AbilitySyncConfig => {
     const playerById = new Map(input.players.map((player) => [player.playerId, player]));
@@ -115,7 +118,7 @@ export const buildAbilitySyncConfig = (input: AbilitySyncConfigBuildInput): Abil
         catalogVersion: input.catalogVersion,
         abilityModeEnabled: input.abilityModeEnabled,
         bannedAbilityIds: [...new Set(input.bannedAbilityIds)].sort(),
-        seats: assignments.sort((left, right) => left.playerId.localeCompare(right.playerId)),
+        seats: assignments.sort(compareSeatIds),
         contentDigest: '',
     };
     config.contentDigest = computeAbilityContentDigest(config);
@@ -137,7 +140,7 @@ const canonicalContent = (config: AbilitySyncConfig): string => JSON.stringify({
             initialSide: seat.initialSide,
             abilityId: seat.abilityId,
         }))
-        .sort((left, right) => left.playerId.localeCompare(right.playerId)),
+        .sort(compareSeatIds),
 });
 
 export const computeAbilityContentDigest = (config: AbilitySyncConfig): string => (
@@ -180,6 +183,7 @@ export const markAbilitySyncPluginValidating = (
 ): AbilitySyncState | undefined => {
     if (!state
         || state.status === 'confirmed'
+        || state.status === 'failed'
         || state.status === 'disabled'
         || state.syncId !== input.syncId
         || state.matchId !== input.matchId
@@ -203,7 +207,9 @@ export const applyAbilitySyncFinalAck = (
         || state.contentDigest !== ack.contentDigest) {
         return { accepted: false, state };
     }
-    if (ack.status === 'success' && ack.appliedSeatCount === state.seatCount) {
+    const confirmed = ack.status === 'success' && ack.appliedSeatCount === state.seatCount;
+    if (state.status === 'confirmed') return { accepted: confirmed, state };
+    if (confirmed) {
         return {
             accepted: true,
             state: {

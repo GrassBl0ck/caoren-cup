@@ -19,6 +19,7 @@ internal static class ChatMessageFormatter
         CaorenCupChat.Reply(player, Content(message, prefix));
 
     private static string Clean(string value) =>
-        value.Replace("[草人杯皮肤]", "[皮肤]", StringComparison.Ordinal)
+        value.Replace("[草台杯皮肤]", "[皮肤]", StringComparison.Ordinal)
+            .Replace("[草人杯皮肤]", "[皮肤]", StringComparison.Ordinal)
             .Replace("[草人杯]", string.Empty, StringComparison.Ordinal);
 }

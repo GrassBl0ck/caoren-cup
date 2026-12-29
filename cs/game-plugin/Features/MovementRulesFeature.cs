@@ -12,6 +12,7 @@ public class MovementRulesFeature : ICaorenFeature
     private const string Owner = "Move";
     private CaorenCupPlugin _plugin = null!;
     private bool _enabled;
+    private bool Active => _enabled && _plugin.ManagedCvars.HasOwner(Owner);
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -26,20 +27,17 @@ public class MovementRulesFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
+        if (!enabled) _plugin.ManagedCvars.ResetOwner(Owner);
         _enabled = enabled;
-        if (!enabled)
-        {
-            _plugin.ManagedCvars.ResetOwner(Owner);
-        }
     }
 
     public string GetHelpEntry() =>
         $" {ChatColors.Green}/move gravity|jump|fall|friction|speed|bhop|reset{ChatColors.Default} : 全局移动/物理 CVar";
 
     public string GetStatusInfo() =>
-        $"Move: {(_enabled ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
+        $"Move: {(Active ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
 
-    public string? GetPublicConfigInfo() => _enabled ? "[移动规则] 已修改全局移动或物理规则。" : null;
+    public string? GetPublicConfigInfo() => Active ? "[移动规则] 已修改全局移动或物理规则。" : null;
 
     public string GetFeatureDescription() =>
         "/move 是全局移动规则模块，底层修改服务器 CVar，不按阵营分边。\n" +
@@ -70,8 +68,8 @@ public class MovementRulesFeature : ICaorenFeature
                 return;
             }
 
-            SetEnabled(false);
-            Announce("Move 已恢复默认。");
+            if (RuleReset.Try(player, "/move", () => SetEnabled(false)))
+                Announce("已请求恢复 /move 修改前的规则。");
             return;
         }
 

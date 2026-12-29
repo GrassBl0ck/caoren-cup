@@ -112,9 +112,22 @@ Check $true 'clean existing-login fixture accepted'
 
 $coreRoot = Resolve-ReleasePath $repo 'cs/game-plugin/PluginSplit/CaorenCupCore'
 [xml]$coreProject = Get-Content -LiteralPath (Join-Path $coreRoot 'CaorenCupCore.csproj') -Raw -Encoding UTF8
-Check ($coreProject.Project.PropertyGroup.PackageLicenseExpression -ceq 'GPL-3.0-only') 'core project specifies GPL v3 only'
+Check ($coreProject.Project.PropertyGroup.PackageLicenseExpression -ceq 'AGPL-3.0-only') 'core project specifies AGPL v3 only'
 $coreNotice = Get-Content -LiteralPath (Join-Path $coreRoot 'README.md') -Raw -Encoding UTF8
-Check ($coreNotice.Contains('SPDX-License-Identifier: GPL-3.0-only')) 'core notice specifies GPL v3 only'
+Check ($coreNotice.Contains('SPDX-License-Identifier: AGPL-3.0-only')) 'core notice specifies AGPL v3 only'
+$defaultLicense = (Get-Content -LiteralPath (Join-Path $repo 'LICENSE') -Raw).Replace("`r", '')
+$serverLicense = (Get-Content -LiteralPath (Join-Path $repo 'LICENSES/AGPL-3.0-only.txt') -Raw).Replace("`r", '')
+Check ($serverLicense.Contains('GNU AFFERO GENERAL PUBLIC LICENSE') -and $serverLicense.Contains('13. Remote Network Interaction')) 'server license includes AGPL section 13'
+Check ($serverLicense -ceq (Get-Content -LiteralPath (Join-Path $coreRoot 'LICENSE') -Raw).Replace("`r", '')) 'core license matches AGPL v3'
+foreach ($app in 'desktop-client', 'web-command-center') {
+    $metadata = Get-Content -LiteralPath (Join-Path $repo "$app/package.json") -Raw | ConvertFrom-Json -AsHashtable
+    $lock = Get-Content -LiteralPath (Join-Path $repo "$app/package-lock.json") -Raw | ConvertFrom-Json -AsHashtable
+    $expectedLicense = if ($app -eq 'web-command-center') { 'AGPL-3.0-only' } else { 'GPL-3.0-only' }
+    Check ($metadata.license -ceq $expectedLicense -and $lock.packages[''].license -ceq $metadata.license) "$app license and lock metadata"
+}
+$desktop = Get-Content -LiteralPath (Join-Path $repo 'desktop-client/package.json') -Raw | ConvertFrom-Json
+Check ($desktop.build.files -contains 'src/gpl-license.txt' -and $desktop.build.files -contains 'src/legacy-notice.txt') 'desktop bundles license and historic notice'
+Check ((Get-Content -LiteralPath (Join-Path $repo 'desktop-client/src/gpl-license.txt') -Raw).Replace("`r", '') -ceq $defaultLicense) 'desktop carries complete GPL'
 $coreDir = 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCupCore'
 $coreStage = Resolve-ReleasePath $fixture "stage/$coreDir"
 $corePublish = Resolve-ReleasePath $fixture 'core-publish'
@@ -167,6 +180,12 @@ Check (Test-Path -LiteralPath (Join-Path $copy 'data/en/skins.json')) 'item data
 $null = Put 'boundary/web-command-center/package.json' '{}'
 $null = Put 'boundary/web-command-center/.env' 'must-not-ship'
 $null = Put 'boundary/web-command-center/public/index.html' '<html>fixture</html>'
+$null = Put 'boundary/web-command-center/src/fixtures/authoritative-round-telemetry.json' '{"fixture":true}'
+$null = Put 'boundary/web-command-center/src/ability-catalog-contract.json' '{}'
+$null = Put 'boundary/web-command-center/src/identity/test-account-helper.ts' 'test account helper'
+$null = Put 'boundary/web-command-center/src/identity/private-store-files.ts' 'runtime storage helper'
+$null = Put 'boundary/web-command-center/docs/ability-bp-manual-test.md' 'historical test record'
+$null = Put 'boundary/web-command-center/docs/ability-v223-integration.md' 'integration guide'
 $null = Put 'boundary/web-command-center/public/index.html.bak-old' 'must-not-ship'
 $null = Put 'boundary/web-command-center/node_modules/private.txt' 'must-not-ship'
 $null = Put 'boundary/cs/web-bridge/CaorenCupPlugin/secret.dll' 'separate server package'
@@ -177,7 +196,7 @@ $null = Put 'boundary/web-command-center/public/stats-copy.json' '{"sample":true
 $null = Put 'boundary/web-command-center/public/identity-store.previous.json' '{"sample":true}'
 git -C $boundary init --quiet
 if ($LASTEXITCODE -ne 0) { throw 'Git fixture setup failed' }
-git -c core.autocrlf=false -C $boundary add -- web-command-center/package.json web-command-center/public/index.html web-command-center/src cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints
+git -c core.autocrlf=false -C $boundary add -- web-command-center/package.json web-command-center/public/index.html web-command-center/src web-command-center/docs cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints
 if ($LASTEXITCODE -ne 0) { throw 'Git fixture add failed' }
 git -c user.name=Fixture -c user.email=fixture@example.test -c commit.gpgSign=false -C $boundary commit --quiet -m 'release fixture'
 if ($LASTEXITCODE -ne 0) { throw 'Git fixture commit failed' }
@@ -193,6 +212,12 @@ Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'public/identity-store.
 Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'CaorenCupPlugin'))) 'bridge not duplicated in web ZIP'
 Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'node_modules'))) 'web node_modules excluded'
 Check (Test-Path -LiteralPath (Join-Path $webStage 'weaponpaints-data/LICENSE')) 'web data retains component license'
+Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'src/fixtures/authoritative-round-telemetry.json')) -and
+    (Test-Path -LiteralPath (Join-Path $webStage 'src/ability-catalog-contract.json'))) 'web excludes test telemetry but keeps the ability contract'
+Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'src/identity/test-account-helper.ts')) -and
+    (Test-Path -LiteralPath (Join-Path $webStage 'src/identity/private-store-files.ts'))) 'web excludes the test account helper but keeps runtime storage'
+Check (-not (Test-Path -LiteralPath (Join-Path $webStage 'docs/ability-bp-manual-test.md')) -and
+    (Test-Path -LiteralPath (Join-Path $webStage 'docs/ability-v223-integration.md'))) 'web excludes historical test notes but keeps the integration guide'
 
 $null = Put 'stage/安装说明.txt' 'Unicode ZIP paths preserved'
 $stage = Resolve-ReleasePath $fixture 'stage'

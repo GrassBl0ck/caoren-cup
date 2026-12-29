@@ -1,4 +1,6 @@
 using Vector = CounterStrikeSharp.API.Modules.Utils.Vector;
+using System.Numerics;
+using System.Security.Cryptography;
 using CaorenCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -93,7 +95,12 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
             }
             catch (Exception ex) { DisableDynamic(ex); }
         }
-        if (landingTarget is not null) RelocateOrKeepNative(pawn, landingTarget);
+        if (!_open || Pawn(entry) is null) return;
+        if (landingTarget is not null)
+        {
+            RelocateOrKeepNative(pawn, landingTarget);
+            if (!_open || Pawn(entry) is null) return;
+        }
         var origin = pawn.AbsOrigin;
         if (origin is null) return;
         float bonus = 0;
@@ -236,7 +243,10 @@ internal sealed class InfectionTerritoryEngine(string moduleDirectory, Infection
 // compared on every use. Live navigation handles belong to the current round.
 internal sealed class InfectionMapPreparation
 {
-    private sealed record Profile(byte[] Source, InfectionTerritoryMap Map, InfectionHomeRules Home, int AreaCount);
+    internal sealed record Profile(byte[] Source, InfectionTerritoryMap Map, InfectionHomeRules Home, int AreaCount)
+    {
+        internal IReadOnlyDictionary<uint, Vector3[]>? Polygons { get; set; }
+    }
     private Profile? _profile;
 
     internal void Clear() => _profile = null;
@@ -258,21 +268,27 @@ internal sealed class InfectionMapPreparation
         return new(source, map, home, areaCount);
     }
 
-    internal (InfectionTerritoryMap Map, InfectionHomeRules Home, int AreaCount) ReadProfile(byte[] source)
+    internal Profile ReadProfile(byte[] source)
     {
         if (_profile == null || !source.AsSpan().SequenceEqual(_profile.Source))
             _profile = Parse(source);
-        return (_profile.Map, _profile.Home, _profile.AreaCount);
+        return _profile;
     }
 
     internal (InfectionTerritoryMap Map, InfectionLiveNavigation Navigation) Bind(string moduleDirectory, string mapName)
     {
         var file = InfectionStockMaps.ReadTerritoryPath(moduleDirectory, mapName);
-        var (map, home, areaCount) = ReadProfile(File.ReadAllBytes(file));
-        var navHash = InfectionNavigationFile.ReadHash(Server.GameDirectory, mapName);
+        var profile = ReadProfile(File.ReadAllBytes(file));
+        var (_, map, home, areaCount) = profile;
+        var bytes = InfectionNavigationFile.Read(Server.GameDirectory, mapName)
+            ?? throw new InvalidDataException($"{mapName} 的导航文件缺失或存在冲突。");
+        var navHash = Convert.ToHexString(SHA256.HashData(bytes));
         var fileAreas = InfectionNavigationCompatibility.Bind(map, mapName, navHash, areaCount,
             InfectionSpawnTrace.ReadCurrentMap, areas => InfectionLiveNavigation.Matches(map, areas))
             ?? throw new InvalidDataException($"{mapName} 的导航文件指纹或引擎拓扑与领地配置不符。");
-        return (map, new InfectionLiveNavigation(map, home, fileAreas));
+        // Parse only the very bytes verified above. A different profile or a
+        // changed hash must never reuse geometry from a previous map.
+        var polygons = profile.Polygons ??= InfectionNavigationPolygons.Read(bytes, areaCount);
+        return (map, new InfectionLiveNavigation(map, home, fileAreas, polygons));
     }
 }

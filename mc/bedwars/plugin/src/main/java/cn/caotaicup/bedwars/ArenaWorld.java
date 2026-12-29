@@ -93,6 +93,17 @@ final class ArenaWorld {
             throw new IOException("临时世界仍在使用，已停止开局");
         }
         world = null;
+        return deleteOwnedCopy();
+    }
+
+    CompletableFuture<Void> discardFailedLoad() throws IOException {
+        if (world != null) return retire();
+        if (Bukkit.getWorld(name) != null) throw new IOException("临时世界尚未卸载");
+        if (!Files.isRegularFile(folder.resolve(".ctcbw-owner"))) return CompletableFuture.completedFuture(null);
+        return deleteOwnedCopy();
+    }
+
+    private CompletableFuture<Void> deleteOwnedCopy() {
         return CompletableFuture.runAsync(() -> {
             try {
                 if (!folder.toRealPath().equals(folder) || !folder.getFileName().toString().equals(name)

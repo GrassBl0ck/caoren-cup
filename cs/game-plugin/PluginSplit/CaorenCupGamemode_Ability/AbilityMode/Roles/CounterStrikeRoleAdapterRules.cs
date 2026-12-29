@@ -1,9 +1,35 @@
+using CaorenCup.Contracts;
 using System.Numerics;
 
 namespace Caoren.AbilityMode;
 
 public static class CounterStrikeRoleAdapterRules
 {
+    internal static bool MatchesFirearm(string fired, string entityName, ushort itemDefinition)
+    {
+        // Several weapons share a base entity, but weapon_fire reports the actual item.
+        var active = itemDefinition switch
+        {
+            23 => "weapon_mp5sd",
+            60 => "weapon_m4a1_silencer",
+            61 => "weapon_usp_silencer",
+            63 => "weapon_cz75a",
+            64 => "weapon_revolver",
+            _ => entityName
+        };
+        var name = fired.StartsWith("weapon_", StringComparison.Ordinal) ? fired : "weapon_" + fired;
+        if (name is "weapon_usp_silencer_off" or "weapon_m4a1_silencer_off")
+            name = name[..^4];
+        return name == active && CaorenCupDamageSources.IsGun(name);
+    }
+
+    internal static int ScaleFireDelay(int shotTick, int nextAttackTick, double rate)
+    {
+        var delay = nextAttackTick - shotTick;
+        if (rate <= 1 || delay is <= 1 or > 256) return nextAttackTick;
+        return shotTick + Math.Max(1, (int)Math.Round(delay / rate));
+    }
+
     public static RoleDamageKind ClassifyDamage(string designerName)
     {
         var name = designerName.ToLowerInvariant();

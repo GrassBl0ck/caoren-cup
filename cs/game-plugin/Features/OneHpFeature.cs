@@ -20,7 +20,8 @@ public partial class OneHpFeature : ICaorenFeature
     private readonly HashSet<uint> _triggeredPlayers = new HashSet<uint>();
 
     // 追踪锁血无敌名单
-    private readonly Dictionary<uint, int> _lockedHpPlayers = new Dictionary<uint, int>();
+    private sealed record HpLock(uint Life, int Health, int Epoch);
+    private readonly Dictionary<uint, HpLock> _lockedHpPlayers = new();
 
     // 追踪回合状态，防止回合结束后还强制复活人
     private bool _isRoundActive = false;
@@ -29,6 +30,13 @@ public partial class OneHpFeature : ICaorenFeature
     {
         _plugin = plugin;
 
+        _plugin.RegisterListener<Listeners.OnMapEnd>(OnUnload);
+        _plugin.RegisterEventHandler<EventPlayerSpawn>((evt, _) =>
+        {
+            if (evt.Userid is { IsValid: true } player)
+                _lockedHpPlayers.Remove(player.EntityHandle.Raw);
+            return HookResult.Continue;
+        });
         _plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
         _plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
         _plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath, HookMode.Pre);
@@ -39,17 +47,26 @@ public partial class OneHpFeature : ICaorenFeature
 
     public void OnConfigParsed(CaorenCupConfig config)
     {
+        CancelPending();
         _config = config;
     }
 
     public void OnUnload()
     {
+        _isRoundActive = false;
         _triggeredPlayers.Clear();
+        CancelPending();
+    }
+
+    private void CancelPending()
+    {
+        _lifeEpoch++;
         _lockedHpPlayers.Clear();
     }
 
     public void SetEnabled(bool enabled)
     {
+        if (!enabled) CancelPending();
         _config.OneHp.Enabled = enabled;
         _plugin.SaveConfig();
     }
@@ -58,15 +75,14 @@ public partial class OneHpFeature : ICaorenFeature
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
         _triggeredPlayers.Clear();
-        _lockedHpPlayers.Clear();
+        CancelPending();
         _isRoundActive = true;
         return HookResult.Continue;
     }
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
-        _isRoundActive = false;
-        _lifeEpoch++;
+        OnUnload();
         return HookResult.Continue;
     }
 
@@ -131,15 +147,32 @@ public partial class OneHpFeature : ICaorenFeature
         if ((argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), arg1, out arg1)) ||
             (argCount >= 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), arg2, out arg2)) ||
             (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), arg3, out arg3)) ||
-            (argCount >= 7 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)) ||
-            (mode == 1 && argCount >= 4 && info.GetArg(3) != "-" && arg1 is not (0f or 1f or 2f)))
+            (argCount >= 7 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)))
         {
             PrintUsage(player);
             return;
         }
 
+        // Omitted parameters retain the previous values, which may belong to the other mode.
+        if (mode == 1 && arg1 is not (0f or 1f or 2f))
+        {
+            CaorenCup.Contracts.CaorenCupChat.Reply(player, "请指定复活位置：0 原地、1 己方出生点、2 敌方出生点。");
+            return;
+        }
+        if (arg1 < 0 || arg2 < 0 || (mode == 1 && (arg3 < 1 || arg4 < 0)))
+        {
+            CaorenCup.Contracts.CaorenCupChat.Reply(player, mode == 1
+                ? "复活血量至少为 1，等待时间和无敌时间不能为负数。"
+                : "爆炸伤害和半径不能为负数。");
+            return;
+        }
+
         _plugin.TakeOverTemporary("revive");
         _plugin.TakeOverTemporary("death");
+        var previous = _config.OneHp;
+        if (!previous.Enabled || previous.Target != targetArg || previous.Mode != mode ||
+            previous.Arg1 != arg1 || previous.Arg2 != arg2 || previous.Arg3 != arg3 || previous.Arg4 != arg4)
+            CancelPending();
         _config.OneHp.Enabled = true;
         _config.OneHp.Target = targetArg;
         _config.OneHp.Mode = mode;
@@ -164,19 +197,20 @@ public partial class OneHpFeature : ICaorenFeature
         var victim = @event.Userid;
         if (victim == null || !victim.IsValid) return HookResult.Continue;
 
-        if (_lockedHpPlayers.TryGetValue(victim.Index, out int targetHp))
+        if (_lockedHpPlayers.TryGetValue(victim.EntityHandle.Raw, out var protection) &&
+            protection.Epoch == _lifeEpoch && protection.Life == victim.PlayerPawn.Raw)
         {
             var pawn = victim.PlayerPawn?.Value;
             if (pawn != null && victim.PawnIsAlive)
             {
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, targetHp);
+                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, protection.Health);
             }
         }
         return HookResult.Continue;
     }
 
     // --- 核心事件逻辑 ---
-    internal void ResetChaosLife(CCSPlayerController player) => _triggeredPlayers.Remove(player.Index);
+    internal void ResetChaosLife(CCSPlayerController player) => _triggeredPlayers.Remove(player.EntityHandle.Raw);
 
     private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
@@ -185,7 +219,7 @@ public partial class OneHpFeature : ICaorenFeature
         var player = @event.Userid;
         if (player == null || !player.IsValid) return HookResult.Continue;
 
-        if (_triggeredPlayers.Contains(player.Index)) return HookResult.Continue;
+        if (_triggeredPlayers.Contains(player.EntityHandle.Raw)) return HookResult.Continue;
 
         bool isMatch = _config.OneHp.Target == "all" ||
                       (_config.OneHp.Target == "t" && player.TeamNum == (byte)CsTeam.Terrorist) ||
@@ -204,12 +238,12 @@ public partial class OneHpFeature : ICaorenFeature
             if (aliveCount > 0)
             {
                 ExecuteResurrection(player, (int)_config.OneHp.Arg1, _config.OneHp.Arg2, (int)_config.OneHp.Arg3, _config.OneHp.Arg4);
-                _triggeredPlayers.Add(player.Index);
+                _triggeredPlayers.Add(player.EntityHandle.Raw);
             }
         }
         else if (mode == 2) // 模式2：正常死，自爆
         {
-            _triggeredPlayers.Add(player.Index);
+            _triggeredPlayers.Add(player.EntityHandle.Raw);
             ExecuteExplosion(player, (int)_config.OneHp.Arg1, _config.OneHp.Arg2);
         }
 
@@ -226,54 +260,56 @@ public partial class OneHpFeature : ICaorenFeature
         Vector? targetPos = null;
         QAngle? targetAng = null;
 
-        // 如果是 0:原地
-        if (locationType == 0)
+        CBaseEntity? location = locationType == 0 ? pawn : null;
+        if (locationType == 2)
         {
-            targetPos = new Vector(pawn.AbsOrigin!.X, pawn.AbsOrigin.Y, pawn.AbsOrigin.Z);
-            targetAng = new QAngle(pawn.AbsRotation!.X, pawn.AbsRotation.Y, pawn.AbsRotation.Z);
+            string type = player.TeamNum == (byte)CsTeam.CounterTerrorist
+                ? "info_player_terrorist" : "info_player_counterterrorist";
+            var spawns = Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(type)
+                .Where(spawn => spawn is { IsValid: true, AbsOrigin: not null, AbsRotation: not null }).ToList();
+            if (spawns.Count > 0) location = spawns[Random.Shared.Next(spawns.Count)];
         }
-        // 如果是 2:敌方出生点
-        else if (locationType == 2)
+        if (location is { IsValid: true, AbsOrigin: { } origin, AbsRotation: { } angle })
         {
-            string enemySpawnType = player.TeamNum == (byte)CsTeam.CounterTerrorist ? "info_player_terrorist" : "info_player_counterterrorist";
-            var spawns = Utilities.FindAllEntitiesByDesignerName<CBaseEntity>(enemySpawnType).ToList();
-            if (spawns.Count > 0)
-            {
-                // 随机抽取一个敌方出生点
-                var randomSpawn = spawns[new Random().Next(spawns.Count)];
-                targetPos = new Vector(randomSpawn.AbsOrigin!.X, randomSpawn.AbsOrigin.Y, randomSpawn.AbsOrigin.Z);
-                targetAng = new QAngle(randomSpawn.AbsRotation!.X, randomSpawn.AbsRotation.Y, randomSpawn.AbsRotation.Z);
-            }
+            targetPos = new Vector(origin.X, origin.Y, origin.Z);
+            targetAng = new QAngle(angle.X, angle.Y, angle.Z);
         }
-        // 如果是 1:己方出生点，不需要处理 targetPos，因为 Respawn 本身就是己方出生点
 
-        int epoch=_lifeEpoch;
-        var settings=_config;
-        uint controller=player.EntityHandle.Raw;
+        int epoch = _lifeEpoch;
+        uint controller = player.EntityHandle.Raw;
+        byte team = player.TeamNum;
+        uint deadLife = player.PlayerPawn.Raw;
+        CCSPlayerController? Current(uint life, bool alive)
+        {
+            if (!_isRoundActive || epoch != _lifeEpoch || !_config.OneHp.Enabled || _config.OneHp.Mode != 1)
+                return null;
+            var current = new CHandle<CCSPlayerController>(controller).Value;
+            return current is { IsValid: true, Connected: PlayerConnectedState.Connected } &&
+                   current.TeamNum == team && current.PlayerPawn.Raw == life && current.PawnIsAlive == alive
+                ? current : null;
+        }
         var visuals = _plugin.Visuals;
         var waiting = visuals?.Start("revive", player, "wait", Server.CurrentTime + delay);
         // 开始倒计时转生
         _plugin.AddTimer(delay, () =>
         {
             visuals?.End(waiting);
-            // 如果玩家退出了或者回合已经结束了，取消转生
-            if (!player.IsValid || player.EntityHandle.Raw!=controller || player.PawnIsAlive || !_isRoundActive || epoch!=_lifeEpoch || !ReferenceEquals(settings,_config)) return;
-
-            player.Respawn(); // 执行复活
-            uint life=player.PlayerPawn.Raw;
+            if (Current(deadLife, false) is not { } dead) return;
+            dead.Respawn();
+            uint life = dead.PlayerPawn.Raw;
 
             // 延迟一帧，等待模型物理实体构建完毕
             _plugin.AddTimer(0.1f, () =>
             {
-                if (!player.IsValid || !player.PawnIsAlive || player.PlayerPawn.Raw!=life || !_isRoundActive || epoch!=_lifeEpoch || !ReferenceEquals(settings,_config)) return;
+                if (Current(life, true) is not { } player) return;
                 var newPawn = player.PlayerPawn.Value;
                 if (newPawn == null) return;
 
                 // 1. 传送坐标
                 if (targetPos != null && targetAng != null)
-                {
                     newPawn.Teleport(targetPos, targetAng, new Vector(0, 0, 0));
-                }
+                else if (locationType != 1)
+                    CaorenCupUtils.PrintToChat(player, "原定复活位置不可用，已改在己方出生点复活。");
 
                 // 2. 发放满配神装
                 if (_temporaryKit!=null) GiveTemporaryKit(player,newPawn);
@@ -306,15 +342,18 @@ public partial class OneHpFeature : ICaorenFeature
 
                 if (invincibilityTime > 0)
                 {
-                    _lockedHpPlayers[player.Index] = finalRespawnHp;
+                    var protection = new HpLock(life, finalRespawnHp, epoch);
+                    _lockedHpPlayers[controller] = protection;
                     // 如果给了无敌时间，给玩家一个屏幕提示更爽
                     CaorenCupUtils.PrintToChat(player, $"[\u0006秽土转生\u0001] 你已复活，并获得了 \u0004{invincibilityTime}\u0001 秒的无敌时间！");
 
                     _plugin.AddTimer(invincibilityTime, () =>
                     {
-                        if (player.IsValid)
+                        if (!_lockedHpPlayers.TryGetValue(controller, out var active) ||
+                            !ReferenceEquals(active, protection)) return;
+                        _lockedHpPlayers.Remove(controller);
+                        if (Current(life, true) is { } player)
                         {
-                            _lockedHpPlayers.Remove(player.Index);
                             CaorenCupUtils.PrintToChat(player, "[\u0006秽土转生\u0001] 无敌时间结束！");
                         }
                     });
@@ -342,9 +381,9 @@ public partial class OneHpFeature : ICaorenFeature
             if (enemy == null || !enemy.IsValid || !enemy.PawnIsAlive || enemy.TeamNum == player.TeamNum) continue;
 
             var enemyPawn = enemy.PlayerPawn.Value;
-            if (enemyPawn == null) continue;
+            if (enemyPawn is not { IsValid: true, AbsOrigin: { } position }) continue;
 
-            float distance = (enemyPawn.AbsOrigin! - center).Length();
+            float distance = (position - center).Length();
             if (distance <= radius)
             {
                 int newHp = enemyPawn.Health - damage;

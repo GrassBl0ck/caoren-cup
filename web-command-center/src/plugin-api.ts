@@ -7,13 +7,16 @@ import {
     applyRoundStatisticsStart, applyRoundStatisticsEnd,
 } from './plugin-round-statistics';
 import { cancelPluginCommands } from './plugin-command-queue';
-import { enqueueCurrentAbilitySync } from './ability-sync-orchestrator';
+import { enqueueCurrentAbilitySync, invalidateAbilitySyncForRolePool } from './ability-sync-orchestrator';
+import { abilityRolePoolSyncIssue, lockedAbilityRoleIds, parseBridgeAbilityRoleIds } from './ability-role-pool';
+import { matchesAbilityGameSeat, getAbilityGameMenuSnapshot, recordAbilityGamePresence, submitAbilityGameAction } from './ability-game-bp';
+import { shouldFinishAbilityDraftBatchEarly } from './ability-socket-policy';
 import { isBridgeMatchRuntimeEnabled } from './match-runtime-orchestrator';
-import { advancePhase } from './game-flow-manager';
+import { advancePhase, finishAbilityBanIfReady, finishAbilityDraftBatch } from './game-flow-manager';
 import { formalServerLifecycle } from './formal-server-lifecycle';
 // plugin-api.ts
 import express from 'express';
-import { GamePhase, WsEvents, LiveGameData } from './types';
+import { GamePhase, WsEvents, LiveGameData, type Player } from './types';
 import { getSession } from './session-manager';
 import type { GameModeId, GameModeLifecycle, GameModeRuntimeState } from './types';
 import {
@@ -54,6 +57,13 @@ import {
 import type { MatchRuntimeEvent, MatchRuntimeSnapshot } from './match-runtime-types';
 import { isCurrentAbilitySyncConfirmed } from './ability-phase-one-policy';
 import { buildMatchRuntimeDefinition } from './match-runtime-orchestrator';
+
+function canUseGameAbilitySeat(seat: Player, steamId: string): boolean {
+    if (!seat.identityId || !seat.membershipId || !lobbyIdentityService.getLoginAccount(seat.identityId)?.enabled)
+        return false;
+    return matchesAbilityGameSeat(getSession(), seat, steamId,
+        lobbyIdentityService.getMembership(seat.membershipId), lobbyIdentityService.getIdentity(seat.identityId));
+}
 
 
 export interface PluginTelemetryEvent {
@@ -142,9 +152,7 @@ export function registerPluginRoutes(app: express.Express, deps: {
 
     app.post('/api/plugin/heartbeat', requirePluginAuth, (req, res) => {
         const session = getSession();
-        const formalHost = session.formalServer;
-        if (formalHost?.matchId === session.matchId && formalHost.stage !== 'closed'
-            && req.body?.formalHostMatchId !== formalHost.matchId) {
+        if (!formalServerLifecycle.acceptsHeartbeat(session, req.body?.formalHostMatchId, req.body?.mapName)) {
             return res.status(409).json({ success: false, ignored: true, error: '本场正由指定的正式服实例提供。' });
         }
         // Reject before touching the session or taking commands from the outbound queue.
@@ -155,10 +163,20 @@ export function registerPluginRoutes(app: express.Express, deps: {
         if (!acceptEntertainment(session, req.body?.entertainment, 'heartbeat')) {
             return res.status(409).json({ success: false, ignored: true, error: '玩法设置已过期或格式无效' });
         }
+        const previousBridge = session.bridgeHeartbeatInstanceId;
+        session.bridgeHeartbeatInstanceId = req.body?.heartbeatInstanceId;
         session.bridgeProtocolCapabilities = {
             matchRuntime: req.body?.matchRuntimeProtocolVersion === 1 ? 1 : 0,
             abilitySync: req.body?.abilitySyncProtocolVersion === 1 ? 1 : 0,
         };
+        session.bridgeAbilityRoleIds = session.bridgeProtocolCapabilities.abilitySync === 1
+            ? parseBridgeAbilityRoleIds(req.body?.abilityAvailableRoleIds) : undefined;
+        const isAbilityPregame = session.phase === GamePhase.PreGameSetup && session.matchOptions.abilityModeEnabled === true;
+        const rolePoolIssue = isAbilityPregame
+            ? abilityRolePoolSyncIssue(session) : undefined;
+        const bridgeChanged = previousBridge && previousBridge !== session.bridgeHeartbeatInstanceId;
+        const roleSyncReset = rolePoolIssue || (isAbilityPregame && bridgeChanged && lockedAbilityRoleIds(session)
+            ? '游戏服重新连接，正在重新确认职业配置。' : undefined);
         if (session.bridgeProtocolCapabilities.matchRuntime !== 1) cancelPluginCommands(command => command.type === 'MATCH_RUNTIME_COMMAND');
         if (session.bridgeProtocolCapabilities.abilitySync !== 1) {
             cancelPluginCommands(command => command.type === 'ABILITY_SYNC' || command.type === 'ABILITY_RUNTIME');
@@ -168,7 +186,14 @@ export function registerPluginRoutes(app: express.Express, deps: {
                 session.abilitySyncState.errorMessage = '等待支持异能同步协议的桥接与异能插件。';
             }
         }
-        if (session.bridgeProtocolCapabilities.abilitySync === 1 && session.abilitySyncState?.status === 'waiting_bridge' && !session.abilitySyncState.commandId) {
+        if (roleSyncReset && session.abilitySyncState) {
+            cancelPluginCommands(command => command.payload?.matchId === session.matchId
+                && ['ABILITY_SYNC', 'ABILITY_RUNTIME', 'MATCH_RUNTIME_COMMAND'].includes(command.type));
+            if (session.abilitySyncState.commandId || session.abilitySyncState.errorMessage !== roleSyncReset)
+                invalidateAbilitySyncForRolePool(session, roleSyncReset);
+        }
+        if (!rolePoolIssue && session.bridgeProtocolCapabilities.abilitySync === 1
+            && session.abilitySyncState?.status === 'waiting_bridge' && !session.abilitySyncState.commandId) {
             try { enqueueCurrentAbilitySync(session); } catch { /* keep the explicit waiting state until roster is valid */ }
         }
 
@@ -217,6 +242,7 @@ export function registerPluginRoutes(app: express.Express, deps: {
         const combatThrough = projection.snapshotApplied ? applyMatchCombatBatch(session, req.body?.matchCombatBatch) : 0;
         if (projection.snapshotApplied || projection.eventsApplied > 0) scheduleSessionSnapshotSave();
         if (projection.snapshotApplied && session.formalServer && session.formalServer.matchId === req.body?.formalHostMatchId && session.matchRuntime?.stage === 'completed'
+            && (session.matchRuntimeLastEventSequence ?? 0) >= session.matchRuntime.lastEventSequence
             && session.liveGameData?.formalTelemetryPending !== true && session.phase === GamePhase.LiveGame) {
             advancePhase(GamePhase.LiveGame, session.matchOptions.undercoverModeEnabled
                 ? GamePhase.PostGameAccusation : GamePhase.Scoreboard);
@@ -224,6 +250,11 @@ export function registerPluginRoutes(app: express.Express, deps: {
         formalServerLifecycle.observe(session, req.body?.formalHostMatchId, req.body?.mapName, () => {
             if (getSession() === session) broadcastState();
         });
+        const gameBp = req.body?.gameAbilityBpVersion === 1;
+        recordAbilityGamePresence(session, req.body?.formalHostMatchId, req.body?.heartbeatInstanceId,
+            gameBp ? req.body?.bindingCheckSteamIds : undefined, canUseGameAbilitySeat);
+        const gameAbilityMenu = gameBp ? getAbilityGameMenuSnapshot(
+            session, req.body?.formalHostMatchId, req.body?.heartbeatInstanceId, canUseGameAbilitySeat) : undefined;
         broadcastState();
         res.json({
             success: true,
@@ -249,8 +280,22 @@ export function registerPluginRoutes(app: express.Express, deps: {
             matchRestorePoints: session.matchRestorePoints || [],
             abilityModeEnabled: session.matchOptions.abilityModeEnabled === true,
             abilitySyncConfirmed: isCurrentAbilitySyncConfirmed(session),
+            gameAbilityMenu,
             commands: takeQueuedPluginCommands(),
         });
+    });
+
+    app.post('/api/plugin/ability-bp-action', requirePluginAuth, (req, res) => {
+        const session = getSession();
+        const result = submitAbilityGameAction(session, req.body, canUseGameAbilitySeat);
+        if (!result.ok) return res.status(409).json(result);
+        broadcastState();
+        if (req.body.action === 'confirm') {
+            if (session.phase === GamePhase.AbilityBan) finishAbilityBanIfReady();
+            else if (session.abilityDraftState && shouldFinishAbilityDraftBatchEarly(session.abilityDraftState))
+                finishAbilityDraftBatch('manual');
+        }
+        return res.json({ ok: true, message: req.body.action === 'confirm' ? '异能选择已锁定。' : '选择已更新。' });
     });
 
     app.post('/api/plugin/command-ack', requirePluginAuth, (req, res) => {
@@ -292,6 +337,8 @@ export function registerPluginRoutes(app: express.Express, deps: {
         if (session.phase !== GamePhase.PreGameSetup || session.matchOptions.abilityModeEnabled !== true) {
             return res.status(409).json({ success: false, error: '当前比赛已不再接收异能同步最终 ACK' });
         }
+        const rolePoolIssue = abilityRolePoolSyncIssue(session);
+        if (rolePoolIssue) return res.status(409).json({ success: false, error: rolePoolIssue });
         const result = applyAbilitySyncFinalAck(session.abilitySyncState, ack);
         if (!result.accepted || !result.state) {
             return res.status(409).json({ success: false, error: '异能同步最终 ACK 已过期或不属于当前比赛' });
@@ -318,6 +365,8 @@ export function registerPluginRoutes(app: express.Express, deps: {
         if (session.phase !== GamePhase.PreGameSetup || session.matchOptions.abilityModeEnabled !== true) {
             return res.status(409).json({ success: false, error: '当前比赛已不再接收异能同步进度' });
         }
+        const rolePoolIssue = abilityRolePoolSyncIssue(session);
+        if (rolePoolIssue) return res.status(409).json({ success: false, error: rolePoolIssue });
         const nextState = markAbilitySyncPluginValidating(session.abilitySyncState, input);
         if (nextState === session.abilitySyncState) {
             return res.status(409).json({ success: false, error: '异能同步进度已过期或不属于当前比赛' });
@@ -332,8 +381,35 @@ export function registerPluginRoutes(app: express.Express, deps: {
         res.status(410).json({ success: false, error: WEB_DUEL_DISABLED_MESSAGE });
     });
 
+    let nextSnapshot = 0;
+    let lastAppliedSnapshot = 0;
     app.post('/api/plugin/snapshot', requirePluginAuth, async (req, res) => {
         const session = getSession();
+        const { matchId, phase } = session;
+        if (req.body?.matchId && req.body.matchId !== matchId)
+            return res.status(409).json({ success: false, error: 'matchId 不匹配' });
+
+        const sequence = ++nextSnapshot;
+        const players = Array.isArray(req.body?.players) ? req.body.players : [];
+        let confirmedMemberships: Awaited<ReturnType<typeof lobbyIdentityService.confirmLongTermPresence>>;
+        try {
+            confirmedMemberships = await lobbyIdentityService.confirmLongTermPresence(session.sessionId, players);
+        } catch {
+            return res.status(503).json({ success: false, error: '玩家到场信息未能保存，请稍后重试。' });
+        }
+
+        // A later snapshot without a membership write can finish before this one.
+        if (getSession() !== session || session.matchId !== matchId)
+            return res.json({ success: true, ignored: true, reason: '比赛已变更' });
+        for (const membership of confirmedMemberships) {
+            const sessionPlayer = Object.values(session.players).find(player => player.membershipId === membership.membershipId);
+            if (sessionPlayer) applyMembershipToPlayer(sessionPlayer, membership);
+        }
+        if (session.phase !== phase || sequence < lastAppliedSnapshot) {
+            if (confirmedMemberships.length) broadcastState();
+            return res.json({ success: true, ignored: true, reason: '比赛阶段或快照已更新' });
+        }
+        lastAppliedSnapshot = sequence;
         const runtimeProjection = applyMatchRuntimeHeartbeat(session, {
             matchRuntimeEnabled: req.body?.matchRuntimeEnabled === true && req.body?.matchRuntimeProtocolVersion === 1,
             matchRuntime: req.body?.matchRuntime as MatchRuntimeSnapshot | undefined,
@@ -342,15 +418,6 @@ export function registerPluginRoutes(app: express.Express, deps: {
             restorePoints: req.body?.matchRestorePoints,
         });
         if (runtimeProjection.snapshotApplied || runtimeProjection.eventsApplied > 0) scheduleSessionSnapshotSave();
-        const players = Array.isArray(req.body?.players) ? req.body.players : [];
-        const confirmedMemberships = await lobbyIdentityService.confirmLongTermPresence(
-            session.sessionId,
-            players,
-        );
-        for (const membership of confirmedMemberships) {
-            const sessionPlayer = Object.values(session.players).find((player) => player.membershipId === membership.membershipId);
-            if (sessionPlayer) applyMembershipToPlayer(sessionPlayer, membership);
-        }
         if (!isPluginLivePhase(session.phase)) {
             if (confirmedMemberships.length > 0) broadcastState();
             return res.json({
@@ -359,7 +426,6 @@ export function registerPluginRoutes(app: express.Express, deps: {
                 reason: `当前阶段 ${session.phase} 不接收实时战绩`,
             });
         }
-        if (req.body?.matchId && req.body.matchId !== session.matchId) return res.status(409).json({ success: false, error: 'matchId 不匹配' });
         if (!session.liveGameData) session.liveGameData = createEmptyLiveGameData();
         if (isPluginStatsLocked(session)) return res.json({ success: true, ignored: true, reason: '赛后战绩已锁定' });
         if (typeof req.body?.currentRound === 'number' && !isFormalStatsStarted(session)) {
@@ -381,6 +447,8 @@ export function registerPluginRoutes(app: express.Express, deps: {
 
     app.post('/api/plugin/event', requirePluginAuth, (req, res) => {
         const session = getSession();
+        if (req.body?.matchId && req.body.matchId !== session.matchId)
+            return res.status(409).json({ success: false, error: 'matchId 不匹配' });
         const type = String(req.body?.type || '');
         const payload = req.body?.payload || {};
 
@@ -394,7 +462,6 @@ export function registerPluginRoutes(app: express.Express, deps: {
         if (projection.snapshotApplied || projection.eventsApplied > 0) scheduleSessionSnapshotSave();
 
         if (!isPluginLivePhase(session.phase) && !(isBridgeMatchRuntimeEnabled(session) && session.phase === GamePhase.PreGameSetup && session.matchRuntime)) return res.json({ success: true, ignored: true, reason: `当前阶段 ${session.phase} 不接收实时事件` });
-        if (req.body?.matchId && req.body.matchId !== session.matchId) return res.status(409).json({ success: false, error: 'matchId 不匹配' });
         if (!session.liveGameData) session.liveGameData = createEmptyLiveGameData();
         if (isPluginStatsLocked(session)) return res.json({ success: true, ignored: true, reason: '赛后战绩已锁定' });
         session.liveGameData.pluginConnected = true;

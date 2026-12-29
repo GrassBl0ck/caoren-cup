@@ -152,7 +152,7 @@ def geometry():
             nodes[key]={'position':position(x,zz,76),'neighbors':[near]}
             nodes[near]['neighbors'].append(key)
     FEATURES.update({
-        'schema_version':1,'name':'[草人杯] 灵空战锋','stage':'map-graybox-v0.1',
+        'schema_version':1,'name':'[草台杯] 灵空战锋','stage':'map-graybox-v0.1',
         'target_game':'Java 26.3','storage_data_version':DV,'ground_y':63,'standing_y':64,
         'battle_bounds':{'min':[-80,64,-50],'max_exclusive':[80,94,50]},
         'support':{'radius_horizontal':12,'requires_alive_friendly_minion':True,'implemented':False},
@@ -226,7 +226,7 @@ def write_world(out):
             'biome_source':compound({'type':string('minecraft:multi_noise'),'preset':string('minecraft:nether')}) if dim=='the_nether' else compound({'type':string('minecraft:the_end')})})})
     data={'DataVersion':integer(DV),'version':integer(19133),
         'Version':compound({'Id':integer(DV),'Name':string('1.21.5'),'Series':string('main'),'Snapshot':byte(0)}),
-        'LevelName':string('[草人杯] 灵空战锋 v0.1 地图粗模'),'GameType':integer(1),'hardcore':byte(0),
+        'LevelName':string('[草台杯] 灵空战锋 v0.1 地图粗模'),'GameType':integer(1),'hardcore':byte(0),
         'allowCommands':byte(1),'initialized':byte(1),'Difficulty':byte(0),'DifficultyLocked':byte(0),
         'SpawnX':integer(0),'SpawnY':integer(64),'SpawnZ':integer(-67),'SpawnAngle':(5,0.0),
         'Time':long(6000),'DayTime':long(6000),'LastPlayed':long(1793664000000),
@@ -251,7 +251,7 @@ def tops():
 
 def render(out):
     top=tops(); im=Image.new('RGB',(1680,1420),'#111e2a');d=ImageDraw.Draw(im)
-    d.text((64,32),'[草人杯] 灵空战锋  /  地图粗模 v0.1',font=font(32),fill='#edf2f4')
+    d.text((64,32),'[草台杯] 灵空战锋  /  地图粗模 v0.1',font=font(32),fill='#edf2f4')
     d.text((64,82),'160 × 100 格  ·  4v4  ·  单兵线 + 双侧路  ·  8 个共享哨站槽位',font=font(20),fill='#aabccb')
     scale=8;ox=840;oz=760
     def p(x,z):return ox+x*scale,oz+z*scale
@@ -288,18 +288,18 @@ def render(out):
             if BLOCKS.get((x,y+1,z)) is None:
                 dd.polygon([project(x,y+1,z),project(x+1,y+1,z),project(x+1,y+1,z+1),project(x,y+1,z+1)],fill=c)
     dd.rounded_rectangle((35,28,790,120),12,fill='#142331')
-    dd.text((54,38),'[草人杯] 灵空战锋 · 方块布局预览',font=font(29),fill='#ecf2f5')
+    dd.text((54,38),'[草台杯] 灵空战锋 · 方块布局预览',font=font(29),fill='#ecf2f5')
     dd.text((54,83),'基于存档几何的轴测图；非游戏截图',font=font(18),fill='#9cafbd')
     iso.save(out/'preview-isometric.png')
     im.crop((184,360,1496,1176)).resize((64,64)).save(out/WORLD_NAME/'icon.png')
 
 def documentation(out):
     (out/'map-points.json').write_text(json.dumps(FEATURES,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
-    rows=['# [草人杯] 灵空战锋地图粗模 v0.1','',
+    rows=['# [草台杯] 灵空战锋地图粗模 v0.1','',
         '这是可编辑的离线地图存档，不是已经能进行 4v4 对局的插件。',
         '', '## 打开地图', '',
         '1. 解压 `Caoren-SpiritSky-v0.1.zip`，将其中整个 `Caoren-SpiritSky-v0.1` 文件夹复制到你使用的 Minecraft Java 实例的 `saves` 目录。',
-        '2. 使用 Java 26.3，单人游戏选择 `[草人杯] 灵空战锋 v0.1 地图粗模`。首次加载会升级旧格式；保留 ZIP 原件即可随时重新解压。',
+        '2. 使用 Java 26.3，单人游戏选择 `[草台杯] 灵空战锋 v0.1 地图粗模`。首次加载会升级旧格式；保留 ZIP 原件即可随时重新解压。',
         '3. 出生在地图北方的等候台。创造模式双击空格飞行，或输入下方命令前往战场。',
         '', '```mcfunction','/tp @s 0.5 70 0.5','/tp @s -72.5 64 0.5','/tp @s 72.5 64 -0.5','```','',
         '前两项静态文件校验不能代替真实客户端加载。本次没有启动 Minecraft 或服务器。','',
@@ -325,7 +325,7 @@ def documentation(out):
         '', '## 文件格式与兼容验收','',
         '世界按 Java 1.21.5 格式（DataVersion 4325）离线生成，仅使用旧版本已有方块；目标为 Java 26.3。旧格式到 26.3 的升级仍待真实客户端验收，未声称已实测加载。',
         '官方存档变化：[26.1](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-1)、[26.3](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-3)。',
-        '', '源码：仓库 `mc/spirit-sky/`；原创地图采用仓库 MIT 许可。']
+        '', '源码：仓库 `mc/spirit-sky/`；原创地图采用仓库 GPL-3.0-only 许可。']
     (out/'使用说明.md').write_text('\n'.join(rows)+'\n',encoding='utf-8')
 
 def main():

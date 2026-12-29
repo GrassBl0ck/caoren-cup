@@ -8,8 +8,8 @@ public sealed class CaorenCupCompetitivePlugin : BasePlugin
 {
     private readonly CompetitiveGameModeProvider _provider = new();
 
-    public override string ModuleName => "CaorenCup Competitive";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Competitive";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)

@@ -205,7 +205,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/hpcap 1 200; /bleed all 1 -2.5; /combat vampire 0.8"
+      "replacement": "/hpcap 1 200; /bleed all 2 -5; /combat vampire 0.8"
     },
     {
       "name": "allenemy",
@@ -471,7 +471,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/move fall 1; /move reset stamina manually if needed"
+      "replacement": "/preset cjr1 all"
     },
     {
       "name": "cjr2",
@@ -2072,7 +2072,7 @@
         "migrated_to_feature"
       ],
       "status": "migrated",
-      "replacement": "/loadout weapon all primary weapon_ssg_08; /loadout allow -1 -1 -1 -1 5"
+      "replacement": "/loadout weapon all primary weapon_ssg08; /loadout allow -1 -1 -1 -1 5"
     },
     {
       "name": "stamina",
@@ -2500,19 +2500,15 @@
       "category": "gravity",
       "riskLevel": "restricted",
       "permission": "@css/root",
-      "description": "Merged archive for grass/singravity/1.cfg..36.cfg. First version exposes a root-only entry; full wave timing should be implemented later as plugin logic.",
-      "commands": [
-        "sv_gravity 800",
-        "say [CaorenCup] gravity_wave is archived as a root-only preset; full 36-step wave should become plugin timer logic later."
-      ],
-      "resetBeforeApply": true,
+      "description": "重力循环现已支持按阵营或玩家应用。",
+      "commands": [],
+      "resetBeforeApply": false,
       "notes": [
         "source=grass/singravity/1.cfg..36.cfg",
-        "merged_36_cfg_files",
-        "timer_logic_recommended"
+        "migrated_to_scoped_preset"
       ],
-      "status": "active",
-      "replacement": ""
+      "status": "migrated",
+      "replacement": "/preset gravity_wave t/ct/all/玩家，0 关闭"
     }
   ]
 }

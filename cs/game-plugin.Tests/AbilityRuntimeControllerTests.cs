@@ -10,6 +10,61 @@ public sealed class AbilityRuntimeControllerTests
     private const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
     [Fact]
+    public async Task Only_an_accepted_round_change_ends_active_skills()
+    {
+        var catalog = AbilityDefinitionCatalog.CreateProduction();
+        await using var persistence = new RuntimePersistence(RuntimePath(), catalog);
+        var controller = new AbilityRuntimeController(catalog, persistence);
+        var roles = new AbilityRoleCoordinator(AbilityRoleRegistry.Create(null), controller.Movement);
+        controller.Runtime.BeforeRoundChange += roles.OnRoundEnded;
+        await controller.InitializeFromConfirmedAsync(Config());
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        var state = controller.Runtime.State!;
+        roles.BindSeats(state.Seats.Values);
+        var tank = state.Seats["B1"];
+        var now = DateTimeOffset.UtcNow;
+        roles.Tank.ActivateUltimate(tank, roles.Movement, now);
+        var next = Envelope("round_start") with { RoundKey = "round-2" };
+        Assert.False((await controller.HandleAsync(next with { RuntimeEpoch = 3 })).Ok);
+        Assert.Equal("DUPLICATE_ROUND", (await controller.HandleAsync(Envelope("start"))).Code);
+        Assert.Equal("DUPLICATE_ROUND", (await controller.HandleAsync(Envelope("round_start"))).Code);
+        Assert.True(roles.Tank.IsUltimateActive(tank, now));
+        Assert.True((await controller.HandleAsync(next)).Ok);
+        Assert.False(roles.Tank.IsUltimateActive(tank, now));
+    }
+
+    [Theory]
+    [InlineData("round_start", "round-1")]
+    [InlineData("start", "round-1")]
+    [InlineData("round_control", "round-1")]
+    [InlineData("round_control", "round-3")]
+    public async Task Late_commands_cannot_rewind_or_pre_settle_another_round(string action, string key)
+    {
+        await using var persistence = new RuntimePersistence(RuntimePath(), Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), persistence);
+        await controller.InitializeFromConfirmedAsync(Config());
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("round_start") with { RoundKey = "round-2" })).Ok);
+        var seat = controller.Runtime.State!.Seats["A1"];
+        seat.MarkChargePurchased();
+        Assert.True(controller.Runtime.QueueSubstitution("A1", "76561198000000999").Ok);
+
+        var late = await controller.HandleAsync(Envelope(action) with { RoundKey = key, Outcome = "draw" });
+        Assert.False(late.Ok);
+        Assert.Equal("round-2", controller.Runtime.State.CurrentRoundKey);
+        Assert.True(seat.ChargePurchasedThisRound);
+        Assert.Equal("76561198000000001", seat.CurrentSteamId);
+        Assert.True((await controller.OnRoundStartAsync("round-3")).Ok);
+        Assert.Equal("76561198000000999", seat.CurrentSteamId);
+        Assert.True((await controller.OnRoundCompletedAsync("round-3", RoundOutcome.TeamAWin)).Counted);
+        Assert.True((await controller.HandleAsync(Envelope("stop"))).Ok);
+        Assert.Null(controller.Runtime.State);
+        Assert.True((await controller.InitializeFromConfirmedAsync(Config())).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        Assert.Equal(1000, controller.Runtime.State!.Seats["A1"].NextChargePrice);
+    }
+
+    [Fact]
     public async Task Hot_reload_restores_state_before_duplicate_confirmed_config_is_applied()
     {
         var path = RuntimePath();
@@ -134,6 +189,45 @@ public sealed class AbilityRuntimeControllerTests
     }
 
     [Fact]
+    public async Task Formal_abort_discards_the_matching_armed_config_before_any_round()
+    {
+        var path = RuntimePath();
+        await using var persistence = new RuntimePersistence(path, Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), persistence);
+        await persistence.SaveConfirmedConfigAsync(Config());
+        await controller.InitializeFromConfirmedAsync(Config());
+
+        Assert.False((await controller.HandleAsync(Envelope("stop") with { Revision = 99 })).Ok);
+        Assert.False((await controller.HandleAsync(Envelope("round_start"))).Ok);
+        Assert.NotNull(controller.Runtime.State);
+        Assert.True(File.Exists(path));
+
+        Assert.True((await controller.HandleAsync(Envelope("stop"))).Ok);
+        Assert.Null(controller.Runtime.State);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Confirming_a_revision_cancels_the_previous_pending_runtime_snapshot()
+    {
+        var path = RuntimePath();
+        var catalog = Catalog();
+        await using var persistence = new RuntimePersistence(path, catalog, TimeSpan.FromSeconds(2));
+        var runtime = new AbilityMatchRuntime(catalog);
+        runtime.ApplyConfirmed(Config());
+        persistence.Schedule(runtime.State!);
+
+        var next = Config() with { SyncId = "sync-next", Revision = 2, ContentDigest = new string('b', 64) };
+        await persistence.SaveConfirmedConfigAsync(next);
+        await persistence.WaitForPendingWriteAsync();
+
+        var saved = await persistence.LoadConfirmedConfigAsync();
+        Assert.Equal(2, saved?.Revision);
+        using var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(path));
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, json.RootElement.GetProperty("runtime").ValueKind);
+    }
+
+    [Fact]
     public async Task Substitute_and_non_scoring_round_control_are_identity_checked_and_persisted()
     {
         await using var persistence = new RuntimePersistence(RuntimePath(), Catalog());
@@ -170,6 +264,216 @@ public sealed class AbilityRuntimeControllerTests
         Assert.True(result.Ok);
         Assert.Null(controller.Runtime.State);
         Assert.False(controller.Hud.IsRunning);
+    }
+
+    [Fact]
+    public async Task Rejected_bp_revision_keeps_running_round_and_restart_baseline()
+    {
+        var path = RuntimePath();
+        var catalog = Catalog();
+        await using var store = new RuntimePersistence(path, catalog);
+        var controller = new AbilityRuntimeController(catalog, store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        var running = controller.Runtime.State!;
+        running.Seats["A1"].MarkAbilityUsed();
+        await controller.FlushNowAsync();
+
+        var next = Config() with { Revision = 2, ContentDigest = new string('b', 64) };
+        next.Seats[0] = next.Seats[0] with { AbilityId = "witch" }; // Not in this runtime catalog.
+        Assert.False((await controller.CommitConfirmedConfigAsync(next)).Ok);
+        Assert.Same(running, controller.Runtime.State);
+        await controller.FlushNowAsync();
+
+        await using var restarted = new RuntimePersistence(path, catalog);
+        Assert.Equal(1, (await restarted.LoadConfirmedConfigAsync())?.Revision);
+        var restored = await restarted.LoadAsync(Identity());
+        Assert.Equal("round-1", restored?.CurrentRoundKey);
+        Assert.True(restored!.Seats["A1"].AbilityUsedThisRound);
+    }
+
+    [Fact]
+    public async Task Committed_bp_revision_cannot_be_overwritten_by_a_late_round_save()
+    {
+        var catalog = Catalog();
+        await using var store = new RuntimePersistence(RuntimePath(), catalog);
+        var controller = new AbilityRuntimeController(catalog, store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        var old = controller.Runtime.State!;
+        var next = Config() with { SyncId = "new", Revision = 2, ContentDigest = new string('b', 64) };
+        Assert.True((await controller.CommitConfirmedConfigAsync(next)).Ok);
+        await store.SaveNowAsync(old);
+
+        Assert.Equal(2, (await store.LoadConfirmedConfigAsync())?.Revision);
+        Assert.NotNull(await store.LoadAsync(new(next.MatchId, 2, next.ContentDigest, 0)));
+        Assert.Null(await store.LoadAsync(Identity() with { RuntimeEpoch = 0 }));
+    }
+
+    [Fact]
+    public async Task Stop_preserves_running_match_on_delete_failure_and_allows_retry()
+    {
+        if (!OperatingSystem.IsWindows()) return; // FileShare.Read prevents deletion on Windows.
+        var path = RuntimePath();
+        await using var store = new RuntimePersistence(path, Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        var running = controller.Runtime.State;
+        using (File.OpenRead(path))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => controller.HandleAsync(Envelope("stop")));
+            Assert.Same(running, controller.Runtime.State);
+            Assert.True(controller.Hud.IsRunning);
+            Assert.NotNull(await store.LoadAsync(Identity()));
+            Assert.NotNull(await store.LoadCheckpointAsync("round-1", Identity()));
+        }
+        Assert.True((await controller.HandleAsync(Envelope("stop"))).Ok);
+        Assert.Null(controller.Runtime.State);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Stopped_match_cannot_publish_a_late_snapshot()
+    {
+        var path = RuntimePath();
+        await using var store = new RuntimePersistence(path, Catalog(), TimeSpan.FromMilliseconds(10));
+        var controller = new AbilityRuntimeController(Catalog(), store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        var old = controller.Runtime.State!;
+        Assert.True((await controller.HandleAsync(Envelope("stop"))).Ok);
+        store.Schedule(old);
+        await store.WaitForPendingWriteAsync();
+        Assert.False(File.Exists(path));
+        await store.SaveNowAsync(old);
+        Assert.False(File.Exists(path));
+        Assert.True((await controller.InitializeFromConfirmedAsync(Config())).Ok);
+        await store.WaitForPendingWriteAsync();
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Interrupted_start_retries_the_checkpoint_before_reporting_success()
+    {
+        var path = RuntimePath();
+        await using var store = new RuntimePersistence(path, Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        var blocked = path + ".checkpoints";
+        await File.WriteAllTextAsync(blocked, "blocked");
+        await Assert.ThrowsAnyAsync<IOException>(() => controller.HandleAsync(Envelope("start")));
+        File.Delete(blocked);
+
+        var retry = await controller.HandleAsync(Envelope("start"));
+        Assert.True(retry.Ok);
+        Assert.Null(retry.Code);
+        Assert.True(controller.Hud.IsRunning);
+        Assert.NotNull(await store.LoadCheckpointAsync("round-1", Identity()));
+        Assert.NotNull(await store.LoadAsync(Identity()));
+        Assert.Equal("DUPLICATE_ROUND", (await controller.HandleAsync(Envelope("start"))).Code);
+    }
+
+
+    [Theory]
+    [InlineData("restore")]
+    [InlineData("substitute")]
+    [InlineData("round_control")]
+    [InlineData("round_end")]
+    public async Task A_failed_round_save_does_not_consume_the_retry(string action)
+    {
+        var path = RuntimePath();
+        await using var store = new RuntimePersistence(path, Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        var original = controller.Runtime.State!;
+        controller.Runtime.Charges.Add(original.Seats["A1"], 3, ChargeReason.Test);
+        await controller.FlushNowAsync();
+        var command = action switch
+        {
+            "restore" => Envelope(action) with { RuntimeEpoch = 5, RoundKey = "match-1:5:round-1", CheckpointId = "round-1" },
+            "substitute" => Envelope(action) with { SeatId = "A1", SteamId = "76561198000000999" },
+            _ => Envelope(action) with { Outcome = "admin_cancelled" },
+        };
+
+        async Task<bool> Apply() => action == "round_end"
+            ? (await controller.OnRoundCompletedAsync("round-1", RoundOutcome.TeamAWin)).Counted
+            : (await controller.HandleAsync(command)) is { Ok: true, Code: not "DUPLICATE_ROUND" };
+
+        // A directory cannot be replaced by a save file, on Windows or Linux.
+        var saved = path + ".test-original";
+        File.Move(path, saved);
+        try
+        {
+            Directory.CreateDirectory(path);
+            var error = await Record.ExceptionAsync(async () => { await Apply(); });
+            Assert.True(error is IOException or UnauthorizedAccessException);
+        }
+        finally
+        {
+            Directory.Delete(path);
+            File.Move(saved, path);
+        }
+
+        Assert.Same(original, controller.Runtime.State);
+        Assert.Equal(4, original.RuntimeEpoch);
+        Assert.Equal(3, original.Seats["A1"].Charge);
+        Assert.Null(original.Seats["A1"].PendingSubstituteSteamId);
+        Assert.DoesNotContain("round-1", original.SettledRounds);
+        Assert.True(await Apply());
+        Assert.False(await Apply());
+        var expected = action == "restore" ? Identity() with { RuntimeEpoch = 5 } : Identity();
+        var restored = await store.LoadAsync(expected);
+        Assert.NotNull(restored);
+        Assert.Equal(action switch { "round_end" => 4, "restore" => 0, _ => 3 }, restored.Seats["A1"].Charge);
+        Assert.Equal(action == "substitute" ? command.SteamId : null, restored.Seats["A1"].PendingSubstituteSteamId);
+        Assert.Equal(action is "round_end" or "round_control", restored.SettledRounds.Contains("round-1"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Interrupted_stop_restores_checkpoints_only_when_the_main_file_survived(bool keepMain)
+    {
+        var path = RuntimePath();
+        await using (var writer = new RuntimePersistence(path, Catalog()))
+        {
+            var controller = new AbilityRuntimeController(Catalog(), writer);
+            Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+            Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+            Assert.True((await controller.HandleAsync(Envelope("round_start") with { RoundKey = "round-2" })).Ok);
+        }
+
+        var checkpoints = path + ".checkpoints";
+        Directory.Move(checkpoints, checkpoints + ".stopping");
+        if (!keepMain) File.Delete(path);
+        await using var reader = new RuntimePersistence(path, Catalog());
+        Assert.Equal(keepMain, await reader.LoadAsync(Identity()) is not null);
+        Assert.Equal(keepMain, await reader.LoadCheckpointAsync("round-1", Identity()) is not null);
+        Assert.Equal(keepMain, await reader.LoadCheckpointAsync("round-2", Identity()) is not null);
+        await reader.DeleteAsync();
+        Assert.Null(await reader.LoadCheckpointAsync("round-2", Identity()));
+    }
+
+    [Fact]
+    public async Task Locked_checkpoint_keeps_the_full_set_for_a_stop_retry()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var path = RuntimePath();
+        await using var store = new RuntimePersistence(path, Catalog());
+        var controller = new AbilityRuntimeController(Catalog(), store);
+        Assert.True((await controller.CommitConfirmedConfigAsync(Config())).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        Assert.True((await controller.HandleAsync(Envelope("round_start") with { RoundKey = "round-2" })).Ok);
+        using (File.OpenRead(Path.Combine(path + ".checkpoints", "round-2.json")))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => controller.HandleAsync(Envelope("stop")));
+            Assert.NotNull(await store.LoadCheckpointAsync("round-1", Identity()));
+            Assert.NotNull(await store.LoadAsync(Identity()));
+        }
+        Assert.True((await controller.HandleAsync(Envelope("stop"))).Ok);
+        Assert.False(File.Exists(path));
+        Assert.False(Directory.Exists(path + ".checkpoints"));
+        Assert.False(Directory.Exists(path + ".checkpoints.stopping"));
     }
 
     private static string RuntimePath()

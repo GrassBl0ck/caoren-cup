@@ -17,9 +17,13 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
     public IReadOnlyList<string> DemoSegments => _demoSegments;
     public bool WaitForEngineRestore => true;
 
-    private static readonly MatchCvarSetting[] FormalSettings =
+    private IReadOnlyList<MatchCvarSetting> _appliedSettings = [];
+
+    internal static IReadOnlyList<MatchCvarSetting> FormalMatchSettings(string? modeId) =>
     [
-        new("mp_maxrounds", "0", "24"),
+        // Avoid the first-round intermission observed in Ability. The match controller
+        // owns scoring and overtime; keep the existing competitive preset unchanged.
+        new("mp_maxrounds", modeId == "ability" ? "1000000" : "0", "24"),
         new("mp_winlimit", "0", "0"),
         new("mp_match_can_clinch", "0", "1"),
         new("mp_halftime", "0", "1"),
@@ -29,7 +33,12 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
         new("mp_limitteams", "0", "2"),
     ];
 
-    public void ApplyFormalMatchConfig() => _cvars.Apply(FormalSettings);
+    public void ApplyFormalMatchConfig()
+    {
+        var match = (CaorenCupCoreAccess.TryGet() as ICaorenCupFormalMatch)?.FormalMatch;
+        _appliedSettings = FormalMatchSettings(match?.ModeId);
+        _cvars.Apply(_appliedSettings);
+    }
 
     public void SetWarmupDuration(int seconds)
     {
@@ -39,7 +48,7 @@ public sealed class CounterStrikeMatchRuntimeHost : IMatchRuntimeHost
 
     public string? FindWarmupConfigurationError()
     {
-        foreach (var setting in FormalSettings)
+        foreach (var setting in _appliedSettings)
         {
             if (!GameModeCvarValidator.MatchesAppliedValue(ReadCvar(setting.Name, string.Empty), setting.Value))
                 return $"正式比赛热身参数 {setting.Name} 未生效（应为 {setting.Value}）。";

@@ -109,36 +109,44 @@ public partial class CS2_SimpleAdmin_FunCommands
     // Pattern: First select player, then select a value/option for that player
     // Use CreateMenuWithBack + AddSubMenu for multi-level menus
 
-    /// <summary>
-    /// Creates a nested menu: Player selection → Weapon selection.
-    /// PATTERN: CreateMenuWithBack + foreach + AddSubMenu
-    /// IMPROVED: Uses MenuContext - no more duplication of title/category!
-    /// </summary>
-    private object CreateGiveWeaponMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
+    private object CreateTargetMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context,
+        Func<CCSPlayerController, CCSPlayerController, Func<bool>, object> createOptions, bool requireAlive = true)
     {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,              // ← Context contains title & category!
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p =>
-            p.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE && admin.CanTarget(p));
-
-        foreach (var player in players)
+        var menu = _sharedApi!.CreateMenuWithBack(context, admin);
+        foreach (var player in _sharedApi.GetValidPlayers())
         {
+            bool Eligible() => player.IsValid && player.Connected == PlayerConnectedState.Connected &&
+                (!requireAlive || player.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE) &&
+                admin.CanTarget(player);
+
+            if (!Eligible()) continue;
+            var userId = player.UserId;
+            var account = player.SteamID;
             var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
 
-            // AddSubMenu automatically adds a "Back" button to the submenu
-            // The lambda receives 'p' but we use captured 'player' variable (closure)
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateWeaponSelectionMenu(admin, player));
-        }
+            // Both the player list and the value page can outlive the selected connection.
+            bool StillAvailable()
+            {
+                if (Eligible() && player.UserId == userId && player.SteamID == account) return true;
+                CaorenCup.Contracts.CaorenCupChat.Reply(admin, "目标已离开或状态已变化，请重新打开玩家列表。");
+                return false;
+            }
 
+            _sharedApi.AddSubMenu(menu, playerName, caller => StillAvailable()
+                ? createOptions(caller, player, StillAvailable)
+                : _sharedApi.CreateMenuWithBack("目标不可用", "fun", caller));
+        }
         return menu;
     }
+
+    private object CreateGiveWeaponMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateWeaponSelectionMenu);
 
     /// <summary>
     /// Creates weapon selection submenu for a specific player.
     /// PATTERN: CreateMenuWithBack + foreach + AddMenuOption
     /// </summary>
-    private object CreateWeaponSelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateWeaponSelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -156,10 +164,9 @@ public partial class CS2_SimpleAdmin_FunCommands
         foreach (var weapon in GetWeaponsCache())
         {
             // AddMenuOption for each selectable option
-            // IMPORTANT: Always validate target.IsValid before executing action
             _sharedApi.AddMenuOption(weaponMenu, weapon.Value.ToString(), _ =>
             {
-                if (target.IsValid)  // Player might disconnect before selection
+                if (stillAvailable())  // Player might disconnect before selection
                 {
                     target.GiveNamedItem(weapon.Value);
                     LogAndShowActivity(admin, target, "fun_admin_give_message", $"css_give", weapon.Value.ToString());
@@ -197,28 +204,14 @@ public partial class CS2_SimpleAdmin_FunCommands
     /// PATTERN: Same as Give Weapon (player selection → value selection)
     /// IMPROVED: Uses MenuContext - cleaner and less error-prone!
     /// </summary>
-    private object CreateSetHpMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
-    {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p =>
-            p.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE && admin.CanTarget(p));
-
-        foreach (var player in players)
-        {
-            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateHpSelectionMenu(admin, player));
-        }
-
-        return menu;
-    }
+    private object CreateSetHpMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateHpSelectionMenu);
 
     /// <summary>
     /// Creates HP value selection submenu.
     /// TIP: Use arrays for predefined values - easy to modify and maintain
     /// </summary>
-    private object CreateHpSelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateHpSelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -248,7 +241,7 @@ public partial class CS2_SimpleAdmin_FunCommands
                 optionLabel,
                 _ =>
             {
-                if (target.IsValid)
+                if (stillAvailable())
                 {
                     target.SetHp(hp);
                     LogAndShowActivity(admin, target, "fun_admin_hp_message", "css_hp", hp.ToString());
@@ -259,29 +252,15 @@ public partial class CS2_SimpleAdmin_FunCommands
         return hpSelectionMenu;
     }
 
-    private object CreateSetSpeedMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
-    {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p =>
-            p.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE && admin.CanTarget(p));
-
-        foreach (var player in players)
-        {
-            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateSpeedSelectionMenu(admin, player));
-        }
-
-        return menu;
-    }
+    private object CreateSetSpeedMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateSpeedSelectionMenu);
 
     /// <summary>
     /// Creates speed value selection submenu.
     /// TIP: Use tuples (value, display) when you need different internal value vs display text
     /// Example: (0.5f, "0.5") - float value for code, string for display
     /// </summary>
-    private object CreateSpeedSelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateSpeedSelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -315,7 +294,7 @@ public partial class CS2_SimpleAdmin_FunCommands
                 optionLabel,
                 _ =>
             {
-                if (target.IsValid)
+                if (stillAvailable())
                 {
                     target.SetSpeed(speed);
 
@@ -333,24 +312,10 @@ public partial class CS2_SimpleAdmin_FunCommands
         return speedSelectionMenu;
     }
 
-    private object CreateSetGravityMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
-    {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p =>
-            p.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE && admin.CanTarget(p));
+    private object CreateSetGravityMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateGravitySelectionMenu);
 
-        foreach (var player in players)
-        {
-            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateGravitySelectionMenu(admin, player));
-        }
-
-        return menu;
-    }
-
-    private object CreateGravitySelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateGravitySelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -372,7 +337,7 @@ public partial class CS2_SimpleAdmin_FunCommands
                 Localizer?["fun_menu_gravity_value", display] ?? $"Gravity {display}",
                 _ =>
             {
-                if (target.IsValid)
+                if (stillAvailable())
                 {
                     target.SetGravity(Convert.ToSingle(gravity, CultureInfo.InvariantCulture));
 
@@ -390,23 +355,10 @@ public partial class CS2_SimpleAdmin_FunCommands
         return gravitySelectionMenu;
     }
 
-    private object CreateSetMoneyMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
-    {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p => admin.CanTarget(p));
+    private object CreateSetMoneyMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateMoneySelectionMenu, requireAlive: false);
 
-        foreach (var player in players)
-        {
-            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateMoneySelectionMenu(admin, player));
-        }
-
-        return menu;
-    }
-
-    private object CreateMoneySelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateMoneySelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -427,7 +379,7 @@ public partial class CS2_SimpleAdmin_FunCommands
                 Localizer?["fun_menu_money_value", money] ?? $"${money}",
                 _ =>
             {
-                if (target.IsValid)
+                if (stillAvailable())
                 {
                     target.SetMoney(money);
                     LogAndShowActivity(admin, target, "fun_admin_money_message", "css_money", money.ToString());
@@ -438,24 +390,10 @@ public partial class CS2_SimpleAdmin_FunCommands
         return moneySelectionMenu;
     }
 
-    private object CreateSetResizeMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context)
-    {
-        var menu = _sharedApi!.CreateMenuWithBack(
-            context,
-            admin);
-        var players = _sharedApi.GetValidPlayers().Where(p =>
-            p.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE && admin.CanTarget(p));
+    private object CreateSetResizeMenu(CCSPlayerController admin, CS2_SimpleAdminApi.MenuContext context) =>
+        CreateTargetMenu(admin, context, CreateResizeSelectionMenu);
 
-        foreach (var player in players)
-        {
-            var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            _sharedApi.AddSubMenu(menu, playerName, p => CreateResizeSelectionMenu(admin, player));
-        }
-
-        return menu;
-    }
-
-    private object CreateResizeSelectionMenu(CCSPlayerController admin, CCSPlayerController target)
+    private object CreateResizeSelectionMenu(CCSPlayerController admin, CCSPlayerController target, Func<bool> stillAvailable)
     {
         // Translate title per-player based on admin's css_lang
         string translatedTitle;
@@ -477,7 +415,7 @@ public partial class CS2_SimpleAdmin_FunCommands
                 Localizer?["fun_menu_resize_value", display] ?? $"Size {display}",
                 _ =>
             {
-                if (target.IsValid)
+                if (stillAvailable())
                 {
                     Resize(admin, target, resize);
                 }

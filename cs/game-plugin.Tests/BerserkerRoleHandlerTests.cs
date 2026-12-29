@@ -1,11 +1,25 @@
 using Caoren;
 using Caoren.AbilityMode;
+using System.Numerics;
 using Xunit;
 
 namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class BerserkerRoleHandlerTests
 {
+    [Fact]
+    public void Faster_fire_scales_only_the_new_shot_not_the_previous_recoil()
+    {
+        var before = new Vector3(6f, -2f, 4f);
+        var after = new Vector3(10f, 3f, 4f);
+
+        var adjusted = BerserkerRoleHandler.ScaleShotRecoil(before, after, 1f / 1.25f);
+
+        Assert.Equal(9.2f, adjusted.X, 3);
+        Assert.Equal(2f, adjusted.Y, 3);
+        Assert.Equal(4f, adjusted.Z, 3);
+    }
+
     [Fact]
     public void Confirmed_enemy_kill_heals_living_berserker_and_layers_cap_at_five()
     {

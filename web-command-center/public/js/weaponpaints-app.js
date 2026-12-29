@@ -15,6 +15,9 @@
         { id: 'sticker', label: '印花', api: 'sticker', showInNav: false },
         { id: 'keychain', label: '挂件', api: 'keychain', showInNav: false }
     ];
+    let panelVersion = 0;
+    let catalogVersion = 0;
+    let targetVersion = 0;
     const state = {
         open: false, status: null, targetSteamId: '', team: 3, category: 'gun',
         query: '', offset: 0, total: 0, items: [], groups: [], loadout: null,
@@ -213,6 +216,19 @@
         el('weaponpaints-more-btn').hidden = state.items.length >= state.total;
     }
 
+    // A replaced catalog can reuse the same card indices. Ignore stale errors as well as data.
+    async function fetchCatalog(params, version) {
+        try {
+            const response = await fetch('/api/weaponpaints/catalog?' + params.toString(), {
+                cache: 'no-store', signal: window.AbortSignal?.timeout?.(12000),
+            });
+            const result = await response.json();
+            if (version === catalogVersion) return result;
+        } catch (error) {
+            if (version === catalogVersion) throw error;
+        }
+    }
+
     async function loadGroupFinishes(groupIndex) {
         const group = state.groups[groupIndex];
         if (!group || group.isDefault) return;
@@ -223,8 +239,8 @@
             const params = new URLSearchParams({ category: category.api, defIndex: String(group.defIndex), limit: '100' });
             if (state.category === 'gun' || state.category === 'knife') params.set('kind', state.category);
             if (state.category === 'gun') params.set('team', String(state.team));
-            const response = await fetch('/api/weaponpaints/catalog?' + params.toString(), { cache: 'no-store' });
-            const result = await response.json();
+            const result = await fetchCatalog(params, catalogVersion);
+            if (!result || state.groups[groupIndex] !== group) return;
             if (!result.success) throw new Error(result.error || '涂装目录加载失败。');
             items = result.items;
             state.finishesByGroup.set(cacheKey, items);
@@ -338,7 +354,7 @@
         }
         if (state.selectedKnifeDefault) return 'knife-default';
         if (state.selectedGloveKey) return `glove:${state.selectedGloveKey}`;
-        if (state.selectedCosmeticKey) return `cosmetic:${state.selectedCosmeticKind}:${state.selectedCosmeticKey}`;
+        if (state.selectedCosmeticKind) return `cosmetic:${state.selectedCosmeticKind}:${state.selectedCosmeticKey}`;
         return '';
     }
 
@@ -369,6 +385,10 @@
     }
 
     async function guardUnsavedChange(navigate) {
+        if (savingDraft) {
+            notice('正在保存配置，请稍候。');
+            return false;
+        }
         if (!hasUnsavedDraft()) {
             await navigate();
             return true;
@@ -493,19 +513,19 @@
         if (state.selectedGloveKey) {
             const item = catalogItemForKey(state.selectedGloveKey, 'glove');
             host.innerHTML = `<h3>手套预览</h3>${currentSelectionHtml('glove')}${pendingSelectionHtml(item || { name: state.selectedPreviewName }, state.selectedGloveKey)}<p class="muted-line">尚未写入配置。</p><button id="wp-save-glove" class="primary-btn" type="button">保存此手套</button>`;
-            el('wp-save-glove').addEventListener('click', saveSelectedGlove);
+            el('wp-save-glove').addEventListener('click', saveCurrentDraft);
             return;
         }
         if (state.selectedKnifeDefault) {
             host.innerHTML = `<h3>默认刀具预览</h3>${currentSelectionHtml('knife')}${pendingSelectionHtml(null, '')}<p class="muted-line">保存后恢复当前阵营的默认刀具。</p><button id="wp-save-default-knife" class="primary-btn" type="button">保存默认刀具</button>`;
-            el('wp-save-default-knife').addEventListener('click', saveDefaultKnife);
+            el('wp-save-default-knife').addEventListener('click', saveCurrentDraft);
             return;
         }
         if (state.selectedCosmeticKind) {
             const category = categoryConfig();
             const item = catalogItemForKey(state.selectedCosmeticKey);
             host.innerHTML = `<h3>${escapeHtml(category.label)}预览</h3>${currentSelectionHtml()}${pendingSelectionHtml(item || { name: state.selectedCosmeticName, imageUrl: state.selectedCosmeticImage }, state.selectedCosmeticKey)}<p class="muted-line">尚未写入配置。</p><button id="wp-save-cosmetic" class="primary-btn" type="button">保存此${escapeHtml(category.label)}</button>`;
-            el('wp-save-cosmetic').addEventListener('click', saveSelectedCosmetic);
+            el('wp-save-cosmetic').addEventListener('click', saveCurrentDraft);
             return;
         }
         if (!weapon) {
@@ -546,7 +566,7 @@
             ${keychainEditor}
             <div class="weaponpaints-editor-actions"><button id="wp-save-weapon" class="primary-btn" type="button">保存此武器</button><button id="wp-clear-weapon" type="button">恢复此武器默认</button></div>`;
         bindRangeNumberControls();
-        el('wp-save-weapon').addEventListener('click', saveSelectedWeapon);
+        el('wp-save-weapon').addEventListener('click', saveCurrentDraft);
         el('wp-clear-weapon').addEventListener('click', () => { weapon.paintId = 0; weapon.wear = 0; weapon.seed = 0; weapon.nameTag = ''; weapon.statTrakEnabled = false; weapon.statTrakCount = 0; weapon.stickers = []; weapon.keychain = undefined; renderEditor(); });
         el('wp-sticker-slot')?.addEventListener('change', (event) => { state.stickerSlot = Number(event.target.value); });
         el('wp-browse-stickers')?.addEventListener('click', () => { collectEditor(); switchCategory('sticker'); });
@@ -584,72 +604,62 @@
         return weapon;
     }
 
-    async function saveSelectedWeapon() {
-        try {
+    function draftRequest() {
+        if (state.selectedWeapon) {
             const weapon = collectEditor();
-            const expectedGroup = state.loadout?.skinGroups?.active;
             const expectedStatTrakCount = state.loadout?.weapons.find(item =>
                 item.team === weapon.team && item.weaponDefIndex === weapon.weaponDefIndex)?.statTrakCount ?? 0;
-            if (state.selectedKnifeKey) await action({ action: 'saveCosmetic', expectedGroup, cosmetic: { team: state.team, kind: 'Knife', itemKey: state.selectedKnifeKey } });
-            await action({ action: 'saveWeapon', expectedGroup, expectedStatTrakCount, weapon });
-            await loadTarget();
-            state.draftBaseline = currentDraftFingerprint(false);
-            await loadCatalog(false);
-            renderEditor();
-            notice('配置已保存。正式回合存活时将在下次出生应用。', 'success');
-            return true;
-        } catch (error) { state.lastSaveError = error.message; notice(error.message, 'error'); return false; }
+            const update = state.selectedKnifeKey ? { ...weapon, knifeKey: state.selectedKnifeKey } : weapon;
+            return { action: 'saveWeapon', expectedStatTrakCount, weapon: update };
+        }
+        const cosmetic = { team: state.team, kind: state.selectedCosmeticKind, itemKey: state.selectedCosmeticKey };
+        if (state.selectedKnifeDefault) Object.assign(cosmetic, { kind: 'Knife', itemKey: '' });
+        else if (state.selectedGloveKey) Object.assign(cosmetic, { kind: 'Glove', itemKey: state.selectedGloveKey });
+        if (cosmetic.kind) return { action: 'saveCosmetic', cosmetic };
     }
 
-    async function saveSelectedGlove() {
-        try {
-            await action({ action: 'saveCosmetic', cosmetic: { team: state.team, kind: 'Glove', itemKey: state.selectedGloveKey } });
-            state.selectedGloveKey = '';
-            state.selectedPreviewName = '';
-            await loadTarget();
-            await loadCatalog(false);
-            renderEditor();
-            state.draftBaseline = '';
-            notice('手套配置已保存。', 'success');
-            return true;
-        } catch (error) { state.lastSaveError = error.message; notice(error.message, 'error'); return false; }
-    }
-
-    async function saveDefaultKnife() {
-        try {
-            await action({ action: 'saveCosmetic', cosmetic: { team: state.team, kind: 'Knife', itemKey: '' } });
-            state.selectedKnifeDefault = false;
-            await loadTarget();
-            await loadCatalog(false);
-            state.draftBaseline = '';
-            notice('已恢复当前阵营的默认刀具。', 'success');
-            return true;
-        } catch (error) { state.lastSaveError = error.message; notice(error.message, 'error'); return false; }
-    }
-
-    async function saveSelectedCosmetic() {
-        try {
-            const category = categoryConfig();
-            await action({ action: 'saveCosmetic', cosmetic: { team: state.team, kind: state.selectedCosmeticKind, itemKey: state.selectedCosmeticKey } });
-            state.selectedCosmeticKey = '';
-            state.selectedCosmeticKind = '';
-            state.selectedCosmeticName = '';
-            state.selectedCosmeticImage = '';
-            await loadTarget();
-            await loadCatalog(false);
-            state.draftBaseline = '';
-            notice(`${category.label}配置已保存。`, 'success');
-            return true;
-        } catch (error) { state.lastSaveError = error.message; notice(error.message, 'error'); return false; }
+    let savingDraft = false;
+    function setDraftBusy(busy) {
+        savingDraft = busy;
+        el('weaponpaints-editor').inert = busy;
+        for (const id of ['save', 'discard', 'cancel']) el('weaponpaints-unsaved-' + id).disabled = busy;
     }
 
     async function saveCurrentDraft() {
+        if (!state.open || savingDraft) return false;
+        const version = panelVersion;
+        let saved = false;
         state.lastSaveError = '';
-        if (state.selectedWeapon) return saveSelectedWeapon();
-        if (state.selectedKnifeDefault) return saveDefaultKnife();
-        if (state.selectedGloveKey) return saveSelectedGlove();
-        if (state.selectedCosmeticKey) return saveSelectedCosmetic();
-        return true;
+        setDraftBusy(true);
+        try {
+            const request = draftRequest();
+            if (!request) return true;
+            const message = request.action === 'saveWeapon' ? '配置已保存。正式回合存活时将在下次出生应用。'
+                : state.selectedKnifeDefault ? '已恢复当前阵营的默认刀具。' : categoryConfig().label + '配置已保存。';
+            await action(request);
+            if (version !== panelVersion) return false;
+            saved = true;
+            if (request.action === 'saveCosmetic') clearDraftSelection();
+            state.draftBaseline = currentDraftFingerprint(false);
+            if (!await loadTarget() || version !== panelVersion) return false;
+            state.draftBaseline = currentDraftFingerprint(false);
+            await loadCatalog(false);
+            if (version !== panelVersion) return false;
+            notice(message, 'success');
+            return true;
+        } catch (error) {
+            if (version !== panelVersion) return false;
+            if (saved) {
+                renderEditor();
+                notice('配置已保存，但刷新失败，请重新打开换肤中心查看。', 'error');
+                return true;
+            }
+            state.lastSaveError = error.message;
+            notice(error.message, 'error');
+            return false;
+        } finally {
+            if (version === panelVersion) setDraftBusy(false);
+        }
     }
 
     async function applySelectedItem(index) {
@@ -720,11 +730,24 @@
         return guardUnsavedChange(() => applySelectedItem(index));
     }
 
+    function clearCatalog() {
+        catalogVersion++;
+        state.offset = 0;
+        state.items = [];
+        state.groups = [];
+        state.emptyCatalogMessage = '';
+        state.finishesByGroup.clear();
+        el('weaponpaints-grid').replaceChildren();
+        el('weaponpaints-more-btn').hidden = true;
+    }
+
     async function loadCatalog(append) {
         const category = CATEGORIES.find((candidate) => candidate.id === state.category);
         if (!category) return;
         if (state.selectedWeapon && el('wp-edit-wear')) collectEditor();
-        if (!append) { state.offset = 0; state.items = []; state.groups = []; state.emptyCatalogMessage = ''; state.finishesByGroup.clear(); }
+        if (!append) clearCatalog();
+        else catalogVersion++;
+        const version = catalogVersion;
         const params = new URLSearchParams({ category: category.api, query: state.query, offset: String(state.offset), limit: '60' });
         if (state.category === 'gun' || state.category === 'knife') params.set('kind', state.category);
         if (state.category === 'gun' || state.category === 'agent') params.set('team', String(state.team));
@@ -740,11 +763,13 @@
             }
             params.set('selected', [...selectedPaints].map(([defIndex, paintId]) => `${defIndex}:${paintId}`).join(','));
         }
-        const response = await fetch('/api/weaponpaints/catalog?' + params.toString(), { cache: 'no-store' });
-        const result = await response.json();
+        const result = await fetchCatalog(params, version);
+        if (!result) return;
         if (!result.success) throw new Error(result.error || '物品目录加载失败。');
         if (isGroupedCategory()) {
             const groups = result.groups || [];
+            // Virtual defaults are local cards, not rows in the server's pagination.
+            state.offset = result.offset + groups.length;
             if (!append && state.category === 'gun' && state.query && groups.length === 0) {
                 try {
                     const otherTeam = oppositeTeam(state.team);
@@ -752,8 +777,8 @@
                     otherParams.set('team', String(otherTeam));
                     otherParams.set('offset', '0');
                     otherParams.set('limit', '1');
-                    const otherResponse = await fetch('/api/weaponpaints/catalog?' + otherParams.toString(), { cache: 'no-store' });
-                    const otherResult = await otherResponse.json();
+                    const otherResult = await fetchCatalog(otherParams, version);
+                    if (!otherResult) return;
                     if (otherResult.success && (otherResult.total || 0) > 0) {
                         state.emptyCatalogMessage = `“${state.query}”属于${otherTeam === 3 ? ' CT' : ' T'}阵营可用武器，请切换到${otherTeam === 3 ? ' CT' : ' T'}配置查看。`;
                     }
@@ -766,28 +791,34 @@
                 state.groups.unshift({ key: '__default__', name: '恢复默认', defIndex: 0, isDefault: true, representative: { key: '', id: 0, name: '恢复默认' } });
             }
             state.total = result.total + (state.category === 'knife' ? 1 : 0);
-            state.offset = result.offset + groups.length;
             renderGrid();
             renderEditor();
             return;
         }
         const hasVirtualDefault = !append && ['knife', 'music', 'pin'].includes(state.category);
+        state.offset = result.offset + result.items.length;
         state.items = append ? state.items.concat(result.items) : result.items;
         if (hasVirtualDefault) {
             state.items.unshift({ key: '', id: 0, name: '恢复默认', isDefault: true });
         }
         state.total = result.total + (state.items.some((item) => item.isDefault) ? 1 : 0);
-        state.offset = state.items.length;
         renderGrid();
         renderEditor();
     }
 
     async function loadTarget(selectedGroup) {
+        closeResetTeamDialog();
         if (state.status?.isAdmin && !state.targetSteamId) throw new Error('请选择一名已验证玩家。');
         const status = state.status;
-        const target = state.targetSteamId;
-        const loadout = await action({ action: 'load' });
-        if (status !== state.status || target !== state.targetSteamId) return;
+        const version = ++targetVersion;
+        let loadout;
+        try {
+            loadout = await action({ action: 'load' });
+        } catch (error) {
+            if (version !== targetVersion || status !== state.status) return false;
+            throw error;
+        }
+        if (version !== targetVersion || status !== state.status) return false;
         state.loadout = loadout;
         const account = el('weaponpaints-account');
         if (webSkinPage && account) {
@@ -797,6 +828,7 @@
         renderSkinGroups(selectedGroup);
         if (state.selectedWeapon) state.selectedWeapon = weaponFromLoadout(state.selectedWeapon.weaponDefIndex);
         renderEditor();
+        return true;
     }
 
     function showGroupControls(mode) {
@@ -945,36 +977,37 @@
 
     // 身份退出、切换或失效后，不得把上一身份的展示、筛选和草稿留给下一个账号。
     function resetIdentityScopedState() {
+        state.category = 'gun';
+        state.team = 3;
+        state.stickerSlot = 0;
+        state.query = '';
+        el('weaponpaints-search').value = '';
+        clearPanel();
+    }
+
+    function clearPanel() {
         state.status = null;
         state.targetSteamId = '';
         state.loadout = null;
         renderSkinGroups();
         const account = el('weaponpaints-account');
         if (account) { account.textContent = ''; account.hidden = true; }
-        state.items = [];
-        state.groups = [];
-        state.offset = 0;
+        panelVersion++;
+        targetVersion++;
+        setDraftBusy(false);
+        clearCatalog();
+        closeResetTeamDialog();
         state.total = 0;
-        state.category = 'gun';
-        state.team = 3;
-        state.stickerSlot = 0;
-        state.query = '';
-        state.emptyCatalogMessage = '';
         state.lastSaveError = '';
         state.pendingNavigation = null;
-        state.finishesByGroup = new Map();
         clearDraftSelection();
         notice('');
-        const grid = el('weaponpaints-grid');
-        if (grid) grid.innerHTML = '';
         const categories = el('weaponpaints-categories');
         if (categories) categories.innerHTML = '';
         const editor = el('weaponpaints-editor');
         if (editor) editor.innerHTML = '<p class="muted-line">选择枪皮或刀皮后，可在这里调整高级参数。</p>';
         const target = el('weaponpaints-target');
         if (target) target.innerHTML = '';
-        const search = el('weaponpaints-search');
-        if (search) search.value = '';
         const adminBar = el('weaponpaints-admin-bar');
         if (adminBar) adminBar.hidden = true;
         renderHealth(null);
@@ -995,16 +1028,17 @@
 
     async function openPanel() {
         const panel = el('weaponpaints-panel');
-        state.loadout = null;
-        renderSkinGroups();
+        const version = ++panelVersion;
         panel.hidden = false;
         state.open = true;
+        setPromoVisibility(false);
         renderHealth(null);
         notice('');
-        setPromoVisibility(false);
         if (!webSkinPage) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
         try {
-            state.status = await emit(WEAPONPAINTS_STATUS);
+            const status = await emit(WEAPONPAINTS_STATUS);
+            if (version !== panelVersion) return;
+            state.status = status;
             renderHealth(state.status.health);
             if (state.status.health?.settings?.error || state.status.health?.settings?.enabled === false) return;
             if (!state.status.canUse) {
@@ -1013,28 +1047,25 @@
             if (state.status.isAdmin) state.targetSteamId = state.status.targets?.[0]?.steamId || '';
             else {
                 const current = await window.caorenDesktop?.inspectSteam?.();
-                if (!state.open || !state.status) return;
+                if (version !== panelVersion) return;
                 state.targetSteamId = current?.ok ? current.steamId : '';
             }
             renderAdminBar(); renderTeams(); renderCategories();
-            await loadTarget();
-            await loadCatalog(false);
-        } catch (error) { notice(error.message, 'error'); }
+            if (await loadTarget()) await loadCatalog(false);
+        } catch (error) {
+            if (version === panelVersion) notice(error.message, 'error');
+        }
     }
 
     async function resetTarget() {
+        const version = targetVersion;
         if (!await caorenConfirm('该玩家 CT/T 的全部换肤配置会恢复默认，并写入审计日志。', { title: '重置玩家换肤配置', tone: 'danger', confirmText: '确认重置' })) return;
-        try {
-            await action({ action: 'reset' });
-            clearDraftSelection();
-            await loadTarget();
-            await loadCatalog(false);
-            renderEditor();
-            notice('玩家换肤配置已重置。', 'success');
-        } catch (error) { notice(error.message, 'error'); }
+        if (version !== targetVersion) return;
+        await resetConfiguration(false);
     }
 
     function closeResetTeamDialog() {
+        el('weaponpaints-reset-team-confirm').disabled = false;
         el('weaponpaints-reset-team-dialog').hidden = true;
         el('weaponpaints-reset-team-error').textContent = '';
     }
@@ -1052,25 +1083,50 @@
 
     async function resetCurrentTeam() {
         const button = el('weaponpaints-reset-team-confirm');
+        if (button.disabled || el('weaponpaints-reset-team-dialog').hidden) return;
         button.disabled = true;
+        await resetConfiguration(true);
+    }
+
+    async function resetConfiguration(teamOnly) {
+        const version = targetVersion;
+        const teamLabel = state.team === 3 ? 'CT' : 'T';
         try {
-            await action({ action: 'reset', team: state.team });
-            clearDraftSelection();
-            await loadTarget();
-            await loadCatalog(false);
-            renderEditor();
-            closeResetTeamDialog();
-            notice(`${state.team === 3 ? 'CT' : 'T'} 配置已全部恢复默认。`, 'success');
+            if (teamOnly) await action({ action: 'reset', team: state.team });
+            else await action({ action: 'reset' });
         } catch (error) {
-            el('weaponpaints-reset-team-error').textContent = error.message;
-        } finally {
-            button.disabled = false;
+            if (version !== targetVersion) return;
+            el('weaponpaints-reset-team-confirm').disabled = false;
+            if (teamOnly && !el('weaponpaints-reset-team-dialog').hidden)
+                el('weaponpaints-reset-team-error').textContent = error.message;
+            else notice(error.message, 'error');
+            return;
+        }
+        if (version !== targetVersion) return;
+        clearDraftSelection();
+        renderEditor();
+        const status = state.status;
+        const target = state.targetSteamId;
+        const isCurrent = () => status === state.status && target === state.targetSteamId;
+        try {
+            if (!await loadTarget()) return;
+            await loadCatalog(false);
+            if (isCurrent()) notice(teamOnly ? teamLabel + ' 配置已全部恢复默认。' : '玩家换肤配置已重置。', 'success');
+        } catch (error) {
+            if (isCurrent()) notice('配置已重置，但刷新失败，请重新打开换肤中心查看。', 'error');
         }
     }
 
     async function forceRefresh() {
+        const version = targetVersion;
         if (!await caorenConfirm('正式回合中也会立即应用到该在线玩家。', { title: '立即强刷换肤', confirmText: '确认强刷' })) return;
-        try { await action({ action: 'forceRefresh' }); notice('强刷命令已进入服务器队列。', 'success'); } catch (error) { notice(error.message, 'error'); }
+        if (version !== targetVersion) return;
+        try {
+            await action({ action: 'forceRefresh' });
+            if (version === targetVersion) notice('强刷命令已进入服务器队列。', 'success');
+        } catch (error) {
+            if (version === targetVersion) notice(error.message, 'error');
+        }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -1085,9 +1141,9 @@
         });
         el('weaponpaints-open-btn')?.addEventListener('click', openPanel);
         el('weaponpaints-close-btn')?.addEventListener('click', () => guardUnsavedChange(async () => {
-            clearDraftSelection();
             el('weaponpaints-panel').hidden = true;
             state.open = false;
+            clearPanel();
             if (webSkinPage) { window.location.assign('/room'); return; }
             setPromoVisibility(true);
         }));
@@ -1099,9 +1155,13 @@
             await guardUnsavedChange(async () => {
                 state.targetSteamId = nextSteamId;
                 select.value = nextSteamId;
+                state.loadout = null;
+                clearCatalog();
                 clearDraftSelection();
                 renderEditor();
-                try { await loadTarget(); await loadCatalog(false); } catch (error) { notice(error.message, 'error'); }
+                try {
+                    if (await loadTarget()) await loadCatalog(false);
+                } catch (error) { notice(error.message, 'error'); }
             });
         });
         document.querySelectorAll('[data-wp-team]').forEach((button) => button.addEventListener('click', async () => {
@@ -1109,10 +1169,13 @@
             if (nextTeam === state.team) return;
             await guardUnsavedChange(async () => {
                 state.team = nextTeam;
+                clearCatalog();
                 clearDraftSelection();
                 if (CATEGORIES.find((category) => category.id === state.category)?.showInNav === false) state.category = 'gun';
                 renderTeams(); renderCategories(); renderEditor();
-                try { await loadTarget(); await loadCatalog(false); } catch (error) { notice(error.message, 'error'); }
+                try {
+                    if (await loadTarget()) await loadCatalog(false);
+                } catch (error) { notice(error.message, 'error'); }
             });
         }));
         el('weaponpaints-categories')?.addEventListener('click', (event) => { const button = event.target.closest('[data-wp-category]'); if (button) switchCategory(button.dataset.wpCategory); });
@@ -1193,10 +1256,10 @@
             if (event.target.closest('[data-wp-notice-close]')) notice('');
         });
         el('weaponpaints-unsaved-save')?.addEventListener('click', async () => {
-            const saveButton = el('weaponpaints-unsaved-save');
-            saveButton.disabled = true;
+            const navigate = state.pendingNavigation;
+            if (!navigate || savingDraft) return;
             const saved = await saveCurrentDraft();
-            saveButton.disabled = false;
+            if (navigate !== state.pendingNavigation) return;
             if (saved) await runPendingNavigation(false);
             else el('weaponpaints-unsaved-error').textContent = state.lastSaveError || '保存失败，请重试。';
         });

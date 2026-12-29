@@ -31,9 +31,8 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         public string LastWeaponName { get; set; } = "";
         public uint LastWeaponHandle { get; set; }
 
-        // 记录上一次由本插件写入的攻击 Tick，避免每 Tick 反复压缩同一段冷却
-        public int LastAppliedPrimaryTick { get; set; } = 0;
-        public int LastAppliedSecondaryTick { get; set; } = 0;
+        public bool SwitchPending { get; set; }
+        public int SwitchToken { get; set; }
 
         // 后坐力补偿用：记录开火前一帧的后坐力状态
         public bool HasLastAimPunchAngle { get; set; } = false;
@@ -49,14 +48,17 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         public int LastCompensatedRecoilToken { get; set; } = 0;
     }
 
+    // 冷却属于武器而非玩家。换人、重开或再次切回时，同一截止刻只处理一次。
+    private readonly Dictionary<(uint Weapon, bool Secondary), int> _scaledUntil = new();
+    private int _lastCleanupTick;
+
     private const int MaxScalableAttackDelayTicks = 192;
 
     public void Init(CaorenCupPlugin plugin)
     {
         _plugin = plugin;
 
-        for (int i = 0; i < _states.Length; i++)
-            _states[i] = new PlayerWeaponSpeedState();
+        ResetPlayerStates();
 
         _plugin.AddCommand("css_wspd", "武器速度控制: /wspd <t/ct/all/0> <switchSpeed> <fireSpeed>", OnCommand);
         _plugin.AddCommand("wspd", "武器速度控制: /wspd <t/ct/all/0> <switchSpeed> <fireSpeed>", OnCommand);
@@ -64,8 +66,27 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         _plugin.RegisterListener<Listeners.OnTick>(OnTick);
         _plugin.RegisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post);
 
+        _plugin.RegisterListener<Listeners.OnMapEnd>(() =>
+        {
+            ResetPlayerStates();
+            // 新地图可能重用武器句柄和截止刻。
+            _scaledUntil.Clear();
+            _lastCleanupTick = 0;
+        });
+        _plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
+        {
+            ResetPlayerStates();
+            return HookResult.Continue;
+        });
         _plugin.RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn);
         _plugin.RegisterEventHandler<EventPlayerDisconnect>(OnPlayerDisconnect);
+    }
+
+    // 延迟切枪和后坐力回调持有旧状态引用，替换后不能再写入。
+    private void ResetPlayerStates()
+    {
+        for (int i = 0; i < _states.Length; i++)
+            _states[i] = new PlayerWeaponSpeedState();
     }
 
     private HookResult OnPlayerSpawn(EventPlayerSpawn @event, GameEventInfo info)
@@ -98,11 +119,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     {
         _settings.Enabled = enabled;
 
-        if (!enabled)
-        {
-            for (int i = 0; i < _states.Length; i++)
-                _states[i] = new PlayerWeaponSpeedState();
-        }
+        if (!enabled) ResetPlayerStates();
     }
 
     private void OnCommand(CCSPlayerController? player, CommandInfo info)
@@ -168,8 +185,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         _settings.SwitchSpeedPercent = switchSpeed;
         _settings.FireSpeedPercent = fireSpeed;
 
-        for (int i = 0; i < _states.Length; i++)
-            _states[i] = new PlayerWeaponSpeedState();
+        ResetPlayerStates();
 
         CaorenCupUtils.PrintToChatAll(
             $"{ChatColors.Green}武器速度控制已启用！{ChatColors.Default} " +
@@ -193,6 +209,16 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private void OnTickCore()
     {
         if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
+        int now = Server.TickCount;
+        if (now < _lastCleanupTick)
+            _scaledUntil.Clear();
+        if (now < _lastCleanupTick || now - _lastCleanupTick >= 256)
+        {
+            foreach (var entry in _scaledUntil)
+                if (entry.Value <= now) _scaledUntil.Remove(entry.Key);
+            _lastCleanupTick = now;
+        }
+
         foreach (var player in Utilities.GetPlayers())
         {
             if (player == null || !player.IsValid || player.IsHLTV || !player.PawnIsAlive)
@@ -218,8 +244,9 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
             var state = _states[player.Slot];
 
-            ProcessSwitchSpeed(player, weapon, weaponName, state, switchSpeed);
-            ProcessFireSpeed(weapon, weaponName, state, fireSpeed);
+            ProcessSwitchSpeed(player, weapon, weaponName, state, switchSpeed, fireSpeed);
+            if (!state.SwitchPending)
+                ProcessFireSpeed(weapon, weaponName, fireSpeed);
 
             // 记录这一帧的后坐力，给下一次 weapon_fire 当作“开火前基准”
             UpdateObservedRecoil(pawn, state);
@@ -280,6 +307,9 @@ public partial class WeaponSpeedFeature : ICaorenFeature
             ? state.LastViewPunchAngle
             : new QAngle(0, 0, 0);
 
+        int shotSlot = player.Slot;
+        var shotWeapon = weapon.EntityHandle.Raw;
+        var shotTeam = player.TeamNum;
         var recoilPawnHandle = pawn.EntityHandle.Raw;
         state.RecoilShotToken++;
         int token = state.RecoilShotToken;
@@ -301,6 +331,8 @@ public partial class WeaponSpeedFeature : ICaorenFeature
             _plugin.AddTimer(0.01f, () =>
             {
                 if (!player.IsValid || !player.PawnIsAlive) return;
+                if (player.TeamNum != shotTeam || player.Slot != shotSlot || _states[shotSlot] != state) return;
+                if (personal is null && !IsTarget(player)) return;
                 var current = CaorenCupPlayerEffectsAccess.Get(player);
                 if (personal is null ? !_settings.Enabled || current is not null :
                     current is null || current.Identity != personal.Identity || current.Round != personal.Round ||
@@ -308,6 +340,9 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
                 var p = player.PlayerPawn.Value;
                 if (p == null || !p.IsValid || p.EntityHandle.Raw != recoilPawnHandle) return;
+
+                var active = p.WeaponServices?.ActiveWeapon.Value;
+                if (active == null || !active.IsValid || active.EntityHandle.Raw != shotWeapon) return;
 
                 TryApplyRecoilCompensation(
                     p,
@@ -329,7 +364,8 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         CBasePlayerWeapon weapon,
         string weaponName,
         PlayerWeaponSpeedState state,
-        float switchSpeed)
+        float switchSpeed,
+        float fireSpeed)
     {
         if (state.LastWeaponName == "")
         {
@@ -343,27 +379,38 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
         state.LastWeaponName = weaponName;
         state.LastWeaponHandle = weapon.EntityHandle.Raw;
-        state.LastAppliedPrimaryTick = 0;
-        state.LastAppliedSecondaryTick = 0;
+        state.SwitchPending = false;
+        int token = ++state.SwitchToken;
 
         if (!IsGunWeapon(weaponName) && !IsKnifeWeapon(weaponName))
             return;
 
-        if (Math.Abs(switchSpeed - 100.0f) < 0.01f)
+        // 原速切枪也要隔离这段冷却，防止它被识别为射击冷却。
+        if (Math.Abs(switchSpeed - 100.0f) < 0.01f &&
+            (IsKnifeWeapon(weaponName) || Math.Abs(fireSpeed - 100.0f) < 0.01f))
             return;
 
         float multiplier = PercentToMultiplier(switchSpeed);
         var weaponHandle = weapon.EntityHandle.Raw;
         var controllerHandle = player.EntityHandle.Raw;
+        var team = player.TeamNum;
+        int slot = player.Slot;
+        var originalPawn = player.PlayerPawn.Value?.EntityHandle.Raw;
+        var effect = CaorenCupPlayerEffectsAccess.Get(player);
+        state.SwitchPending = true;
 
         _plugin.AddTimer(0.01f, () =>
         {
-            if (!player.IsValid || !player.PawnIsAlive) return;
-            if (player.EntityHandle.Raw != controllerHandle || !TryGetSpeeds(player, out var currentSpeed, out _) ||
+            if (_states[slot] != state || state.SwitchToken != token) return;
+            state.SwitchPending = false;
+            if (!player.IsValid || !player.PawnIsAlive || player.Slot != slot || player.TeamNum != team ||
+                player.EntityHandle.Raw != controllerHandle || !TryGetSpeeds(player, out var currentSpeed, out _) ||
                 Math.Abs(currentSpeed - switchSpeed) > 0.01f) return;
 
+            var current = CaorenCupPlayerEffectsAccess.Get(player);
+            if (current?.Identity != effect?.Identity || current?.Round != effect?.Round) return;
             var pawn = player.PlayerPawn.Value;
-            if (pawn == null || !pawn.IsValid) return;
+            if (pawn == null || !pawn.IsValid || pawn.EntityHandle.Raw != originalPawn) return;
 
             var active = pawn.WeaponServices?.ActiveWeapon.Value;
             if (active == null || !active.IsValid || active.EntityHandle.Raw != weaponHandle) return;
@@ -373,14 +420,13 @@ public partial class WeaponSpeedFeature : ICaorenFeature
                 return;
 
             bool includeSecondary = IsKnifeWeapon(activeWeaponName);
-            ApplyAttackDelayScaleOnce(active, multiplier, state, force: true, includeSecondary);
+            ApplyAttackDelayScaleOnce(active, multiplier, includeSecondary);
         });
     }
 
     private void ProcessFireSpeed(
         CBasePlayerWeapon weapon,
         string weaponName,
-        PlayerWeaponSpeedState state,
         float fireSpeed)
     {
         if (!IsGunWeapon(weaponName))
@@ -396,7 +442,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
          * 每 Tick 检查武器的下一次可开火时间。
          * 只要发现游戏刚写入了一段新的开火冷却，就立刻按倍率缩放。
          */
-        ApplyAttackDelayScaleOnce(weapon, multiplier, state, force: false, includeSecondary: false);
+        ApplyAttackDelayScaleOnce(weapon, multiplier, includeSecondary: false);
     }
 
     private bool TryGetSpeeds(CCSPlayerController player, out float switchSpeed, out float fireSpeed)
@@ -410,17 +456,15 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private void ApplyAttackDelayScaleOnce(
         CBasePlayerWeapon weapon,
         float multiplier,
-        PlayerWeaponSpeedState state,
-        bool force,
         bool includeSecondary)
     {
         if (weapon == null || !weapon.IsValid) return;
 
         int nowTick = Server.TickCount;
 
-        ScalePrimaryAttackTick(weapon, nowTick, multiplier, state, force);
+        ScalePrimaryAttackTick(weapon, nowTick, multiplier);
         if (includeSecondary)
-            ScaleSecondaryAttackTick(weapon, nowTick, multiplier, state, force);
+            ScaleSecondaryAttackTick(weapon, nowTick, multiplier);
 
         NotifyAttackTickChanged(weapon);
     }
@@ -428,9 +472,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private void ScalePrimaryAttackTick(
         CBasePlayerWeapon weapon,
         int nowTick,
-        float multiplier,
-        PlayerWeaponSpeedState state,
-        bool force)
+        float multiplier)
     {
         int oldNextTick;
 
@@ -447,19 +489,23 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         if (remaining <= 1) return;
         if (remaining > MaxScalableAttackDelayTicks) return;
 
-        // 不是强制模式，并且这个冷却已经是本插件刚写过的，就不要重复缩放。
-        if (!force && oldNextTick == state.LastAppliedPrimaryTick)
+        var key = (weapon.EntityHandle.Raw, false);
+        if (_scaledUntil.TryGetValue(key, out var written) && oldNextTick == written)
             return;
 
         int newRemaining = Math.Max(1, (int)MathF.Round(remaining / multiplier));
         int newNextTick = nowTick + newRemaining;
 
-        if (newNextTick == oldNextTick) return;
+        if (newNextTick == oldNextTick)
+        {
+            _scaledUntil[key] = oldNextTick;
+            return;
+        }
 
         try
         {
             weapon.NextPrimaryAttackTick = newNextTick;
-            state.LastAppliedPrimaryTick = newNextTick;
+            _scaledUntil[key] = newNextTick;
         }
         catch
         {
@@ -470,9 +516,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private void ScaleSecondaryAttackTick(
         CBasePlayerWeapon weapon,
         int nowTick,
-        float multiplier,
-        PlayerWeaponSpeedState state,
-        bool force)
+        float multiplier)
     {
         int oldNextTick;
 
@@ -489,7 +533,8 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         if (remaining <= 1) return;
         if (remaining > MaxScalableAttackDelayTicks) return;
 
-        if (!force && oldNextTick == state.LastAppliedSecondaryTick)
+        var key = (weapon.EntityHandle.Raw, true);
+        if (_scaledUntil.TryGetValue(key, out var written) && oldNextTick == written)
             return;
 
         int newRemaining = Math.Max(1, (int)MathF.Round(remaining / multiplier));
@@ -500,7 +545,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         try
         {
             weapon.NextSecondaryAttackTick = newNextTick;
-            state.LastAppliedSecondaryTick = newNextTick;
+            _scaledUntil[key] = newNextTick;
         }
         catch
         {

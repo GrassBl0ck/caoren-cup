@@ -19,6 +19,9 @@ public class UnbalancedModeTests
         Assert.True(points.TryPurchase(1, 1200, cash, x => cash = x));
         Assert.True(points.TryPurchase(1, 1200, cash, x => cash = x));
         Assert.False(points.TryPurchase(1, 1200, cash, _ => Assert.Fail()));
+        points.SetEnabled(false);
+        points.SetEnabled(true);
+        Assert.False(points.TryPurchase(1, 1200, cash, _ => Assert.Fail()));
         Assert.Equal(2600, cash);
         Assert.True(points.TryPurchase(2, 1200, 1200, x => Assert.Equal(0, x)));
         points.BeginLive();
@@ -40,6 +43,17 @@ public class UnbalancedModeTests
     {
         Assert.Equal(playerAction, SkillPoints.IsPlayerAction(true, action));
         Assert.False(SkillPoints.IsPlayerAction(false, action));
+    }
+
+    [Theory]
+    [InlineData(" -1 ", -1, true)]
+    [InlineData(" +3 ", 3, true)]
+    [InlineData(" 3 ", 3, false)]
+    public void Point_adjustment_uses_the_same_token_for_sign_and_value(string input, int expected, bool relative)
+    {
+        Assert.True(SkillPoints.TryParseAdjustment(input, out int value, out bool isRelative));
+        Assert.Equal(expected, value);
+        Assert.Equal(relative, isRelative);
     }
 
     [Fact]

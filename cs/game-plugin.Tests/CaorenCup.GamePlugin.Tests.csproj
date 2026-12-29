@@ -39,6 +39,7 @@
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupEffects\CaorenCupEffects.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupInGameMenu\CaorenCupInGameMenu.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupQOL_PlaySound\CaorenCupQOL_PlaySound.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupQOL_SimpleHP\CaorenCupQOL_SimpleHP.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_RUSH\CaorenCupGamemode_RUSH.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Competitive\CaorenCupGamemode_Competitive.csproj" />
     <ProjectReference Include="..\game-plugin\PluginSplit\CaorenCupGamemode_Deathmatch\CaorenCupGamemode_Deathmatch.csproj" />

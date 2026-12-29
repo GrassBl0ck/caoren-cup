@@ -41,6 +41,32 @@ public final class GameManager {
     public Side activeSide(){return activeSide;}
     public Side firstSide(){return firstSide;}
     public String result(){return result;}
+
+    String resultLabel() {
+        return switch (result) {
+            case "red" -> "红队获胜";
+            case "blue" -> "蓝队获胜";
+            case "draw" -> "平局";
+            case "aborted" -> "对局中止";
+            default -> "";
+        };
+    }
+
+    String stage() {
+        return switch (phase) {
+            case WAITING -> "候场";
+            case INTRO -> "玩法介绍";
+            case PREPARE -> "准备开局";
+            case RESOLVE -> "等待投射物落地";
+            case PAUSED -> "回合间暂停";
+            case ACTION -> name(activeSide) + "行动";
+            case ENDED -> "已结束";
+        };
+    }
+
+    boolean confirmed(UUID player) {
+        return confirmed.contains(player);
+    }
     public MatchSettings settings(){return settings;}
     public boolean running(){return phase!=GamePhase.WAITING&&phase!=GamePhase.ENDED;}
     public boolean eliminated(UUID id){return eliminated.contains(id);}
@@ -69,15 +95,20 @@ public final class GameManager {
         if(running()||editing())return "比赛或地图编辑中，暂时不能入队。";
         if(!plugin.arena().inWorld(p.getLocation()))return "请先回到坐垫战争地图。";
         long count=plugin.state().sides().entrySet().stream().filter(e->e.getValue()==side&&!e.getKey().equals(p.getUniqueId())).count();
-        if(count>=plugin.state().teamSize())return side.lower()+" 队已满。";
-        if (plugin.state().sideOf(p.getUniqueId()) != side) plugin.rosterChanged(p);
-        plugin.state().setSide(p.getUniqueId(),side); p.sendMessage(ProbeText.prefix("已加入"+name(side)+"。"));
+        if(count>=plugin.state().teamSize())return name(side)+"已满。";
+        if (plugin.state().sideOf(p.getUniqueId()) == side) return null;
+        plugin.rosterChanged(p);
+        plugin.state().setSide(p.getUniqueId(),side); p.sendMessage(ProbeText.common("已加入"+name(side)+"。"));
+        plugin.lobby().updateControls(p);
         plugin.lobby().updateTeams();return null;
     }
     public String leave(Player p){
         if(running())return "本局已开始，不能退出队伍。";
+        if (!member(p)) return "你还没有加入队伍。";
         plugin.rosterChanged(p);
-        plugin.state().clearSide(p.getUniqueId());plugin.lobby().updateTeams();p.sendMessage(ProbeText.prefix("已离开队伍。"));return null;
+        plugin.state().clearSide(p.getUniqueId());
+        plugin.lobby().updateControls(p);
+        plugin.lobby().updateTeams();p.sendMessage(ProbeText.common("已离开队伍。"));return null;
     }
     public String build(int n){
         if(running()||editing())return "请先停止比赛或退出编辑，再重建棋盘。";
@@ -125,7 +156,7 @@ public final class GameManager {
         }
         ticker=Bukkit.getScheduler().runTaskTimer(plugin,this::tick,1,1);
         plugin.matchStarted();
-        broadcast("赛前介绍开始，管理员可在游戏菜单跳过介绍。");return null;
+        return null;
     }
     private void setPhase(GamePhase next,int ticks){phase=next;phaseTicks=ticks;phaseEndTick=Bukkit.getCurrentTick()+ticks;}
     private void tick(){
@@ -163,16 +194,15 @@ public final class GameManager {
             Location target=plugin.arena().at(.5,1,.5),view=views[shot];view.setDirection(target.toVector().subtract(view.toVector()));
             if(camera==null)camera=plugin.arena().world().spawn(view,ArmorStand.class,a->{a.setVisible(false);a.setGravity(false);a.setInvulnerable(true);a.setMarker(true);a.setPersistent(false);});
             else camera.teleport(view);
-            String[] titles={"坐垫战争 · 回合制","金色中央 3×3 是占领目标","铺垫 → 空手右键换座","回合补给与缩圈"};
-            String[] lines={"双方轮流行动；消灭对方，或占满中央并撑过反制窗口获胜。",
-                    "只计算坐垫覆盖；门不算占领。放满后，敌方仍有完整行动与结算反制。",
-                    "铺垫、换座、拆垫、射箭、门操作各 1 AP；先扣个人，再扣本队共享。",
-                    "每完整回合补 1 坐垫和 1 门；第 6 回合预警，第 7 回合开始缩圈。"};
-            broadcast(lines[shot]);
+            String[] titles={"回合制坐垫战争","占领中央九格","空手右键换座","补给与缩圈"};
+            String[] lines={"两队轮流行动，淘汰对方全队也能获胜",
+                    "用坐垫铺满金色区域，再守住对方一轮行动",
+                    "每次行动花 1 点，先用个人，再用全队共享",
+                    "每回合补坐垫和门，第 7 回合起缩圈"};
             for(UUID id:slots.keySet()){Player p=Bukkit.getPlayer(id);if(p!=null)plugin.titles().notice(p,Component.text(titles[shot],NamedTextColor.GOLD),Component.text(lines[shot]),80,90);}
             if(shot==2){
                 demoSeats.add(plugin.arena().spawn(-1,0,Side.RED));demoSeats.add(plugin.arena().spawn(0,0,Side.RED));
-                demo=plugin.arena().world().spawn(plugin.arena().at(-.5,1,.5),ArmorStand.class,a->{a.setGravity(false);a.customName(Component.text("示例：铺垫 1 AP，换座 1 AP"));a.setCustomNameVisible(true);a.setInvulnerable(true);a.setPersistent(false);});
+                demo=plugin.arena().world().spawn(plugin.arena().at(-.5,1,.5),ArmorStand.class,a->{a.setGravity(false);a.customName(Component.text("铺垫和换座各花 1 点"));a.setCustomNameVisible(true);a.setInvulnerable(true);a.setPersistent(false);});
                 demoSeats.getFirst().addPassenger(demo);
             }
         }
@@ -205,28 +235,61 @@ public final class GameManager {
             beginAction(firstSide);
             return;
         }
-        announce("准备开始",name(firstSide)+"先手 · 5 秒后行动",80,90);broadcast("5 秒后开始，"+name(firstSide)+"先手。");log("game-start",firstSide.lower());
+        announce("准备开始",name(firstSide)+"先手，5 秒后行动",80,90);log("game-start",firstSide.lower());
     }
     private void giveKit(Player p,Side side){
         ItemStack bow=new ItemStack(Material.BOW);ItemMeta meta=bow.getItemMeta();meta.setUnbreakable(true);meta.addEnchant(Enchantment.INFINITY,1,true);bow.setItemMeta(meta);
         p.getInventory().setItem(0,MatchItems.mark(bow));p.getInventory().setItem(1,MatchItems.mark(new ItemStack(side==Side.RED?Material.RED_CUSHION:Material.BLUE_CUSHION,side==firstSide?3:4)));
         p.getInventory().setItem(3,potion(Material.POTION,PotionType.HEALING,1));p.getInventory().setItem(4,potion(Material.SPLASH_POTION,PotionType.STRONG_HEALING,1));
-        p.getInventory().setItem(5,potion(Material.TIPPED_ARROW,PotionType.HARMING,2));p.getInventory().setItem(7,clock(false));p.getInventory().setItemInOffHand(MatchItems.mark(new ItemStack(Material.ARROW)));
+        p.getInventory().setItem(5,potion(Material.TIPPED_ARROW,PotionType.HARMING,2));p.getInventory().setItem(7,clock("等待行动"));p.getInventory().setItemInOffHand(MatchItems.mark(new ItemStack(Material.ARROW)));
     }
     private ItemStack potion(Material material,PotionType type,int count){
         ItemStack item=new ItemStack(material,count);PotionMeta meta=(PotionMeta)item.getItemMeta();meta.setBasePotionType(type);item.setItemMeta(meta);return MatchItems.mark(item);
     }
-    private ItemStack clock(boolean ended){ItemStack item=new ItemStack(Material.CLOCK);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(ended?"取消结束确认":"结束行动",NamedTextColor.YELLOW));item.setItemMeta(meta);return MatchItems.mark(item);}
+    private ItemStack clock(String label) {
+        ItemStack item = new ItemStack(Material.CLOCK);
+        item.editMeta(meta -> meta.displayName(Component.text(label, NamedTextColor.YELLOW)));
+        return MatchItems.mark(item);
+    }
+
+    private boolean controlClock(ItemStack item) {
+        return item != null && item.getType() == Material.CLOCK && MatchItems.owned(item);
+    }
+
+    private void clockLabel(Player p, String label) {
+        // Players may rearrange their kit. Never replace a potion or weapon in the old slot.
+        var inventory = p.getInventory();
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
+            if (controlClock(inventory.getItem(slot))) {
+                inventory.setItem(slot, clock(label));
+                return;
+            }
+        }
+        if (controlClock(p.getItemOnCursor())) p.setItemOnCursor(clock(label));
+    }
     private void beginAction(Side side){
         setPhase(GamePhase.ACTION,settings.actionSeconds()*20);activeSide=side;confirmed.clear();
         claim.begin(plugin.arena().holder(),side==Side.RED?1:2);
-        for(var e:plugin.state().sides().entrySet())if(e.getValue()==side&&!eliminated(e.getKey())){
-            plugin.state().setPersonalAp(e.getKey(),settings.personalAp());Player p=Bukkit.getPlayer(e.getKey());if(p!=null)p.getInventory().setItem(7,clock(false));
+        for (var entry : plugin.state().sides().entrySet()) {
+            if (eliminated(entry.getKey())) continue;
+            boolean active = entry.getValue() == side;
+            if (active) plugin.state().setPersonalAp(entry.getKey(), settings.personalAp());
+            Player p = Bukkit.getPlayer(entry.getKey());
+            if (p != null) clockLabel(p, active ? "右键结束本次行动" : "等待对方行动结束");
         }
         plugin.state().setSharedAp(side,settings.shared(side,plugin.state().teamSize()));
-        announce(name(side)+"行动","第 "+round+" 回合 · "+settings.actionSeconds()+" 秒",40,50);broadcast("第 "+round+" 回合 · "+name(side)+"行动（"+settings.actionSeconds()+"秒）");log("phase-action",side.lower());
+        announce(name(side)+"行动","第 "+round+" 回合，限时 "+settings.actionSeconds()+" 秒",40,50);
+        log("phase-action",side.lower());
     }
-    private void beginResolve(){for(UUID id:slots.keySet()){Player p=Bukkit.getPlayer(id);if(p!=null&&p.hasActiveItem()&&p.getActiveItem().getType()==Material.BOW)p.clearActiveItem();}setPhase(GamePhase.RESOLVE,RESOLVE_TICKS);broadcast("投射物结算，最多 5 秒；处理完立即切换。");}
+    private void beginResolve() {
+        for (UUID id : slots.keySet()) {
+            Player player = Bukkit.getPlayer(id);
+            if (player == null || eliminated(id)) continue;
+            if (player.hasActiveItem() && player.getActiveItem().getType() == Material.BOW) player.clearActiveItem();
+            clockLabel(player, "等待下一次行动");
+        }
+        setPhase(GamePhase.RESOLVE, RESOLVE_TICKS);
+    }
     private void endResolve(){
         plugin.projectiles().clear();if(checkWin())return;
         int winner=claim.finish(plugin.arena().holder());if(winner!=0){finish(winner==1?"red":"blue","中央占领");return;}
@@ -255,7 +318,7 @@ public final class GameManager {
             Player p=Bukkit.getPlayer(id);if(p==null||p.isDead()||eliminated(id))continue;
             supply(p,plugin.state().sideOf(id)==Side.RED?Material.RED_CUSHION:Material.BLUE_CUSHION,6,1);supply(p,Material.OAK_DOOR,2,2);
         }
-        if(round>=6)broadcast("下一回合危险圈会以火焰预警；当前有效棋盘 "+(plugin.arena().radius()*2+1)+"×"+(plugin.arena().radius()*2+1)+"。");
+
         beginAction(firstSide);
     }
     private void supply(Player p,Material material,int cap,int preferred){
@@ -282,16 +345,17 @@ public final class GameManager {
     private void finish(String winner,String why){
         result=winner;reason=why;phase=GamePhase.ENDED;
         String title=winner.equals("draw")?"双方平局":name(winner.equals("red")?Side.RED:Side.BLUE)+"获胜";
-        String summary=title+" · "+why+" · 第 "+round+" 回合 · 用时 "+Math.max(0,(Bukkit.getCurrentTick()-startTick)/20)+" 秒";
+        String detail="第 "+round+" 回合，用时 "+Math.max(0,(Bukkit.getCurrentTick()-startTick)/20)+" 秒";
+        String summary=title+"（"+why+"），"+detail;
         broadcast(summary);
-        for(UUID id:slots.keySet()){Player p=Bukkit.getPlayer(id);if(p!=null)plugin.titles().notice(p,Component.text(title,NamedTextColor.GOLD),Component.text(summary),100,100);}
+        for(UUID id:slots.keySet()){Player p=Bukkit.getPlayer(id);if(p!=null)plugin.titles().notice(p,Component.text(title,NamedTextColor.GOLD),Component.text(detail),100,100);}
         log("game-end",summary);
         plugin.matchEnded(winner.toUpperCase(Locale.ROOT));
         cleanup();
     }
     public void stop(String why){
-        if(!running()){for(Player p:plugin.arena().world().getPlayers())recoverWaiting(p);if(!result.equals("none"))broadcast("保留上局结果："+result+"（"+reason+"）");else broadcast("已检查待机恢复并返回候场，未清理无法确认归属的私人物品。");return;}
-        result="aborted";reason=why;phase=GamePhase.ENDED;announce("对局已中止",why+" · 本局无胜负",80,100);broadcast("管理员中止："+why+"，本局无胜负。");log("game-stop",why);plugin.matchEnded(null);cleanup();
+        if(!running()){for(Player p:plugin.arena().world().getPlayers())recoverWaiting(p);if(!result.equals("none"))broadcast("上局结果："+resultLabel()+"（"+reason+"）");else broadcast("已检查待机恢复并返回候场，未清理无法确认归属的私人物品。");return;}
+        result="aborted";reason=why;phase=GamePhase.ENDED;announce("对局已中止",why+"，本局无胜负",80,100);broadcast(why+"，本局无胜负。");log("game-stop",why);plugin.matchEnded(null);cleanup();
     }
     public void safeLobby(Player p){
         if(p.isDead())return;
@@ -333,8 +397,12 @@ public final class GameManager {
     }
     public void confirm(Player p){
         if(!participant(p)||phase!=GamePhase.ACTION||plugin.state().sideOf(p.getUniqueId())!=activeSide||eliminated(p.getUniqueId()))return;
-        if(!confirmed.add(p.getUniqueId())){confirmed.remove(p.getUniqueId());p.getInventory().setItem(7,clock(false));p.sendMessage(ProbeText.prefix("已取消确认。"));return;}
-        p.getInventory().setItem(7,clock(true));p.sendMessage(ProbeText.prefix("已确认结束，右键可取消。"));
+        if (!confirmed.add(p.getUniqueId())) {
+            confirmed.remove(p.getUniqueId());
+            clockLabel(p, "右键结束本次行动");
+            return;
+        }
+        clockLabel(p, "已结束行动，右键撤回");
         for(UUID id:slots.keySet())if(plugin.state().sideOf(id)==activeSide&&!eliminated(id)&&!confirmed.contains(id))return;
         phaseEndTick=Bukkit.getCurrentTick();
     }
@@ -363,9 +431,7 @@ public final class GameManager {
     }
     public void shutdown(){if(running())stop("插件关闭");if(editor!=null){Player p=Bukkit.getPlayer(editor);editor=null;if(p!=null)plugin.recovery().restore(p);}}
     public void broadcast(String text) {
-        var message = plugin.networked()
-                ? Component.text("[草台杯] ", NamedTextColor.RED).append(Component.text(text, NamedTextColor.WHITE))
-                : Component.text("[草台杯] " + text, NamedTextColor.RED);
+        var message = ProbeText.announcement(text);
         for (Player player : plugin.arena().world().getPlayers()) player.sendMessage(message);
         plugin.getLogger().info("[草台杯] " + text);
     }

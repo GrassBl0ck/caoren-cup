@@ -169,7 +169,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         RenderAdminNavigation(player);
 
         _surface.SetVariable(player, "ability_state", ability is null
-            ? "CaorenCupGamemode_Ability 未加载,无法分配职业"
+            ? "异能模式插件未加载，无法分配职业"
             : ability.StatusText);
 
         var rows = BuildAbilityRows(state);
@@ -208,6 +208,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (VoteNow < _nextAbilityRefresh) return;
         _nextAbilityRefresh = VoteNow + 1.0;
+        if (!_adminVoteViews.ContainsValue(AdminVoteView.Ability)) return;
         foreach (var player in VoteHumans())
         {
             var sid = player.SteamID.ToString();

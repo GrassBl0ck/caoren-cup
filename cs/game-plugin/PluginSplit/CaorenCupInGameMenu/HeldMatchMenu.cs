@@ -33,14 +33,16 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void RegisterHeldMatchMenu()
     {
         _presetAnnouncements = ReadPresetAnnouncements();
-        AddCommand("css_crcadmin_bind", "显示比赛快捷菜单的客户端绑键指引", ShowHeldMatchBindingGuide);
-        AddCommand("css_crcadmin_hold_open", "按住显示比赛快捷菜单", (player, _) =>
+        AddMenuCommand("css_ccadmin_bind", "css_crcadmin_bind", "显示比赛快捷菜单的客户端绑键指引", ShowHeldMatchBindingGuide);
+        AddMenuCommand("css_ccadmin_hold_open", "css_crcadmin_hold_open", "按住显示比赛快捷菜单", (player, _) =>
         {
             if (player is not { IsValid: true, IsBot: false, IsHLTV: false }
                 || !_enabled || !AdminManager.PlayerHasPermissions(player, "@css/root")) return;
             var steamId = player.SteamID.ToString();
             if (_heldMatchViews.ContainsKey(steamId) || IsVoteDraftAwaitingInput(steamId) || FirstRoundGuideOwnsInput(player)) return;
 
+            CloseAtlas(player);
+            InspectResults(player, false);
             ForgetCombat(player);
             ClosePlayerMenu(player);
             CloseVotePage(player);
@@ -56,7 +58,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             _heldMatchSurface.SetClass(player, "dialog", "Hidden", false);
             _heldMatchSurface.SetInputCapture(player, true);
         });
-        AddCommand("css_crcadmin_hold_close", "松开收起比赛快捷菜单", (player, _) =>
+        AddMenuCommand("css_ccadmin_hold_close", "css_crcadmin_hold_close", "松开收起比赛快捷菜单", (player, _) =>
         {
             if (player is { IsValid: true }) CloseHeldMatchMenu(player.SteamID.ToString(), player);
         });
@@ -75,19 +77,19 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (command.ArgCount > 2 || key.Length is < 1 or > 24 ||
             !key.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
         {
-            CaorenCupChat.PrintToChat(player, "用法：/crcadmin_bind [键名]，例如 z、f8、mouse5。");
+            CaorenCupChat.PrintToChat(player, "用法：/ccadmin_bind [键名]，例如 z、f8、mouse5。");
             return;
         }
 
-        player.PrintToConsole("[草人杯] 比赛快捷菜单默认留空。先输入下方命令，查看该键原有的绑定：");
+        player.PrintToConsole("[草台杯] 比赛快捷菜单默认留空。先输入下方命令，查看该键原有的绑定：");
         player.PrintToConsole($"bind \"{key}\"");
-        player.PrintToConsole("[草人杯] 选好空闲键或确认覆盖后，把下面三行逐条输入控制台：");
-        player.PrintToConsole("alias \"+crc_admin_menu\" \"css_crcadmin_hold_open\"");
-        player.PrintToConsole("alias \"-crc_admin_menu\" \"css_crcadmin_hold_close\"");
-        player.PrintToConsole($"bind \"{key}\" \"+crc_admin_menu\"");
-        player.PrintToConsole($"[草人杯] 要取消此键绑定，输入 unbind \"{key}\"。");
-        player.PrintToConsole("[草人杯] 按住打开，松开关闭。若松手后光标仍在，可在控制台输入：");
-        player.PrintToConsole("css_crcadmin_hold_close");
+        player.PrintToConsole("[草台杯] 选好空闲键或确认覆盖后，把下面三行逐条输入控制台：");
+        player.PrintToConsole("alias \"+cc_admin_menu\" \"css_ccadmin_hold_open\"");
+        player.PrintToConsole("alias \"-cc_admin_menu\" \"css_ccadmin_hold_close\"");
+        player.PrintToConsole($"bind \"{key}\" \"+cc_admin_menu\"");
+        player.PrintToConsole($"[草台杯] 要取消此键绑定，输入 unbind \"{key}\"。");
+        player.PrintToConsole("[草台杯] 按住打开，松开关闭。若松手后光标仍在，可在控制台输入：");
+        player.PrintToConsole("css_ccadmin_hold_close");
         CaorenCupChat.PrintToChat(player, "已把比赛快捷菜单的绑键指引发到你的 CS2 控制台。");
     }
 
@@ -108,7 +110,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {
-            Logger.LogWarning(exception, "[草人杯] 无法加载比赛预设公告。");
+            Logger.LogWarning(exception, "[草台杯] 无法加载比赛预设公告。");
             return [];
         }
     }

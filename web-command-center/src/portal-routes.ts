@@ -65,8 +65,8 @@ export function registerBoardPages(app: express.Express, options: {
     const configuredVersion = (options.installerVersion ?? process.env.CAOTAI_INSTALLER_VERSION ?? '').trim();
     const installerVersion = versionPattern.test(configuredVersion) ? configuredVersion : null;
     const updatePath = options.incrementalUpdatePath ?? process.env.CAOTAI_DESKTOP_PATCH_PATH;
-    const patchInfo = async () => {
-        const file = updatePath ? await stat(updatePath).catch(() => null) : null;
+    const downloadInfo = async (filePath: string | undefined) => {
+        const file = filePath ? await stat(filePath).catch(() => null) : null;
         return file?.isFile() && file.size > 0 ? file : null;
     };
     const configuredMinimum = (options.minimumDesktopVersion ?? process.env.CAOTAI_DESKTOP_MIN_VERSION ?? '').trim();
@@ -77,26 +77,39 @@ export function registerBoardPages(app: express.Express, options: {
     // Managed clients reject redirects. Serve the same local file whose bytes were verified.
     const updateMirror = signedPatch ? undefined
         : downloadMirror(options.incrementalMirrorUrl ?? process.env.CAOTAI_DESKTOP_PATCH_MIRROR_URL, '.exe');
+    const patchInfo = async () => {
+        const file = await downloadInfo(updatePath);
+        if (file && signedPatch) {
+            try { await signedPatch(installerVersion, minimumVersion); }
+            catch { return null; }
+        }
+        return file;
+    };
     const unavailable = (res: express.Response) => res.status(503).set('Cache-Control', 'no-store')
         .json({ success: false, error: 'desktop_update_unavailable' });
     const sendUpdatePage = async (res: express.Response, status: number) => {
         const file = path.join(publicDirectory, 'desktop-update.html');
         res.status(status).set('Cache-Control', 'no-store');
         try {
-            const [template, patch] = await Promise.all([readFile(file, 'utf8'), patchInfo()]);
-            if (!patch && !updateMirror) {
-                return res.type('html').send(withDownloadLink(
-                    '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>草台杯客户端更新</title>' +
-                    '<p>本站暂未提供增量包，请<a href="/downloads/caotai-cup-setup.msi" download>下载 Windows 客户端安装包</a>。</p></html>',
-                    installerRoute, installerMirror));
-            }
+            const [template, patch, setup] = await Promise.all([readFile(file, 'utf8'), patchInfo(), downloadInfo(installer)]);
             const heading = status === 426 ? '草台杯客户端需要更新' : '草台杯客户端更新';
+            const canInstall = setup || installerMirror;
+            if (!patch && !updateMirror) {
+                const fallback = canInstall
+                    ? '<p>本站暂未提供增量包。</p><a class="download" href="/downloads/caotai-cup-setup.msi" download>下载 Windows 客户端安装包</a>'
+                    : '<p>客户端安装包和增量包暂不可用，请稍后刷新重试。</p><a class="download" href="/desktop-update">重新检查</a>';
+                const page = template.replace('{{updateHeading}}', heading)
+                    .replace(/<!-- package-actions -->[\s\S]*?<!-- end-package-actions -->/, fallback);
+                return res.type('html').send(withDownloadLink(page, installerRoute, installerMirror));
+            }
             const notes = installerVersion === '2.8.6'
                 ? '<p>官网版 2.7.0、2.8.0 和 2.8.2 可直接更新。新版支持在「账户中心 → 游戏键位」分别设置随机乱斗的三个主动键，提供空闲键推荐和冲突提示。</p>'
                 : '';
             const html = template
                 .replace('{{updateHeading}}', heading + (installerVersion ? ' · v' + installerVersion : ''))
                 .replace('<!-- update-notes -->', notes)
+                .replace('<!-- installer-note -->', canInstall
+                    ? '<p>首次安装或增量包提示不匹配时，请<a href="/">下载 Windows 安装包</a>。</p>' : '')
                 .replace('{{updateSize}}', patch ? ' · ' + Math.ceil(patch.size / 1024) + ' KiB' : '');
             return res.type('html').send(withDownloadLink(html, updateRoute, updateMirror));
         } catch {
@@ -140,23 +153,23 @@ export function registerBoardPages(app: express.Express, options: {
         next();
     });
     app.get('/api/public/desktop-installer', async (_req, res) => {
-        const file = await stat(installer).catch(() => null);
-        const downloadAvailable = !!file?.isFile() && file.size > 0;
-        const update = await patchInfo();
+        const downloadAvailable = !!installerMirror || !!await downloadInfo(installer);
         res.setHeader('Cache-Control', 'no-store');
         if (signedPatch) {
             try {
                 const patch = await signedPatch(installerVersion, minimumVersion);
-                return res.json({ version: installerVersion, minimumVersion, downloadAvailable: downloadAvailable || !!installerMirror,
+                return res.json({ version: installerVersion, minimumVersion, downloadAvailable,
                     incrementalAvailable: true, patch });
             } catch { return unavailable(res); }
         }
+        const update = await downloadInfo(updatePath);
         res.json({ version: downloadAvailable ? installerVersion : null, downloadAvailable,
             ...(minimumVersion && { minimumVersion }),
-            ...(updatePath && { incrementalAvailable: !!update }) });
+            ...((updatePath || updateMirror) && { incrementalAvailable: !!update || !!updateMirror }) });
     });
-    app.get(installerRoute, (_req, res) => {
+    app.get(installerRoute, async (_req, res) => {
         if (installerMirror) return res.set('Cache-Control', 'no-store').redirect(302, installerMirror);
+        if (!await downloadInfo(installer)) return res.set('Cache-Control', 'no-store').sendStatus(404);
         res.set('Cache-Control', 'no-cache');
         res.download(installer, '草台杯客户端-安装程序.msi');
     });
@@ -168,7 +181,7 @@ export function registerBoardPages(app: express.Express, options: {
             catch { return unavailable(res); }
         }
         if (updateMirror) return res.set('Cache-Control', 'no-store').redirect(302, updateMirror);
-        if (!updatePath) return res.sendStatus(404);
+        if (!updatePath || !await downloadInfo(updatePath)) return res.set('Cache-Control', 'no-store').sendStatus(404);
         res.set('Cache-Control', 'no-cache').download(updatePath, '草台杯客户端-增量更新.exe');
     });
     // The shipped client uses the same page URLs. This marker selects the UI only.
@@ -185,13 +198,13 @@ export function registerBoardPages(app: express.Express, options: {
                 const [template, file, patch] = await Promise.all([
                     readFile(webPlayersEnabled() ? path.join(publicDirectory, 'index.html')
                         : path.join(options.pagesDirectory, 'download-only.html'), 'utf8'),
-                    stat(installer).catch(() => null),
+                    downloadInfo(installer),
                     patchInfo(),
                 ]);
                 const html = template.replace('<!-- incremental-update-link -->', patch || updateMirror
                     ? '<p class="details"><a class="web-entry" href="/desktop-update">已安装客户端？下载增量更新</a></p>'
                     : '');
-                if (!file?.isFile()) {
+                if (!file && !installerMirror) {
                     const fallback = html.replace('{{installerVersion}}', '').replace(' · {{installerSize}}', '')
                         .replace('href="/downloads/caotai-cup-setup.msi" download', 'aria-disabled="true"')
                         .replace('下载 Windows 客户端（推荐）', '客户端安装包暂不可用');
@@ -199,7 +212,7 @@ export function registerBoardPages(app: express.Express, options: {
                 }
                 return res.type('html').send(withDownloadLink(html, installerRoute, installerMirror)
                     .replace('{{installerVersion}}', installerVersion ? ' v' + installerVersion : '')
-                    .replace('{{installerSize}}', (file.size / 1048576).toFixed(1) + ' MiB'));
+                    .replace(' · {{installerSize}}', file ? ' · ' + (file.size / 1048576).toFixed(1) + ' MiB' : ''));
             } catch {
                 return res.status(503).type('text').send('草台杯安装包暂时无法下载，请稍后重试。');
             }

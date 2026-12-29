@@ -13,14 +13,17 @@ namespace CaorenCup.QOL.SimpleHP;
 
 public sealed class CaorenCupSimpleHpPlugin : BasePlugin
 {
-    public override string ModuleName => "CaorenCup Simple HP";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup Simple HP";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
     private const string FeatureName = "Simple HP (伤害查询)";
+    private const string ChatShortcut = ".hp";
+    private const string QueryHint = $"/cchp（简写 {ChatShortcut}）";
 
     private ICaorenCupCoreApi Core => CaorenCupCoreAccess.TryGet()
-        ?? throw new InvalidOperationException("CaorenCupCore is unavailable.");
+        ?? throw new InvalidOperationException("Caotai Cup Core is unavailable.");
     private SimpleHpSettings _settings = null!;
+    private readonly HpShortcutGuard _hpShortcuts = new();
 
     // 伤害数据存储：AttackerIndex -> VictimIndex -> Info
     private Dictionary<int, Dictionary<int, DamageInfo>> _damageData = new();
@@ -36,15 +39,20 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         // 管理员控制指令
         AddCommand("css_hp_set", "设置HP模块: css_hp_set <t/ct/all/0> [1/0必须死亡]", OnCommandHpSet);
 
-        // 玩家查询指令 (/crhp；.hp 由聊天监听处理)
-        AddCommand("css_crhp", "查询本回合造成的伤害", OnCommandHpQuery);
+        const string queryDescription = $"{QueryHint}：查询本回合造成的伤害";
+        AddCommand("css_cchp", queryDescription, OnCommandHpQuery);
+        AddCommand("css_crhp", queryDescription, OnCommandHpQuery);
 
         // 事件监听
         new WarmupPlan([], typeof(CaorenCupSimpleHpPlugin))
             .LimitTo(typeof(CaorenCupSimpleHpPlugin), nameof(OnPlayerHurt)).PrepareImmediately();
         RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt);
         RegisterEventHandler<EventRoundStart>(OnRoundStart);
-        RegisterEventHandler<EventPlayerChat>(OnPlayerChat); // 用于兼容 .hp
+        AddCommandListener("say", TrackHpShortcut, HookMode.Pre);
+        // CSS 按委托跟踪卸载，两条聊天监听使用不同的委托。
+        AddCommandListener("say_team", (player, info) => TrackHpShortcut(player, info), HookMode.Pre);
+        AddCommandListener("css_hp", FilterHpShortcut, HookMode.Pre);
+        RegisterEventHandler<EventPlayerChat>(OnPlayerChat);
     }
 
     public override void OnAllPluginsLoaded(bool hotReload)
@@ -118,8 +126,8 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         Core.SaveConfig();
 
         string deadStr = mustBeDead ? "必须死亡后查询" : "随时可查询";
-        CaorenCupChat.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用! 允许阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} ({deadStr})");
-        CaorenCupChat.PrintToChatAll($" {ChatColors.Default}玩家输入 {ChatColors.Green}/crhp{ChatColors.Default} 即可查看伤害信息。");
+        CaorenCupChat.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 允许阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} ({deadStr})");
+        CaorenCupChat.PrintToChatAll($" {ChatColors.Default}输入 {ChatColors.Green}{QueryHint}{ChatColors.Default} 可查看本回合伤害。");
     }
 
     private void PrintUsage(CCSPlayerController? player)
@@ -128,7 +136,7 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         CaorenCupChat.PrintToChat(player, "=== Simple HP 指令说明 ===");
         CaorenCupChat.PrintToChat(player, $" {ChatColors.Green}/hp_set 0{ChatColors.Default} : 一键禁用查询功能");
         CaorenCupChat.PrintToChat(player, $" {ChatColors.Green}/hp_set <t/ct/all> [1/0是否必须死后查询]{ChatColors.Default}");
-        CaorenCupChat.PrintToChat(player, $" 示例: /hp_set all 1 (所有人死亡后可输入 /crhp 查询伤害)");
+        CaorenCupChat.PrintToChat(player, $" 示例：/hp_set all 1 → 双方玩家阵亡后可用 {QueryHint} 查询伤害。");
         CaorenCupChat.PrintToChat(player, $" 当前状态: {GetStatusInfo()}");
     }
 
@@ -174,10 +182,29 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         if (player != null) PerformHpQuery(player);
     }
 
-    // 兼容旧的伤害查询别名；聊天原文由引擎按原频道发送。
+    // .hp 是聊天简写；/hp 属于管理员设置血量的命令。
+    internal static bool IsQueryShortcut(string? text) =>
+        string.Equals(text?.Trim(), ChatShortcut, StringComparison.OrdinalIgnoreCase);
+
+    // CSS 会把 .hp 和 /hp 都分发成 css_hp。保留原频道消息和原查询事件，
+    // 只拦下本次 .hp 额外触发的无参管理员命令。
+    private HookResult TrackHpShortcut(CCSPlayerController? player, CommandInfo info)
+    {
+        if (player is not null)
+            _hpShortcuts.ObserveChat(player.Slot, Server.TickCount, info.ArgCount == 2 ? info.GetArg(1) : null);
+        return HookResult.Continue;
+    }
+
+    private HookResult FilterHpShortcut(CCSPlayerController? player, CommandInfo info)
+    {
+        if (player is not null && _hpShortcuts.Consume(player.Slot, Server.TickCount, info.CallingContext, info.ArgCount))
+            return HookResult.Handled;
+        return HookResult.Continue;
+    }
+
     private HookResult OnPlayerChat(EventPlayerChat @event, GameEventInfo info)
     {
-        if (!_settings.Enabled || !string.Equals(@event.Text?.Trim(), ".hp", StringComparison.OrdinalIgnoreCase))
+        if (!_settings.Enabled || !IsQueryShortcut(@event.Text))
             return HookResult.Continue;
 
         var player = Utilities.GetPlayerFromUserid(@event.Userid);
@@ -291,13 +318,30 @@ public sealed class CaorenCupSimpleHpPlugin : BasePlugin
         if (!_settings.Enabled) return null;
         string target = _settings.Target == "all" ? "全员" : $"{_settings.Target.ToUpper()} 阵营";
         string cond = _settings.MustBeDead ? "被击杀后" : "随时";
-        return $"[伤害查询] {target} {cond}输入 /crhp 查看造成的伤害。";
+        return $"[伤害查询] {target} {cond}输入 {QueryHint} 查看造成的伤害。";
     }
 
     public string GetFeatureDescription()
     {
         return " [Simple HP] 伤害信息查询功能。\n" +
-               " - 被授予权限的玩家在游戏内聊天框输入 '/crhp' 即可查看本回合对敌人造成的伤害。\n" +
+               $" - 允许查询时，在聊天框输入 {QueryHint} 查看本回合对敌人造成的伤害。\n" +
                " - 可以统计命中次数、造成的总伤害，以及敌人剩余的血量。";
     }
+}
+
+internal sealed class HpShortcutGuard
+{
+    private readonly Dictionary<int, int> _pendingTicks = new();
+
+    public void ObserveChat(int slot, int tick, string? text)
+    {
+        if (CaorenCupSimpleHpPlugin.IsQueryShortcut(text))
+            _pendingTicks[slot] = tick;
+        else
+            _pendingTicks.Remove(slot);
+    }
+
+    public bool Consume(int slot, int tick, CommandCallingContext context, int argCount) =>
+        context == CommandCallingContext.Chat && argCount == 1 &&
+        _pendingTicks.Remove(slot, out var sentAt) && sentAt == tick;
 }

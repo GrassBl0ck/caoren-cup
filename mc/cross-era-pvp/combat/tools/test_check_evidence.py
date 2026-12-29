@@ -105,7 +105,7 @@ class EvidenceTests(unittest.TestCase):
         stats = dict(accepted=count, rejected=0, errors=0, queued=0, writtenToBuffer=count, workerAlive=False)
         stats.update(changes)
         values = ", ".join(f"{k}={str(v).lower()}" for k, v in stats.items())
-        return "[INFO] [CrossEraCombat] [草人杯] 日志收尾完成：{" + values + "}\n"
+        return "[INFO] [CrossEraCombat] [草台杯] 日志收尾完成：{" + values + "}\n"
 
     def save(self):
         self.path = self.root / "manifest.json"
@@ -256,6 +256,10 @@ class EvidenceTests(unittest.TestCase):
         self.events[2]["deadAtSample"] = True
         self.save_events()
         self.assertIn("DEATH_WINDOW", self.codes())
+
+    def test_drain_from_before_the_display_name_change_is_still_accepted(self):
+        self.file("console", "console", self.drain_line(5).replace("[草台杯]", "[草人杯]"))
+        self.assertEqual(self.check()["integrityStatus"], "COMPLETE")
 
     def test_final_drain_errors_and_record_loss_are_visible(self):
         self.file("console", "console", self.drain_line(5, rejected=1, errors=1))
@@ -430,7 +434,7 @@ class EvidenceTests(unittest.TestCase):
         output = self.root / "report.json"
         result = self.cli("--output", str(output))
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("[草人杯]", result.stderr)
+        self.assertIn("[草台杯]", result.stderr)
         report = json.loads(output.read_text(encoding="utf-8"))
         self.assertEqual(report["gameplayVerdict"], "NOT_EVALUATED")
         self.assertEqual(before, {p.name: digest(p) for p in self.root.iterdir() if p != output})
@@ -460,7 +464,7 @@ class EvidenceTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("check_evidence.py")),
             "--manifest", str(self.path)], capture_output=True, env=env)
         self.assertEqual(result.returncode, 0)
-        self.assertIn("[草人杯]", result.stderr.decode("utf-8"))
+        self.assertIn("[草台杯]", result.stderr.decode("utf-8"))
         self.assertEqual(json.loads(result.stdout.decode("utf-8"))["integrityStatus"], "COMPLETE")
 
     def test_cli_argument_errors_are_utf8_under_legacy_encoding(self):
@@ -468,7 +472,7 @@ class EvidenceTests(unittest.TestCase):
         result = subprocess.run([sys.executable, "-B", str(Path(__file__).with_name("check_evidence.py"))],
             capture_output=True, env=env)
         self.assertEqual(result.returncode, 2)
-        self.assertIn("[草人杯]", result.stderr.decode("utf-8"))
+        self.assertIn("[草台杯]", result.stderr.decode("utf-8"))
 
     def test_symbolic_link_metadata_is_rejected_before_target_resolution(self):
         # Deterministic metadata stub; actual link creation remains a separate skipped test.
@@ -497,6 +501,6 @@ if __name__ == "__main__":
     TEMP_ROOT = args.temp_root.resolve()
     workspace = Path(__file__).resolve().parents[4]
     if not TEMP_ROOT.is_relative_to(workspace / "runtime"):
-        parser.error("[草人杯] 测试临时目录必须位于本工作树runtime内。")
+        parser.error("[草台杯] 测试临时目录必须位于本工作树runtime内。")
     TEMP_ROOT.mkdir(parents=True, exist_ok=True)
     unittest.main(argv=[sys.argv[0], *remaining])

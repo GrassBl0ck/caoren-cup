@@ -5,12 +5,20 @@ namespace CaorenCup.Core;
 
 internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntimeContext context, ModeCvarLayers layers)
 {
+    // Retaining the provider for cleanup does not mean it is still playable.
+    private enum Recovery { None, Stop, Reapply }
+    private Recovery _recovery;
     private ICaorenCupWaitingModeProvider? _active;
     internal GameModeDescriptor? Running => _active?.Descriptor;
 
     internal GameModeResult SwitchTo(ICaorenCupWaitingModeProvider candidate)
     {
-        if (ReferenceEquals(_active, candidate)) return GameModeResult.Ok($"当前已在{candidate.Descriptor.DisplayName}。");
+        if (ReferenceEquals(_active, candidate))
+        {
+            if (_recovery == Recovery.None) return GameModeResult.Ok($"当前已在{candidate.Descriptor.DisplayName}。");
+            if (_recovery == Recovery.Reapply) return Reapply();
+            // Finish the interrupted stop before starting this provider again.
+        }
         var previous = _active;
         var request = new GameModeStartRequest(candidate.Descriptor.Id, context.GetCurrentMap(), 0,
             new Dictionary<string, string>());
@@ -25,7 +33,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         if (started.Success) return started;
 
         // A failed switch must not discard a working waiting activity.
-        if (previous is not null && _active is null)
+        if (previous is not null && !ReferenceEquals(previous, candidate) && _active is null)
         {
             var restored = Start(previous);
             if (!restored.Success) return GameModeResult.Fail($"{started.Message} 原模式也未能恢复：{restored.Message}");
@@ -37,6 +45,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
     {
         // Retain ownership even if cleanup fails so the caller never starts another activity on top.
         _active = provider;
+        _recovery = Recovery.None;
         GameModeResult result;
         try
         {
@@ -55,6 +64,7 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         if (_active is not { } provider) return GameModeResult.Ok("没有等人模式需要停止。");
         try
         {
+            _recovery = Recovery.Stop;
             var result = provider.OnStopped(context);
             if (!result.Success || result.Pending) return result;
             ResetManaged(cvars, provider.Descriptor, context.ExecuteServerCommand);
@@ -91,10 +101,15 @@ internal sealed class WaitingModeSession(ManagedCvarScope cvars, GameModeRuntime
         if (_active is not { } provider) return GameModeResult.Ok("当前没有等人模式。");
         try
         {
+            _recovery = Recovery.Reapply;
             layers.Reapply();
             ApplySettings(provider);
             var result = provider.OnLiveStarted(context);
-            if (result.Success) layers.FinishMapChange();
+            if (result.Success && !result.Pending)
+            {
+                layers.FinishMapChange();
+                _recovery = Recovery.None;
+            }
             return result;
         }
         catch (Exception ex) { return GameModeResult.Fail($"无法恢复{provider.Descriptor.DisplayName}：{ex.Message}"); }

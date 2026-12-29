@@ -149,6 +149,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             PersonalView.HudEditor => ["个人设置", "HUD 位置"],
             PersonalView.Settings => ["个人设置"],
             PersonalView.Stats => ["趣味数据"],
+            PersonalView.Ability => ["异能"],
             PersonalView.Random when _randomMenus.TryGetValue(sid, out var random) => RandomTrail(random),
             PersonalView.Commands => ["玩家指令"],
             _ => ["本局与常用"]

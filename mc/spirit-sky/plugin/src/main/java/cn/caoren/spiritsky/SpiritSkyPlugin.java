@@ -13,6 +13,7 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
     Snapshots snapshots;
     boolean switching() { return false; }
     boolean networked() { return false; }
+    boolean autoStart() { return true; }
     void rosterChanged(Player player) {}
     void matchStarted() {}
     void matchEnded(String winner) {}
@@ -100,13 +101,31 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
     @Override public void onDisable(){
         if(game!=null)game.shutdown();
     }
+    Component commonNotice(String text, NamedTextColor color) {
+        return notice(text, color);
+    }
+
     Component notice(String text, NamedTextColor color) {
         if (!networked()) return Component.text("[草台杯] " + text, color);
         return Component.text("[草台杯] ", color).append(Component.text(text, NamedTextColor.WHITE));
     }
     void reply(CommandSender s,String text){
-        s.sendMessage(notice(text, NamedTextColor.GREEN));
+        if (networked() && !(s instanceof Player)) {
+            s.sendMessage(Component.text("[草台杯] ", NamedTextColor.GREEN).append(Component.text(text, NamedTextColor.WHITE)));
+        } else {
+            s.sendMessage(notice(text, NamedTextColor.GREEN));
+        }
     }
+    private String phaseLabel() {
+        return switch (game.state) {
+            case LOBBY -> "候场";
+            case COUNTDOWN -> "开局倒计时";
+            case RUNNING -> "对局中";
+            case ENDING -> "结算中";
+            case FAULT -> "需要管理员检查";
+        };
+    }
+
     @Override public boolean onCommand(CommandSender sender,Command cmd,String label,String[] args){
         if(!sender.hasPermission("caoren.spiritsky.play")){
             reply(sender,"没有使用权限。");
@@ -128,11 +147,20 @@ public class SpiritSkyPlugin extends JavaPlugin implements CommandExecutor,TabCo
                         reply(sender,"用法：/sss admin test on|off；仅准备区可切换。");
                     }else if(!game.setTestMode(args[2].equalsIgnoreCase("on"))){
                         reply(sender,"只能在准备区切换模式；倒计时先取消准备，比赛中先取消对局并等待回到准备区。");
-                    }else if (!networked()) reply(sender,game.testMode?"少人数测试已开启：至少 1 人准备即可开局，允许空队、无需 Director。":"已恢复正式模式：每队 4 人、各 1 名 Director。");
+                    }else if (!networked()) reply(sender,game.testMode?"少人数测试已开启：至少 1 人准备即可开局，允许空队、无需驾驶员。":"已恢复正式模式：每队 4 人、各 1 名驾驶员。");
                 }
                 case "cancel"->game.end(message("cancel","管理员已取消本局，无胜方。"));
-                case "validate"->reply(sender,"点位有效：2 座基地、"+game.map.slots.size()+" 槽位、"+game.map.nodes.size()+" 个空路节点；运行状态 "+game.state);
-                default->reply(sender,"模式="+(game.testMode?"少人数测试":"正式4v4")+"，状态="+game.state+"，参与记录="+game.members.size()+"，小兵="+game.combat.minions.size()+"，待恢复锁="+game.recoveryLocks.size());
+                case "validate"->reply(sender,"点位有效：2 座基地、"+game.map.slots.size()+" 槽位、"+game.map.nodes.size()+" 个空路节点；运行状态："+phaseLabel());
+                default -> {
+                    var players = game.members.values().stream().filter(m -> !m.observer && !m.away).toList();
+                    long red = players.stream().filter(m -> m.side == Rules.Side.RED).count();
+                    long blue = players.stream().filter(m -> m.side == Rules.Side.BLUE).count();
+                    String status = (game.testMode ? "少人数测试" : "正式 4 对 4") + "，" + phaseLabel()
+                            + "。红队 " + red + " 人，蓝队 " + blue + " 人。";
+                    if (game.running()) status += "场上有 " + game.combat.minions.size() + " 名小兵。";
+                    if (!game.recoveryLocks.isEmpty()) status += "还有 " + game.recoveryLocks.size() + " 人等待恢复。";
+                    reply(sender, status);
+                }
             }
             return true;
         }

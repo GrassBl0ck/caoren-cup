@@ -292,9 +292,8 @@ public partial class CS2_SimpleAdmin
             var adminActivityArgs = new object[] { "CALLER", player.PlayerName, newName };
 
             // Display admin activity message to other players
-            if (caller != null && SilentPlayers.Contains(caller.Slot)) return;
-
-            Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
+            if (caller == null || !SilentPlayers.Contains(caller.Slot))
+                Helper.ShowAdminActivity(activityMessageKey, callerName, false, adminActivityArgs);
             
             // Rename the player
             player.Rename(newName);

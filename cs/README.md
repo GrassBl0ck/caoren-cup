@@ -4,7 +4,7 @@
 
 草台杯 CS2 服务端仅支持 **Linux x86_64**。在 Windows 电脑上开服，推荐用 **WSL2** 运行 Ubuntu 24.04。先[准备环境](../docs/deployment/02-environment.md#wsl2)，再按 [CS 开服指南](../docs/deployment/04-cs.md)安装。Windows 玩家客户端照常使用。
 
-此目录管理 CS2 插件源码。网站、账号和比赛房间位于 `web-command-center/`。普通服可直接连接；`/ccbind` 获取一次性网页登录码，`/ccbind bind` 用于绑定已有账号。正式房间按本场报名、分队和进服状态准入。
+此目录管理 CS2 插件源码。网站、账号和比赛房间位于 `web-command-center/`。普通服须由管理员开启直连入口。官网客户端请在「账户中心」点「绑定此账号」。开放网页参赛的站点可用 `/ccbind` 获取一次性网页登录码；支持旧版绑定的站点可用 `/ccbind bind` 生成绑定码。正式房间按本场报名、分队和进服状态准入。
 
 | 目录 | 内容 |
 |---|---|
@@ -23,7 +23,13 @@
 
 首次开火、受伤和死亡相关代码提前准备，单挑减少重复查找刀型，降低乱斗扫描预警的额外开销。实机掉刻和网络丢包仍需在对局中复测。
 
-2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理入口为 `/ca`，玩家 `/cm` 默认打开「本局与常用」。独立开发中的异能新版本不在本轮范围内，2.7 已有的异能模式继续提供。
+2.8 新增独立的死斗与热身模式。Core 负责模式切换及正式赛首回合计时，现有菜单负责显示玩法指引和管理员快捷操作。管理员用 `/ccmenu_admin`（简写 `/ca`）打开快捷指令。玩家用 `/ccmenu`（简写 `/cm`）打开「本局与常用」，用 `/ccvote`（简写 `/cv`）查看投票。旧指令和原有键位继续兼容。按本局设置，可用 `/cchp` 或 `.hp` 查询自己的伤害。
+
+### 2.10 异能与战绩
+
+异能按竞技流程开赛，默认开放全部 13 个职业，5v5 默认每队禁用 1 个。选边后可在禁选期间进服，两队轮流选职业，同队不重复，伊斯塔露全场限一人。用 `/ccmenu` 查看禁选并确认，`/ability_me` 核对职业，`/ult` 释放主动技能。购买时间内在购买区用 `/charge buy` 买充能。重连按本人原座位恢复，赛后可逐回合查看职业、技能和充能购买记录。[完整规则](../docs/rules/caoren-cup-full-rules.md#77-异能模式)
+
+桌面端娱乐图鉴可按个人战绩查看体验进度、筛出没玩过的强化或轮盘规则、定位历史回合。轮盘详情增加各玩法单独采集的表现。旧记录没有的数据标作待确认。
 
 v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaorenCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
 
@@ -50,8 +56,12 @@ dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
 dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 ```
 
-构建、打包入口仍在根 `scripts/`。暂停组件、私有性能工具、异能开发工作树及归档内容仍遵守既有边界，不因目录整理自动恢复或发布。
+构建、打包入口在根 `scripts/`。异能职业池、禁选同步与开赛条件见[接入说明](../web-command-center/docs/ability-v223-integration.md)。
 
 ## 许可证
 
-[CaorenCupCore](game-plugin/PluginSplit/CaorenCupCore/README.md) 核心插件采用 [GPL-3.0-only](game-plugin/PluginSplit/CaorenCupCore/LICENSE)。共享契约 `CaorenCupContracts`、共享配置 `ModeConfigs/` 和其他未单独声明许可的自研代码沿用 [MIT](../LICENSE)。第三方组件见[仓库许可说明](../README.md#许可证)。
+游戏中输入 `/ccsource` 查看源码与许可。
+
+2.10 起，[CaorenCupCore](game-plugin/PluginSplit/CaorenCupCore/README.md)、自研玩法和 QOL、菜单、对决、桥接插件、其他自研服务端插件及原生组件采用 [AGPL-3.0-only](../LICENSES/AGPL-3.0-only.txt)。运行修改版时，须向通过网络与其交互的所有用户显著提供免费获取实际运行版本对应源码的入口，包含所需构建和安装脚本。
+
+共享契约 `CaorenCupContracts`、共享配置 `ModeConfigs/` 和独立工具采用 [GPL-3.0-only](../LICENSE)。管理员插件（SimpleAdmin、FunCommands）、CS2MiniGames 和 CaorenWeaponPaints 派生组件保留 GPLv3。第三方代码和素材保留原许可及署名，见[仓库许可说明](../README.md#许可证)。

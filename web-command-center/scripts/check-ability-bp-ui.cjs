@@ -63,6 +63,30 @@ assert.match(draftHtml, /&lt;i&gt;Enemy&lt;\/i&gt;/);
 assert.match(draftHtml, /&lt;b&gt;server failure&lt;\/b&gt;/);
 assert.doesNotMatch(draftHtml, /<i>Enemy<\/i>|<b>server failure<\/b>/);
 
+const conflictDraft = {
+  catalog: [{ id: 'medic' }, { id: 'tank' }, { id: 'istaru', globalUnique: true }],
+  draftState: {
+    batches: [{ team: 'A', playerIds: ['me', 'mate'] }],
+    choices: { me: 'medic', mate: 'medic' },
+    assignments: [
+      { playerId: 'mate', team: 'A', abilityId: 'medic' },
+      { playerId: 'enemy1', team: 'B', abilityId: 'tank' },
+      { playerId: 'enemy2', team: 'B', abilityId: 'istaru' },
+    ],
+    confirmedPlayerIds: ['mate', 'enemy1', 'enemy2'],
+  },
+  players: { me: { rosterTeam: 'A' }, mate: { rosterTeam: 'A' } },
+  currentPlayerId: 'me',
+};
+const conflictHtml = ui.renderAbilityDraft(conflictDraft);
+assert.doesNotMatch(conflictHtml, /data-ability-id="(?:medic|istaru)"/);
+assert.match(conflictHtml, /data-ability-id="tank"/);
+assert.match(conflictHtml, /已被占用，请改选/);
+assert.match(conflictHtml, /onclick="confirmAbilityDraftChoice\(\)" disabled/);
+conflictDraft.draftState.choices.me = 'tank';
+const changedHtml = ui.renderAbilityDraft(conflictDraft);
+assert.doesNotMatch(changedHtml, /已被占用，请改选|onclick="confirmAbilityDraftChoice\(\)" disabled/);
+
 const spectatorDraftHtml = ui.renderAbilityDraft({
   catalog: [hostileAbility],
   draftState: {
@@ -101,6 +125,52 @@ const spectatorBanHtml = ui.renderAbilityBan({
   now: 1_000,
 });
 assert.equal((spectatorBanHtml.match(/敌方选择已隐藏/g) || []).length, 2, 'spectators must see both Ban teams as hidden');
+const refereeBanHtml = ui.renderAbilityBan({
+  currentPlayerId: 'referee',
+  players: { referee: { role: 'Admin' }, a: { name: '玩家甲' }, b: { name: '玩家乙' } },
+  banState: { orderedPlayers: { A: ['a'], B: ['b'] }, confirmedPlayerIds: ['a'], selections: { a: ['secret-test-id'] } },
+});
+assert.match(refereeBanHtml, /玩家甲<\/b><span>已确认/);
+assert.match(refereeBanHtml, /玩家乙<\/b><span>待确认/);
+assert.doesNotMatch(refereeBanHtml, /secret-test-id|confirmAbilityBanChoice/);
+
+// Exercise the actual connection controls in both room renderers without starting CS2.
+const readRoom = (...parts) => fs.readFileSync(path.resolve(root, ...parts), 'utf8').replace(/\r\n/g, '\n');
+const webRoom = readRoom('public', 'js', 'web-room.js');
+const desktopRoom = readRoom('..', 'desktop-client', 'src', 'room.js');
+for (const [sourceText, start, end] of [
+  [webRoom, '  const earlyConnection = ', '\n}\nfunction refresh()'],
+  [desktopRoom, '  const canOpenServer = ', "  setVisible('auto-join-label'"],
+]) {
+  const startIndex = sourceText.indexOf(start);
+  const endIndex = sourceText.indexOf(end, startIndex);
+  assert.ok(startIndex >= 0 && endIndex > startIndex, 'room connection controls must be found');
+  const code = sourceText.slice(startIndex, endIndex);
+  for (const [status, reportedMatch, bound, showConnect] of [
+    ['starting', 'this-match', true, false],
+    ['ready', 'previous-match', true, false],
+    ['ready', 'this-match', false, false],
+    ['ready', 'this-match', true, true],
+  ]) {
+    const nodes = {};
+    const byId = id => nodes[id] ||= { dataset: {}, removeAttribute() {}, setAttribute() {} };
+    vm.runInNewContext(code, {
+      byId, setVisible: (id, visible) => { byId(id).hidden = !visible; },
+      state: {
+        phase: 'AbilityDraft', matchId: 'this-match', formalServerEarlyConnection: true,
+        formalServer: { matchId: 'this-match', stage: status },
+      },
+      room: { selectedSteamId: 'seat-steam-id' }, ids: bound ? ['seat-steam-id'] : [],
+      self: {}, canMatch: true, activeSteamBound: bound, forHost: false,
+      server: { online: true, joinAllowed: true, matchId: reportedMatch, connectUrl: 'steam://connect/127.0.0.1:27015' },
+      seat: undefined, busy: false, requested: false, pendingJoin: false, receivedGameConnection: false,
+      requestedConnectionAt: undefined,
+    });
+    assert.equal(byId('connect').hidden, !showConnect);
+    assert.equal(byId(sourceText === webRoom ? 'copy' : 'copy-connect').hidden, !showConnect);
+    assert.equal(byId('game-ready').hidden, true);
+  }
+}
 
 const indexHtml = fs.readFileSync(path.join(root, 'pages', 'cs.html'), 'utf8');
 const lobbyJs = fs.readFileSync(path.join(root, 'public', 'js', 'lobby-app.js'), 'utf8');

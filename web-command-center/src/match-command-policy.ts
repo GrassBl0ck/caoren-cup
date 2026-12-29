@@ -109,7 +109,7 @@ export const canEnqueueServerCommand = (
   if (commandClass === 'unknown') {
     return {
       allowed: false,
-      reason: `服务器命令未在 CaorenCup 安全边界内：${commandNameOf(command) || '(空命令)'}`,
+      reason: `服务器命令未在草台杯安全边界内：${commandNameOf(command) || '(空命令)'}`,
     };
   }
 
@@ -122,7 +122,7 @@ export const canEnqueueServerCommand = (
         ? { allowed: true }
         : {
             allowed: false,
-            reason: '单挑模式未开启 CaorenCup 修改，已阻止娱乐模块命令。',
+            reason: '单挑模式未开启草台杯修改，已阻止娱乐模块命令。',
           };
     }
   }
@@ -136,7 +136,7 @@ export const canEnqueueServerCommand = (
         ? { allowed: true }
         : {
             allowed: false,
-            reason: '本局未开启 CaorenCup 修改，已阻止娱乐模块命令。',
+            reason: '本局未开启草台杯修改，已阻止娱乐模块命令。',
           };
     }
   }

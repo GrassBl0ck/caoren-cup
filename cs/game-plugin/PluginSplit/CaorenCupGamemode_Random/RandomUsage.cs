@@ -58,6 +58,9 @@ public sealed partial class RandomMatch
     internal bool StillOwnsRefund(string id, string key, long? generation) =>
         generation.HasValue && Level(id, key) > 0 && Usage(id, key).Generation == generation;
 
+    internal bool CanRepeatPull(string id, CaorenCup.Contracts.RoundIdentity round, long generation) =>
+        RoundId == round && StillOwnsRefund(id, "attractor", generation);
+
     public bool TryReserve(string id, string key, int limit, double cooldown, double now,
         out BuffReservation reservation, int amount = 1, string channel = "")
     {
@@ -69,12 +72,12 @@ public sealed partial class RandomMatch
             if (card.Active && card.Scope == "团队" && !CanCast(Get(id), card)) return false;
             var owner = UsageOwner(id, card);
             var state = Use(owner, CounterKey(key, channel));
-            if (state.Used + state.Pending + amount > limit || now < state.NextAllowed || cooldown > 0 && state.Pending > 0) return false;
+            if ((long)state.Used + state.Pending + amount > limit || now < state.NextAllowed || cooldown > 0 && state.Pending > 0) return false;
             UseState? shared = null;
             if (key is "flash_partner" or "flash_chain")
             {
                 shared = Use(owner, "shared_flash");
-                if (shared.Used + shared.Pending + amount > 3) return false;
+                if ((long)shared.Used + shared.Pending + amount > 3) return false;
             }
             state.Pending += amount;
             if (shared is not null) shared.Pending += amount;

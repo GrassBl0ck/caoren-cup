@@ -1,4 +1,4 @@
-# [草人杯] 仅用于全新的实验环境。OCM v2.8.0 / config schema 79。
+# [草台杯] 仅用于全新的实验环境。OCM v2.8.0 / config schema 79。
 # 手写的最小近战配置，未复制上游默认配置；其他数值由固定版本 JAR 的默认值补足。
 # 不覆盖在用配置；worlds 中的世界名称须与 CrossEraCombat allowed-worlds 一致。
 config-version: 79
@@ -49,7 +49,7 @@ mode-messages:
   no-permission-modeset: ''
   invalid-player: ''
   mode-set: ''
-message-prefix: '&a[草人杯]&r'
+message-prefix: '&a[草台杯]&r'
 disable-attack-cooldown:
   generic-attack-speed: 40
 attack-frequency:

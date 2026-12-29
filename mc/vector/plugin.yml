@@ -1,0 +1,9 @@
+name: CaotaiCupGamemode_vector
+main: cn.caotaicup.vector.VectorPlugin
+version: '2.10.0'
+api-version: '26.4'
+depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
+commands:
+  vector:
+    description: 草台杯重力竞技场
+    usage: /vector

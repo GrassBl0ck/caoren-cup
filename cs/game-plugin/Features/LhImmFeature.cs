@@ -20,9 +20,25 @@ public partial class LhImmFeature : ICaorenFeature
 
     private LhImmRuntimeSettings _settings = new();
 
-    private readonly Dictionary<uint, ImmuneState> _immunePlayers = new();
-    private readonly HashSet<uint> _usedThisLife = new();
-    private readonly Dictionary<uint, LastAliveState> _lastAliveStates = new();
+    private readonly record struct Life(uint Controller, uint Pawn)
+    {
+        public static Life Of(CCSPlayerController player) => new(player.EntityHandle.Raw, player.PlayerPawn.Raw);
+
+        public CCSPlayerController? Resolve()
+        {
+            var current = new CHandle<CCSPlayerController>(Controller).Value;
+            return current is { IsValid: true, Connected: PlayerConnectedState.Connected } &&
+                   current.PlayerPawn.Raw == Pawn ? current : null;
+        }
+    }
+
+    private readonly Dictionary<Life, ImmuneState> _immunePlayers = new();
+    private readonly HashSet<Life> _usedThisLife = new();
+    private readonly Dictionary<Life, LastAliveState> _lastAliveStates = new();
+    // A fallback spawn is part of the spent life, even if player_spawn arrives after Respawn returns.
+    private readonly HashSet<Life> _fallbackSpawns = new();
+    private int _epoch;
+    private bool _roundEnded;
 
     private Timer? _tickTimer;
 
@@ -67,6 +83,7 @@ public partial class LhImmFeature : ICaorenFeature
             nameof(OnEntityTakeDamagePre), nameof(OnEntityTakeDamagePreCore), nameof(OnPlayerHurt)).PrepareImmediately();
         plugin.RegisterListener<Listeners.OnEntityTakeDamagePre>(OnEntityTakeDamagePre);
 
+        plugin.RegisterListener<Listeners.OnMapEnd>(OnUnload);
         plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post);
         plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath, HookMode.Post);
         plugin.RegisterEventHandler<EventPlayerSpawn>(OnPlayerSpawn, HookMode.Post);
@@ -81,23 +98,21 @@ public partial class LhImmFeature : ICaorenFeature
 
     public void OnUnload()
     {
+        _roundEnded = true;
         StopTickTimer();
-        ClearImmunePlayers(restoreSpeed: true);
-        _usedThisLife.Clear();
-        _lastAliveStates.Clear();
+        ResetChaosLife();
     }
 
     public void SetEnabled(bool enabled)
     {
         _settings.Enabled = enabled;
-
-        if (!enabled)
+        if (enabled)
         {
-            StopTickTimer();
-            ClearImmunePlayers(restoreSpeed: true);
-            _usedThisLife.Clear();
-            _lastAliveStates.Clear();
+            EnsureTickTimer();
+            return;
         }
+        StopTickTimer();
+        ResetChaosLife();
     }
 
     private void OnCommandLhImm(CCSPlayerController? player, CommandInfo info)
@@ -158,15 +173,20 @@ public partial class LhImmFeature : ICaorenFeature
         extraSpeed = Math.Clamp(extraSpeed, 0.0f, 500.0f);
 
         _plugin.TakeOverTemporary("lastlife");
+        bool unchanged = _settings.Enabled && _settings.Target == targetArg &&
+            _settings.ImmuneTime == immuneTime && _settings.ExtraSpeedPercent == extraSpeed;
         _settings.Enabled = true;
         _settings.Target = targetArg;
         _settings.ImmuneTime = immuneTime;
         _settings.ExtraSpeedPercent = extraSpeed;
 
-        ClearImmunePlayers(restoreSpeed: true);
-        _usedThisLife.Clear();
-        _lastAliveStates.Clear();
-
+        if (!unchanged)
+        {
+            _epoch++;
+            _fallbackSpawns.Clear();
+            ClearImmunePlayers();
+            _lastAliveStates.Clear();
+        }
         EnsureTickTimer();
 
         CaorenCupUtils.PrintToChatAll(
@@ -191,7 +211,7 @@ public partial class LhImmFeature : ICaorenFeature
 
     private HookResult OnEntityTakeDamagePreCore(CEntityInstance entity, CTakeDamageInfo info)
     {
-        if (!_settings.Enabled) return HookResult.Continue;
+        if (!_settings.Enabled || _roundEnded) return HookResult.Continue;
         if (entity == null || !entity.IsValid) return HookResult.Continue;
         if (info == null || info.Damage <= 0.0f) return HookResult.Continue;
 
@@ -212,9 +232,9 @@ public partial class LhImmFeature : ICaorenFeature
 
         var victim = ResolveController(victimPawn);
         if (victim == null || !victim.IsValid || !victim.PawnIsAlive) return HookResult.Continue;
-        if (!IsTarget(victim)) return HookResult.Continue;
+        if (!IsTarget(victim) || victim.PlayerPawn.Raw != victimPawn.EntityHandle.Raw) return HookResult.Continue;
 
-        uint idx = victim.Index;
+        var idx = Life.Of(victim);
 
         // 已经处于名刀无敌中：所有伤害直接抹掉。
         if (_immunePlayers.TryGetValue(idx, out var immune))
@@ -262,13 +282,14 @@ public partial class LhImmFeature : ICaorenFeature
         var victim = @event.Userid;
         if (victim == null || !victim.IsValid || !victim.PawnIsAlive) return HookResult.Continue;
 
-        uint idx = victim.Index;
+        var idx = Life.Of(victim);
 
-        if (_immunePlayers.ContainsKey(idx))
+        if (_immunePlayers.TryGetValue(idx, out var active))
         {
             _plugin.AddTimer(0.01f, () =>
             {
-                if (!victim.IsValid || !victim.PawnIsAlive) return;
+                if (!_immunePlayers.TryGetValue(idx, out var current) || !ReferenceEquals(active, current) ||
+                    Server.CurrentTime >= current.ExpireAt || idx.Resolve() is not { PawnIsAlive: true } victim) return;
 
                 var pawn = victim.PlayerPawn.Value;
                 if (pawn == null || !pawn.IsValid) return;
@@ -290,36 +311,45 @@ public partial class LhImmFeature : ICaorenFeature
      */
     private HookResult OnPlayerDeath(EventPlayerDeath @event, GameEventInfo info)
     {
-        if (!_settings.Enabled) return HookResult.Continue;
+        if (!_settings.Enabled || _roundEnded) return HookResult.Continue;
 
         var victim = @event.Userid;
         if (victim == null || !victim.IsValid) return HookResult.Continue;
         if (!IsTarget(victim)) return HookResult.Continue;
 
-        uint idx = victim.Index;
+        var idx = Life.Of(victim);
         if (_usedThisLife.Contains(idx)) return HookResult.Continue;
 
         _usedThisLife.Add(idx);
 
-        LastAliveState? last = null;
-        _lastAliveStates.TryGetValue(idx, out last);
-
+        _lastAliveStates.TryGetValue(idx, out var last);
         var visuals = _plugin.Visuals;
+        int epoch = _epoch;
+        byte team = victim.TeamNum;
+        bool Pending(Life life) => epoch == _epoch && _settings.Enabled && _usedThisLife.Contains(life);
+
         _plugin.AddTimer(0.05f, () =>
         {
-            if (!_settings.Enabled) return;
-            if (!victim.IsValid) return;
+            if (!Pending(idx) || idx.Resolve() is not { PawnIsAlive: false } dead || dead.TeamNum != team)
+                return;
 
-            victim.Respawn();
-
+            dead.Respawn();
+            if (!dead.IsValid || epoch != _epoch) return;
+            // Respawn may synchronously dispatch player_spawn. Reserve this life before a second hit.
+            var revived = Life.Of(dead);
+            _usedThisLife.Add(revived);
+            _fallbackSpawns.Add(revived);
             _plugin.AddTimer(0.05f, () =>
             {
-                if (!victim.IsValid || !victim.PawnIsAlive) return;
+                if (epoch != _epoch) return;
+                _fallbackSpawns.Remove(revived);
+                if (!Pending(revived) || revived.Resolve() is not { PawnIsAlive: true } victim ||
+                    victim.TeamNum != team) return;
 
                 var pawn = victim.PlayerPawn.Value;
                 if (pawn == null || !pawn.IsValid) return;
 
-                if (last != null)
+                if (last?.TeamNum == team)
                 {
                     pawn.Teleport(last.Position, last.Angle, new Vector(0, 0, 0));
                 }
@@ -336,22 +366,32 @@ public partial class LhImmFeature : ICaorenFeature
         var player = @event.Userid;
         if (player == null || !player.IsValid) return HookResult.Continue;
 
-        _immunePlayers.Remove(player.Index);
-        _usedThisLife.Remove(player.Index);
-        _lastAliveStates.Remove(player.Index);
+        var current = Life.Of(player);
+        bool SamePlayer(Life life) => life.Controller == current.Controller;
+        bool fallback = _fallbackSpawns.Contains(current);
+        _fallbackSpawns.RemoveWhere(SamePlayer);
+        foreach (var life in _immunePlayers.Keys.Where(SamePlayer).ToArray())
+            EndImmune(life.Resolve(), life, notify: false);
+        _usedThisLife.RemoveWhere(SamePlayer);
+        if (fallback) _usedThisLife.Add(current);
+        foreach (var life in _lastAliveStates.Keys.Where(SamePlayer).ToArray())
+            _lastAliveStates.Remove(life);
 
         return HookResult.Continue;
     }
 
     internal void ResetChaosLife()
     {
-        ClearImmunePlayers(restoreSpeed: true);
+        _epoch++;
+        ClearImmunePlayers();
+        _fallbackSpawns.Clear();
         _usedThisLife.Clear();
         _lastAliveStates.Clear();
     }
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        _roundEnded = false;
         ResetChaosLife();
 
         if (_settings.Enabled)
@@ -362,9 +402,8 @@ public partial class LhImmFeature : ICaorenFeature
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
-        ClearImmunePlayers(restoreSpeed: true);
-        _usedThisLife.Clear();
-        _lastAliveStates.Clear();
+        _roundEnded = true;
+        ResetChaosLife();
         return HookResult.Continue;
     }
 
@@ -393,7 +432,7 @@ public partial class LhImmFeature : ICaorenFeature
     {
         if (player == null || !player.IsValid || pawn == null || !pawn.IsValid) return;
 
-        uint idx = player.Index;
+        var idx = Life.Of(player);
 
         float immuneTime = Math.Max(0.0f, _settings.ImmuneTime);
         float speedMultiplier = 1.0f + Math.Max(0.0f, _settings.ExtraSpeedPercent) / 100.0f;
@@ -447,10 +486,11 @@ public partial class LhImmFeature : ICaorenFeature
         if (!_settings.Enabled)
         {
             StopTickTimer();
-            ClearImmunePlayers(restoreSpeed: true);
+            ClearImmunePlayers();
             return;
         }
 
+        if (_roundEnded) return;
         SaveLastAliveStates();
         TickImmunePlayers();
     }
@@ -466,7 +506,7 @@ public partial class LhImmFeature : ICaorenFeature
             if (pawn == null || !pawn.IsValid) continue;
             if (pawn.AbsOrigin == null || pawn.AbsRotation == null) continue;
 
-            _lastAliveStates[p.Index] = new LastAliveState
+            _lastAliveStates[Life.Of(p)] = new LastAliveState
             {
                 Position = new Vector(pawn.AbsOrigin.X, pawn.AbsOrigin.Y, pawn.AbsOrigin.Z),
                 Angle = new QAngle(pawn.AbsRotation.X, pawn.AbsRotation.Y, pawn.AbsRotation.Z),
@@ -483,20 +523,20 @@ public partial class LhImmFeature : ICaorenFeature
 
         foreach (var kv in _immunePlayers.ToList())
         {
-            uint idx = kv.Key;
+            var idx = kv.Key;
             ImmuneState state = kv.Value;
 
-            var player = FindPlayerByIndex(idx);
+            var player = idx.Resolve();
             if (player == null || !player.IsValid || !player.PawnIsAlive)
             {
-                _immunePlayers.Remove(idx);
+                EndImmune(null, idx, notify: false);
                 continue;
             }
 
             var pawn = player.PlayerPawn.Value;
             if (pawn == null || !pawn.IsValid)
             {
-                _immunePlayers.Remove(idx);
+                EndImmune(null, idx, notify: false);
                 continue;
             }
 
@@ -513,7 +553,7 @@ public partial class LhImmFeature : ICaorenFeature
         }
     }
 
-    private void EndImmune(CCSPlayerController player, uint idx, bool notify)
+    private void EndImmune(CCSPlayerController? player, Life idx, bool notify)
     {
         if (!_immunePlayers.TryGetValue(idx, out var state))
             return;
@@ -540,32 +580,10 @@ public partial class LhImmFeature : ICaorenFeature
         }
     }
 
-    private void ClearImmunePlayers(bool restoreSpeed)
+    private void ClearImmunePlayers()
     {
-        if (restoreSpeed)
-        {
-            foreach (var kv in _immunePlayers.ToList())
-            {
-                var player = FindPlayerByIndex(kv.Key);
-                if (player == null || !player.IsValid || !player.PawnIsAlive) continue;
-
-                var pawn = player.PlayerPawn.Value;
-                if (pawn == null || !pawn.IsValid) continue;
-
-                if (pawn.VelocityModifier <= kv.Value.SpeedMultiplier + 0.05f)
-                {
-                    ApplySpeed(pawn, Math.Max(0.01f, kv.Value.RestoreVelocityModifier));
-                }
-            }
-        }
-
-        if (_plugin.Visuals is { } visuals)
-            foreach (var state in _immunePlayers.Values)
-            {
-                visuals.End(state.Shield, world: true);
-                visuals.End(state.Boost);
-            }
-        _immunePlayers.Clear();
+        foreach (var life in _immunePlayers.Keys.ToArray())
+            EndImmune(life.Resolve(), life, notify: false);
     }
 
     private void EnsureTickTimer()
@@ -631,11 +649,6 @@ public partial class LhImmFeature : ICaorenFeature
         }
 
         return null;
-    }
-
-    private CCSPlayerController? FindPlayerByIndex(uint index)
-    {
-        return Utilities.GetPlayers().FirstOrDefault(p => p != null && p.IsValid && p.Index == index);
     }
 
     private bool IsTarget(CCSPlayerController player)

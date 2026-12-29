@@ -95,6 +95,7 @@ public sealed class CustomHudMenuSurface : IMenuHudSurface
         "guide_prev" or "guide_next" or "guide_detail_prev" or "guide_detail_next" or
         "vote_create" or "vote_cancel" or "vote_start" or "vote_discard" or "vote_cancel_confirm" or "vote_back" or "vote_exit"
         || id.StartsWith("trail_up_", StringComparison.Ordinal)
+        || id.StartsWith("player_ability_", StringComparison.Ordinal)
         || id.StartsWith("settings_", StringComparison.Ordinal)
         || id is "hud_edit_open" or "hud_save" or "hud_up" or "hud_down" or "hud_left" or "hud_right"
         || id.StartsWith("select_", StringComparison.Ordinal) || id.StartsWith("hud_bind_", StringComparison.Ordinal)

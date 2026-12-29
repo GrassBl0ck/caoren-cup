@@ -25,6 +25,16 @@ public sealed class TankRoleHandler
         PersistManagedHealth(player, originalMaxHealth);
     }
 
+    // On Windows a survivor can be reset to 100/200 after player_spawn. Do
+    // not repair ordinary damage or a mid-round respawn/rewind.
+    internal bool ReconcileSpawn(AbilityRolePlayer player, int originalMax, int health, int maximum, bool freeze)
+    {
+        if (!freeze || player.Seat.AbilityId != "tank" || health != originalMax || maximum != originalMax + 100)
+            return false;
+        ApplySpawn(player, originalMax);
+        return true;
+    }
+
     public void PersistManagedHealth(AbilityRolePlayer player, int originalMaxHealth)
     {
         player.HasManagedHealthSnapshot = true;
@@ -95,8 +105,8 @@ public sealed class TankRoleHandler
             : 1;
     }
 
-    public double GetOwnJumpMultiplier(AbilitySeatState seat, DateTimeOffset now) =>
-        IsUltimateActive(seat, now) ? 1 : 0.9;
+    public double GetOwnJumpSpeedMultiplier(AbilitySeatState seat, DateTimeOffset now) =>
+        IsUltimateActive(seat, now) ? 1 : Math.Sqrt(0.9);
 
     public void EndUltimate(AbilitySeatState seat, MovementModifierService movement, bool restorePenalty)
     {

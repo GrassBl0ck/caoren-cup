@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import os
 import re
@@ -341,7 +342,7 @@ def build_story(
 
 
 def build_pdf(source_path: Path, output_path: Path, font_path: str | None) -> None:
-    source = source_path.read_text(encoding='utf-8')
+    source = source_path.read_text(encoding='utf-8-sig')
     blocks = parse_markdown(source)
     if not blocks:
         raise ValueError('规则 Markdown 为空')
@@ -350,6 +351,8 @@ def build_pdf(source_path: Path, output_path: Path, font_path: str | None) -> No
     styles = build_styles('CaorenRulesCJK')
     output_path.parent.mkdir(parents=True, exist_ok=True)
     document = RulesDocTemplate(str(output_path), styles)
+    # Match the checked-in download to the source across LF and CRLF checkouts.
+    document.keywords = 'caotai-rules-' + hashlib.sha256(source.encode('utf-8')).hexdigest()
     document.multiBuild(build_story(blocks, styles, document.width))
 
 

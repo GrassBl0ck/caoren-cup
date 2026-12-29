@@ -1,5 +1,6 @@
 package cn.caotaicup.bedwars;
 
+import cn.caotaicup.core.CaotaiCupCore;
 import cn.caotaicup.core.CaotaiCupCore.MusicScene;
 import cn.caotaicup.players.CaotaiCupPlayers;
 import cn.caotaicup.players.SnapshotStore;
@@ -28,16 +29,20 @@ import org.bukkit.plugin.java.JavaPlugin;
 import static cn.caotaicup.bedwars.BedWarsMatch.Phase.*;
 import static cn.caotaicup.bedwars.BedWarsMatch.Reason;
 
-/** Dedicated BedWars backend. The default world is the waiting area, never a match template. */
+/** The permanent world is a safe transfer point while a disposable arena is loading. */
 public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private final Map<UUID, Player> members = new HashMap<>();
     private SnapshotStore snapshots;
+    private ArenaMap primary;
+    private ArenaMap lastLoaded;
     private ArenaMap map;
     private MapRotation rotation;
     final RetroEconomy economy = new RetroEconomy();
     private final Map<String, ArenaMap> maps = new java.util.LinkedHashMap<>();
     private final Map<String, Path> folders = new HashMap<>();
     private Location waiting;
+    private boolean previewEnabled;
+    private WaitingDeck deck;
     private ArenaWorld arena;
     private BedWarsMatch match;
     private RoundEvents events;
@@ -49,8 +54,10 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private final java.util.Set<UUID> teamChat = new java.util.HashSet<>();
     private boolean playing;
     private boolean loadingSelection;
+    private boolean manualSelection;
+    // A map change must not enroll someone who opted out of the upcoming match.
+    private final java.util.Set<UUID> previewSpectators = new java.util.HashSet<>();
     private boolean failed;
-    private int lastCountdown;
     private long gameMillis;
     private long celebrationEnd;
     private CompletableFuture<Void> transition;
@@ -64,7 +71,9 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                 getLogger().info("[草台杯] 起床战争未启用");
                 return;
             }
-            map = ArenaMap.load(config);
+            previewEnabled = config.getBoolean("waiting-preview", false);
+            primary = ArenaMap.load(config);
+            map = primary;
             registerMap(map, getDataFolder().toPath());
             Path optional = getDataFolder().toPath().resolve("maps");
             if (java.nio.file.Files.isDirectory(optional)) {
@@ -130,60 +139,73 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         folders.put(candidate.id(), folder);
     }
 
-    java.util.List<ArenaMap> maps() {
-        return maps.values().stream().filter(entry -> entry.retro() == retro()).toList();
-    }
-
     boolean retro() { return map.retro(); }
 
-    java.util.Optional<ArenaMap> alternative() {
-        return maps.values().stream().filter(entry -> entry.retro() != retro()).findFirst();
+    static MapRotation.Format format(ArenaMap map) {
+        return new MapRotation.Format(map.retro(), map.bases().size());
     }
 
     private void resetRotation() {
-        rotation = new MapRotation(maps().stream()
-                .map(entry -> new MapRotation.Entry(entry.id(), entry.bases().size())).toList());
+        rotation = new MapRotation(maps.values().stream()
+                .map(entry -> new MapRotation.Entry(entry.id(), format(entry))).toList());
     }
 
-    void select(Player actor, ArenaMap next) {
-        if (!ready() || !actor.hasPermission("caotaicup.manage.match")
-                || (match.phase() != WAITING && match.phase() != COUNTDOWN)) return;
+    void select(Player actor, MapRotation.Format selected, String id) {
+        if (!ready() || !active(actor) || !actor.hasPermission("caotaicup.manage.match")
+                || match.phase() != WAITING) return;
+        ArenaMap next = maps.get(id);
+        if (next == null || !format(next).equals(selected)) {
+            CaotaiCupCore.commonReply(actor, "这张地图已不可用，请重新选择");
+            return;
+        }
         if (map == next) {
-            Messages.tell(actor, "已是当前地图");
+            if (rotation.mode() == MapRotation.Mode.FIXED) {
+                CaotaiCupCore.commonReply(actor, "已是当前地图");
+            } else {
+                rotation.setMode(MapRotation.Mode.FIXED);
+                menu.refreshWaiting();
+                announceCommon("已固定地图：" + map.id());
+            }
             return;
         }
         try {
             getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
-            rotation.setMode(MapRotation.Mode.FIXED);
+            for (UUID playerId : members.keySet()) {
+                if (match.participant(playerId).state() == BedWarsMatch.State.SPECTATOR) {
+                    previewSpectators.add(playerId);
+                }
+            }
             match.abort(Reason.SWITCH);
             for (Player player : members.values()) waitHere(player);
             events.clear();
+            deck = null;
             transition = arena.retire();
             arena = null;
             map = next;
             resetRotation();
-            lastCountdown = 0;
-            announce("选队和准备已重置 · " + map.id() + " · " + map.bases().size() + " 队");
+            manualSelection = true;
         } catch (IOException error) {
             fail(error);
         }
     }
 
-    // Optional maps are never allowed to strand an otherwise healthy classic server.
-    // Only recover during preparation, before anyone is admitted to the new world.
-    private void rejectRetro(Exception failure) throws IOException {
-        var fallback = maps.values().stream().filter(candidate -> !candidate.retro()).findFirst();
-        if (!retro() || fallback.isEmpty()) throw new IOException("地图无法加载", failure);
-        getLogger().log(java.util.logging.Level.WARNING, "复古地图校验失败，停用 " + map.id(), failure);
-        maps.remove(map.id());
-        folders.remove(map.id());
+    // Fall back only before admitting players. Never continue after a failed world unload.
+    private void rejectOptional(Exception failure) throws IOException {
+        if (map == primary) throw new IOException("主地图无法加载", failure);
+        deck = null;
+        String rejected = map.id();
+        getLogger().log(Level.WARNING, "地图加载失败，停用 " + rejected, failure);
+        maps.remove(rejected);
+        folders.remove(rejected);
         loadingSelection = false;
-        map = fallback.get();
-        resetRotation();
-        announce("复古地图不可用，返回经典起床等待区");
-        transition = arena != null && arena.world() != null
-                ? arena.retire() : java.util.concurrent.CompletableFuture.completedFuture(null);
+        manualSelection = false;
+        match.abort(Reason.SWITCH);
+        events.clear();
+        transition = arena == null ? CompletableFuture.completedFuture(null) : arena.discardFailedLoad();
         arena = null;
+        map = lastLoaded != null && lastLoaded != map ? lastLoaded : primary;
+        resetRotation();
+        announceCommon("地图「" + rejected + "」不可用，已改回「" + map.id() + "」\n参赛者请重新选队和准备");
     }
 
     private void prepare() throws IOException {
@@ -214,13 +236,15 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
 
     void standby(Player player, boolean watching) {
         if (match.waitingSpectator(player.getUniqueId(), watching)) {
-            rotation.remove(player.getUniqueId());
             resetChat(player.getUniqueId());
             menu.equip(player);
-            Messages.tell(player, watching ? "已切换为旁观" : "请重新选队");
+            menu.refreshWaiting();
+            CaotaiCupCore.commonReply(player, watching ? "本局旁观，开局前可以选队参赛" : "已选择自动分队，开局时分配队伍");
         }
     }
-    Location waiting() { return waiting.clone(); }
+    Location waiting() {
+        return deck == null ? waiting.clone() : deck.location();
+    }
 
     boolean teamChannel(Player player) {
         return teamChat.contains(player.getUniqueId());
@@ -240,7 +264,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         core().resetTeamChatIntents();
     }
 
-    private String chatTeam(Player player) {
+    String chatTeam(Player player) {
         if (!ready() || !active(player) || match.phase() == ENDED
                 || (match.phase() == PLAYING && !playing)) return null;
         var member = match.participant(player.getUniqueId());
@@ -252,18 +276,19 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     void toggleChat(Player player) {
         UUID id = player.getUniqueId();
         if (!ready() || match.phase() == ENDED) {
-            Messages.tell(player, "当前没有可用队伍");
+            CaotaiCupCore.commonReply(player, "当前没有可用队伍");
             return;
         }
         if (!teamChat.remove(id)) {
             if (chatTeam(player) == null) {
-                Messages.tell(player, "选择队伍后才能切换团队聊天");
+                CaotaiCupCore.commonReply(player, "选择队伍后才能切换团队聊天");
                 return;
             }
             teamChat.add(id);
         }
         renewChat(id);
-        Messages.tell(player, teamChat.contains(id) ? "团队聊天 · ! 发全局" : "全局聊天");
+        CaotaiCupCore.commonReply(player, teamChat.contains(id)
+                ? "已切换到团队聊天\n消息前加 ! 可发给所有人" : "已切换到全局聊天");
     }
 
     private boolean sendTeam(Player player, String text) {
@@ -278,6 +303,10 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         return true;
     }
 
+    void announceCommon(String message) {
+        CaotaiCupCore.commonAnnouncement(members.values(), message);
+    }
+
     void announce(String message) {
         announce(Component.text(message));
     }
@@ -289,7 +318,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     void announce(Component standard, Component chinese) {
         for (var viewer : members.values()) {
             Component body = viewer.locale().getLanguage().equals("zh") ? chinese : standard;
-            viewer.sendMessage(Messages.line(NamedTextColor.RED, body));
+            viewer.sendMessage(Messages.system(NamedTextColor.RED, body));
         }
     }
 
@@ -321,8 +350,12 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             }
             snapshots.capture(player);
             members.put(player.getUniqueId(), player);
+            cosmetics.importLegacy(player);
             waitHere(player);
-            if (ready()) admit(player);
+            if (ready()) {
+                admit(player);
+                menu.refreshWaiting();
+            }
         } catch (Exception error) {
             fail(error);
             player.kick(Messages.personal("状态恢复失败，已保留快照"));
@@ -340,7 +373,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
     private void admit(Player player) throws IOException {
         UUID id = player.getUniqueId();
         boolean returning = match.canRejoin(id);
-        match.join(id, false);
+        match.join(id, previewSpectators.remove(id));
         match.name(id, player.getName());
         if (returning && match.participant(id).state() == BedWarsMatch.State.ELIMINATED) {
             announce(Component.empty().append(playerName(id)).append(Component.text(" 重连时床已被摧毁，已淘汰")));
@@ -349,8 +382,21 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         if (match.phase() == PLAYING || match.phase() == ENDED) {
             core().music(player, MusicScene.SILENT);
             events.watch(player);
+            if (match.phase() == PLAYING && match.participant(id).state() == BedWarsMatch.State.SPECTATOR) {
+                CaotaiCupCore.commonReply(player, "对局已开始，右键指南针选择旁观目标。");
+            }
         } else {
+            if (deck != null && !player.teleport(deck.location())) {
+                throw new IOException("无法到达地图上方的候场平台");
+            }
             menu.equip(player);
+            // Resend the final hotbar after the client switches from the transfer world.
+            var round = match;
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (ready() && match == round && match.phase() == WAITING && active(player)) {
+                    player.updateInventory();
+                }
+            });
             core().music(player, MusicScene.WAITING);
         }
     }
@@ -361,7 +407,6 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         if (!members.remove(id, player)) return;
         core().music(player, MusicScene.SILENT);
         resetChat(id);
-        rotation.remove(id);
         if (ready() || loadingSelection) {
             var previous = match.participant(id).state();
             match.disconnect(id);
@@ -371,7 +416,9 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                 events.announceElimination(id);
             }
         }
+        previewSpectators.remove(id);
         menu.forget(id);
+        menu.refreshWaiting();
         compass.forget(id);
         events.forget(player);
         try {
@@ -398,15 +445,20 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                     try {
                         prepare();
                     } catch (Exception error) {
-                        rejectRetro(error);
+                        rejectOptional(error);
                     }
                     return;
                 }
                 try {
                     transition.join();
                     arena.load(map);
+                    if (previewEnabled && !loadingSelection) {
+                        deck = WaitingDeck.create(world(), map);
+                        deck.pin(this);
+                    }
+                    lastLoaded = map;
                 } catch (Exception error) {
-                    rejectRetro(error);
+                    rejectOptional(error);
                     return;
                 }
                 transition = null;
@@ -419,6 +471,12 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                     match.mapLoaded();
                 } else {
                     for (Player player : members.values()) admit(player);
+                menu.refreshWaiting();
+                }
+                if (manualSelection) {
+                    manualSelection = false;
+                    announceCommon("下一局使用" + (retro() ? "复古" : "经典") + "地图「" + map.id()
+                            + "」，共 " + map.bases().size() + " 队\n参赛者请重新选队和准备");
                 }
                 getLogger().info("[草台杯] 已就绪 " + map.id() + " " + match.id());
             }
@@ -439,42 +497,40 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
                     }
                     loadingSelection = false;
                     playing = true;
-                    events.start(members.values());
+                    events.start(members.values(), deck != null);
+                    if (deck != null) {
+                        deck.remove();
+                        deck = null;
+                    }
                     for (Player player : members.values()) core().music(player, MusicScene.START);
-                    announce("对局开始！");
+                    announceCommon("对局开始！");
                 }
                 events.update(members.values());
                 if (match.phase() == PLAYING) compass.tick(members.values());
                 return;
-            }
-            int seconds = match.phase() == COUNTDOWN ? match.secondsRemaining(null) : 0;
-            if (seconds != lastCountdown) {
-                String status = seconds == 0 ? "倒计时已取消" : seconds + " 秒后开局";
-                for (Player player : members.values()) {
-                    events.waiting(player);
-                    player.sendActionBar(Messages.personal(status));
-                }
-                lastCountdown = seconds;
             }
         } catch (Exception error) {
             fail(error);
         }
     }
 
-    // Vote and random mode apply to this match, unlike a manual lobby map change.
+    // Automatic rotation applies to this match, unlike a manual lobby map change.
     // Preserve the roster and match identity while replacing only its terrain.
     private boolean loadSelection() throws IOException {
-        String choice = rotation.choose(map.id(), map.bases().size(), java.util.concurrent.ThreadLocalRandom.current());
-        rotation.clearVotes();
+        String choice = rotation.choose(map.id(), format(map), java.util.concurrent.ThreadLocalRandom.current());
         if (choice.equals(map.id())) return false;
         ArenaMap next = maps.get(choice);
         match.retarget(next.bases().stream().map(ArenaMap.Base::team).toList());
         getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
+        if (deck != null) {
+            for (Player player : members.values()) waitHere(player);
+            deck = null;
+        }
         transition = arena.retire();
         arena = null;
         loadingSelection = true;
         map = next;
-        announce("本局地图：" + choice + "，正在载入");
+        announceCommon("本局地图：" + choice + "，正在载入");
         return true;
     }
 
@@ -485,7 +541,7 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
             resetChats();
             events.stopCombat();
             compass.clear();
-            history.settle(match.history(retro() ? "复古 · " + map.id() : map.id(), System.currentTimeMillis()));
+            history.settle(match.history(retro() ? "复古：" + map.id() : map.id(), System.currentTimeMillis()));
             getLogger().info("[草台杯] " + result);
             boolean normal = result.reason() == Reason.LAST_TEAM || result.reason() == Reason.TIME_LIMIT
                     || result.reason() == Reason.FORCED_WIN || result.reason() == Reason.FORCED_DRAW;
@@ -512,11 +568,11 @@ public final class BedWarsPlugin extends JavaPlugin implements Listener {
         getPlugin(cn.caotaicup.menu.CaotaiCupMenu.class).available(false);
         events.clear();
         compass.clear();
+        deck = null;
         transition = arena.retire();
         arena = null;
         playing = false;
         celebrationEnd = 0;
-        lastCountdown = 0;
     }
 
     void withdraw(Player player, boolean removedByAdmin) {

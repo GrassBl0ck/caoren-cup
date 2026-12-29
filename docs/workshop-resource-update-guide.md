@@ -1,8 +1,8 @@
-# 草人杯菜单与音频：工坊资源更新指南
+# 草台杯菜单与音频：工坊资源更新指南
 
-维护基线：2026-12-11。用于更新已经发布的资源项目；实际工具界面、服务器版本和素材清单应在每次维护前重新核对。
+历史维护基线：2026-12-11。本文的仓库路径与命令入口按 v2.10.0 整理。用于更新已经发布的资源项目；实际工具界面、服务器版本和素材清单应在每次维护前重新核对。
 
-> 2026-10-22 更新：工坊项目现已包含异能 HUD（`caoren_ability_hud.*`）与异能职业分配菜单布局（`admin_ability` 区块），文件总数由 22 增至 24。当前工作树已迁移到 `feat-v1.12-ability`，见第 2 节。
+> 2026-10-22 更新：工坊项目现已包含异能 HUD（`caoren_ability_hud.*`）与异能职业分配菜单布局（`admin_ability` 区块），文件总数由 22 增至 24。当前资源入口见第 2 节。
 
 ## 1. 最短操作流程
 
@@ -24,8 +24,8 @@
 | 工坊页面 | [菜单与音频资源](https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981) |
 | 内容 | 菜单布局、样式、声音事件库、已登记音频及 `addoninfo.txt`；2026-10-22 起含异能 HUD 与异能菜单布局 |
 | 服务插件 | `CaorenCupQOL_PlaySound.dll`；异能相关为 `CaorenCupGamemode_Ability.dll` 与 `CaorenCupInGameMenu.dll` |
-| 管理入口 | `/ca` → 音乐与音频广播；`/caudio` |
-| 玩家入口 | `/cm`；投票 `/cv` |
+| 管理入口 | `/ccmenu_admin` → 音乐与音频广播；`/caudio` |
+| 玩家入口 | `/ccmenu`；投票 `/ccvote` |
 | 服务器分发 | MultiAddonManager，使用 `mm_extra_addons` |
 | 2.8.5 联测基线 | MetaMod 2.0.0-dev+1491、CounterStrikeSharp 1.0.381、MultiAddonManager 1.7.5（2026-12-13 核实 Linux 正式服实际加载版本） |
 | 目标服框架 | 更新前记录目标实例、时间和服务端控制台 `meta version`、`meta list` 输出，核对 MetaMod、CounterStrikeSharp 和 MAM 的实际加载版本 |
@@ -34,17 +34,18 @@
 
 首次构建的 Addon 名称是 `caoren_resources_20260928_202630_4756319`。这是历史产物定位信息，下一次构建应采用新报告中的 Addon 名称。
 
-当前代码工作树：
+### v2.10.0 资源入口
 
-```text
-D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.12-ability
-```
+从目标版本的仓库根目录运行下文脚本，不依赖固定分支或本机安装盘符：
 
-工作树名称是历史开发标识；弗一把已归档并半永久暂停，不代表将其、粒子菜单或私有性能检测纳入此次发布。代码迁移到其他工作树时先读取项目的工作树规则，并更新本指南和 `AGENTS.md` 索引。
+- 根目录下的 [菜单与音频资源](../cs/game-plugin/Features/InGameMenu/resources/) 包含 `panorama/layout/custom_game/`、`panorama/styles/custom_game/`、图标、特效和 `addoninfo.txt`。构建使用正式目录，不用 `resources/development/` 的副本。
+- [资源构建](../scripts/build-caoren-menu-audio.ps1)列出本版的 15 组布局和样式及额外公共样式。2.10 的菜单修改涉及 `caoren_player_menu.vxml`、`caoren_player_menu.vcss`、`caoren_admin_menu.vxml` 和 `caoren_vote.vxml`。仅合入特效的 `--effects-only` 不更新这些菜单。
+- [工坊分卷准备工具](../scripts/prepare-caoren-workshop.py)要使用完整、经过核对的编译目录，保留原有音频、生化模型及许可。菜单测试包和单独的特效包都不能代替完整 Addon。
+- 音频插件位于 [CaorenCupQOL_PlaySound](../cs/game-plugin/PluginSplit/CaorenCupQOL_PlaySound/)，菜单由 [CaorenCupInGameMenu](../cs/game-plugin/PluginSplit/CaorenCupInGameMenu/) 提供。异能职业和技能使用 [CaorenCupGamemode_Ability](../cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/)。
 
 ### 2.1 资源文件清单（2026-10-22 基线）
 
-工坊包内布局与样式共 8 个源文件、8 个 `_c` 编译产物：
+下表记录当时的 8 个布局和样式源文件及对应的 8 个 `_c` 编译产物，不是当前版本的完整文件清单：
 
 | 源文件 | 用途 |
 |---|---|
@@ -62,7 +63,7 @@ D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.12-ability
 |---|---|
 | 菜单 DLL 中的帮助文字、命令列表、字符串间距或权限判断 | 对应服务器 DLL；资源文件未变时无需更新工坊 |
 | `.vxml` 布局、`.vcss` 样式、提示声音事件 | 重新编译资源并更新工坊；涉及新的对话变量／控件 ID 时还要同步菜单 DLL |
-| 异能菜单 / 异能 HUD 的布局或变量 | 同步 `caoren_admin_menu.vxml`、`caoren_ability_hud.vxml` 及样式，重新编译后更新工坊；**并同步 `CaorenCupInGameMenu.dll`**——布局只提供控件，变量填充与点击分发全在 DLL 侧 |
+| 异能菜单 / 异能 HUD 的布局或变量 | 按改动同步 `caoren_player_menu.vxml`、`caoren_admin_menu.vxml`、`caoren_ability_hud.vxml` 及对应样式，重新编译后更新工坊；**并同步 `CaorenCupInGameMenu.dll`**——布局只提供控件，变量填充与点击分发全在 DLL 侧 |
 | 新 OGG、替换音频内容、循环资源或时长变化 | 重新构建音频资源、声音事件库、`audio-events.json`、`audio-assets.json`，同步服务器清单和工坊 |
 | 新音频控制协议、插件逻辑或共享 Contracts | 按具体影响范围另行构建／部署插件；不能只更新 VPK |
 
@@ -74,14 +75,14 @@ D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.12-ability
 
 ### 当前完整来源
 
-首次已验证构建的源素材和源清单位于工作树下：
+首次已验证构建的历史相对路径如下，不作为当前版本的默认输入：
 
 ```text
 release-build/ingamemenu-audio/formal-runtime-20260928/source/
 release-build/ingamemenu-audio/formal-runtime-20260928/audio-events.source.json
 ```
 
-**当前仓库默认 `game-plugin/Features/InGameMenu/audio-events.json` 是空数组，`audio-source/` 中只有说明文件。不能直接用这组默认输入重建并覆盖线上完整清单。** 即使只改菜单样式，也要在新包中保留当前需要的音频资源和事件。
+**默认扫描输入 `cs/game-plugin/Features/InGameMenu/audio-events.json` 是空数组；同级 `audio-source/` 仅有说明。** [运行清单](../cs/game-plugin/ReleaseResources/README.md)与扫描输入不同。打包前核对同一次资源构建的 `audio-events.json`、`audio-assets.json` 及实际 Addon，不能用默认空数组覆盖完整清单。 即使只改菜单样式，也要在新包中保留当前需要的音频资源和事件。
 
 `release-build/` 属于忽略产物目录，不保证被 Git 保存。清理产物或迁移工作树前，先保留需要长期维护的 OGG、完整源清单、补充事件定义及对应构建报告；保存位置按当前会话确认，不擅自移走或删除旧素材。
 
@@ -134,8 +135,9 @@ release-build/ingamemenu-audio/formal-runtime-20260928/audio-events.source.json
 下面是参数模板。先准备完整输入目录与清单，填写实际工具路径；本指南没有执行这些命令。
 
 ```powershell
-Set-Location 'D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg'
+# 从本次目标版本的仓库根目录执行。
 $repoRoot = (Get-Location).Path
+$cs2Root = '填写 CS2 安装根目录（包含 content 和 game）'
 $inputSource = Join-Path $repoRoot 'release-build\ingamemenu-audio\本次维护目录\source'
 $inputCatalog = Join-Path $repoRoot 'release-build\ingamemenu-audio\本次维护目录\audio-events.source.json'
 $scanOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\scan-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fffffff'))
@@ -156,8 +158,8 @@ python scripts/scan-caoren-audio.py `
 $confirmedCatalog = Join-Path $scanOutput 'audio-events.draft.json'
 $buildOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\build-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fffffff'))
 
-& scripts/build-caoren-menu-audio.ps1 `
-  -Cs2Root 'D:\Steam\steamapps\common\Counter-Strike Global Offensive' `
+& ./scripts/build-caoren-menu-audio.ps1 `
+  -Cs2Root $cs2Root `
   -VpkEditCli $vpkEditPath `
   -SourceDirectory $inputSource `
   -Catalog $confirmedCatalog `
@@ -184,7 +186,7 @@ $buildOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\build-' + (G
 
 以本次 `build-report.json` 的 `Compiled` 目录为准，检查它与 `vpk_stage` 中需要发布的编译文件一致。尤其确认该 Addon 的 **game 根目录存在 `addoninfo.txt`**；它声明允许自定义菜单。若缺少，备份／记录原状态后，从本次构建产物补齐同一份文件。
 
-随机乱斗卡片过渡的许可全文随 `addoninfo.txt` 注释分发，不显示在玩家界面。仓库另留 `random-card-motion-license.txt` 原文；独立的文字文件可能被发布器过滤。上传前从打包产物读回 `addoninfo.txt` 并和原文逐行比对，Steam 审核后再从公开下载的实际 VPK 读回核对。
+随机乱斗卡片过渡的许可全文随 `addoninfo.txt` 注释分发，不显示在玩家界面。仓库另留 [过渡许可原文](../cs/game-plugin/Features/InGameMenu/resources/random-card-motion-license.txt)；独立的文字文件可能被发布器过滤。上传前从打包产物读回 `addoninfo.txt` 并和原文逐行比对，Steam 审核后再从公开下载的实际 VPK 读回核对。
 
 **v2.8.1 生化 HUD（候选）**：源布局与样式已接入同一构建，仍由插件填充现有绑定。获准后用官方 Windows 工具编译，在 `Compiled`、`vpk_stage`、本地 VPK 读回及上传前的 **Contents** 确认 `panorama/layout/custom_game/caoren_infection_hud.vxml_c` 和 `panorama/styles/custom_game/caoren_infection_hud.vcss_c` 齐全，旧资源和许可原文仍保留。源文件检查不替代官方编译或玩家实机；用同批成品验收后，再按第 7、9 节检查原条目 **3810054981** 的公网更新、旧缓存进服和外部直连实际下载。哈希只取自实际成品或下载。
 
@@ -205,7 +207,12 @@ $buildOutput = Join-Path $repoRoot ('release-build\ingamemenu-audio\build-' + (G
 从已知可用的公开版本保留下载原件。使用 Python 3.12 或更新版本，并安装 `blake3`，使用已核对的编译 Addon 目录和公开基线，例如：
 
 ```powershell
-python scripts/prepare-caoren-workshop.py --compiled D:\build\game\csgo_addons\my_addon --reference D:\workshop\content\730\3810054981 --output D:\build\steam-upload --vpkedit "C:\Program Files\VPKEdit\vpkeditcli.exe" --changenote "本次变更"
+$completeAddon = '填写已核对的完整编译 Addon 目录'
+$referenceItem = '填写已验证工坊缓存中 730/3810054981 的目录'
+$uploadOutput = Join-Path $repoRoot ('release-build/steam-upload-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fffffff'))
+python -B scripts/prepare-caoren-workshop.py `
+  --compiled $completeAddon --reference $referenceItem `
+  --output $uploadOutput --vpkedit $vpkEditPath --changenote "本次变更"
 ```
 
 **2.8.5 特效编译验收**：只保留黑洞、击飞、特殊烟雾、定身和无敌。普通医疗烟和急救烟共享表现，雾里开方保留双效区分。另有只对放置者可见的掩体预览。核对 8 个粒子、8 张纹理、HUD 布局和样式以及医疗烟加号与毒烟骷髅两张图标，共 20 项。构建脚本在写入分发目录前调用 `scripts/check-caoren-effects.ps1`，通过 `resourceinfo` 比对粒子发射数量、频率、初始半径、径向速度、旋转速度与贴图引用。单独编译时也可传入 `-Cs2Root` 和 `-Compiled` 运行此检查。当前 KV3 源格式的发射数量、频率、初始半径与径向速度需写成标量；写成输入对象可能编译成功却回读为零。另核对纹理尺寸与 HUD 绑定，验证 VPK 解包哈希与编译输出一致。打包脚本检查资源头、块边界及纹理数据，拒绝占位文件。只含特效的验证包不能覆盖完整工坊条目。
@@ -240,7 +247,7 @@ MAM 下载完成可能重载地图；开启 `mm_addon_mount_download` 会在挂�
 
 服务器需同步本次生成的 `audio-events.json`／`audio-assets.json`。确认必要 DLL 是否也有变化，按实际影响范围部署；保留 Core、个人偏好、其他插件和数据。新增资源与新清单同步后，核对实际下载包、挂载搜索路径及运行时 `/caudio status`。
 
-当前服务器和本机的旧手工 VPK 已移到备份并停用。更新时保持由工坊提供资源；若临时使用手工包测试，验收自动分发前再停用，避免本地副本掩盖更新失败。
+历史维护记录：旧手工 VPK 曾移到备份并停用。更新前仍需核实当前挂载情况，保持由工坊提供资源；若临时使用手工包测试，验收自动分发前再停用，避免本地副本掩盖更新失败。
 
 ### 核对目标服与历史兼容记录
 
@@ -276,9 +283,10 @@ MAM 下载完成可能重载地图；开启 `mm_addon_mount_download` 会在挂�
 - 服务器实际下载了新版本；记录清单、必要的 VPK 哈希或内容 Manifest。
 - 分卷 VPK 的目录卷通常为 `_dir.vpk`、数据卷为 `_000.vpk`；逐文件 CRC／SHA256 核对实际内容，不只比较目录卷大小。
 - 测试客户端没有手工挂载；实际获取新版，菜单、新音频和个人音量正常。
-- 原条目的工坊更新和客户端缓存更新是两步。保留原 ID，先用 SteamCMD 匿名下载核对实际 VPK，再核对一台**原来装过旧包**的 Steam。以测试机上两个 VPK 的哈希一致为通过，不能用网页更新日期或服务器下载成功代替。
+- 原条目的工坊更新和客户端缓存更新是两步。保留原 ID，先用 SteamCMD 匿名下载核对实际 VPK，再核对一台**原来装过旧包**的 Steam。以目录卷和所有数据分卷逐件匹配为通过，不能用网页更新日期或服务器下载成功代替。
 - 官服的挂载更新开关只影响服务器下载，关闭客户端记录缓存也不等于 Steam 会丢弃客户端磁盘上同 ID 的旧包。若单台机器仍持有旧文件，实测可退出 CS2、在原工坊条目取消订阅再重新订阅，等 Steam 下载完成并重新核对 VPK。该操作只恢复本机，不算验证进服自动更新。
-- 涉及异能时额外验证：`/crcmenu_admin` → 快捷指令页出现「异能模式」行 → 进入「管理异能」能看到在线玩家列表 → 点玩家进入职业列表 → 选职业后返回列表并显示已分配。
+- 2.10 新版菜单须用本次分卷检查 `/ccmenu` → 「异能」→「本局禁选」「职业图鉴」「我的异能」，确认职业名单、选角、确认、翻页与退出均正确。另测 `/ccmenu_admin`、`/ccvote` 和原有简写，关闭后应恢复游戏输入，客户端不得出现 `did not pass CustomHud validation`。
+- 涉及异能时额外验证：`/ccmenu_admin` → 快捷指令页出现「异能模式」行 → 进入「管理异能」能看到在线玩家列表 → 点玩家进入职业列表 → 选职业后返回列表并显示已分配。
 - 至少验证一个清晰可识别的本次变化，防止把缓存的旧版本当作新版本。
 - 实际测了暂停、循环、接入或换图清理才写通过；未测项目明确保留。
 
@@ -290,7 +298,7 @@ MAM 下载完成可能重载地图；开启 `mm_addon_mount_download` 会在挂�
 
 ## 10. 下次可以直接发给 Codex 的请求
 
-> 请按 AGENTS.md 索引的《草人杯菜单与音频：工坊资源更新指南》更新工坊资源 3810054981。本次改动是：【填写菜单改动或新 OGG 路径】。先核对当前源清单、框架版本和未提交改动，修改前备份，保留其他工作；准备可审查的构建产物、最新 Addon 名称、内容清单及验收步骤。素材的显示名、通道、默认音量和循环等未确认时先询问。发布获授权后，按第 7 节用 SteamCMD 更新原工坊项目；我只在 Steam 要求时完成登录验证。调用外部工具、Steam 目录写入和服务器部署按当前会话授权执行，不自动发布。
+> 请按 AGENTS.md 索引的《草台杯菜单与音频：工坊资源更新指南》更新工坊资源 3810054981。本次改动是：【填写菜单改动或新 OGG 路径】。先核对当前源清单、框架版本和未提交改动，修改前备份，保留其他工作；准备可审查的构建产物、最新 Addon 名称、内容清单及验收步骤。素材的显示名、通道、默认音量和循环等未确认时先询问。发布获授权后，按第 7 节用 SteamCMD 更新原工坊项目；我只在 Steam 要求时完成登录验证。调用外部工具、Steam 目录写入和服务器部署按当前会话授权执行，不自动发布。
 
 ## 参考与维护
 
@@ -299,4 +307,4 @@ MAM 下载完成可能重载地图；开启 `mm_addon_mount_download` 会在挂�
 - [MAM 官方 README](https://github.com/Source2ZE/MultiAddonManager/blob/main/README.md)
 - [MAM 1.5.4 官方兼容说明](https://github.com/Source2ZE/MultiAddonManager/releases/tag/v1.5.4)
 
-以后更换工坊 ID、源文件维护位置或框架组合时，先验证真实状态，再更新本指南。文档位置变化时同步修改 `D:\OpenSourcework\AGENTS.md` 的索引。
+以后更换工坊 ID、源文件维护位置或框架组合时，先验证真实状态，再更新本指南。文档位置变化时同步更新[版本包构建说明](release-packaging.md)及项目维护索引。

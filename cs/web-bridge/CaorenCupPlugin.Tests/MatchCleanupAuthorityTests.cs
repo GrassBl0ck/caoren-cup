@@ -15,6 +15,58 @@ public sealed class MatchAuthorityCollection;
 [Collection("Match authority")]
 public sealed class MatchCleanupAuthorityTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Map_end_invalidates_lineups_and_holds_practice_authority_until_settings_are_restored(bool hosted)
+    {
+        var fail = true;
+        var commands = new List<string>();
+        void Execute(string command)
+        {
+            if (fail && command == "bot_crouch 0") throw new InvalidOperationException();
+            commands.Add(command);
+        }
+        var practice = new PracticeRuntime((_, fallback) => fallback, Execute);
+        using var core = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, Execute, () => "de_mirage", _ => { });
+        core.Layers.Load = file => ModeCvarLayers.ReadConfig("unused-test-directory", file);
+        var type = typeof(global::CaorenCupPlugin.CaorenCupPlugin);
+        var bridge = (global::CaorenCupPlugin.CaorenCupPlugin)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(type);
+        var owner = new object();
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        type.GetField("_practiceRuntime", flags)!.SetValue(bridge, practice);
+        type.GetField("_practiceAuthorityOwner", flags)!.SetValue(bridge, owner);
+        Assert.True(CaorenCupMatchAuthority.TryAcquire(owner));
+        try
+        {
+            if (hosted) type.GetField("_practiceModes", flags)!.SetValue(bridge, core);
+            Assert.True(practice.Start("de_mirage", false, () => hosted && core.ApplyHostedPreset("practice")).Ok);
+            CaorenCupPracticeState.EnterPractice();
+            Assert.Contains("sv_showimpacts 1", commands);
+            commands.Clear();
+            core.OnMapEnd();
+            Assert.True(practice.AddBot(true).Ok);
+            bridge.StopPracticeOnMapEnd();
+            Assert.True(practice.PendingCleanup);
+            Assert.Null(practice.Session);
+            Assert.True(CaorenCupPracticeState.IsPracticeActive);
+            Assert.True(CaorenCupMatchAuthority.IsOwnedBy(owner));
+            fail = false;
+            bridge.StopPracticeOnMapEnd();
+            bridge.StopPracticeOnMapEnd();
+            Assert.False(CaorenCupPracticeState.IsPracticeActive);
+            Assert.False(CaorenCupMatchAuthority.IsOwned);
+            Assert.Null(practice.MapName);
+            Assert.Single(commands, command => command == "bot_crouch 0");
+            Assert.Single(commands, command => command == "sv_showimpacts 0");
+        }
+        finally
+        {
+            CaorenCupPracticeState.EnterSleep();
+            CaorenCupMatchAuthority.Release(owner);
+        }
+    }
+
     [Fact]
     public void Completed_match_retains_authority_until_explicit_cleanup_succeeds()
     {

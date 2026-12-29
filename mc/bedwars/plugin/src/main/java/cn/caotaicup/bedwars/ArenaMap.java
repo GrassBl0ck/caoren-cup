@@ -115,8 +115,22 @@ public record ArenaMap(String id, List<Base> bases, int buildMin, int buildMax, 
                 shop.validatePad(world, null);
                 return;
             }
-            chest.at(world).getBlock().setType(Material.CHEST, false);
-            ender.at(world).getBlock().setType(Material.ENDER_CHEST, false);
+            placeChest(chest.at(world).getBlock(), Material.CHEST);
+            placeChest(ender.at(world).getBlock(), Material.ENDER_CHEST);
+        }
+
+        private static void placeChest(Block block, Material target) {
+            if (block.getType() == target) return;
+            // A template can contain a trapped chest with pending block-entity data.
+            // Resolve it before changing the type, preserving the lid's facing.
+            if (block.getState() instanceof org.bukkit.block.Container
+                    && block.getBlockData() instanceof org.bukkit.block.data.Directional old) {
+                var data = (org.bukkit.block.data.Directional) target.createBlockData();
+                data.setFacing(old.getFacing());
+                block.setBlockData(data, false);
+            } else {
+                block.setType(target, false);
+            }
         }
     }
 

@@ -1,4 +1,4 @@
-# 草人杯开发说明
+# 草台杯开发说明
 
 本文面向源码开发和本地排错。直接安装版本包请看[安装说明](release-installation.md)，生成版本包请看[打包说明](release-packaging.md)。
 

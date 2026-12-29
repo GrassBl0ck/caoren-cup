@@ -39,6 +39,9 @@ export type AbilityId =
     | 'snow_golem'
     | 'witch';
 export interface AbilityBanState {
+    availableAbilityIds?: AbilityId[];
+    // A completed vote restored by undo must not roll a tie a second time.
+    resolvedAbilityIds?: AbilityId[];
     orderedPlayers: Record<RosterTeam, string[]>;
     banCountPerTeam: number;
     selections: Record<string, AbilityId[]>;
@@ -55,6 +58,7 @@ export interface AbilityAssignment {
     abilityId: AbilityId;
 }
 export interface AbilityDraftState {
+    availableAbilityIds?: AbilityId[];
     batches: AbilityDraftBatch[];
     currentBatchIndex: number;
     bannedAbilityIds: AbilityId[];
@@ -406,6 +410,8 @@ export interface GameSession {
     abilitySyncState?: AbilitySyncState;
     abilityPhaseOnePolicy?: AbilityPhaseOnePublicPolicy;
     bridgeProtocolCapabilities?: { matchRuntime: number; abilitySync: number };
+    bridgeAbilityRoleIds?: AbilityId[];
+    bridgeHeartbeatInstanceId?: string;
     undercoverCount: number;
     detectiveCount: number;
     rolesReleased?: boolean;

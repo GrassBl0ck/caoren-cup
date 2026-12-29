@@ -85,7 +85,7 @@ async function joinedRoom({ modern, joined = true }) {
   vm.runInContext('inRoom = true; account = { identityId: "acct" };', context);
   requests.length = 0;
   await vm.runInContext('refresh()', context);
-  return { requests, playerId: vm.runInContext('room.playerId', context), boundSteamId: vm.runInContext('bindings.steamIds[0]', context) };
+  return { context, desktop, requests, playerId: vm.runInContext('room.playerId', context), boundSteamId: vm.runInContext('bindings.steamIds[0]', context) };
 }
 
 test('a new server polls only room and server while using server-verified seat and bindings', async () => {
@@ -96,9 +96,136 @@ test('a new server polls only room and server while using server-verified seat a
   assert.equal((await joinedRoom({ modern: true, joined: false })).playerId, undefined);
 });
 
+test('an old connection response cannot clear a new join in the same match', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  let cancellations = 0;
+  desktop.cancelGameConnection = () => cancellations++;
+  context.clearTimeout = clearTimeout;
+  vm.runInContext('selectView = () => {};', context);
+  const attempts = [];
+  desktop.connectGameServer = () => new Promise(resolve => attempts.push(resolve));
+  const start = () => vm.runInContext('server.connectUrl = "steam://connect/192.0.2.1:27015"; connect()', context);
+  const old = start();
+  vm.runInContext('leaveRoomView(false); inRoom = true;', context);
+  assert.equal(cancellations, 1);
+  await vm.runInContext('refresh()', context);
+  const current = start();
+  attempts[0]({ ok: false, reason: 'game_connect_cancelled' });
+  await old;
+  assert.equal(vm.runInContext('pendingJoin', context), true);
+  attempts[1]({ ok: false, reason: 'cs2_start_timeout' });
+  await current;
+  assert.equal(vm.runInContext('pendingJoin', context), false);
+});
+
 test('an older server keeps the extra verification and clears a stale seat', async () => {
   const old = await joinedRoom({ modern: false, joined: false });
   assert.deepEqual(old.requests, ['room', 'server', 'bindings', 'membership']);
   assert.equal(old.playerId, undefined);
   assert.equal(old.boundSteamId, '76561198000000001');
+});
+
+test('match join identifies menu checks, shows the Steam remedy and allows retry', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  context.messages = [];
+  vm.runInContext('feedback = text => messages.push(text); server.connectUrl = "steam://connect/192.0.2.1:27015";', context);
+  desktop.connectGameServer = async () => ({ ok: false, reason: 'workshop_update_failed', message: '请检查 Steam 下载队列。' });
+  await vm.runInContext('connect()', context);
+  assert.match(context.messages[0], /菜单资源/);
+  assert.equal(context.messages[1], '请检查 Steam 下载队列。');
+  assert.equal(vm.runInContext('pendingJoin', context), false);
+  desktop.connectGameServer = async () => ({ ok: false, reason: 'workshop_close_cs2', message: '请退出 CS2。' });
+  await vm.runInContext('connect()', context);
+  assert.equal(context.messages.at(-1), '请退出 CS2。');
+});
+
+test('room actions cannot open or reuse a confirmation across room changes', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  const get = context.document.getElementById;
+  const dialog = get('force-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  get('force-players').replaceChildren = () => {};
+  vm.runInContext('steam = { ok: true };', context);
+  const read = desktop.roomRequest;
+  const actions = [];
+  let sessionId = 'A';
+  desktop.roomRequest = async (route, payload) => {
+    if (route === 'action') {
+      actions.push(payload.action);
+      return { body: { success: true, token: 'preview', players: [] } };
+    }
+    const reply = await read(route);
+    if (route === 'room') Object.assign(reply.body.state, { sessionId, phase: 'Lobby' });
+    return reply;
+  };
+  const refresh = () => vm.runInContext('refresh()', context);
+  await refresh();
+  sessionId = 'B'; // The post-action refresh sees a new room with the same match ID.
+  await get('force').onclick();
+  assert.ok(!dialog.open);
+  await get('force').onclick();
+  assert.equal(dialog.open, true);
+  sessionId = 'C';
+  await refresh();
+  assert.equal(dialog.open, false);
+  await get('force-confirm').onclick();
+  assert.deepEqual(actions, ['force-ready-preview', 'force-ready-preview']);
+});
+
+test('late join must not request an admin seat in a different match', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  vm.runInContext('steam = { ok: true };', context);
+  const read = desktop.roomRequest;
+  const roles = [];
+  desktop.roomRequest = async (route, payload) => {
+    if (route === 'join') {
+      roles.push(payload.as);
+      return { body: { success: payload.as === 'player' } };
+    }
+    const reply = await read(route);
+    if (route === 'room') {
+      reply.body.state.matchId = 'm2';
+      reply.body.canHost = true;
+    }
+    return reply;
+  };
+  await context.document.getElementById('join-player').onclick();
+  assert.deepEqual(roles, ['player']);
+});
+
+test('home retries failed account reads without replacing newer entry feedback', async () => {
+  const nodes = new Map();
+  const get = id => {
+    if (!nodes.has(id)) nodes.set(id, { addEventListener() {}, textContent: '' });
+    return nodes.get(id);
+  };
+  let reads = 0;
+  const desktop = {
+    onPlayerAction() {}, onRoomHome() {}, onRoomGuide() {}, onRoomArchive() {},
+    async roomRequest(route) {
+      if (route !== 'account') return {};
+      reads++;
+      if (reads === 1) throw new Error('offline');
+      return { status: reads === 2 ? 503 : 401, body: { success: false } };
+    },
+  };
+  const timers = new Map();
+  const context = vm.createContext({
+    window: { caorenDesktop: desktop, addEventListener() {} },
+    document: { getElementById: get }, setInterval(fn, delay) { timers.set(delay, fn); },
+  });
+  vm.runInContext(code, context);
+  vm.runInContext('render = feedback = () => {};', context);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  const message = get('entry-message');
+  assert.match(message.textContent, /重试/);
+  for (let i = 0; i < 3; i++) {
+    if (i === 1) message.textContent = '正在连接';
+    timers.get(10_000)();
+    await settle();
+  }
+  assert.equal(reads, 3);
+  assert.equal(message.textContent, '正在连接');
 });

@@ -22,17 +22,11 @@ export const captureStatsCheckpoint = (session: GameSession, roundNumber: number
     };
 };
 
-export const restoreStatsCheckpoint = (session: GameSession, roundNumber: number): boolean => {
+export const restoreStatsCheckpoint = (session: GameSession, roundNumber: number, keepPrefix?: string): boolean => {
     const checkpoint = session.matchRuntimeStatsCheckpoints?.[roundNumber];
     if (checkpoint) {
-        session.liveGameData = checkpoint.liveGameData ? clone(checkpoint.liveGameData) : undefined;
-        for (const [playerId, player] of Object.entries(session.players || {})) {
-            const saved = checkpoint.players[playerId];
-            if (saved?.stats !== undefined) player.stats = clone(saved.stats);
-            else delete player.stats;
-            if (saved?.sideStats !== undefined) player.sideStats = clone(saved.sideStats);
-            else delete player.sideStats;
-        }
+        if (!session.liveGameData && checkpoint.liveGameData) session.liveGameData = clone(checkpoint.liveGameData);
+        restoreStatisticFields(session, checkpoint);
     }
     // 即使开始事件尚未到达、还没有检查点，也要丢弃旧 epoch 的待处理遥测。
     // 目标回合及之后的检查点来自已撤销的时间线，重打时必须重新捕获。
@@ -40,7 +34,9 @@ export const restoreStatsCheckpoint = (session: GameSession, roundNumber: number
         if (Number(key) >= roundNumber) delete session.matchRuntimeStatsCheckpoints![Number(key)];
     }
     for (const key of Object.keys(session.matchRuntimeStatsJournal || {})) {
-        if (Number(key) >= roundNumber) delete session.matchRuntimeStatsJournal[Number(key)];
+        const entries = session.matchRuntimeStatsJournal!;
+        if (keepPrefix && entries[Number(key)].roundKey.startsWith(keepPrefix)) continue;
+        if (Number(key) >= roundNumber) delete entries[Number(key)];
     }
     return !!checkpoint;
 };
@@ -74,7 +70,8 @@ const restoreStatisticFields = (session: GameSession, checkpoint: NonNullable<Ga
         if (saved?.stats !== undefined) player.stats = clone(saved.stats); else delete player.stats;
         if (saved?.sideStats !== undefined) player.sideStats = clone(saved.sideStats); else delete player.sideStats;
     }
-    const live = session.liveGameData!;
+    const live = session.liveGameData;
+    if (!live) return;
     for (const key of statisticLiveKeys) {
         if (checkpoint.liveGameData?.[key] !== undefined) live[key] = clone(checkpoint.liveGameData[key]) as any;
         else delete live[key];
@@ -111,10 +108,23 @@ const recalculateFromRound = (session: GameSession, changedRound: number) => {
     }
 };
 
+// A partial first heartbeat can report a score ahead of the real restore point.
+// The first replayed round or combat packet reveals the older timeline. Preserve
+// other already buffered events for the new epoch when removing the retired rounds.
+const prepareRoundJournal = (session: GameSession, round: number, roundKey: string) => {
+    const entries = journal(session);
+    const current = session.matchRuntime;
+    if (current && entries[round] && entries[round].roundKey !== roundKey) {
+        const prefix = `${current.matchId}:${current.runtimeEpoch}:round-`;
+        if (roundKey === prefix + round) restoreStatsCheckpoint(session, round, prefix);
+    }
+    return entries;
+};
+
 export const applyRuntimeRoundStatistics = (session: GameSession, event: MatchRuntimeEvent): boolean => {
     const round = eventRoundNumber(event);
     if (!round) return false;
-    const entries = journal(session);
+    const entries = prepareRoundJournal(session, round, event.roundKey!);
     const entry: RoundJournal = entries[round] ||= { roundKey: event.roundKey!, combat: [] };
     if (entry.roundKey !== event.roundKey) return false;
     if (event.type === 'round_started') {
@@ -128,22 +138,48 @@ export const applyRuntimeRoundStatistics = (session: GameSession, event: MatchRu
     return true;
 };
 
-export const applyRuntimeCombatStatistics = (session: GameSession, type: string, payload: any): boolean => {
+const storeCombatEvent = (session: GameSession, type: string, payload: any): number | 'ignored' | 'full' => {
     const runtime = session.matchRuntime;
-    if (!combatHandlers[type] || !runtime || !payload || payload.matchId !== runtime.matchId
+    if (!combatHandlers[type] || !runtime || runtime.matchId !== session.matchId || !payload || payload.matchId !== runtime.matchId
         || payload.revision !== runtime.revision || payload.runtimeEpoch !== runtime.runtimeEpoch
         || typeof payload.eventId !== 'string' || !/^[a-f0-9]{32}$/.test(payload.eventId)
-        || !Number.isFinite(payload.occurredAtUnixMs) || payload.occurredAtUnixMs <= 0) return false;
+        || !Number.isFinite(payload.occurredAtUnixMs) || payload.occurredAtUnixMs <= 0) return 'ignored';
     const round = eventRoundNumber(payload);
-    if (!round) return false;
-    const entries = journal(session);
-    // raw 队列可领先周期快照跨越回合；只限制尚无权威开始的缓存量，不限制 OT 回合号。
-    if (!entries[round] && Object.values(entries).filter(item => !item.started).length >= 16) return false;
+    if (!round) return 'ignored';
+    const entries = prepareRoundJournal(session, round, payload.roundKey);
+    // A late start event can free capacity. Distinguish that case from a replay
+    // already recorded or an event outside the completed round.
+    if (!entries[round] && Object.values(entries).filter(item => !item.started).length >= 16) return 'full';
     const entry: RoundJournal = entries[round] ||= { roundKey: payload.roundKey, combat: [] };
-    if (!entry.started && entry.combat.length >= 4096) return false;
-    if (entry.roundKey !== payload.roundKey || entry.combat.some(item => item.payload.eventId === payload.eventId)) return false;
-    if (entry.completed && payload.occurredAtUnixMs > Number(entry.completed.occurredAtUnixMs)) return false;
+    if (entry.roundKey !== payload.roundKey || entry.combat.some(item => item.payload.eventId === payload.eventId)) return 'ignored';
+    if (entry.completed && payload.occurredAtUnixMs > Number(entry.completed.occurredAtUnixMs)) return 'ignored';
+    if (!entry.started && entry.combat.length >= 4096) return 'full';
     entry.combat.push({ type, payload: clone(payload) });
+    return round;
+};
+
+export const applyRuntimeCombatStatistics = (session: GameSession, type: string, payload: any): boolean => {
+    const round = storeCombatEvent(session, type, payload);
+    if (typeof round !== 'number') return false;
     recalculateFromRound(session, round);
     return true;
+};
+
+// The bridge can only retire a whole batch. On backpressure leave it pending;
+// the accepted prefix is deduplicated on retry. Replay the journal once, not
+// once per item, and let future round-start events apply their buffered items.
+export const applyRuntimeCombatBatch = (session: GameSession, events: RoundJournal['combat']): boolean => {
+    let firstChanged: number | undefined;
+    let complete = true;
+    for (const { type, payload } of events) {
+        const round = storeCombatEvent(session, type, payload);
+        if (round === 'full') {
+            complete = false;
+            break;
+        }
+        if (typeof round === 'number' && session.matchRuntimeStatsJournal?.[round]?.started)
+            firstChanged = Math.min(firstChanged ?? round, round);
+    }
+    if (firstChanged !== undefined) recalculateFromRound(session, firstChanged);
+    return complete;
 };

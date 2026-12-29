@@ -20,6 +20,7 @@ for (const text of [
   '卧底模式',
   '<code>/sp r</code>',
   '<code>/helpall</code>',
+  '<code>/cchp</code>、<code>.hp</code>',
   '<code>/mod</code>',
   '<code>/chaosinfo</code>',
   '从 42 套玩法中抽一套，搭配 0～3 条小修改',

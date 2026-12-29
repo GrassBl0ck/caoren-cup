@@ -7,7 +7,8 @@ const historyApi = '/api/player-center/match/archive';
 const phases = {
   Lobby: '候场房间', CaptainSelection: '选择队长', Roll: '队长掷点', PlayerDraft: '队长选人',
   MapBan: '选择地图', SidePick: '选择阵营', AbilityBan: '禁用异能', AbilityDraft: '选择异能',
-  PreGameSetup: '赛前准备', LiveGame: '比赛进行中', MidGameQA: '中场', Scoreboard: '比赛结束',
+  PreGameSetup: '赛前准备', LiveGame: '比赛进行中', MidGameQA: '中场',
+  PostGameAccusation: '赛后指认', Scoreboard: '比赛结束',
 };
 const reasons = {
   steam_profile_in_room: '请先退出网页上的这场比赛，再重新验证 Steam。',
@@ -104,7 +105,8 @@ function render() {
   byId('phase-link').hidden = !self || lobby;
   const roomHint = byId('room-next');
   let hint = '';
-  if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
+  if (state.phase === 'Scoreboard') hint = '本场已结束，请等待下一场。已归档的比赛可在下方「我的战绩和录像」查看。';
+  else if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
   else if (bindings.pendingDesktop) hint = '已可在客户端参赛。要用网页参赛，请先从客户端进服一次。';
   else if (!ids.length) hint = bindings.available ? '请通过 Steam 官方验证选择参赛账号。' : '请到账户资料绑定参赛账号。';
   else if (self && lobby && warmup) hint = '等待管理员开始热身。';
@@ -133,16 +135,22 @@ function render() {
   }));
   if (!players.length) byId('roster').append(element('li', '等待玩家加入'));
   const seat = state.matchRuntime?.readySeats?.find(s => s.seatId === room.playerId);
-  const inGamePhase = ['PreGameSetup', 'LiveGame', 'MidGameQA'].includes(state.phase);
+  const earlyConnection = state.formalServerEarlyConnection === true;
+  const inGamePhase = (earlyConnection && ids.includes(room.selectedSteamId))
+    || ['PreGameSetup', 'LiveGame', 'MidGameQA'].includes(state.phase);
   byId('connection').hidden = !self || !inGamePhase;
   const address = /^steam:\/\/connect\/([a-z\d.:[\]_-]+)\/?$/i.exec(server?.connectUrl || '')?.[1];
   const connect = byId('connect');
-  connect.hidden = !address || !server.online || !server.joinAllowed || !!seat?.connected;
+  const serverReady = !!server?.online && !!server.joinAllowed
+    && (!earlyConnection || (server.matchId === state.matchId && state.formalServer?.matchId === state.matchId
+      && state.formalServer.stage === 'ready'));
+  connect.hidden = !inGamePhase || !address || !serverReady || !!seat?.connected;
   if (connect.hidden) connect.removeAttribute('href'); else connect.href = 'steam://connect/' + address;
-  byId('copy').hidden = !address || !!seat?.connected;
-  byId('command').textContent = address ? 'connect ' + address : '';
-  byId('connected').textContent = seat?.connected ? '比赛服已确认：已进服。' : requested ? '等待比赛服确认。请核对 Steam 账号，或复制连接指令重试。' : !server?.online || !server.joinAllowed ? '等待比赛服就绪。' : '等待进服';
-  if (connect.hidden && !address) byId('command').hidden = true;
+  const canCopy = inGamePhase && !!address && (!earlyConnection || serverReady) && !seat?.connected;
+  byId('copy').hidden = !canCopy;
+  byId('command').hidden = !canCopy;
+  byId('command').textContent = canCopy ? 'connect ' + address : '';
+  byId('connected').textContent = seat?.connected ? '比赛服已确认：已进服。' : requested ? '等待比赛服确认。请核对 Steam 账号，或复制连接指令重试。' : !serverReady ? '等待比赛服就绪。' : '等待进服';
   byId('game-ready').hidden = state.phase !== 'PreGameSetup' || !seat?.connected || !seat.onExpectedSide || seat.confirmed;
   if (state.phase === 'PreGameSetup' && seat?.connected && !seat.onExpectedSide) byId('connected').textContent = '请回到游戏，加入分配给你的队伍。';
   if (byId('game-ready').hidden && byId('feedback').dataset.pending === 'ready') {

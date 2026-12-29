@@ -1,6 +1,7 @@
 package com.caoren.cushionwars.realtime;
 
 import cn.caotaicup.core.CaotaiCupCore;
+import cn.caotaicup.core.ChatIcon;
 import cn.caotaicup.network.NetworkGame;
 import com.caoren.cushionwars.realtime.rules.MatchEngine;
 import org.bukkit.Material;
@@ -11,7 +12,8 @@ public final class RealtimeNetwork extends CushionWarsRealtimePlugin implements 
     @Override protected String mapId() { return MAP_ID; }
 
     @Override public void onEnable() {
-        Messages.networkStyle = true;
+        Messages.networkNotice = ChatIcon.CUSHION_B::line;
+        Messages.commonNotice = ChatIcon.CUP::line;
         super.onEnable();
         if (!active()) return;
         network = new NetworkGame(this, "cushion_b", "cwb", "cushionwarsb.match");
@@ -41,15 +43,18 @@ public final class RealtimeNetwork extends CushionWarsRealtimePlugin implements 
         var member = engine.player(player.getUniqueId().toString());
         if (engine.phase() != MatchEngine.Phase.WAITING || member == null || member.side() == null) return;
         var side = member.side();
+        // Keep the entire spawn row together and leave slot 31 free for the start button.
+        int firstSlot = network.manualStart() ? 36 : 27;
         for (int number = 1; number <= engine.teamSize(); number++) {
+            int slot = firstSlot + number - 1;
             String name = manager().spawnOwner(side, number);
             String label = side.label() + "出生点 " + number;
             if (name == null) {
-                page.button(26 + number, Material.WHITE_BED, label + " · 可选", "spawn " + number);
+                page.button(slot, Material.WHITE_BED, label + "（空位）", "spawn " + number);
             } else if (engine.spawnIndex(member.id()) == number) {
-                page.button(26 + number, Material.LIME_BED, label + " · 已选，点击取消", "spawn clear");
+                page.button(slot, Material.LIME_BED, label + "（已选，点击取消）", "spawn clear");
             } else {
-                page.button(26 + number, Material.GRAY_BED, label + " · " + name, null);
+                page.button(slot, Material.GRAY_BED, label + "：" + name, null);
             }
         }
     }
@@ -73,7 +78,8 @@ public final class RealtimeNetwork extends CushionWarsRealtimePlugin implements 
     @Override public void onDisable() {
         if (network != null) network.close();
         super.onDisable();
-        Messages.networkStyle = false;
+        Messages.networkNotice = null;
+        Messages.commonNotice = null;
     }
 
     private String checkpoint() {

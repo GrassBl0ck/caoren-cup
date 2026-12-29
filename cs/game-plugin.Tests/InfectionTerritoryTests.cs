@@ -141,6 +141,105 @@ public sealed class InfectionTerritoryTests
         Assert.Empty(caps.Owned);
     }
 
+    public static IEnumerable<object[]> StockMaps() => InfectionStockMaps.All.Select(name => new object[] { name });
+
+    [Theory]
+    [MemberData(nameof(StockMaps))]
+    public void Every_stock_territory_rejects_early_or_blocked_spawns_and_resets(string name)
+    {
+        using var file = File.OpenRead(InfectionStockMaps.ReadTerritoryPath(AppContext.BaseDirectory, name));
+        var map = InfectionTerritoryMap.LoadOfflineCandidate(file);
+        var round = new InfectionTerritoryRound(map, TimeSpan.FromSeconds(4));
+        var random = new Random(19);
+        foreach (var zone in map.Territories)
+        {
+            var front = new HashSet<string> { zone.Id };
+            void Observe(double seconds, InfectionTerritoryPresence presence) =>
+                round.UpdateCoverage(TimeSpan.FromSeconds(seconds),
+                    new Dictionary<string, InfectionTerritoryPresence> { [zone.Id] = presence });
+            InfectionSpawnSelection TrySpawn(InfectionSpawnClearance result) =>
+                round.SelectSpawn(front, point => point.TerritoryId == zone.Id ? result : InfectionSpawnClearance.Blocked, random);
+
+            round.ResetRound();
+            Assert.Equal(zone.InitialSide, round.GetState(zone.Id).Owner);
+            if (zone.PermanentSide is { } fixedSide)
+            {
+                Observe(0, InfectionTerritoryPresence.CT);
+                Observe(2, InfectionTerritoryPresence.T);
+                Assert.Equal(fixedSide, round.GetState(zone.Id).Owner);
+                Assert.NotEqual(InfectionSpawnTier.Frontline, TrySpawn(InfectionSpawnClearance.Clear).Tier);
+                continue;
+            }
+
+            Observe(0, InfectionTerritoryPresence.T);
+            Observe(3.999, InfectionTerritoryPresence.None);
+            Assert.Equal(InfectionSpawnTier.NativeT, TrySpawn(InfectionSpawnClearance.Clear).Tier);
+            Observe(4, InfectionTerritoryPresence.None);
+            Assert.Equal(InfectionSpawnTier.NativeT, TrySpawn(InfectionSpawnClearance.Occupied).Tier);
+            var spawn = TrySpawn(InfectionSpawnClearance.Clear);
+            if (zone.SpawnCandidates.Count == 0) Assert.Equal(InfectionSpawnTier.NativeT, spawn.Tier);
+            else
+            {
+                Assert.Equal(InfectionSpawnTier.Frontline, spawn.Tier);
+                Assert.Contains(spawn.Candidate, zone.SpawnCandidates);
+            }
+            Observe(5, InfectionTerritoryPresence.CT);
+            Observe(6, InfectionTerritoryPresence.Contested);
+            Assert.Equal(InfectionTerritorySide.T, round.GetState(zone.Id).Owner);
+            Observe(7, InfectionTerritoryPresence.CT);
+            Observe(8, InfectionTerritoryPresence.CT);
+            Assert.Equal(InfectionTerritorySide.CT, round.GetState(zone.Id).Owner);
+            Assert.Equal(InfectionSpawnTier.NativeT, TrySpawn(InfectionSpawnClearance.Clear).Tier);
+            round.ResetRound();
+            Assert.Equal(InfectionTerritorySide.Neutral, round.GetState(zone.Id).Owner);
+        }
+    }
+
+    [Fact]
+    public void Closing_in_the_warning_cancels_pending_curtain_updates()
+    {
+        var session = new InfectionTerritorySession(LoadDistributedMap(), new(60, 144, 4), 0, new Random(1));
+        session.Observe(0, () => new Dictionary<string, InfectionTerritoryPresence> { ["b-site"] = InfectionTerritoryPresence.T },
+            _ => false, (_, _, _) => Assert.Fail("Cannot publish a wall after close"), _ => session.Close(() => { }));
+        Assert.Null(session.StateAt("b-site"));
+    }
+
+    [Fact]
+    public void Closing_while_painting_stops_remaining_curtains_and_repeated_close_still_retries_cleanup()
+    {
+        var session = new InfectionTerritorySession(LoadDistributedMap(), new(60, 144, 4), 0, new Random(1));
+        int paints = 0, clears = 0;
+        void Clear() => clears++;
+        session.Observe(0, () => new Dictionary<string, InfectionTerritoryPresence>(), _ => false,
+            (_, _, _) =>
+            {
+                paints++;
+                session.Close(Clear);
+            }, _ => { });
+        Assert.Equal(1, paints);
+        session.Close(Clear);
+        Assert.Equal(2, clears);
+    }
+
+    [Fact]
+    public void Closing_during_clearance_rejects_the_old_spawn_and_stops_further_probes()
+    {
+        var session = new InfectionTerritorySession(LoadDistributedMap(), new(60, 144, 0), 0, new Random(1));
+        session.Observe(0, () => new Dictionary<string, InfectionTerritoryPresence> { ["b-site"] = InfectionTerritoryPresence.T },
+            _ => false, (_, _, _) => { }, _ => { });
+        int probes = 0;
+        var result = session.SelectSpawn(_ =>
+        {
+            probes++;
+            session.Close(() => { });
+            return InfectionSpawnClearance.Clear;
+        });
+        Assert.Equal(InfectionSpawnTier.NativeT, result.Tier);
+        Assert.Null(result.Candidate);
+        Assert.Equal(1, probes);
+        Assert.Null(session.StateAt("b-site"));
+    }
+
     private static InfectionTerritoryMap LoadDistributedMap()
     {
         using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "maps", "de_dust2.territory.json"));

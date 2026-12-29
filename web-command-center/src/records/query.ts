@@ -3,6 +3,7 @@ import { own, RecordStore } from './store';
 import { summary } from './summary';
 import { videos } from './video';
 import { steam } from './model';
+import { atlas } from './atlas';
 
 type Viewer = { keys: ArchiveKey[]; admin?: string };
 function unavailable(): never {
@@ -17,6 +18,16 @@ export async function query(store: RecordStore, viewer: Viewer, q: any) {
   const scope = keys.filter((k) => (typeof k === 'string' ? k === owner : !owner || k.steamId === owner));
   const mine = all.filter((m) => own(m, scope));
   const header = mine.find((h) => h.id === q.id);
+  // List navigation can fall back to the first profile, but personal collections must not.
+  const selectedOwner = owner && (q.owner == null || q.owner === owner);
+  if (q.action === 'atlas') {
+    // A seat, shared game, admin access or per-match archive key does not
+    // establish ownership of someone's full history.
+    if (!selectedOwner || q.player || q.admin || q.peer) unavailable();
+    if ((q.section != null || q.key != null) &&
+        (!['cards', 'games', 'modifiers'].includes(q.section) || typeof q.key !== 'string' || !q.key)) unavailable();
+    return atlas(store, mine, owner, q.section, q.key);
+  }
   if (q.action === 'moderate' && admin) {
     await store.moderate(q.id, admin, q.status, q.reason);
     return {};
@@ -31,7 +42,7 @@ export async function query(store: RecordStore, viewer: Viewer, q: any) {
     return { match, me, video, awards: me ? personal?.[me] : undefined, ...(admin && { audit }) };
   }
   if (q.action === 'saved-build') {
-    if (!owner || !header) unavailable();
+    if (!selectedOwner || !header) unavailable();
     const saved = (await store.bookmarks(owner)).find(
       (b) => b.id === q.id && b.round === q.round && b.player === q.player,
     );
@@ -40,7 +51,7 @@ export async function query(store: RecordStore, viewer: Viewer, q: any) {
     return { match: saved.snapshot };
   }
   if (['shelf', 'save', 'rename', 'remove'].includes(q.action)) {
-    if (!owner) unavailable();
+    if (!selectedOwner) unavailable();
     if (q.action !== 'shelf') await store.change(owner, scope, q, q.action);
     const shelf = await store.bookmarks(owner);
     const personal = [];
@@ -67,26 +78,33 @@ export async function query(store: RecordStore, viewer: Viewer, q: any) {
   const since = [7, 30, 90].includes(q.days) ? Date.now() - q.days * 86400000 : 0;
   const filter = (m: (typeof all)[number]) => m.end >= since && (!q.mode || m.mode === q.mode);
   if (q.action === 'usage') {
-    if (!owner || typeof q.title !== 'string') unavailable();
+    if (!owner || typeof q.title !== 'string' || (q.key != null && typeof q.key !== 'string')) unavailable();
     const usage = [];
     const evidence: Record<string, number> = {};
+    let matches = 0, wins = 0, rated = 0;
     for (const h of mine.filter((x) => x.mode === 'random')) {
       const m = await store.get(h.id);
-      const card = m?.rounds
+      const self = m && own(m, scope);
+      if (!self || self.id !== owner) continue;
+      const card = m.rounds
         .flatMap((r) => r.players.find((l) => l.id === owner)?.cards || [])
         .reverse()
-        .find((c) => c.name === q.title);
+        .find((c) => q.key ? c.key === q.key : c.name === q.title);
       if (!card) continue;
-      if (own(h, scope)?.eligible)
+      if (self.eligible) {
+        matches++;
+        if (self.result) rated++;
+        if (self.result === 'win') wins++;
         for (const [key, value] of Object.entries(card.evidence || {})) {
           if (!Number.isFinite(value) || key in Object.prototype) continue;
           evidence[key] = ['height', 'layer', 'peakSpeed', 'topDamage'].includes(key)
             ? Math.max(evidence[key] || 0, value)
             : (evidence[key] || 0) + value;
         }
+      }
       usage.push({ id: h.id, end: h.end, map: h.map, contribution: card.contribution });
     }
-    return { usage, evidence };
+    return { usage, evidence, matches, wins, rated };
   }
   if (q.action === 'stats') {
     if (!owner) unavailable();

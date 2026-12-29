@@ -6,6 +6,92 @@ namespace CaorenCup.GamePlugin.Tests;
 
 public sealed class RandomShopTests
 {
+    [Fact]
+    public void Returning_buyer_recovers_team_skill_when_a_personal_slot_opens()
+    {
+        var match = Start();
+        Assert.True(match.DebugChange(new("give", Buyer, "arsenal")).Success);
+        match.ObservePlayer(new(Buyer, Buyer, 3));
+        Assert.Empty(View(match).ActiveBindings);
+        foreach (var key in new[] { "quick_dash", "shadow_cloak", "smoke_train" })
+            Assert.True(match.DebugChange(new("give", Buyer, key)).Success);
+        match.ObservePlayer(new(Buyer, Buyer, 2));
+        Assert.Equal(3, View(match).ActiveBindings.Count);
+        Assert.True(match.Sell(Buyer, "shadow_cloak", View(match).Revision, true).Success);
+        Assert.Equal(["quick_dash", "arsenal", "smoke_train"], View(match).ActiveBindings.Select(b => b.Card.Key));
+        Assert.True(match.EndFreeze());
+        Assert.True(match.TryUse(Buyer, "arsenal", 1, 0, 1));
+        match.ObservePlayer(new(Buyer, Buyer, 1));
+        match.ObservePlayer(new(Buyer, Buyer, 2));
+        Assert.False(match.TryUse(Buyer, "arsenal", 1, 0, 2));
+    }
+
+    [Fact]
+    public void Radar_returns_to_revived_buyer_when_no_survivor_can_take_over()
+    {
+        var match = Start();
+        Assert.True(match.DebugChange(new("give", Buyer, "combat_insight")).Success);
+        Assert.True(match.EndFreeze());
+        Assert.Null(match.TransferRadar(Buyer, []));
+        // The plugin checks PawnIsAlive before allowing activation.
+        Assert.True(match.TryUse(Buyer, "combat_insight", 1, 0, 1));
+        Assert.False(match.TryUse(Buyer, "combat_insight", 1, 0, 2));
+    }
+
+    [Fact]
+    public void Temporary_radar_carrier_rejoins_then_falls_after_buyer_revives()
+    {
+        const string radar = "combat_insight";
+        var match = Start();
+        match.ObservePlayer(new("wing", "wing", 2));
+        match.View("wing", true);
+        Assert.True(match.DebugChange(new("give", Buyer, radar)).Success);
+        Assert.True(match.EndFreeze());
+        Assert.Equal("wing", match.TransferRadar(Buyer, ["wing"]));
+        match.ObservePlayer(new("wing", "wing", 3));
+        Assert.Empty(match.View("wing", false)!.ActiveBindings);
+        match.ObservePlayer(new("wing", "wing", 2));
+        Assert.Single(match.View("wing", false)!.ActiveBindings);
+        Assert.Empty(View(match).ActiveBindings);
+        Assert.Equal(Buyer, match.TransferRadar("wing", [Buyer]));
+        Assert.Empty(match.View("wing", false)!.ActiveBindings);
+        Assert.True(match.TryUse(Buyer, radar, 1, 0, 1));
+        Assert.Equal(1, match.Usage("wing", radar).Used);
+    }
+
+    [Fact]
+    public void Reset_between_attractor_pulses_cancels_only_the_old_cast()
+    {
+        var match = Start();
+        const string key = "attractor";
+        Assert.True(match.DebugChange(new("give", Buyer, key)).Success);
+        Assert.True(match.EndFreeze());
+        var round = match.RoundId;
+        var generation = match.Usage(Buyer, key).Generation;
+        Assert.True(match.TryUse(Buyer, key, 1, 0, 1));
+        Assert.True(match.CanRepeatPull(Buyer, round, generation));
+        Assert.True(match.DebugChange(new("reset", Buyer, key)).Success);
+        Assert.True(match.TryUse(Buyer, key, 1, 0, 1.2));
+        Assert.False(match.CanRepeatPull(Buyer, round, generation));
+        var current = match.Usage(Buyer, key).Generation;
+        Assert.True(match.CanRepeatPull(Buyer, round, current));
+        Assert.True(match.EndRound(1));
+        Assert.False(match.CanRepeatPull(Buyer, round, current));
+    }
+
+    [Fact]
+    public void Oversize_reservations_cannot_wrap_used_or_shared_quota()
+    {
+        var match = Start();
+        const string key = "flash_chain";
+        Assert.True(match.DebugChange(new("give", Buyer, key)).Success);
+        Assert.True(match.TryUse(Buyer, key, 3, 0, 1));
+        Assert.False(match.TryReserve(Buyer, key, 3, 0, 2, out _, int.MaxValue));
+        Assert.False(match.TryReserve(Buyer, key, int.MaxValue, 0, 2, out _, int.MaxValue, channel: "other"));
+        Assert.Equal(0, match.Usage(Buyer, key).Pending);
+        Assert.True(match.TryUse(Buyer, key, 3, 0, 3, 2));
+    }
+
     private const string Buyer = "alice";
     private static RandomMatch Start(string[]? cards = null, int income = 4, Func<double>? roll = null)
     {
@@ -347,5 +433,29 @@ public sealed class RandomShopTests
         Buy(match, card.Key);
         Assert.Equal(40 - price - upgrade, View(match).Coupons);
         Assert.Equal((price + upgrade + 1) / 2, View(match).Owned.Single().SaleCouponDelta);
+    }
+
+    [Fact]
+    public void Undoing_old_era_refills_other_players_short_pages_and_invalidates_stale_actions()
+    {
+        var match = Start(["extra_jump", "nuke", "old_era"], income: 20);
+        const string other = "bob";
+        match.ObservePlayer(new(other, other, 3));
+        match.EndRound(1);
+        match.BeginRound(2, [Buyer, other]);
+        RandomPlayerView Other() => match.View(other, true)!;
+        Assert.Equal(3, Other().Offers.Count);
+
+        Buy(match, "old_era");
+        var reduced = Other();
+        Assert.Equal(2, reduced.Offers.Count);
+        Assert.True(match.UndoPurchase(Buyer, "old_era", View(match).Revision, true).Success);
+
+        var restored = Other();
+        Assert.Equal(3, restored.Offers.Count);
+        Assert.Contains(restored.Offers, offer => offer.Key == "old_era");
+        Assert.False(match.Purchase(other, "old_era", reduced.Revision, true).Success);
+        Assert.True(match.Purchase(other, "old_era", restored.Revision, true).Success);
+        Assert.DoesNotContain(View(match).Offers, offer => offer.Key == "old_era");
     }
 }

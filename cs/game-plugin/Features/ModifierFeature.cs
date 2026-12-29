@@ -12,6 +12,7 @@ public class ModifierFeature : ICaorenFeature
     private const string Owner = "Modifier";
     private CaorenCupPlugin _plugin = null!;
     private bool _enabled;
+    private bool Active => _enabled && _plugin.ManagedCvars.HasOwner(Owner);
 
     public void Init(CaorenCupPlugin plugin)
     {
@@ -26,21 +27,18 @@ public class ModifierFeature : ICaorenFeature
 
     public void SetEnabled(bool enabled)
     {
+        if (!enabled) _plugin.ManagedCvars.ResetOwner(Owner);
         _enabled = enabled;
-        if (!enabled)
-        {
-            _plugin.ManagedCvars.ResetOwner(Owner);
-        }
     }
 
     public string GetHelpEntry() =>
         $" {ChatColors.Green}/combat hit-scale|headshot|vampire|selfdamage|he-damage|reset{ChatColors.Default} : 爆头/吸血/自伤/高爆 CVar";
 
     public string GetStatusInfo() =>
-        $"Modifier: {(_enabled ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
+        $"Modifier: {(Active ? $"{ChatColors.Green}已启用" : $"{ChatColors.Red}已禁用")}{ChatColors.Default}";
 
     public string? GetPublicConfigInfo() =>
-        _enabled ? "[全局 CVar 规则] 已修改命中部位、爆头限定、吸血、自伤或高爆伤害。" : null;
+        Active ? "[全局 CVar 规则] 已修改命中部位、爆头限定、吸血、自伤或高爆伤害。" : null;
 
     public string GetFeatureDescription() =>
         "/combat hit-scale <t/ct/all/0> <headScale> <bodyScale>  (命中部位 CVar)\n" +
@@ -70,8 +68,8 @@ public class ModifierFeature : ICaorenFeature
                 return;
             }
 
-            SetEnabled(false);
-            Announce("Modifier 已恢复默认。");
+            if (RuleReset.Try(player, "/combat", () => SetEnabled(false)))
+                Announce("已请求恢复 /combat 修改前的规则。");
             return;
         }
 
@@ -120,8 +118,8 @@ public class ModifierFeature : ICaorenFeature
         string target = info.GetArg(2).Trim().ToLowerInvariant();
         if (target == "0")
         {
-            SetEnabled(false);
-            Announce("Modifier 已恢复默认。");
+            if (RuleReset.Try(player, "/combat", () => SetEnabled(false)))
+                Announce("已请求恢复 /combat 修改前的规则。");
             return;
         }
 

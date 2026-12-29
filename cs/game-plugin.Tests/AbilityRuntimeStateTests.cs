@@ -10,6 +10,25 @@ public sealed class AbilityRuntimeStateTests
     private const string DigestB = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
     [Fact]
+    public void A_delayed_death_cannot_kill_the_next_life_or_credit_an_already_settled_round()
+    {
+        var runtime = RunningRuntime();
+        var seat = runtime.State!.Seats["A2"];
+        var old = seat.BeginLife("round-1");
+        runtime.Disconnect(seat.CurrentSteamId);
+        runtime.Reconnect(seat.CurrentSteamId);
+        var current = seat.BeginLife("round-1");
+        Assert.False(runtime.RecordDeath(old, "A2", "B1").Counted);
+        Assert.True(seat.IsAlive);
+        Assert.True(runtime.RecordDeath(current, "A2", "B1").Counted);
+        var last = seat.BeginLife("round-1");
+        Assert.True(runtime.CompleteRound("round-1", RoundOutcome.TeamBWin).Counted);
+        Assert.False(runtime.RecordDeath(last, "A2", "B1").Counted);
+        Assert.Equal(3, seat.Charge);
+        Assert.Equal(3, runtime.State.Seats["B1"].Charge);
+    }
+
+    [Fact]
     public void Confirmed_config_arms_runtime_and_identity_must_match_before_start()
     {
         var runtime = CreateRuntime();
@@ -190,6 +209,139 @@ public sealed class AbilityRuntimeStateTests
         runtime.CompleteRound("round-1", outcome);
 
         Assert.All(runtime.State!.Seats.Values, seat => Assert.Equal(0, seat.Charge));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Ultimate_requires_an_unsettled_round_and_does_not_spend_charge_outside_it(bool afterSettlement)
+    {
+        var runtime = CreateRuntime();
+        Assert.True(runtime.ApplyConfirmed(Config()).Activated);
+        Assert.True(runtime.Start(new("match-1", 1, DigestA)).Ok);
+        var seat = runtime.State!.Seats["A2"];
+        runtime.Charges.Add(seat, 8, ChargeReason.Test);
+        var roles = new AbilityRoleCoordinator(AbilityRoleRegistry.Create(null), new MovementModifierService());
+        roles.BindSeats(runtime.State.Seats.Values);
+        var command = new AbilityCommandService(runtime.Charges, roles.ActiveHandlers);
+        if (afterSettlement)
+        {
+            Assert.True(runtime.BeginRound("round-1").Ok);
+            Assert.True(runtime.CompleteRound("round-1", RoundOutcome.Draw).Counted);
+        }
+
+        var denied = command.UseUltimate(seat,
+            CounterStrikeAbilityRuntimeAdapter.CreateBoundUltimateContext(runtime.State, isAlive: true), () => { });
+
+        Assert.Equal("INVALID_PHASE", denied.Code);
+        Assert.Equal(8, seat.Charge);
+        Assert.False(seat.AbilityUsedThisRound);
+        Assert.DoesNotContain(TankRoleHandler.UltimateStateKey, seat.RecoverableUntil.Keys);
+
+        Assert.True(runtime.BeginRound("round-2").Ok);
+        var allowed = command.UseUltimate(seat,
+            CounterStrikeAbilityRuntimeAdapter.CreateBoundUltimateContext(runtime.State, isAlive: true), () => { });
+
+        Assert.True(allowed.Ok);
+        Assert.Equal(0, seat.Charge);
+        Assert.True(seat.AbilityUsedThisRound);
+    }
+
+    [Theory]
+    [InlineData("before", 1f, 15f, true, false, false)]
+    [InlineData("settled", 1f, 15f, true, false, false)]
+    [InlineData("active", 35.5f, 15f, false, false, true)]
+    [InlineData("active", 35.51f, 15f, false, false, false)]
+    [InlineData("active", 115f, 120f, true, false, true)]
+    [InlineData("active", 140.5f, 120f, false, false, true)]
+    [InlineData("active", 140.51f, 120f, false, false, false)]
+    [InlineData("active", 125f, 120f, false, true, false)]
+    public void Purchase_follows_actual_freeze_end_and_never_reopens_a_closed_buy_window(
+        string phase, float now, float freezeEnd, bool frozen, bool closed, bool shouldBuy)
+    {
+        var runtime = CreateRuntime();
+        Assert.True(runtime.ApplyConfirmed(Config()).Activated);
+        Assert.True(runtime.Start(new("match-1", 1, DigestA)).Ok);
+        if (phase != "before") Assert.True(runtime.BeginRound("round-1").Ok);
+        if (phase == "settled") Assert.True(runtime.CompleteRound("round-1", RoundOutcome.Draw).Counted);
+        var seat = runtime.State!.Seats["A2"];
+        var money = new PurchaseMoney();
+        var command = new AbilityCommandService(runtime.Charges);
+        var context = CounterStrikeAbilityRuntimeAdapter.CreateBoundChargePurchaseContext(runtime.State, isAlive: true,
+            isInBuyZone: true, now, freezeEnd, frozen, closed, buySeconds: 20.5f);
+
+        var result = command.BuyCharge(seat, context, money, () => { });
+
+        Assert.Equal(shouldBuy ? "OK" : "OUTSIDE_BUY_TIME", result.Code);
+        Assert.Equal(shouldBuy ? 1000 : 2000, money.Balance);
+        Assert.Equal(shouldBuy ? 1 : 0, seat.Charge);
+        Assert.Equal(shouldBuy, seat.ChargePurchasedThisRound);
+    }
+
+    [Fact]
+    public void Invalid_pending_assignment_cannot_partially_remove_or_replace_other_seats()
+    {
+        var runtime = RunningRuntime();
+        var original = runtime.State!.Seats.ToDictionary(entry => entry.Key, entry => entry.Value);
+        var result = runtime.SynchronizeSeats([
+            new AbilitySyncSeat { PlayerId = "A1", SteamId = original["A1"].CurrentSteamId, RosterTeam = "A", AbilityId = "tank" },
+            new AbilitySyncSeat { PlayerId = "bad", SteamId = "76561198000000555", RosterTeam = "B", AbilityId = "missing" }
+        ]);
+
+        Assert.False(result.Ok);
+        Assert.Empty(result.Removed);
+        Assert.Empty(result.Updated);
+        Assert.Equal(original.Count, runtime.State.Seats.Count);
+        foreach (var (id, seat) in original) Assert.Same(seat, runtime.State.Seats[id]);
+    }
+
+    [Fact]
+    public void Purchase_survives_reconnect_and_late_round_start_but_not_a_new_participant()
+    {
+        var runtime = RunningRuntime();
+        var seat = runtime.State!.Seats["A2"];
+        var original = seat.CurrentSteamId;
+        var life = seat.BeginLife("round-1");
+        var money = new PurchaseMoney();
+        var commands = new AbilityCommandService(runtime.Charges);
+        AbilityCommandResult Buy() => commands.BuyCharge(seat,
+            CounterStrikeAbilityRuntimeAdapter.CreateBoundChargePurchaseContext(runtime.State,
+                seat.IsAlive, true, 16, 15, false, false, 20), money, () => { });
+
+        Assert.True(Buy().Ok);
+        Assert.True(runtime.Disconnect(original));
+        Assert.True(runtime.Reconnect(original));
+        Assert.Equal("ALREADY_PURCHASED", Buy().Code);
+        Assert.True(runtime.QueueSubstitution("A2", "76561198000000999").Ok);
+        Assert.True(runtime.BeginRound("round-2").Ok);
+        Assert.False(runtime.RecordDeath(life, "A2", "B1").Counted);
+        Assert.True(runtime.Reconnect(seat.CurrentSteamId));
+        seat.BeginLife("round-2");
+        Assert.Equal(1000, seat.NextChargePrice);
+        Assert.True(Buy().Ok);
+        Assert.Equal(0, money.Balance);
+        Assert.False(runtime.BeginRound("round-1").Ok);
+        Assert.Equal("ALREADY_PURCHASED", Buy().Code);
+        Assert.True(runtime.QueueSubstitution("A2", original).Ok);
+        Assert.True(runtime.BeginRound("round-3").Ok);
+        Assert.Equal(1500, seat.NextChargePrice);
+        Assert.Equal(2, seat.Charge);
+    }
+
+    private sealed class PurchaseMoney : IMoneyAccount
+    {
+        public int Balance { get; private set; } = 2000;
+        public bool TryDebit(int amount)
+        {
+            if (Balance < amount) return false;
+            Balance -= amount;
+            return true;
+        }
+        public bool TryCredit(int amount)
+        {
+            Balance += amount;
+            return true;
+        }
     }
 
     internal static AbilityMatchRuntime RunningRuntime()

@@ -218,8 +218,8 @@ public class MySqlDatabaseProvider(string connectionString) : IDatabaseProvider
     public string GetUnbanRetrieveBansQuery(bool multiServer)
     {
         return multiServer
-            ? "SELECT id FROM sa_bans WHERE (player_steamid = @pattern OR player_name = @pattern OR player_ip = @pattern) AND status = 'ACTIVE'"
-            : "SELECT id FROM sa_bans WHERE (player_steamid = @pattern OR player_name = @pattern OR player_ip = @pattern) AND status = 'ACTIVE' AND server_id = @serverid";
+            ? "SELECT id FROM sa_bans WHERE ((@byId = 1 AND player_steamid = CAST(@pattern AS UNSIGNED)) OR (@byId = 0 AND (player_name = @pattern OR player_ip = @pattern))) AND status = 'ACTIVE'"
+            : "SELECT id FROM sa_bans WHERE ((@byId = 1 AND player_steamid = CAST(@pattern AS UNSIGNED)) OR (@byId = 0 AND (player_name = @pattern OR player_ip = @pattern))) AND status = 'ACTIVE' AND server_id = @serverid";
     }
 
     public string GetUnbanAdminIdQuery()
@@ -308,8 +308,8 @@ public class MySqlDatabaseProvider(string connectionString) : IDatabaseProvider
 
     public string GetRetrieveMutesQuery(bool multiServer) =>
         multiServer
-            ? "SELECT id FROM sa_mutes WHERE (player_steamid = @pattern OR player_name = @pattern) AND type = @muteType AND status = 'ACTIVE'"
-            : "SELECT id FROM sa_mutes WHERE (player_steamid = @pattern OR player_name = @pattern) AND type = @muteType AND status = 'ACTIVE' AND server_id = @serverid";
+            ? "SELECT id, CAST(player_steamid AS CHAR) FROM sa_mutes WHERE ((@byId = 1 AND player_steamid = CAST(@pattern AS UNSIGNED)) OR (@byId = 0 AND player_name = @pattern)) AND type = @muteType AND status = 'ACTIVE'"
+            : "SELECT id, CAST(player_steamid AS CHAR) FROM sa_mutes WHERE ((@byId = 1 AND player_steamid = CAST(@pattern AS UNSIGNED)) OR (@byId = 0 AND player_name = @pattern)) AND type = @muteType AND status = 'ACTIVE' AND server_id = @serverid";
 
     public string GetUnmuteAdminIdQuery() =>
         "SELECT id FROM sa_admins WHERE player_steamid = @adminSteamId";
@@ -320,7 +320,7 @@ public class MySqlDatabaseProvider(string connectionString) : IDatabaseProvider
             : "INSERT INTO sa_unmutes (mute_id, admin_id) VALUES (@muteId, @adminId); SELECT LAST_INSERT_ID();";
 
     public string GetUpdateMuteStatusQuery() =>
-        "UPDATE sa_mutes SET status = 'UNMUTED', unmute_id = @unmuteId WHERE id = @muteId";
+        "UPDATE sa_mutes SET status = 'UNMUTED', unmute_id = @unmuteId WHERE id = @muteId AND status = 'ACTIVE'";
 
     public string GetExpireMutesQuery(bool multiServer, int timeMode) =>
         multiServer

@@ -1,6 +1,6 @@
 {
   "type": "minecraft:multi_action",
-  "title": "草人杯 · 地图传送",
+  "title": "草台杯 · 地图传送",
   "external_title": "地图传送",
   "columns": 1,
   "can_close_with_escape": true,

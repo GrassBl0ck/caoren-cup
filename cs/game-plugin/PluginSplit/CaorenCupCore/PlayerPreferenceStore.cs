@@ -25,15 +25,16 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             _values = new(); ReadError = ex.Message;
-            Console.WriteLine($"[草人杯] 偏好读取失败，原文件进入只读保护：{ex.Message}");
+            Console.WriteLine($"[草台杯] 偏好读取失败，原文件进入只读保护：{ex.Message}");
         }
     }
     public CaorenCupPreference Get(string steamId) => (_values.GetValueOrDefault(steamId) ?? new()).Clamp();
     public void Set(string steamId, int? transparency = null, int? volume = null)
     {
         var old = Get(steamId);
-        _values[steamId] = (old with { Transparency = transparency ?? old.Transparency, Volume = volume ?? old.Volume }).Clamp();
-        Save(_values);
+        var updated = (old with { Transparency = transparency ?? old.Transparency, Volume = volume ?? old.Volume }).Clamp();
+        if (ReadError != null) _values[steamId] = updated; // damaged files retain session-only settings
+        SavePreference(steamId, updated);
     }
     public bool Seen(ulong steam, string mode, string feature = "start") =>
         Get(steam.ToString()).Seen290.Split(',', StringSplitOptions.RemoveEmptyEntries)
@@ -44,7 +45,7 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
         if (steam == 0 || mode is not ("random" or "chaos") || Seen(steam, mode, feature)) return false;
         string id = steam.ToString();
         var current = Get(id);
-        SaveGuide(id, current with { Seen290 = current.Seen290.Length == 0
+        SavePreference(id, current with { Seen290 = current.Seen290.Length == 0
             ? mode + ":" + feature : current.Seen290 + "," + mode + ":" + feature });
         return true;
     }
@@ -56,10 +57,10 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
         var current = Get(id);
         var keep = string.Join(',', current.Seen290.Split(',', StringSplitOptions.RemoveEmptyEntries)
             .Where(key => !key.StartsWith(mode + ":", StringComparison.Ordinal)));
-        if (keep.Length != current.Seen290.Length) SaveGuide(id, current with { Seen290 = keep });
+        if (keep.Length != current.Seen290.Length) SavePreference(id, current with { Seen290 = keep });
     }
 
-    private void SaveGuide(string id, CaorenCupPreference updated)
+    private void SavePreference(string id, CaorenCupPreference updated)
     {
         var next = new Dictionary<string, CaorenCupPreference>(_values) { [id] = updated };
         Save(next);
@@ -69,16 +70,12 @@ public sealed class PlayerPreferenceStore : ICaorenCupPreferences, ICombatHudPre
     public void SetHudLayout(string steamId, CombatHudLayout layout)
     {
         var updated = Get(steamId) with { HudLayout = layout.Clamp() };
-        var next = new Dictionary<string, CaorenCupPreference>(_values) { [steamId] = updated };
-        Save(next);
-        _values[steamId] = updated;
+        SavePreference(steamId, updated);
     }
     public void SetRandomDescription(string steamId, RandomDescriptionMode mode)
     {
         var updated = (Get(steamId) with { RandomDescription = mode }).Clamp();
-        var next = new Dictionary<string, CaorenCupPreference>(_values) { [steamId] = updated };
-        Save(next);
-        _values[steamId] = updated;
+        SavePreference(steamId, updated);
     }
 
     public void ImportLegacy(IReadOnlyDictionary<string, CaorenCupPreference> values)

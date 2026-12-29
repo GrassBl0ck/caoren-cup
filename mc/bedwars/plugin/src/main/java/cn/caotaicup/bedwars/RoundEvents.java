@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -68,9 +69,11 @@ final class RoundEvents implements Listener {
         erosion.detach(player);
         visibility.detach(player);
         UUID id = player.getUniqueId();
+        supplies.forget(id);
+        plugin.cosmetics().forget(id);
         utilities.leave(id);
         upgrades.forget(id);
-        if (player.getWorld() == plugin.world()) {
+        if (player.getWorld() == plugin.world() && plugin.match().phase() != BedWarsMatch.Phase.WAITING) {
             enderStorage.put(id, player.getEnderChest().getContents());
             if (player.getGameMode() == GameMode.SURVIVAL) {
                 rememberSlots(player);
@@ -83,6 +86,12 @@ final class RoundEvents implements Listener {
     void pauseBoundary() { erosion.pause(); }
 
     void stopCombat() {
+        // An immediate restart is a fresh round. Ordinary deaths retain their cooldowns.
+        for (Player player : plugin.world().getPlayers()) {
+            for (Material type : List.of(Material.SLIME_BALL, Material.EGG, Material.CHEST, Material.MAGMA_CREAM)) {
+                if (player.hasCooldown(type)) player.setCooldown(type, 0);
+            }
+        }
         erosion.clear();
         utilities.clear();
         plugin.cosmetics().clear();
@@ -113,6 +122,7 @@ final class RoundEvents implements Listener {
     }
 
     void clear() {
+        if (plugin.world() != null) plugin.world().getPlayers().forEach(plugin.core().effects()::clear);
         erosion.clear();
         upgrades.clear();
         supplies.clear();
@@ -176,6 +186,7 @@ final class RoundEvents implements Listener {
         visibility.attach(player);
         inv.setHeldItemSlot(slot == 0 ? 1 : 0);
         countdowns.remove(player.getUniqueId());
+        plugin.cosmetics().island(player, base);
     }
 
     void previewShop(Player player) { supplies.preview(player); }
@@ -239,11 +250,11 @@ final class RoundEvents implements Listener {
         player.setFlying(true);
     }
 
-    void waiting(Player player) {
-        visibility.waiting(player);
+    void waiting(Player player, BedWarsMatch.LobbyStatus status) {
+        visibility.waiting(player, status);
     }
 
-    void start(Collection<Player> players) throws IOException {
+    void start(Collection<Player> players, boolean fromDeck) throws IOException {
         lastWarning = -1;
         erosion.reset();
         visibility.start();
@@ -251,8 +262,13 @@ final class RoundEvents implements Listener {
         supplies.start();
         syncBeds();
         for (Player player : players) {
-            if (plugin.match().participant(player.getUniqueId()).state() == ALIVE) spawn(player);
-            else watch(player);
+            if (plugin.match().participant(player.getUniqueId()).state() == ALIVE) {
+                spawn(player);
+            } else {
+                watch(player);
+                // They were already in the arena, but their floor is about to disappear.
+                if (fromDeck) returnToFlight(player);
+            }
         }
     }
 
@@ -424,9 +440,12 @@ final class RoundEvents implements Listener {
                             || plugin.match().participant(killer.getUniqueId()).state() != ALIVE) {
                         victim.getWorld().dropItemNaturally(victim.getLocation(), stack.clone());
                     } else {
+                        int received = stack.getAmount();
                         for (var excess : killer.getInventory().addItem(stack.clone()).values()) {
+                            received -= excess.getAmount();
                             killer.getWorld().dropItemNaturally(killer.getLocation(), excess);
                         }
+                        supplies.received(killer, stack.getType(), received);
                     }
                 }
                 case ARROW, SPECTRAL_ARROW, TIPPED_ARROW ->
@@ -479,13 +498,15 @@ final class RoundEvents implements Listener {
         }
         if (event.getFinalDamage() > 0) upgrades.hit(id);
         if (id.equals(attackerId)) attackerId = null;
+        // enemyHit intentionally breaks invisibility. A fatal hit must not reveal the old position.
+        boolean concealed = Cosmetics.hidden(victim);
         if (attackerId != null) enemyHit(victim, attackerId, cause);
         if (event.getFinalDamage() >= victim.getHealth()) {
             event.setCancelled(true);
             boolean critical = event instanceof EntityDamageByEntityEvent hit
                     && hit.getDamager() instanceof Player && hit.isCritical();
-            finishDeath(victim, attackerId, cause, critical ? Finish.CRITICAL : Finish.NORMAL);
-        }
+            finishDeath(victim, attackerId, cause, critical ? Finish.CRITICAL : Finish.NORMAL, concealed);
+        } else if (event.getFinalDamage() > 0) plugin.core().effects().personal(victim, cn.caotaicup.core.Effect.HIT);
     }
 
     private static Hit weapon(EntityDamageByEntityEvent hit, Player attacker) {
@@ -516,10 +537,10 @@ final class RoundEvents implements Listener {
     private void voidDeath(Player victim) {
         UUID id = victim.getUniqueId();
         UUID killer = plugin.match().voidAttacker(id);
-        finishDeath(victim, killer, killer == null ? Hit.VOID : plugin.match().lastHit(id), Finish.VOID);
+        finishDeath(victim, killer, killer == null ? Hit.VOID : plugin.match().lastHit(id), Finish.VOID, true);
     }
 
-    private void finishDeath(Player victim, UUID credited, Hit cause, Finish finish) {
+    private void finishDeath(Player victim, UUID credited, Hit cause, Finish finish, boolean concealed) {
         var match = plugin.match();
         UUID id = victim.getUniqueId();
         if (!match.die(id, credited)) return;
@@ -529,8 +550,9 @@ final class RoundEvents implements Listener {
         distribute(victim, credited == null ? null : org.bukkit.Bukkit.getPlayer(credited));
         if (match.participant(id).state() == ELIMINATED) plugin.resetChat(id);
         try {
-            plugin.cosmetics().death(victim, credited, cause, finish);
+            plugin.cosmetics().death(victim, credited, cause, finish, concealed);
             watch(victim);
+            plugin.core().effects().personal(victim, cn.caotaicup.core.Effect.DEATH);
         } catch (IOException error) {
             plugin.fail(error);
         }

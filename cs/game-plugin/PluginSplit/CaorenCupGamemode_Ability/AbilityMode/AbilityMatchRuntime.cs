@@ -30,11 +30,11 @@ public sealed record AbilityDefinition(
         "berserker" => "消耗全部充能，在本回合获得无限弹药和射速提升。",
         "assassin" => "充满后获得 短时间完全隐身。",
         "tank" => "消耗充能暂时移除自身惩罚并强化正面减伤。",
-        "istaru" => "充满后将全体玩家回溯到 之前的状态。",
+        "istaru" => "充满后将全体玩家回溯到 15 秒前的状态。",
         "capitalist" => "消耗全部充能，按当前充能比例掠夺敌方金钱。",
         "balance" => "充满后将所有存活敌人的基础生命调为自身当前生命。",
         "glass_cannon" => "消耗充能进入死亡爆炸准备状态。",
-        "utility_specialist" => "充满后在持续时间内返还成功投出的道具。",
+        "utility_specialist" => "发动后 10 秒内返还成功投出的道具。",
         "commander" => "消耗充能显示所有存活敌人的姓名与距离。",
         "sky_courier" => "充满后准备传送至自己诱饵弹的落点。",
         "snow_golem" => "消耗全部充能，暂时恢复枪械伤害并保留击飞。",
@@ -71,7 +71,7 @@ public sealed class AbilityDefinitionCatalog
         new("commander", "指挥官", 10, AbilityReleaseModel.B, FixedCost: 5, AllowsEmptyCast: true),
         new("sky_courier", "超级飞侠", 8, AbilityReleaseModel.A, AllowsEmptyCast: true),
         new("snow_golem", "雪傀儡", 12, AbilityReleaseModel.C, MinimumCharge: 6, AllowsEmptyCast: true,
-            CModelPreview: charge => charge < 6 ? "最低 6 点" : $"持续 {10 + (Math.Min(12, charge) - 6) * 5d / 3d:0.#} 秒"),
+            CModelPreview: charge => charge < 6 ? "最低 6 点" : $"持续 {SnowGolemRoleHandler.DurationSeconds(charge):0.#} 秒"),
         new("witch", "女巫", 10, AbilityReleaseModel.A, AllowsEmptyCast: true),
     ]);
 
@@ -135,11 +135,15 @@ public sealed class AbilitySeatState
 
     internal void SetCharge(int value) => Charge = Math.Clamp(value, 0, Definition.ChargeCap);
     public void MarkAbilityUsed() => AbilityUsedThisRound = true;
-    public int NextChargePrice => checked(1000 + 500 * _purchases.GetValueOrDefault(CurrentSteamId));
+    internal int PurchaseCount => _purchases.GetValueOrDefault(CurrentSteamId);
+    internal static int ChargePrice(int previousPurchases) => checked(1000 + 500 * previousPurchases);
+    public int NextChargePrice => ChargePrice(PurchaseCount);
+
+    internal void RestorePurchaseCount(int count) => _purchases[CurrentSteamId] = count;
 
     public void MarkChargePurchased()
     {
-        _purchases[CurrentSteamId] = _purchases.GetValueOrDefault(CurrentSteamId) + 1;
+        _purchases[CurrentSteamId] = PurchaseCount + 1;
         ChargePurchasedThisRound = true;
     }
 
@@ -227,6 +231,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
     private static readonly Regex DigestRegex = new("^[a-f0-9]{64}$", RegexOptions.CultureInvariant);
     public AbilityMatchState? State { get; private set; }
     public ChargeService Charges { get; } = new();
+    internal event Action? BeforeRoundChange;
 
     internal void Restore(AbilityMatchState state) => State = state;
     public void RestoreForHotReload(AbilityMatchState state) => Restore(state);
@@ -305,11 +310,20 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
         if (State?.Lifecycle != AbilityRuntimeLifecycle.Running) return new(false, "RUNTIME_NOT_RUNNING");
         if (string.IsNullOrWhiteSpace(roundKey)) return new(false, "ROUND_KEY_REQUIRED");
         if (State.CurrentRoundKey == roundKey) return new(true, "DUPLICATE_ROUND");
+        if (State.SettledRounds.Contains(roundKey)) return new(false, "STALE_ROUND");
+        if (State.CurrentRoundKey is { } previous)
+        {
+            BeforeRoundChange?.Invoke();
+            // A missing round_end must not let a delayed start reopen the old buy window.
+            State.SettledRounds.Add(previous);
+        }
         State.CurrentRoundKey = roundKey;
         foreach (var seat in State.Seats.Values)
         {
             seat.ResetRoundState();
             if (seat.PendingSubstituteSteamId is not { } replacement) continue;
+            if (seat.CurrentLifeKey is { } previousLife) State.SettledLives.Add(previousLife);
+            seat.CurrentLifeKey = null;
             seat.CurrentSteamId = replacement;
             seat.PendingSubstituteSteamId = null;
             seat.IsConnected = false;
@@ -321,7 +335,10 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
     public DeathSettlementResult RecordDeath(string lifeKey, string victimSeatId, string? attackerSeatId)
     {
         if (State?.Lifecycle != AbilityRuntimeLifecycle.Running || string.IsNullOrWhiteSpace(lifeKey)
-            || !State.Seats.TryGetValue(victimSeatId, out var victim) || !State.SettledLives.Add(lifeKey))
+            || State.CurrentRoundKey is not { } round || State.SettledRounds.Contains(round)
+            || !State.Seats.TryGetValue(victimSeatId, out var victim)
+            || victim.CurrentLifeKey is { } current && current != lifeKey
+            || !State.SettledLives.Add(lifeKey))
             return new(false);
 
         victim.IsAlive = false;
@@ -339,7 +356,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
     public RoundSettlementResult CompleteRound(string roundKey, RoundOutcome outcome)
     {
         if (State?.Lifecycle != AbilityRuntimeLifecycle.Running || string.IsNullOrWhiteSpace(roundKey)
-            || !State.SettledRounds.Add(roundKey)) return new(false);
+            || State.CurrentRoundKey != roundKey || !State.SettledRounds.Add(roundKey)) return new(false);
         if (outcome is not (RoundOutcome.TeamAWin or RoundOutcome.TeamBWin)) return new(true);
         var winner = outcome == RoundOutcome.TeamAWin ? "A" : "B";
         foreach (var seat in State.Seats.Values)
@@ -367,6 +384,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
         foreach (var seat in desired)
         {
             if (string.IsNullOrWhiteSpace(seat.PlayerId)) return new SeatSyncResult(false, added, removed, updated, "EMPTY_SEAT_ID");
+            if (!catalog.TryGet(seat.AbilityId, out _)) return new SeatSyncResult(false, added, removed, updated, "UNKNOWN_ABILITY");
             if (!wanted.TryAdd(seat.PlayerId, seat)) return new SeatSyncResult(false, added, removed, updated, "DUPLICATE_SEAT_ID");
         }
 
@@ -378,8 +396,7 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
 
         foreach (var (seatId, source) in wanted)
         {
-            if (!catalog.TryGet(source.AbilityId, out var definition))
-                return new SeatSyncResult(false, added, removed, updated, "UNKNOWN_ABILITY");
+            var definition = catalog.Get(source.AbilityId);
 
             if (state.Seats.TryGetValue(seatId, out var existing))
             {

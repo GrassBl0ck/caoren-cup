@@ -215,6 +215,23 @@ public final class AdapterRegressionTest {
         System.out.println("AdapterRegressionTest: PASS " + checks + " (API substitutes; server NOT_RUN)");
     }
     static void display() {
+        var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+        var one = new PlayerState("first", "TeamPlayer001", Side.RED);
+        var two = new PlayerState("second", "TeamPlayer002", Side.RED);
+        var team = List.of(one, two);
+        String ally = text.serialize(Hud.vitals(one, false, 0, team));
+        check(ally.contains("Team…001") && !ally.equals(text.serialize(Hud.vitals(two, false, 0, team))),
+                "ally labels preserve the distinguishing tail after the same team prefix");
+        check(ally.contains("40/40") && ally.contains("行动点")
+                && !text.serialize(Hud.vitals(one, true, 0, team)).contains("Team"),
+                "sidebar shows combat information without duplicating the viewer's name");
+        var nine = new PlayerState("nine", "PracticeNine", Side.BLUE);
+        var pine = new PlayerState("pine", "PracticePine", Side.BLUE);
+        var similar = List.of(nine, pine);
+        check(!text.serialize(Hud.vitals(nine, false, 0, similar))
+                        .equals(text.serialize(Hud.vitals(pine, false, 0, similar))),
+                "labels stay distinct when the first four and last three characters match");
+
         DisplayLease<Object> lease = new DisplayLease<>(); UUID id = UUID.randomUUID();
         Object original = new Object(), owned = new Object(); Object[] restored = {null};
         lease.release(id, owned, v -> restored[0] = v);
@@ -419,21 +436,28 @@ public final class AdapterRegressionTest {
         Fixture f = new Fixture();
         boolean[] active = {false}, admin = {false};
         java.util.concurrent.atomic.AtomicReference<MatchManager> manager = new java.util.concurrent.atomic.AtomicReference<>();
-        List<String> errors = new ArrayList<>(); int[] messages = {0};
+        List<String> errors = new ArrayList<>();
+        List<String> messages = new ArrayList<>();
         CwCommand command = new CwCommand(() -> active[0], manager::get, () -> null, errors::add);
         org.bukkit.command.CommandSender sender = proxy(org.bukkit.command.CommandSender.class, (m, a) -> switch (m.getName()) {
             case "hasPermission" -> a[0].equals("cushionwarsb.play") || admin[0];
-            case "sendMessage" -> { messages[0]++; yield null; }
+            case "sendMessage" -> {
+                var text = net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText();
+                messages.add(text.serialize((net.kyori.adventure.text.Component) a[0]));
+                yield null;
+            }
             default -> null;
         });
         check(command.onTabComplete(sender, null, "cwb", new String[]{"spawn", ""}).isEmpty(),
                 "standby completion does not read an uninitialized manager");
         command.onCommand(sender, null, "cwb", new String[]{"status"});
-        check(messages[0] == 1 && errors.isEmpty(), "standby command reports map guard");
+        check(messages.size() == 1 && errors.isEmpty(), "standby command reports map guard");
         // Exactly the plugin's real registration order: command first, manager later.
-        manager.set(f.manager); active[0] = true; messages[0] = 0;
+        manager.set(f.manager); active[0] = true; messages.clear();
         command.onCommand(sender, null, "cwb", new String[]{"status"});
-        check(messages[0] >= 2 && errors.isEmpty(), "command resolves manager after startup instead of retaining null");
+        check(messages.size() == 1 && errors.isEmpty() && messages.getFirst().contains("候场")
+                && messages.getFirst().contains("红队") && messages.getFirst().contains("蓝队"),
+                "initialized manager reports both teams in one status message");
         check(command.onTabComplete(sender, null, "cwb", new String[]{"spawn", ""}).contains("1"),
                 "player completion resolves initialized manager");
         check(command.onTabComplete(sender, null, "cwb", new String[]{"edit", "begin", ""}).isEmpty(),

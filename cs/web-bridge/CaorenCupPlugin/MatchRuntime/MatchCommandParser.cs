@@ -57,7 +57,7 @@ public static class MatchCommandParser
         if (raw.IndexOfAny([';', '\r', '\n']) >= 0)
             return Failure("UNSAFE_COMMAND", "命令包含不安全字符。");
         if (raw.Length < 2 || raw[0] is not ('.' or '!' or '/'))
-            return Failure("UNKNOWN_COMMAND", "不是草人杯比赛命令。");
+            return Failure("UNKNOWN_COMMAND", "不是草台杯比赛命令。");
 
         var parts = raw[1..].Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0) return Failure("UNKNOWN_COMMAND", "命令为空。");
@@ -71,7 +71,7 @@ public static class MatchCommandParser
         if (name == "start") return ParseStart(arguments);
         if (name == "restore") return ParseRestore(arguments, MatchCommandKind.Restore);
         if (name == "ccmatch") return ParseCcMatch(arguments);
-        return Failure("UNKNOWN_COMMAND", "未知的草人杯比赛命令。");
+        return Failure("UNKNOWN_COMMAND", "未知的草台杯比赛命令。");
     }
 
     private static MatchCommandParseResult ParseStart(IReadOnlyList<string> arguments)

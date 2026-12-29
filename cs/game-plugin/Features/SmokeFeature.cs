@@ -18,6 +18,8 @@ public class SmokeFeature : ICaorenFeature
     private CaorenCupPlugin _plugin = null!;
     private SmokeSettings _settings = null!;
     private int _roundEpoch;
+    private bool _roundEnded;
+    private int _timerGeneration;
 
     private CounterStrikeSharp.API.Modules.Timers.Timer? _effectTimer = null;
     private const string PainSoundPath = "sounds/player/damage/male/pain01.vsnd";
@@ -30,6 +32,7 @@ public class SmokeFeature : ICaorenFeature
         plugin.AddCommand("css_smoke", "设置烟雾弹: css_smoke <t/ct/all/0> <持续时间/-> <正回血负扣血>", OnCommandSmoke);
 
         plugin.RegisterEventHandler<EventSmokegrenadeDetonate>(OnSmokeDetonate);
+        plugin.RegisterListener<Listeners.OnMapEnd>(OnUnload);
         plugin.RegisterEventHandler<EventRoundStart>(OnRoundStart);
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
     }
@@ -41,13 +44,21 @@ public class SmokeFeature : ICaorenFeature
 
     public void OnUnload()
     {
+        _roundEnded = true;
+        _roundEpoch++;
         StopEffectTimer();
     }
 
     public void SetEnabled(bool enabled)
     {
         _settings.Enabled = enabled;
-        if (!enabled) StopEffectTimer();
+        if (!enabled)
+        {
+            // Invalidate both pending detonation checks and scheduled removals.
+            _roundEpoch++;
+            StopEffectTimer();
+        }
+        else if (_effectTimer == null) StartEffectTimer();
     }
 
     // --- 核心指令逻辑 ---
@@ -125,7 +136,7 @@ public class SmokeFeature : ICaorenFeature
         string durationStr = duration > 0 ? $"{duration}秒" : "默认时长";
         string effectStr = hpChange > 0 ? $"{ChatColors.Green}恢复生命 {hpChange}/秒" : (hpChange < 0 ? $"{ChatColors.Red}受到伤害 {Math.Abs((long)hpChange)}/秒" : "无影响");
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草人杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
         CaorenCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 时长:{durationStr} | 效果:{effectStr}{ChatColors.Default}");
     }
 
@@ -136,6 +147,7 @@ public class SmokeFeature : ICaorenFeature
 
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
     {
+        _roundEnded = false;
         _roundEpoch++;
         StartEffectTimer();
         return HookResult.Continue;
@@ -143,6 +155,7 @@ public class SmokeFeature : ICaorenFeature
 
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
+        _roundEnded = true;
         _roundEpoch++;
         StopEffectTimer();
         return HookResult.Continue;
@@ -153,7 +166,7 @@ public class SmokeFeature : ICaorenFeature
 
     private HookResult OnSmokeDetonate(EventSmokegrenadeDetonate @event, GameEventInfo info)
     {
-        if (!_settings.Enabled || _settings.Duration <= 0) return HookResult.Continue;
+        if (_roundEnded || !_settings.Enabled || _settings.Duration <= 0) return HookResult.Continue;
 
         var thrower = @event.Userid;
         if (thrower == null || !thrower.IsValid) return HookResult.Continue;
@@ -216,15 +229,21 @@ public class SmokeFeature : ICaorenFeature
     private void StartEffectTimer()
     {
         StopEffectTimer();
-        if (!_settings.Enabled || _settings.HealthChangePerSecond == 0) return;
+        if (_roundEnded || !_settings.Enabled || _settings.HealthChangePerSecond == 0) return;
+        int generation = _timerGeneration;
         _effectTimer = _plugin.AddTimer(
             1.0f,
-            () => _plugin.MeasurePerformance("Smoke.Timer", OnEffectTick),
+            () =>
+            {
+                if (generation == _timerGeneration)
+                    _plugin.MeasurePerformance("Smoke.Timer", OnEffectTick);
+            },
             TimerFlags.REPEAT);
     }
 
     private void StopEffectTimer()
     {
+        _timerGeneration++;
         _effectTimer?.Kill();
         _effectTimer = null;
     }
@@ -284,7 +303,7 @@ public class SmokeFeature : ICaorenFeature
         // Smoke writes health directly, so the native damage listener cannot see it.
         if (change < 0 && _plugin.ClassicPresets.HasRoundShotImmunity(pawn, Server.CurrentTime)) return;
         int currentHp = pawn.Health;
-        int newHp = currentHp + change; // 核心：+ 为回血，- 为扣血
+        int newHp = (int)Math.Min(int.MaxValue, (long)currentHp + change); // 核心：+ 为回血，- 为扣血
 
         if (change > 0) // 回血逻辑
         {
@@ -321,7 +340,7 @@ public class SmokeFeature : ICaorenFeature
 
     private bool IsTarget(CCSPlayerController player)
     {
-        if (_settings.Target == "all") return true;
+        if (_settings.Target == "all") return player.Team is CsTeam.Terrorist or CsTeam.CounterTerrorist;
         if (_settings.Target == "t" && player.Team == CsTeam.Terrorist) return true;
         if (_settings.Target == "ct" && player.Team == CsTeam.CounterTerrorist) return true;
         return false;

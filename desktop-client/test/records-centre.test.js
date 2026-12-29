@@ -25,7 +25,13 @@ test('a completed demo can be located after restart, scoped by site and match, n
     getSavePath:()=>saved,getReceivedBytes:()=>4
   });
   const session = new EventEmitter();
-  const contents = {session,downloadURL(){session.emit('will-download',{},item,contents);item.emit('done',{},'completed');}};
+  const contents = Object.assign(new EventEmitter(), {
+    session,
+    downloadURL() {
+      session.emit('will-download', {}, item, contents);
+      item.emit('done', {}, 'completed');
+    },
+  });
   const first = await create().download(contents,url,file);
   const next = create();
   assert.deepEqual(next.localFiles('https://else.example',id),[]);

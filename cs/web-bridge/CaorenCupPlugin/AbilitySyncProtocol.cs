@@ -8,16 +8,47 @@ public sealed class AbilitySyncProtocolException(string message) : Exception(mes
 
 public sealed record AbilitySyncInternalCommand(string Name, string Argument);
 
+// A bridge hosts one roster. Delivery IDs change even when a retry keeps the same revision and digest.
+internal sealed class PendingAbilitySync
+{
+    private AbilitySyncProtocol.AbilitySyncBeginEnvelope? _current;
+    private long _generation;
+
+    public void Begin(AbilitySyncProtocol.AbilitySyncBeginEnvelope begin, long generation)
+    {
+        _current = begin;
+        _generation = generation;
+    }
+
+    public void Clear() => _current = null;
+
+    public AbilitySyncProtocol.AbilitySyncBeginEnvelope? TakeMatching(
+        AbilitySyncFinalAckEnvelope ack, HeartbeatResponseOrder order)
+    {
+        if (_current is not { } expected || !order.IsCurrentGeneration(_generation)
+            || ack.SyncId != expected.SyncId || ack.MatchId != expected.MatchId
+            || ack.Revision != expected.Revision || ack.ContentDigest != expected.ContentDigest
+            || ack.Status is not ("success" or "failed") || ack.AppliedSeatCount < 0)
+            return null;
+
+        _current = null;
+        return expected;
+    }
+}
+
 public static class AbilitySyncProtocol
 {
     public const int ProtocolVersion = 1;
     public const string WebCommandType = "ABILITY_SYNC";
+    public const string WebClearCommandType = "ABILITY_SYNC_CLEAR";
     public const string BeginCommandName = "css_ability_sync_begin";
+    public const string BansCommandName = "css_ability_sync_bans";
     public const string SeatCommandName = "css_ability_sync_seat";
     public const string CommitCommandName = "css_ability_sync_commit";
     public const string ResetCommandName = "css_ability_sync_reset";
     public const string ClearCommandName = "css_ability_sync_clear";
     public const string AckCommandName = "css_ability_sync_ack";
+    private const int ConsoleCommandMaxLength = 511;
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -33,19 +64,19 @@ public static class AbilitySyncProtocol
             ?? throw new AbilitySyncProtocolException("ABILITY_SYNC command payload is empty.");
         ValidateConfig(config);
 
-        var commands = new List<AbilitySyncInternalCommand>
+        var begin = new AbilitySyncBeginEnvelope(config.ProtocolVersion, config.SyncId, config.MatchId,
+            config.Revision, config.CatalogVersion, config.AbilityModeEnabled, config.BannedAbilityIds,
+            config.Seats.Count, config.ContentDigest);
+        var header = new AbilitySyncInternalCommand(BeginCommandName, Encode(begin));
+        var commands = new List<AbilitySyncInternalCommand>();
+        if (!FitsConsole(header) && config.BannedAbilityIds.Count > 0)
         {
-            new(BeginCommandName, Encode(new AbilitySyncBeginEnvelope(
-                config.ProtocolVersion,
-                config.SyncId,
-                config.MatchId,
-                config.Revision,
-                config.CatalogVersion,
-                config.AbilityModeEnabled,
-                config.BannedAbilityIds,
-                config.Seats.Count,
-                config.ContentDigest))),
-        };
+            // Preserve the existing wire form for short lists. Longer lists travel as
+            // one separate part of the same transaction and remain covered by its digest.
+            commands.Add(new(BeginCommandName, Encode(begin with { BannedAbilityIds = [] })));
+            commands.Add(new(BansCommandName, Encode(new AbilitySyncBansEnvelope(config.SyncId, config.BannedAbilityIds))));
+        }
+        else commands.Add(header);
         commands.AddRange(config.Seats.Select(seat => new AbilitySyncInternalCommand(
             SeatCommandName,
             Encode(new AbilitySyncSeatEnvelope(
@@ -58,8 +89,13 @@ public static class AbilitySyncProtocol
         commands.Add(new AbilitySyncInternalCommand(
             CommitCommandName,
             Encode(new AbilitySyncCommitEnvelope(config.SyncId, config.ContentDigest))));
+        if (commands.Any(commandPart => !FitsConsole(commandPart)))
+            throw new AbilitySyncProtocolException("ABILITY_SYNC fields exceed the CS2 console command limit.");
         return commands;
     }
+
+    private static bool FitsConsole(AbilitySyncInternalCommand command) =>
+        command.Name.Length + 1 + command.Argument.Length <= ConsoleCommandMaxLength;
 
     public static AbilitySyncInternalCommand BuildResetCommand(string matchId)
     {
@@ -135,6 +171,10 @@ public static class AbilitySyncProtocol
         [property: JsonPropertyName("bannedAbilityIds")] List<string> BannedAbilityIds,
         [property: JsonPropertyName("expectedSeatCount")] int ExpectedSeatCount,
         [property: JsonPropertyName("contentDigest")] string ContentDigest);
+
+    public sealed record AbilitySyncBansEnvelope(
+        [property: JsonPropertyName("syncId")] string SyncId,
+        [property: JsonPropertyName("bannedAbilityIds")] List<string> BannedAbilityIds);
 
     public sealed record AbilitySyncSeatEnvelope(
         [property: JsonPropertyName("syncId")] string SyncId,

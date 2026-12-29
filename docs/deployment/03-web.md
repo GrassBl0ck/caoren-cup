@@ -14,7 +14,7 @@
 
 | 变量 | 用途 |
 |---|---|
-| `CAOTAI_INSTALLER_PATH`、`CAOTAI_INSTALLER_VERSION` | 本地安装包路径与三段版本号，例如 `2.8.9` |
+| `CAOTAI_INSTALLER_PATH`、`CAOTAI_INSTALLER_VERSION` | 本地安装包路径与三段版本号，例如 `2.10.0` |
 | `CAOTAI_DESKTOP_MIN_VERSION` | 最低可用版本。发布强制更新时应与签名清单和目标版本一致，且高于待升级版本 |
 | `CAOTAI_DESKTOP_PATCH_PATH`、`CAOTAI_DESKTOP_MANIFEST_PATH` | 本地增量程序和配套签名清单 |
 | `CAOTAI_DESKTOP_PUBLIC_KEY_PATH` | 与客户端信任的签名密钥配套的 Ed25519 公钥文件。私钥由打包端保管 |
@@ -26,7 +26,7 @@
 新安装先确认 `web` 目录为空。Ubuntu SSH 终端执行，文件名替换为所选 Release。
 
 ```bash
-unzip "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.8.9.zip" -d "$HOME/caoren/web"
+unzip "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.10.0.zip" -d "$HOME/caoren/web"
 cd "$HOME/caoren/web"
 ls package.json package-lock.json src/server.ts pages/cs.html
 npm ci
@@ -35,7 +35,7 @@ npm ci
 Windows 服务端路线未验证。在开服机器 PowerShell 执行。
 
 ```powershell
-Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaorenCupWeb-网页端-v2.8.9.zip' -DestinationPath 'C:\Caoren\web'
+Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaorenCupWeb-网页端-v2.10.0.zip' -DestinationPath 'C:\Caoren\web'
 Set-Location 'C:\Caoren\web'
 Get-Item package.json, package-lock.json, src/server.ts, pages/cs.html
 npm.cmd ci
@@ -79,7 +79,7 @@ $env:GAME_SERVER_CONNECT_URL='steam://connect/127.0.0.1:27015'
 npm.cmd start
 ```
 
-终端应显示服务已启动。保持这个窗口运行，另开同机终端执行 `curl -I http://127.0.0.1:3000/`，Windows 用 `curl.exe`。预期 HTTP 200。浏览器打开同一地址，应显示账户和板块入口。新装尚未配置邮件时，注册功能需要继续完成下一节。
+终端应显示服务已启动。保持这个窗口运行，另开同机终端执行 `curl -I http://127.0.0.1:3000/`，Windows 用 `curl.exe`。预期 HTTP 200。浏览器打开同一地址，应显示客户端下载和使用指引。是否显示网页玩家入口取决于下文的站点设置。新装尚未配置邮件时，注册功能需要继续完成下一节。
 
 远程 Ubuntu 的 `127.0.0.1` 属于服务器。在 Windows 另开 PowerShell 执行 `ssh -L 3000:127.0.0.1:3000 operator@SERVER_IP`，保持连接，再用本机浏览器访问上述地址。本机 3000 已占用时改成 `-L 3001:127.0.0.1:3000`，浏览器访问 3001。
 
@@ -180,7 +180,13 @@ exit $LASTEXITCODE
 网站的 `runtime/` 保存长期账户、会话和比赛状态。账户库同目录的 `quick-play.json` 保存管理员上次选择的首页直连开关，升级时一并保留。首次启动后确认其写入权限，升级前停下相关写入并完整备份。数据损坏时根据错误定位主副本，按[维护章节](08-maintenance.md)恢复。
 
 
-开启网页玩家功能的站点可从 `/room` 进入，与客户端共用房间、名单和比赛进度。网页包附带按需加载的换肤缩略图。部署时保留现有 `runtime/`、换肤数据库、安装包和进程配置。详情见[账户与网页参赛说明](../../web-command-center/ACCOUNT-SETUP.md)。
+开启网页玩家功能的站点可从 `/room` 进入，与客户端共用房间、名单和比赛进度。完整网页包附带按需加载的换肤缩略图。自行构建时按[打包说明](../release-packaging.md#网页端)提供同版图库和缩略图清单。部署时保留现有 `runtime/`、换肤数据库、安装包和进程配置。详情见[账户与网页参赛说明](../../web-command-center/ACCOUNT-SETUP.md)。
+
+## 2.10 异能职业与源码入口
+
+异能默认开放 13 个职业。若自定义职业池，将 `CAOREN_ABILITY_ROLE_SETTINGS_PATH` 指向与游戏服一致的 `ability-roles.json`。未配置时使用默认名单；指定文件无法读取时先修复路径和内容，再重启网站。详见[异能禁选与配置同步](../../web-command-center/docs/ability-v223-integration.md)。
+
+网站的 `/source` 页面列出对应版本和源码下载入口。切换服务时须同步核对实际运行版本和下载内容，见[源码入口配置](../source-access.md)。
 
 ## 启用 CS 战绩中心
 

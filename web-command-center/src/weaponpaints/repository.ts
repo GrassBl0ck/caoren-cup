@@ -10,6 +10,11 @@ export interface CosmeticUpdate {
 
 export interface WeaponLoadout extends WeaponUpdate {}
 
+// A knife model and its finish are one edit. Older callers can still update just the finish.
+export interface WeaponWrite extends WeaponUpdate {
+    knifeKey?: string;
+}
+
 export interface PlayerCosmetic extends CosmeticUpdate {}
 
 export interface PlayerLoadout {
@@ -44,7 +49,7 @@ export interface SkinAuditEntry {
 export interface LoadoutRepository {
     health(): Promise<{ ok: boolean; error?: string }>;
     load(steamId: string, scope?: SkinGroupScope): Promise<PlayerLoadout>;
-    saveWeapon(steamId: string, update: WeaponUpdate, audit: SkinAuditEntry, scope?: SkinGroupScope, expectedCount?: number): Promise<void>;
+    saveWeapon(steamId: string, update: WeaponWrite, audit: SkinAuditEntry, scope?: SkinGroupScope, expectedCount?: number): Promise<void>;
     saveCosmetic(steamId: string, update: CosmeticUpdate, audit: SkinAuditEntry, scope?: SkinGroupScope): Promise<void>;
     reset(steamId: string, team: 2 | 3 | undefined, audit: SkinAuditEntry, scope?: SkinGroupScope): Promise<void>;
     audit(entry: SkinAuditEntry): Promise<void>;

@@ -1,5 +1,6 @@
 import { isCurrentAbilitySyncConfirmed } from './ability-phase-one-policy';
 import { DEFAULT_GAME_MODE_WARMUP_SECONDS, normalizeGameModeOverrides } from './game-mode';
+import { isEarlyFormalServerPhase } from './formal-server-lifecycle';
 import type { BridgeCommand } from './plugin-command-queue';
 import { enqueuePluginCommand } from './plugin-command-queue';
 import { getGamePlayers } from './player-utils';
@@ -41,6 +42,13 @@ const normalizeMapName = (value: string): string => {
     return normalized.startsWith('de_') ? normalized : `de_${normalized}`;
 };
 
+export const matchDefinitionRevision = (session: GameSession): number =>
+    session.matchOptions.abilityModeEnabled === true
+        && session.abilitySyncState?.status === 'confirmed'
+        && session.abilitySyncState.matchId === session.matchId
+        ? session.abilitySyncState.revision
+        : Math.max(1, Math.floor(Number(session.matchRuntimeRevision || 1)));
+
 export const buildMatchRuntimeDefinition = (session: GameSession): Record<string, unknown> | null => {
     if ((session.selectedSide !== 'CT' && session.selectedSide !== 'T') || !session.selectedMap) return null;
     const players = getGamePlayers(session).filter(player => player.rosterTeam === 'A' || player.rosterTeam === 'B');
@@ -56,11 +64,7 @@ export const buildMatchRuntimeDefinition = (session: GameSession): Record<string
         action: 'load',
         matchRuntimeEnabled: true,
         matchId: session.matchId,
-        revision: session.matchOptions.abilityModeEnabled === true
-            && session.abilitySyncState?.status === 'confirmed'
-            && session.abilitySyncState.matchId === session.matchId
-                ? session.abilitySyncState.revision
-                : Math.max(1, Math.floor(Number(session.matchRuntimeRevision || 1))),
+        revision: matchDefinitionRevision(session),
         mapName: normalizeMapName(session.selectedMap),
         modeId,
         ...(Object.keys(cvarOverrides).length ? { cvarOverrides } : {}),
@@ -84,7 +88,8 @@ export const enqueueMatchRuntimeCommand = (
     payload: Record<string, unknown> = {},
     expectedStage?: MatchRuntimeStage,
 ): BridgeCommand | null => {
-    if (!isBridgeMatchRuntimeEnabled(session) || session.bridgeProtocolCapabilities?.matchRuntime !== 1) return null;
+    if (!isBridgeMatchRuntimeEnabled(session) || session.bridgeProtocolCapabilities?.matchRuntime !== 1
+        || isEarlyFormalServerPhase(session)) return null;
     if (action === 'load') {
         if (session.matchOptions.abilityModeEnabled === true && !isCurrentAbilitySyncConfirmed(session)) return null;
         const loadPayload = buildMatchRuntimeDefinition(session);
@@ -92,6 +97,16 @@ export const enqueueMatchRuntimeCommand = (
     }
     const runtime = session.matchRuntime;
     if (!runtime || runtime.matchId !== session.matchId || runtime.runtimeEpoch <= 0) return null;
+    // Web and desktop can confirm the same seat before the bridge's first poll.
+    // Never suppress a retry after delivery, another action, or a change of match.
+    const sameReady = (previous: Readonly<BridgeCommand>) =>
+        previous.payload.action === action
+        && previous.payload.matchId === runtime.matchId
+        && previous.payload.revision === runtime.revision
+        && previous.payload.runtimeEpoch === runtime.runtimeEpoch
+        && previous.payload.expectedStage === expectedStage
+        && previous.payload.steamId === payload.steamId
+        && previous.payload.ready === payload.ready;
     return enqueuePluginCommand(MATCH_RUNTIME_COMMAND_TYPE, {
         action,
         matchId: runtime.matchId,
@@ -99,5 +114,5 @@ export const enqueueMatchRuntimeCommand = (
         runtimeEpoch: runtime.runtimeEpoch,
         ...(expectedStage ? { expectedStage } : {}),
         ...payload,
-    });
+    }, action === 'set_ready_from_web' ? sameReady : undefined);
 };

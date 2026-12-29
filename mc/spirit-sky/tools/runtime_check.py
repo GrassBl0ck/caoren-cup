@@ -33,13 +33,13 @@ def prepare(source,dest,reference=None,world_name='Caoren-SpiritSky-v0.1'):
     # The original ZIP and geometry stay untouched; checks exist only in this copy.
     before={str(p.relative_to(source_world)).replace('\\','/'):digest(p) for p in source_world.rglob('*') if p.is_file()}
     pack=copied/'datapacks'/'sss_review';functions=pack/'data'/'sss_review'/'function';functions.mkdir(parents=True)
-    (pack/'pack.mcmeta').write_text(json.dumps({'pack':{'min_format':121,'max_format':121,'description':'[草人杯] 临时离线地图核验'}},ensure_ascii=False),encoding='utf-8')
+    (pack/'pack.mcmeta').write_text(json.dumps({'pack':{'min_format':121,'max_format':121,'description':'[草台杯] 临时离线地图核验'}},ensure_ascii=False),encoding='utf-8')
     # Explicit checks of every actual solid voxel, not only a handful of landmarks.
-    commands=[f'execute unless block {x} {y} {z} minecraft:{name} run say [草人杯] MAPCHECK_FAIL {x} {y} {z} {name}' for (x,y,z),name in sorted(blocks.items())]
+    commands=[f'execute unless block {x} {y} {z} minecraft:{name} run say [草台杯] MAPCHECK_FAIL {x} {y} {z} {name}' for (x,y,z),name in sorted(blocks.items())]
     parts=[]
     for start in range(0,len(commands),4000):
         part=f'check_{start//4000:02d}';parts.append(part)
-        (functions/(part+'.mcfunction')).write_text('\n'.join(commands[start:start+4000]+[f'say [草人杯] MAPCHECK_PART_DONE_{part}'])+'\n',encoding='utf-8')
+        (functions/(part+'.mcfunction')).write_text('\n'.join(commands[start:start+4000]+[f'say [草台杯] MAPCHECK_PART_DONE_{part}'])+'\n',encoding='utf-8')
     properties={'server-ip':'127.0.0.1','server-port':PORT,'online-mode':'true','level-name':'world',
         'gamemode':'creative','difficulty':'peaceful','max-players':1,'view-distance':3,'simulation-distance':3,
         'enable-rcon':'false','enable-query':'false','enable-status':'false','spawn-protection':0,

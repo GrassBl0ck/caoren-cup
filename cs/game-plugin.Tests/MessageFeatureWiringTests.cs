@@ -13,9 +13,9 @@ public sealed class MessageFeatureWiringTests
     [InlineData("Features/FriendsVineFeature.cs", "CaorenCupUtils.PrintToChatAll(FormattableString.Invariant(")]
     [InlineData("Features/DoubleJumpFeature.cs", "_plugin.SaveConfig, CaorenCupUtils.PrintToChatAll")]
     [InlineData("Features/HeadSizeFeature.cs", "if (result.Success) CaorenCupUtils.PrintToChatAll(message)")]
-    [InlineData("Features/MovementRulesFeature.cs", "Announce(\"Move 已恢复默认。\")")]
-    [InlineData("Features/LoadoutFeature.cs", "Announce(\"Loadout 已恢复默认。\")")]
-    [InlineData("Features/ModifierFeature.cs", "Announce(\"Modifier 已恢复默认。\")")]
+    [InlineData("Features/MovementRulesFeature.cs", "Announce(\"已请求恢复 /move 修改前的规则。\")")]
+    [InlineData("Features/LoadoutFeature.cs", "Announce(\"已请求恢复 /loadout 修改前的规则。\")")]
+    [InlineData("Features/ModifierFeature.cs", "Announce(\"已请求恢复 /combat 修改前的规则。\")")]
     public void Management_changes_reach_the_public_sender(string path, string call) => Assert.Contains(call, Source(path));
 
     [Fact]

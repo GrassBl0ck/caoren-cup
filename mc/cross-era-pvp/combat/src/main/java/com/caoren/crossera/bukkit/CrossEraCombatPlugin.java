@@ -23,11 +23,11 @@ public final class CrossEraCombatPlugin extends JavaPlugin implements Listener {
         try {
             CombatSettings settings = CombatSettings.from(getConfig().getValues(true));
             CombatBackend backend = settings.enabled() ? OcmBackend.connect() : null;
-            service = new CombatService(settings, backend, failure -> getLogger().log(Level.SEVERE, "[草人杯] OCM 接口调用失败。", failure));
+            service = new CombatService(settings, backend, failure -> getLogger().log(Level.SEVERE, "[草台杯] OCM 接口调用失败。", failure));
             if (settings.enabled()) {
                 service.validateStartup();
                 journal = JsonJournal.open(getDataFolder().toPath().resolve("events.jsonl"), settings.journalCapacity(),
-                        warning -> getLogger().warning("[草人杯] " + warning));
+                        warning -> getLogger().warning("[草台杯] " + warning));
                 var record = BukkitSnapshots.event("startup", Bukkit.getCurrentTick());
                 record.put("pluginVersion", getPluginMeta().getVersion()); record.put("serverVersion", Bukkit.getVersion());
                 record.put("javaVersion", System.getProperty("java.version")); record.put("backend", backend.description());
@@ -58,15 +58,15 @@ public final class CrossEraCombatPlugin extends JavaPlugin implements Listener {
                 String prefix = args[args.length - 1].toLowerCase(Locale.ROOT);
                 return choices.stream().filter(choice -> choice.toLowerCase(Locale.ROOT).startsWith(prefix)).sorted().toList();
             });
-            getLogger().info("[草人杯] " + service.summary() + "；原版还原尚未验收。");
+            getLogger().info("[草台杯] " + service.summary() + "；原版还原尚未验收。");
         } catch (RuntimeException | LinkageError | IOException failure) {
-            getLogger().log(Level.SEVERE, "[草人杯] 实验插件启用失败，停止本插件接管。", failure);
+            getLogger().log(Level.SEVERE, "[草台杯] 实验插件启用失败，停止本插件接管。", failure);
             Bukkit.getPluginManager().disablePlugin(this);
         }
     }
     @EventHandler public void dependencyDisabled(PluginDisableEvent event) {
         if (event.getPlugin().getName().equals("OldCombatMechanics")) {
-            getLogger().warning("[草人杯] OCM 已停用，停止本插件；不会自动退回其他战斗后端。");
+            getLogger().warning("[草台杯] OCM 已停用，停止本插件；不会自动退回其他战斗后端。");
             Bukkit.getPluginManager().disablePlugin(this);
         }
     }
@@ -77,9 +77,9 @@ public final class CrossEraCombatPlugin extends JavaPlugin implements Listener {
         if (journal != null) {
             var record = BukkitSnapshots.event("shutdown", Bukkit.getCurrentTick());
             record.put("journalBeforeDrain", journal.stats()); journal.record(record);
-            try { journal.close(); getLogger().info("[草人杯] 日志收尾完成：" + journal.stats()); }
-            catch (IOException failure) { getLogger().log(Level.SEVERE, "[草人杯] 日志收尾未确认完成。", failure); }
+            try { journal.close(); getLogger().info("[草台杯] 日志收尾完成：" + journal.stats()); }
+            catch (IOException failure) { getLogger().log(Level.SEVERE, "[草台杯] 日志收尾未确认完成。", failure); }
         }
-        getLogger().info("[草人杯] 管理插件已停用；已保存的 OCM 选择由 OCM 管理，不代表已恢复现代规则。");
+        getLogger().info("[草台杯] 管理插件已停用；已保存的 OCM 选择由 OCM 管理，不代表已恢复现代规则。");
     }
 }

@@ -8,6 +8,20 @@ public sealed class TankRoleHandlerTests
 {
     private static readonly DateTimeOffset Now = DateTimeOffset.Parse("2026-08-21T12:00:00Z");
 
+    [Theory]
+    [InlineData(100, 200, true, true)]
+    [InlineData(100, 200, false, false)]
+    [InlineData(90, 200, true, false)]
+    [InlineData(100, 150, true, false)]
+    [InlineData(200, 200, true, false)]
+    public void Spawn_recheck_repairs_only_engine_overwrite_during_freeze(int hp, int max, bool freeze, bool repaired)
+    {
+        var tank = new AbilityRolePlayer(Seat()) { BaseHealth = hp, RoleMaxHealth = max, IsAlive = true };
+        Assert.Equal(repaired, new TankRoleHandler().ReconcileSpawn(tank, 100, hp, max, freeze));
+        Assert.Equal(repaired ? 200 : hp, tank.BaseHealth);
+        Assert.Equal(max, tank.RoleMaxHealth);
+    }
+
     [Fact]
     public void Tank_max_health_and_spawn_restore_are_idempotent()
     {
@@ -74,11 +88,12 @@ public sealed class TankRoleHandlerTests
 
         handler.ActivateUltimate(seat, movement, Now);
         Assert.Equal(0.8, movement.GetCombined(seat.SeatId), 2);
-        Assert.Equal(1, handler.GetOwnJumpMultiplier(seat, Now));
+        Assert.Equal(1, handler.GetOwnJumpSpeedMultiplier(seat, Now));
 
         handler.EndUltimate(seat, movement, restorePenalty: true);
         Assert.Equal(0.72, movement.GetCombined(seat.SeatId), 2);
-        Assert.Equal(0.9, handler.GetOwnJumpMultiplier(seat, Now.AddSeconds(6)), 2);
+        var speedRatio = handler.GetOwnJumpSpeedMultiplier(seat, Now.AddSeconds(6));
+        Assert.Equal(0.9, speedRatio * speedRatio, 5);
 
         handler.OnCleanup(seat, movement);
         Assert.Equal(0.8, movement.GetCombined(seat.SeatId), 2);

@@ -37,12 +37,12 @@ final class PlayerInteractions implements Listener {
 
     private boolean waiting(Player player) {
         if (!plugin.ready() || !plugin.active(player) || player.getWorld() != plugin.waiting().getWorld()) return false;
-        var phase = plugin.match().phase();
-        return phase == BedWarsMatch.Phase.WAITING || phase == BedWarsMatch.Phase.COUNTDOWN;
+        return plugin.match().phase() == BedWarsMatch.Phase.WAITING;
     }
 
     private boolean watching(Player player) {
-        return plugin.active(player) && plugin.ready() && player.getWorld() == plugin.world() && !events.alive(player);
+        return plugin.active(player) && plugin.ready() && plugin.match().phase() != BedWarsMatch.Phase.WAITING
+                && player.getWorld() == plugin.world() && !events.alive(player);
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)

@@ -210,17 +210,20 @@ if ('CaorenCupPlugin' -in @($plugins.name)) {
     Copy-Item -LiteralPath (Join-Path $repoRoot 'cs/web-bridge/CaorenCupPlugin/caoren_config.example.json') -Destination $bridgeExample
 }
 $null = New-Item -ItemType Directory -Path $licenses -Force
-Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $licenses 'CaorenCup-MIT.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/AGPL-3.0-only.txt') -Destination (Join-Path $licenses 'CaorenCup-AGPL-3.0-only.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $licenses 'CaorenCup-GPL-3.0-only.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/Legacy-MIT.txt') -Destination (Join-Path $licenses 'Legacy-MIT.txt')
+$required += 'licenses/CaorenCup-AGPL-3.0-only.txt', 'licenses/CaorenCup-GPL-3.0-only.txt', 'licenses/Legacy-MIT.txt', 'SOURCE.md'
 Copy-DeploymentGuide -RepoRoot $repoRoot -Stage $stage -Version $Version
 $sourceText = "Source repository: https://github.com/GrassBl0ck/caoren-cup" + [Environment]::NewLine +
     "Release tag: $Version (verify the published tag before distribution)." + [Environment]::NewLine +
+    "First-party CS server plugins and native components: AGPL-3.0-only. ModeConfigs/ and CaorenCupContracts: GPL-3.0-only. Modified AGPL services must prominently offer all remote users free access to the corresponding source of the running version." + [Environment]::NewLine +
+    "Download the corresponding source and build files: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip" + [Environment]::NewLine +
     "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
     "Corresponding source must be available at the release tag; each component retains its own license."
 if ('CaorenCupCore' -in @($plugins.name)) {
     $sourceText += [Environment]::NewLine +
-        "CaorenCupCore.dll (GPL-3.0-only): cs/game-plugin/PluginSplit/CaorenCupCore/. ModeConfigs/ and CaorenCupContracts remain MIT." + [Environment]::NewLine +
-        "Download the corresponding source and build files: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip"
-    $required += 'SOURCE.md'
+        "CaorenCupCore.dll (AGPL-3.0-only): cs/game-plugin/PluginSplit/CaorenCupCore/."
 }
 if ($hasInfection) {
     # Only packages carrying the selector receive its installation section.

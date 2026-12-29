@@ -3,11 +3,18 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
-PACK_URL = "http://127.0.0.1:32903/caotaicup.zip"
+DEFAULT_PORT = 32903
+
+
+def pack_url(port):
+    return f"http://127.0.0.1:{port}/caotaicup.zip"
+
+
+PACK_URL = pack_url(DEFAULT_PORT)
 
 
 @contextmanager
-def serve_pack(archive):
+def serve_pack(archive, port=DEFAULT_PORT):
     content = archive.read_bytes()
 
     class ResourceHandler(BaseHTTPRequestHandler):
@@ -21,7 +28,7 @@ def serve_pack(archive):
             self.end_headers()
             self.wfile.write(content)
 
-    with ThreadingHTTPServer(("127.0.0.1", 32903), ResourceHandler) as http:
+    with ThreadingHTTPServer(("127.0.0.1", port), ResourceHandler) as http:
         worker = Thread(target=http.serve_forever, daemon=True)
         worker.start()
         try:

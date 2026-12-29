@@ -58,12 +58,12 @@ final class Fleet {
     }
     String healthText(Entity e){
         Ship s=ship(e);
-        return s==null?null:"快乐恶魂 "+(int)Math.ceil(s.entity.getHealth())+" / "+Rules.Param.SHIP_HP.v();
+        return s==null?null:"快乐恶魂 "+(int)Math.ceil(s.entity.getHealth())+" / "+Rules.Param.SHIP_HP.i();
     }
     String status(Rules.Side side){
         Ship s=ships.get(side);
         if(s==null)return "--";
-        return s.entity==null?"重生 "+String.format(Locale.ROOT,"%.1f",Math.max(0,s.respawnAt-g.tick)/20d)+" 秒":(int)Math.ceil(s.entity.getHealth())+" / "+Rules.Param.SHIP_HP.v();
+        return s.entity==null?"重生 "+String.format(Locale.ROOT,"%.1f",Math.max(0,s.respawnAt-g.tick)/20d)+" 秒":(int)Math.ceil(s.entity.getHealth())+" / "+Rules.Param.SHIP_HP.i();
     }
     Member director(Rules.Side side){
         UUID id=substitutes.getOrDefault(side,original.get(side));
@@ -102,7 +102,7 @@ final class Fleet {
         s.respawnAt=g.tick+Rules.shipRespawn(g.elapsed());
         s.recalling=false;
         s.route=List.of();
-        g.team(s.side,"快乐恶魂被击毁，Director 可在 职业与载具菜单选择重生点。");
+        g.team(s.side,"快乐恶魂已被击毁。驾驶员可在职业与载具菜单选择重生点。");
     }
     void hurt(Entity e){
         Ship s=ship(e);
@@ -149,19 +149,21 @@ final class Fleet {
         if(!g.running()||!authorized(m))return;
         Ship s=ships.get(m.side);
         if(cancel){
+            if (!s.recalling) return;
+            g.tell(m.player(), "已取消召回。");
             s.recalling=false;
             s.route=List.of();
             return;
         }
         if(!m.active()||s.entity==null){
-            g.tell(m.player(),"需要 Director 存活且快乐恶魂已重生。");
+            g.tell(m.player(),"驾驶员和快乐恶魂都存活时才能召回。");
             return;
         }
         if(m.player().getVehicle()==s.entity)return;
         s.recalling=true;
         s.retryAt=0;
         s.route=List.of();
-        g.tell(m.player(),"已召回快乐恶魂，可再次打开菜单取消。");
+        g.tell(m.player(),"正在召回快乐恶魂，可在载具菜单取消。");
     }
     void selectRespawn(Member m,String point){
         if(!g.running()||!authorized(m))return;
@@ -173,7 +175,8 @@ final class Fleet {
             }
         }
         ships.get(m.side).respawn=point;
-        g.tell(m.player(),"已选择载具重生点："+point+"。无效时自动回基地。");
+        String location = point.equals("BASE") ? "己方基地" : "哨站 " + point;
+        g.tell(m.player(), "快乐恶魂将在" + location + "重生。" + (point.equals("BASE") ? "" : "哨站不可用时会回到基地。"));
     }
     void disconnected(Member m){
         if(m.side==null)return;
@@ -181,7 +184,7 @@ final class Fleet {
         if(s!=null&&authorized(m)){
             s.recalling=false;
             s.route=List.of();
-            g.team(m.side,"Director 已离线，队友可以在 职业与载具菜单自愿接任。");
+            g.team(m.side,"驾驶员已离线，队友可在职业与载具菜单接任。");
         }
     }
     /** Network withdrawal only. A disconnect keeps the right to return and the saved kit. */
@@ -210,7 +213,7 @@ final class Fleet {
         Member old=director(m.side);
         if ((old == null && !retired.contains(m.side))
                 || (old != null && !old.observer && !old.away && old.player() != null && old.player().isOnline())) {
-            g.tell(m.player(),"原 Director 仍在线，无需接任。");
+            g.tell(m.player(),"当前没有空缺的驾驶位。");
             return;
         }
         m.saveRole();
@@ -218,7 +221,7 @@ final class Fleet {
         substitutes.put(m.side,m.id);
         if (old != null) old.waitingDirector = true;
         g.kits.equip(m);
-        g.team(m.side,m.player().getName()+" 已接任 Director，原职业消耗品已保存。");
+        g.team(m.side,m.player().getName()+" 已接任驾驶员，原职业物资已保留。");
     }
     void handback(Rules.Side side){
         UUID subId=substitutes.get(side);
@@ -238,7 +241,7 @@ final class Fleet {
         }
         old.waitingDirector=false;
         if(!old.dead||g.tick>=old.respawnAt)g.respawn(old);
-        g.team(side,"驾驶权已交回原 Director。");
+        g.team(side,"驾驶权已交回原驾驶员。");
     }
     boolean landed(HappyGhast e){
         Location p=e.getLocation();

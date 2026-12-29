@@ -12,14 +12,14 @@ namespace CaorenCup.Features.InGameMenu;
 
 /// <summary>
 /// CS2 风格管理员菜单、普通玩家投票页与左侧通知。
-/// 管理入口 /crcmenu_admin（root），玩家入口 /crcmenu，公共返回/退出命令仅操作自己的界面。
+/// 管理入口 /ccmenu_admin（root），玩家入口 /ccmenu，公共返回/退出命令仅操作自己的界面。
 /// </summary>
 public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostActions, ICombatHudRenderer, ICaorenCupAdminToolMenu
 {
     private const float ChatRelayTimeoutSeconds = 60f;
 
-    public override string ModuleName => "CaorenCup In Game Menu";
-    public override string ModuleVersion => "2.9.2";
+    public override string ModuleName => "Caotai Cup In Game Menu";
+    public override string ModuleVersion => "2.10.0";
     public override string ModuleAuthor => "Graslock + AI";
 
     private IMenuHudSurface _surface = null!;
@@ -32,8 +32,8 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     private readonly System.Collections.Generic.Dictionary<string, ChatRelayEntry> _chatRelays = new();
 
     public string GetHelpEntry() => _enabled
-        ? "/crcmenu_admin 管理菜单(root)；/crcadmin_bind 绑键指引；/crcmenu 玩家菜单；/crcvote A 投票；/crcmenu_back 返回"
-        : "/crcmenu_admin - 管理员游戏内菜单(当前禁用)";
+        ? "/ccmenu_admin 管理菜单(root)；/ccadmin_bind 绑键指引；/ccmenu 玩家菜单；/ccvote A 投票；/ccmenu_back 返回"
+        : "/ccmenu_admin - 管理员游戏内菜单(当前禁用)";
 
     public string GetStatusInfo() =>
         (_enabled ? "已开启" : "已禁用")
@@ -52,6 +52,12 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         CloseAllMenus(VoteEndReason.AdministratorCancelled);
     }
 
+    private void AddMenuCommand(string name, string legacyName, string description, CommandInfo.CommandCallback handler)
+    {
+        AddCommand(name, description, handler);
+        AddCommand(legacyName, description, handler);
+    }
+
     public override void Load(bool hotReload)
     {
         _surface = new CustomHudMenuSurface();
@@ -66,7 +72,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
         RegisterMenuWarmup();
         CaorenCupAdminToolMenuAccess.Publish(this);
 
-        AddCommand("css_crcmenu_admin", "打开管理员游戏内菜单", OnMenuCommand);
+        AddMenuCommand("css_ccmenu_admin", "css_crcmenu_admin", "打开管理员游戏内菜单", OnMenuCommand);
         AddCommand("css_ca", "打开管理员游戏内菜单", OnMenuCommand);
         RegisterVotingHooks();
         RegisterPlayerStatsHooks();
@@ -113,7 +119,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
 
         if (IsVoteDraftAwaitingInput(player.SteamID.ToString()))
         {
-            Chat(player.SteamID.ToString(), "正在填写投票草稿，请先完成，或输入 cancel／/crcmenu_back 取消创建。");
+            Chat(player.SteamID.ToString(), "正在填写投票草稿，请先完成，或输入 cancel／/ccmenu_back 取消创建。");
             return;
         }
 
@@ -130,6 +136,7 @@ public sealed partial class CaorenCupInGameMenuPlugin : BasePlugin, IMenuHostAct
     {
         if (FirstRoundGuideOwnsInput(player)) return;
         CloseAtlas(player);
+        CloseHeldMatchMenu(player.SteamID.ToString(), player);
         ForgetCombat(player);
         ClosePersonalMenu(player);
         CloseVotePage(player);

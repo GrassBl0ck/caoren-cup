@@ -1,35 +1,43 @@
-# 草人杯 v1.10 版本包构建说明
+# 草台杯 v2.10.0 版本包构建说明
 
 本文供维护者构建版本包；安装者请阅读[安装说明](release-installation.md)。包内容以 [server-package-manifest.json](../scripts/server-package-manifest.json) 和对应版本的打包脚本为准。
 
+## 2.10 起的部署步骤
+
+CS、MC 公开组件与网站的程序包通过 [源码随部署上传流程](source-access.md) 切换。候选版也要运行 `scripts/deploy-with-source.py`，将公开源码和安装包分别处理。只准备发行包时无需连接目标服务器。
+
 ## 包的划分
 
-统一版本使用两个主包：
+统一版本使用三个主包：
 
 ```text
 CaorenCupServer-服务器插件合集-vX.X.X.zip
 CaorenCupWeb-网页端-vX.X.X.zip
+CaorenCupMC-服务器内容-vX.X.X.zip
 ```
 
-服务器包按安装对象组装，各 DLL 保持独立。局部更新按需生成 `CaorenCupUpdate-<模块>-局部更新-vX.X.X.zip`；桌面客户端仅在壳本身变化时单独打包。
+服务器包按安装对象组装，各 DLL 保持独立。局部更新按需生成 `CaorenCupUpdate-<模块>-局部更新-vX.X.X.zip`；Windows 客户端另按[正式打包](../desktop-client/README.md#正式打包)构建。MC 网络版、独立版和实验分别收录，按[MC 打包说明](../mc/README.md#本机打包)准备依赖。
 
 ### 服务器插件合集
 
 ```text
 addons/counterstrikesharp/
 ├─ plugins/CaorenCup/
+│  ├─ CaorenCupAdmin/
 │  ├─ CaorenCupCore/
+│  ├─ CaorenCupEffects/
 │  ├─ CaorenCupFunCommands/
 │  ├─ CaorenCupInGameMenu/
 │  ├─ CaorenCupGamemodes/
 │  ├─ CaorenCupMiniGames/
 │  ├─ CaorenCupQOLs/
 │  └─ CaorenCupWebBridge/
+├─ shared/CS2-SimpleAdminApi/
 ├─ shared/CaorenCupContracts/
 └─ gamedata/weaponpaints.json
 ```
 
-v1.10 清单包含 13 个可从仓库构建的主插件。CS2Snake 的公开分发来源和许可尚待核对，列为外部组件；不能从生产目录复制二进制补进公开包。MetaMod、CounterStrikeSharp 和 MAM 不随包自动安装。
+当前服务器包已包含桥接与 CS2MiniGames。俄罗斯方块和贪吃蛇使用同一插件，旧版独立贪吃蛇不并行加载。MetaMod、CounterStrikeSharp 和 MultiAddonManager 单独准备。
 
 共享契约不是运行插件，只保留一份。插件目录与主 DLL 名称对应；每个包记录相对路径、大小和 SHA-256，示例预设放 `examples/`。
 
@@ -38,6 +46,8 @@ v1.10 清单包含 13 个可从仓库构建的主插件。CS2Snake 的公开分�
 ### 网页端
 
 来源为 `web-command-center/`，包含运行源码、`public/`、package.json、package-lock.json、tsconfig.json、示例配置与独立 `weaponpaints-data/`。
+
+完整网页包需配套指定 `-SkinImageRoot` 和 `-ClientImageBundle`。前者是包含 `base/manifest.json` 和 `stickers/manifest.json` 的目录，后者包含同版 `index.json` 和 `images.pack`。打包器按清单从客户端图库提取换肤缩略图。仅在已有独立图库分发的环境中才可同时省略这两个参数；省略后不会附带缩略图。
 
 不包含桥接 DLL、node_modules、真实环境变量、身份或比赛数据。按包内 INSTALL.md 安装依赖并运行 `npm start`。
 
@@ -48,33 +58,33 @@ v1.10 清单包含 13 个可从仓库构建的主插件。CS2Snake 的公开分�
 只检查，不构建或生成 ZIP：
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version vX.X.X -ValidateOnly
-.\scripts\package-caoren-web.ps1 -Version vX.X.X -ValidateOnly
+.\scripts\package-caoren-server.ps1 -Version v2.10.0 -ValidateOnly
+.\scripts\package-caoren-web.ps1 -Version v2.10.0 -ValidateOnly
 ```
 
-确认保留既有性能调用后，使用同一次已核对资源构建产生的两个完整音频清单：
+v2.10.0 保留 CaorenCupFunCommands 的既有性能统计调用。使用同一次已核对资源构建产生的两个完整音频清单：
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version vX.X.X -RetainPerformanceCalls -AudioEventsPath <audio-events.json路径> -AudioAssetsPath <audio-assets.json路径>
-.\scripts\package-caoren-web.ps1 -Version vX.X.X
+.\scripts\package-caoren-server.ps1 -Version v2.10.0 -RetainPerformanceCalls -AudioEventsPath '填写audio-events.json路径' -AudioAssetsPath '填写audio-assets.json路径'
+.\scripts\package-caoren-web.ps1 -Version v2.10.0 -SkinImageRoot '填写缩略图清单根目录' -ClientImageBundle '填写客户端图库目录'
 ```
 
-不能用仓库空数组替代已验收的完整音频清单。排除 Diagnostics 目录不等于移除 FunCommands 中既有的性能调用，正式构建前需单独确认处理方式。
+不能用仓库空数组替代已验收的完整音频清单。独立诊断工具不随包分发。
 
 脚本只在当前工作树的 `release-build/` 和 `release-output/` 写入新产物，不自动提交、上传、部署或清理旧文件，也不会覆盖已有 ZIP。
 
 ## 局部更新
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version vX.X.X -Modules CaorenDuel
-.\scripts\package-caoren-minigames.ps1 -Version vX.X.X -ValidateOnly
+.\scripts\package-caoren-server.ps1 -Version v2.10.0 -Modules CaorenCupGamemode_Duel
+.\scripts\package-caoren-minigames.ps1 -Version v2.10.0 -ValidateOnly
 ```
 
 第二条是旧小游戏入口的兼容检查；实际构建转到服务器打包器，生成明确标注的 CS2MiniGames 局部包。局部包可能需要配套的共享契约或音频清单，只安装包内明确列出的变更组件。
 
-## v1.10 发布边界
+## v1.10 发布边界（历史）
 
-- 不纳入弗一把、ParticleMenu、私有 Diagnostics、接口探针、开发控件、音频能力探针、Wingman 和 Ultimates。
+- 当时暂停、未纳入的玩法、开发控件和独立诊断组件不在该版本清单内。
 - 网页保留本版本已有账号登录。打包脚本检测到不属于本版本的 Steam/OpenID 入口或身份变更时拒绝打包，不能靠过滤文件名掩盖版本混入。
 - 已验收的试听素材仍按完整资源清单保留，排除能力探针代码不代表删除这些素材。
 - 工坊分发与源码 ZIP 分开维护，完整 OGG 源素材、生产配置和运行备份不能直接混入公开包。

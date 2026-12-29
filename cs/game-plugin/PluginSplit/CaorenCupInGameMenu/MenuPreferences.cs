@@ -17,7 +17,7 @@ public sealed class MenuPreferences
 
     public MenuPreferences(string? path = null, bool useCore = false)
     {
-        _path = path;
+        _path = path == null ? null : Path.GetFullPath(path);
         _useCore = useCore;
         _values = path != null ? Read(path) : new();
     }
@@ -35,7 +35,7 @@ public sealed class MenuPreferences
         {
             _readError = ex.Message;
             // 保留坏文件，避免个人偏好损坏导致整个菜单插件无法加载。
-            Console.WriteLine("[草人杯] 个人偏好读取失败，本次使用默认值；原文件未删除：" + ex.Message);
+            Console.WriteLine("[草台杯] 个人偏好读取失败，本次使用默认值；原文件未删除：" + ex.Message);
             return new();
         }
     }
@@ -80,15 +80,20 @@ public sealed class MenuPreferences
     }
     private void SaveLocal(string steamId, MenuPreference preference)
     {
-        _values[steamId] = preference;
-        if (_path == null) return;
+        if (_path == null)
+        {
+            _values[steamId] = preference;
+            return;
+        }
         if (_readError != null) throw new IOException("禁止覆盖不可读的偏好文件：" + _readError);
         Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
         // 每次覆盖前保留前一份，运行数据不进入仓库。
         if (File.Exists(_path)) File.Copy(_path, _path + ".bak", true);
         var temp = _path + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_values, new JsonSerializerOptions { WriteIndented = true }));
+        var next = new Dictionary<string, MenuPreference>(_values) { [steamId] = preference };
+        File.WriteAllText(temp, JsonSerializer.Serialize(next, new JsonSerializerOptions { WriteIndented = true }));
         File.Move(temp, _path, true);
+        _values[steamId] = preference;
     }
     public void EnsureImported(ICaorenCupPreferences core)
     {

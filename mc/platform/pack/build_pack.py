@@ -7,6 +7,37 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 import zlib
 
 
+# Stable slots in the dedicated chat font. Never map a glyph into minecraft:default.
+CHAT_ICONS = (
+    "cup", "bedwars", "bedwars-retro", "spiritsky", "cushion-a", "cushion-b",
+    "gooseduck", "quiet", "terrain", "blastball", "chain", "gravity",
+    "disaster", "ricochet", "grapple", "devour", "vector", "crossage", "partyhub",
+)
+
+
+def chat_entries(private_icons=False):
+    providers = []
+    entries = {
+        "assets/caotaicup/font/chat.json": {"providers": providers},
+        "assets/caotaicup/lang/en_us.json": {"caotaicup.chat.icon": "%s"},
+    }
+    games = json.loads((Path(__file__).resolve().parents[2] / "publication.json").read_bytes())["games"]
+    public = {"cup", "partyhub"}
+    for key, item in games.items():
+        if item["status"] == "public":
+            public.update([key, *item.get("aliases", [])])
+    for index, name in enumerate(CHAT_ICONS):
+        if not private_icons and name not in public:
+            name = "cup"  # Keep the same Unicode slot without publishing private artwork.
+        png = (Path(__file__).parent / "chat" / f"{name}.png").read_bytes()
+        providers.append({
+            "type": "bitmap", "file": f"caotaicup:font/chat/{name}.png",
+            "height": 8, "ascent": 7, "chars": [chr(0xE100 + index)],
+        })
+        entries[f"assets/caotaicup/textures/font/chat/{name}.png"] = png
+    return entries
+
+
 def badge():
     rows = (
         ".....GG.....",
@@ -33,7 +64,7 @@ def badge():
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
 
 
-def generate(path, *, music=None):
+def generate(path, *, music=None, private_icons=False):
     """Optional inputs: scene -> (approved Ogg bytes, measured duration in milliseconds)."""
     entries = {
         "pack.mcmeta": {"pack": {"min_format": [104, 0], "max_format": [104, 0], "description": "草台杯 · 公共图标与提示音"}},
@@ -43,6 +74,7 @@ def generate(path, *, music=None):
         "assets/caotaicup/sounds.json": {"confirm": {"sounds": [
             {"name": "minecraft:ui.button.click", "type": "event", "volume": 0.65, "pitch": 1.25}]}},
     }
+    entries.update(chat_entries(private_icons))
     if music:
         events = entries["assets/caotaicup/sounds.json"]
         durations = {}

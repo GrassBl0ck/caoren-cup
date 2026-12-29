@@ -10,6 +10,7 @@ import org.bukkit.event.block.Action;
 import org.bukkit.inventory.*;
 public final class GameListener implements Listener {
     private final CushionWarsProbePlugin plugin;
+    private final java.util.Map<java.util.UUID, Integer> lastClock = new java.util.HashMap<>();
     public GameListener(CushionWarsProbePlugin plugin){this.plugin=plugin;}
     @EventHandler(priority=EventPriority.HIGH)
     public void onDeath(PlayerDeathEvent e){
@@ -48,7 +49,7 @@ public final class GameListener implements Listener {
         });
     }
     @EventHandler public void onWorldChange(PlayerChangedWorldEvent e){Player p=e.getPlayer();if(!plugin.arena().inWorld(p.getLocation())){if(plugin.game().running()&&plugin.game().member(p))plugin.game().eliminate(p);plugin.lobby().forget(p);}else plugin.game().recoverWaiting(p);plugin.lobby().updateTeams();}
-    @EventHandler public void onQuit(PlayerQuitEvent e){plugin.game().onQuit(e.getPlayer());plugin.lobby().forget(e.getPlayer());}
+    @EventHandler public void onQuit(PlayerQuitEvent e){lastClock.remove(e.getPlayer().getUniqueId());plugin.game().onQuit(e.getPlayer());plugin.lobby().forget(e.getPlayer());}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=false)
     public void onControl(PlayerInteractEvent e){
         if(e.getHand()!=EquipmentSlot.HAND||!plugin.arena().inWorld(e.getPlayer().getLocation()))return;
@@ -61,7 +62,10 @@ public final class GameListener implements Listener {
             if(error!=null)e.getPlayer().sendMessage(ProbeText.warn(error));return;
         }
         if(e.getItem()!=null&&e.getItem().getType()==Material.CLOCK&&plugin.game().participant(e.getPlayer())){
-            e.setCancelled(true);plugin.game().confirm(e.getPlayer());
+            e.setCancelled(true);
+            int now = Bukkit.getCurrentTick();
+            Integer last = lastClock.put(e.getPlayer().getUniqueId(), now);
+            if (last == null || now - last >= 3) plugin.game().confirm(e.getPlayer());
         }
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
@@ -90,9 +94,19 @@ public final class GameListener implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void onInventory(InventoryClickEvent e){
         if(!(e.getWhoClicked() instanceof Player p)||!plugin.arena().inWorld(p.getLocation())||plugin.game().editing(p))return;
-        if(plugin.lobby().action(e.getCurrentItem())!=null||plugin.lobby().action(e.getCursor())!=null){e.setCancelled(true);return;}
+        int key = e.getHotbarButton();
+        if (plugin.lobby().action(e.getCurrentItem()) != null || plugin.lobby().action(e.getCursor()) != null
+                || key >= 0 && plugin.lobby().action(p.getInventory().getItem(key)) != null) {
+            e.setCancelled(true);
+            return;
+        }
         if(plugin.game().running()&&plugin.game().participant(p)&&e.getView().getTopInventory().getType()!=InventoryType.CRAFTING)e.setCancelled(true);
         if(e.getRawSlot()==-999||e.getAction()==InventoryAction.DROP_ALL_CURSOR||e.getAction()==InventoryAction.DROP_ALL_SLOT||e.getAction()==InventoryAction.DROP_ONE_CURSOR||e.getAction()==InventoryAction.DROP_ONE_SLOT)e.setCancelled(true);
+    }
+    @EventHandler public void swap(PlayerSwapHandItemsEvent event) {
+        if (plugin.lobby().action(event.getMainHandItem()) != null || plugin.lobby().action(event.getOffHandItem()) != null) {
+            event.setCancelled(true);
+        }
     }
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true)
     public void onDrag(InventoryDragEvent e){

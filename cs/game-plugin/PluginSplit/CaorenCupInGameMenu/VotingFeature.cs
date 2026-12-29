@@ -32,11 +32,11 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         _voteSurface = new CustomHudMenuSurface("panorama/layout/custom_game/caoren_vote.xml");
         RegisterPersonalMenu();
-        AddCommand("css_crcvote", "打开投票页；/crcvote A 投票；/crcvote result 查看结果", OnVoteCommand);
-        AddCommand("css_cv", "打开投票页；/cv A 投票；/cv result 查看结果", OnVoteCommand);
-        AddCommand("css_crcvote_admin", "管理员投票管理：create/start/cancel/discard", OnAdminVoteCommand);
-        AddCommand("css_crcmenu_back", "返回当前菜单上一级，根页面返回游戏", OnMenuBackCommand);
-        AddCommand("css_crcmenu_exit", "关闭自己的草人杯菜单并恢复游戏操作", OnMenuExitCommand);
+        AddMenuCommand("css_ccvote", "css_crcvote", "打开投票页；/ccvote A 投票；/ccvote result 查看结果", OnVoteCommand);
+        AddCommand("css_cv", "打开投票页；/ccvote A 投票；/ccvote result 查看结果", OnVoteCommand);
+        AddMenuCommand("css_ccvote_admin", "css_crcvote_admin", "管理员投票管理：create/start/cancel/discard", OnAdminVoteCommand);
+        AddMenuCommand("css_ccmenu_back", "css_crcmenu_back", "返回当前菜单上一级，根页面返回游戏", OnMenuBackCommand);
+        AddMenuCommand("css_ccmenu_exit", "css_crcmenu_exit", "关闭自己的草台杯菜单并恢复游戏操作", OnMenuExitCommand);
         // 使用两个不同委托，避免 CSS 按委托记录监听器时覆盖 say 的卸载记录。
         AddCommandListener("say", OnVoteDraftSay, HookMode.Pre);
         AddCommandListener("say_team", OnVoteDraftSayTeam, HookMode.Pre);
@@ -81,7 +81,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
     {
         if (IsVoteDraftAwaitingInput(player.SteamID.ToString()))
         {
-            Chat(player.SteamID.ToString(), "正在填写草稿，请先完成，或输入 cancel／/crcmenu_back 取消创建。");
+            Chat(player.SteamID.ToString(), "正在填写草稿，请先完成，或输入 cancel／/ccmenu_back 取消创建。");
             return;
         }
         if (!_navigator.HasSession(player.SteamID.ToString())) OpenMenu(player);
@@ -231,7 +231,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (draft.Ready)
         {
             Chat(sid, $"草稿：{draft.Question}；" + string.Join("；", draft.Options.Select((option, i) => $"{(char)('A' + i)}={option}")));
-            Chat(sid, "请在预览页确认发起；聊天备用命令：/crcvote_admin start。");
+            Chat(sid, "请在预览页确认发起；聊天备用命令：/ccvote_admin start。");
             EnsureAdminMenu(player); SetAdminVoteView(player, AdminVoteView.Preview);
         }
         else Chat(sid, draft.Prompt);
@@ -259,7 +259,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
                 // 原生事件仅发给本玩家，不依赖该玩家是否已安装菜单 VPK。
                 var audio = CaorenCup.Contracts.CaorenCupAudioAccess.Play("vote.started", [human]);
                 if (!audio.Success) Logger.LogWarning("Vote prompt sound failed: {Message}", audio.Message);
-                CaorenCup.Contracts.CaorenCupChat.PrintToGroup([human], "新投票已开始，30 秒内输入 /crcvote 打开，或输入 /crcvote A（B/C/D）投票。");
+                CaorenCup.Contracts.CaorenCupChat.PrintToGroup([human], "新投票已开始，30 秒内输入 /ccvote 打开，或输入 /ccvote A（B/C/D）投票。");
             }
         }
         EnsureAdminMenu(player); SetAdminVoteView(player, AdminVoteView.Management);
@@ -277,9 +277,10 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void CancelCurrentVote(CCSPlayerController player, Guid? expectedId)
     {
         var sid = player.SteamID.ToString();
-        _votes.Advance(VoteNow); ProcessVoteResult();
+        var now = VoteNow;
+        _votes.Advance(now); ProcessVoteResult();
         if (expectedId != null && _votes.Active?.Id != expectedId) { Chat(sid, "确认页对应的投票已经结束或更换，没有取消其他投票。"); }
-        else if (!_votes.Cancel(VoteEndReason.AdministratorCancelled, VoteNow)) Chat(sid, "当前没有进行中的投票。");
+        else if (!_votes.Cancel(VoteEndReason.AdministratorCancelled, now)) Chat(sid, "当前没有进行中的投票。");
         else ProcessVoteResult();
         _cancelVoteIds.Remove(sid);
         SetAdminVoteView(player, AdminVoteView.Management);
@@ -288,12 +289,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void OnVoteCommand(CCSPlayerController? player, CommandInfo info)
     {
         if (player == null || !IsHuman(player)) return;
-        if (!_enabled) { Chat(player.SteamID.ToString(), "草人杯菜单当前禁用。"); return; }
+        if (!_enabled) { Chat(player.SteamID.ToString(), "草台杯菜单当前禁用。"); return; }
         _votes.Advance(VoteNow); ProcessVoteResult();
         var arg = info.ArgCount > 1 ? info.GetArg(1).Trim() : string.Empty;
         if (arg.Length == 0) { OpenVotePage(player, false); return; }
         if (arg.Equals("result", StringComparison.OrdinalIgnoreCase)) { OpenVotePage(player, true); return; }
-        if (_votes.Active is not { } active) { Chat(player.SteamID.ToString(), "当前没有进行中的投票；/crcvote result 可查看上一轮结果。"); return; }
+        if (_votes.Active is not { } active) { Chat(player.SteamID.ToString(), "当前没有进行中的投票；/ccvote result 可查看上一轮结果。"); return; }
         CastOwnVote(player, active.Id, arg);
     }
 
@@ -303,11 +304,12 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (FirstRoundGuideOwnsInput(player)) return;
         if (IsVoteDraftAwaitingInput(player.SteamID.ToString()))
         {
-            Chat(player.SteamID.ToString(), "正在填写草稿，请先完成，或输入 cancel／/crcmenu_back 取消创建。");
+            Chat(player.SteamID.ToString(), "正在填写草稿，请先完成，或输入 cancel／/ccmenu_back 取消创建。");
             return;
         }
         ForgetCombat(player);
         var sid = player.SteamID.ToString();
+        CloseHeldMatchMenu(sid, player);
         var origin = _personalViews.GetValueOrDefault(sid);
         ClosePersonalMenu(player, fromPersonal);
         ClosePlayerMenu(player);
@@ -315,7 +317,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (!_voteSurface.IsAlive)
         {
             if (fromPersonal) OpenPersonalMenu(player, origin, preservePage: true);
-            Chat(sid, "投票界面不可用，可用 /crcvote A（B/C/D）提交投票。");
+            Chat(sid, "投票界面不可用，可用 /ccvote A（B/C/D）提交投票。");
             return;
         }
         if (fromPersonal) _voteReturnViews[sid] = origin;
@@ -337,7 +339,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         if (!_votePages.TryGetValue(sid, out var session)) return;
         var active = !session.ResultOnly && session.VoteId == _votes.Active?.Id ? _votes.Active : null;
         var result = active == null ? _votes.LastResult : null;
-        _voteSurface.SetVariable(player, "vote_page_title", "CaorenCup · 玩家投票");
+        _voteSurface.SetVariable(player, "vote_page_title", "Caotai Cup · 玩家投票");
         _voteSurface.SetVariable(player, "vote_question", active?.Question ?? result?.Question ?? "当前没有投票");
         var choice = active != null ? _votes.GetChoice(sid) : _votes.GetLastChoice(sid);
         var canVote = active != null && _votes.IsEligible(sid) && !IsVoteAdministrator(player) && choice == null;
@@ -427,7 +429,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
             RenderVoteNotice(player, true);
 
         }
-        CaorenCup.Contracts.CaorenCupChat.PrintToChatAll(ResultHeadline(result) + "；/crcvote result 可查看完整结果。");
+        CaorenCup.Contracts.CaorenCupChat.PrintToChatAll(ResultHeadline(result) + "；/ccvote result 可查看完整结果。");
         RaiseVoteCompleted(result);
     }
 
@@ -465,7 +467,7 @@ public sealed partial class CaorenCupInGameMenuPlugin
         _voteSurface.SetVariable(player, "notice_options", active != null
             ? string.Join("\n", active.Options.Select(option => $"{option.Id} · {option.Text}"))
             : string.Join("\n", result!.Options.Select(option => $"{option.Id} · {option.Text}")));
-        _voteSurface.SetVariable(player, "notice_status", active != null ? own != null ? $"已投给 {own}" : eligible ? "/cv 打开投票，或 /cv A" : "本轮仅查看，不能投票" : ResultHeadline(result!));
+        _voteSurface.SetVariable(player, "notice_status", active != null ? own != null ? $"已投给 {own}" : eligible ? "/ccvote 打开投票，或 /ccvote A" : "本轮仅查看，不能投票" : ResultHeadline(result!));
         _voteSurface.SetVariable(player, "notice_counts", result == null ? "" : string.Join("　", result.Options.Select(option => $"{option.Id}: {option.Votes} 票")));
         _voteSurface.SetVariable(player, "notice_participation", result == null ? "" : $"参与人数：{result.ParticipatedPlayerCount}/{result.EligiblePlayerCount}");
         _voteSurface.SetClass(player, "vote_notice", "VoteWon", result?.Outcome == VoteOutcome.Winner);
@@ -557,7 +559,10 @@ public sealed partial class CaorenCupInGameMenuPlugin
     private void ExitOwnMenus(CCSPlayerController player)
     {
         CloseAtlas(player);
-        if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player); return; }
+        CloseHeldMatchMenu(player.SteamID.ToString(), player);
+        InspectResults(player, false);
+        ReleaseCombatInput(player);
+        if (FirstRoundGuideOwnsInput(player)) { DismissGuide(player, exitAll: true); return; }
         _voteDrafts.Remove(player.SteamID.ToString());
         _cancelVoteIds.Remove(player.SteamID.ToString());
         ClosePlayerMenu(player); CloseVotePage(player);
@@ -588,7 +593,8 @@ public sealed partial class CaorenCupInGameMenuPlugin
         _voteDrafts.Clear(); _adminVoteViews.Clear(); _cancelVoteIds.Clear(); _noticeSignatures.Clear();
         _adminToolSessions.Clear();
         _helpListPages.Clear(); _helpDetails.Clear();
-        _personalViews.Clear(); _personalPages.Clear(); _personalDetails.Clear(); _voteReturnViews.Clear(); _personalSurface?.RemoveEntity();
+        _personalViews.Clear(); _personalPages.Clear(); _personalDetails.Clear(); _voteReturnViews.Clear();
+        _playerAbilityMenus.Clear(); _personalSurface?.RemoveEntity();
         _randomMenus.Clear();
         _randomAdminMenus.Clear();
         _publishedVoteResult = null;

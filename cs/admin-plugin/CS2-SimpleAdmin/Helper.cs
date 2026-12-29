@@ -130,13 +130,57 @@ internal static class Helper
         }
     }
 
-    public static void KickPlayer(int userId, NetworkDisconnectionReason reason = NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKED, int delay = 0)
+    public static void KickPlayer(int userId, NetworkDisconnectionReason reason = NetworkDisconnectionReason.NETWORK_DISCONNECT_KICKED, int delay = 0, int? banId = null)
     {
         var player = Utilities.GetPlayerFromUserid(userId);
 
         if (player == null || !player.IsValid || player.IsHLTV)
             return;
         
+        var pending = CS2_SimpleAdmin.Instance.PendingBanKicks;
+        var session = (SteamId: player.SteamID, UserId: userId);
+        var reversible = delay > 0 && banId.HasValue;
+        var kick = new CS2_SimpleAdmin.PendingBanKick();
+        if (reversible)
+        {
+            var first = pending.TryAdd(session, kick);
+            if (!first) kick = pending[session];
+            kick.Remaining++;
+            if (!first)
+            {
+                CS2_SimpleAdmin.Instance.AddTimer(delay, FinishKick);
+                return;
+            }
+
+            var previousVoice = player.VoiceFlags;
+            var hadVoicePenalty = PlayerPenaltyManager.IsPenalized(player.Slot, PenaltyType.Mute, out _) ||
+                                  PlayerPenaltyManager.IsPenalized(player.Slot, PenaltyType.Silence, out _);
+            kick.Undo.Add(() =>
+            {
+                if (CS2_SimpleAdmin.PlayersInfo.TryGetValue(session.SteamId, out var info))
+                    info.WaitingForKick = false;
+                if (player.VoiceFlags != VoiceFlags.Muted) return;
+                CS2_SimpleAdmin.RefreshVoice(player);
+                if (player.VoiceFlags == VoiceFlags.Normal && !hadVoicePenalty)
+                    player.VoiceFlags = previousVoice;
+            });
+        }
+
+        void FinishKick()
+        {
+            if (reversible && --kick.Remaining == 0) pending.Remove(session);
+            if (!player.IsValid || player.IsHLTV || player.SteamID != session.SteamId || player.UserId != userId)
+                return;
+            if (banId is int id && CS2_SimpleAdmin.Instance.CacheManager?.IsInactive(id) == true)
+            {
+                if (kick.Remaining == 0)
+                    foreach (var restore in kick.Undo) restore();
+                return;
+            }
+            player.PlayerPawn.Value?.Colorize();
+            player.Disconnect(reason);
+        }
+
         if (player.UserId.HasValue && CS2_SimpleAdmin.PlayersInfo.TryGetValue(player.SteamID, out var value))
             value.WaitingForKick = true;
 
@@ -146,42 +190,63 @@ internal static class Helper
 
         if (playerPawn != null && playerPawn.LifeState == (int)LifeState_t.LIFE_ALIVE)
         {
-            AdminPlayerFreeze.Cancel(player.Slot);
-            MiniGameMovementAccess.CloseForMovementChange(player.Slot);
-            playerPawn.Freeze();
+            if (reversible)
+            {
+                var thaw = AdminPlayerFreeze.Acquire(player, keepExisting: true);
+                if (thaw != null) kick.Undo.Add(thaw);
+                var color = playerPawn.Render;
+                var pawnHandle = player.PlayerPawn.Raw;
+                kick.Undo.Add(() =>
+                {
+                    if (player.PlayerPawn.Raw == pawnHandle && playerPawn.IsValid &&
+                        playerPawn.Render.ToArgb() == System.Drawing.Color.Red.ToArgb())
+                        playerPawn.Colorize(color.R, color.G, color.B, color.A);
+                });
+            }
+            else
+            {
+                AdminPlayerFreeze.Cancel(player.Slot);
+                MiniGameMovementAccess.CloseForMovementChange(player.Slot);
+                playerPawn.Freeze();
+            }
             playerPawn.Colorize(255, 0, 0);
             
-            var weaponServices = playerPawn.WeaponServices;
-            if (weaponServices == null)
-                return;
-
-            foreach (var _weap in weaponServices.MyWeapons)
+            if (playerPawn.WeaponServices?.MyWeapons is { } weapons)
             {
-                var weapon = _weap.Value;;
-                if (weapon == null || !weapon.IsValid)
-                    continue;
-                if (weapon.DesignerName.Contains("c4") || weapon.DesignerName.Contains("healthshot"))
-                    continue;
+                foreach (var _weap in weapons)
+                {
+                    var weapon = _weap.Value;
+                    if (weapon == null || !weapon.IsValid)
+                        continue;
+                    if (weapon.DesignerName.Contains("c4") || weapon.DesignerName.Contains("healthshot"))
+                        continue;
 
-                weapon.NextPrimaryAttackTick = Server.TickCount + 999;
-                weapon.NextSecondaryAttackTick = Server.TickCount + 999;
-                Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
-                Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextSecondaryAttackTick");
+                    var blockedUntil = Server.TickCount + 999;
+                    if (reversible)
+                    {
+                        var weaponHandle = _weap.Raw;
+                        var primary = weapon.NextPrimaryAttackTick;
+                        var secondary = weapon.NextSecondaryAttackTick;
+                        kick.Undo.Add(() =>
+                        {
+                            if (_weap.Raw != weaponHandle || !weapon.IsValid) return;
+                            if (weapon.NextPrimaryAttackTick == blockedUntil) weapon.NextPrimaryAttackTick = primary;
+                            if (weapon.NextSecondaryAttackTick == blockedUntil) weapon.NextSecondaryAttackTick = secondary;
+                            Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
+                            Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextSecondaryAttackTick");
+                        });
+                    }
+                    weapon.NextPrimaryAttackTick = blockedUntil;
+                    weapon.NextSecondaryAttackTick = blockedUntil;
+                    Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick");
+                    Utilities.SetStateChanged(weapon, "CBasePlayerWeapon", "m_nNextSecondaryAttackTick");
+                }
             }
         }
         
         if (delay > 0)
         {
-            CS2_SimpleAdmin.Instance.AddTimer(delay, () =>
-            {
-                if (!player.IsValid || player.IsHLTV)
-                    return;
-                
-                // Server.ExecuteCommand($"kickid {player.UserId}");
-
-                playerPawn?.Colorize();
-                player.Disconnect(reason);
-            });
+            CS2_SimpleAdmin.Instance.AddTimer(delay, FinishKick);
         }
         else
         {
@@ -251,9 +316,12 @@ internal static class Helper
 
         if (delay > 0)
         {
+            var expectedSteamId = player.SteamID;
+            var expectedUserId = player.UserId;
             CS2_SimpleAdmin.Instance.AddTimer(delay, () =>
             {
-                if (!player.IsValid || player.IsHLTV)
+                if (!player.IsValid || player.IsHLTV ||
+                    player.SteamID != expectedSteamId || player.UserId != expectedUserId)
                     return;
                 
                 // if (!string.IsNullOrEmpty(reason))
@@ -305,16 +373,6 @@ internal static class Helper
         if (time.Equals($"0"))
             return 0;
 
-        var timeUnits = new Dictionary<string, int>
-        {
-            { "m", 1 },            // Minute
-            { "h", 60 },           // Hour
-            { "d", 1440 },         // Day (24 * 60)
-            { "w", 10080 },        // Week (7 * 24 * 60)
-            { "mo", 43200 },        // Month (30 * 24 * 60)
-            { "y", 525600 }         // Year (365 * 24 * 60)
-        };
-
         // Check if the input is purely numeric (e.g., "10" for 10 minutes)
         if (int.TryParse(time, out var numericMinutes))
         {
@@ -331,7 +389,7 @@ internal static class Helper
             var value = int.Parse(match.Groups[1].Value); // Numeric part
             var unit = match.Groups[2].Value;            // Unit part
 
-            if (timeUnits.TryGetValue(unit, out var minutesPerUnit))
+            if (PenaltyDuration.TryGetUnit(unit, out var minutesPerUnit))
             {
                 totalMinutes += value * minutesPerUnit;
             }
@@ -350,15 +408,6 @@ internal static class Helper
         {
             controller.PrintToCenter(message);
         });
-    }
-
-    internal static void HandleVotes(CCSPlayerController player, ChatMenuOption option)
-    {
-        if (!CS2_SimpleAdmin.VoteInProgress)
-            return;
-
-        option.Disabled = true;
-        CS2_SimpleAdmin.VoteAnswers[option.Text]++;
     }
 
     internal static void LogCommand(CCSPlayerController? caller, CommandInfo command)
@@ -526,7 +575,7 @@ internal static class Helper
         return time.Days > 0 ? $"{time.Days}d {time.Hours}h {time.Minutes}m" : time.Hours > 0 ? $"{time.Hours}h {time.Minutes}m" : $"{time.Minutes}m";
     }
 
-    public static void SendDiscordPenaltyMessage(CCSPlayerController? caller, CCSPlayerController? target, string reason, int duration, PenaltyType penalty, IStringLocalizer? localizer)
+    public static void SendDiscordPenaltyMessage(ulong? issuer, string? issuerName, CCSPlayerController? target, string reason, int duration, PenaltyType penalty, IStringLocalizer? localizer)
     {
         if (localizer == null) return;
 
@@ -545,10 +594,10 @@ internal static class Helper
         if (string.IsNullOrEmpty(webhookUrl)) return;
 
         const string defaultCommunityUrl = "<https://steamcommunity.com/profiles/0>";
-        var callerCommunityUrl = caller != null ? $"<{new SteamID(caller.SteamID).ToCommunityUrl()}>" : defaultCommunityUrl;
+        var callerCommunityUrl = issuer.HasValue ? $"<{new SteamID(issuer.Value).ToCommunityUrl()}>" : defaultCommunityUrl;
         var targetCommunityUrl = target != null ? $"<{new SteamID(target.SteamID).ToCommunityUrl()}>" : defaultCommunityUrl;
 
-        var callerName = caller?.PlayerName ?? CS2_SimpleAdmin._localizer?["sa_console"] ?? "Console";
+        var callerName = issuerName ?? CS2_SimpleAdmin._localizer?["sa_console"] ?? "Console";
         var targetName = target?.PlayerName ?? localizer["sa_unknown"];
         var targetSteamId = target != null ? new SteamID(target.SteamID).SteamId64.ToString() : localizer["sa_unknown"];
 
@@ -621,7 +670,7 @@ internal static class Helper
         });
     }
     
-    public static void SendDiscordPenaltyMessage(CCSPlayerController? caller, string steamId, string reason, int duration, PenaltyType penalty, IStringLocalizer? localizer)
+    public static void SendDiscordPenaltyMessage(ulong? issuer, string? issuerName, string steamId, string reason, int duration, PenaltyType penalty, IStringLocalizer? localizer)
     {
         if (localizer == null) return;
 
@@ -639,10 +688,10 @@ internal static class Helper
 
         if (string.IsNullOrEmpty(webhookUrl)) return;
         const string defaultCommunityUrl = "<https://steamcommunity.com/profiles/0>";
-        var callerCommunityUrl = caller != null ? $"<{new SteamID(caller.SteamID).ToCommunityUrl()}>" : defaultCommunityUrl;
+        var callerCommunityUrl = issuer.HasValue ? $"<{new SteamID(issuer.Value).ToCommunityUrl()}>" : defaultCommunityUrl;
         var targetCommunityUrl = $"<{new SteamID(ulong.Parse(steamId)).ToCommunityUrl()}>";
 
-        var callerName = caller?.PlayerName ?? CS2_SimpleAdmin._localizer?["sa_console"] ?? "Console";
+        var callerName = issuerName ?? CS2_SimpleAdmin._localizer?["sa_console"] ?? "Console";
         var targetName = steamId;
         var targetSteamId = steamId;
 

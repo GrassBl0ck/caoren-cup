@@ -1,5 +1,4 @@
 using CounterStrikeSharp.API.Core;
-using CounterStrikeSharp.API.Core.Commands;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Commands.Targeting;
@@ -153,26 +152,12 @@ public class CS2_SimpleAdminApi : ICS2_SimpleAdminApi
 
         ArgumentNullException.ThrowIfNull(callback);
 
-        var definition = new CommandDefinition(name, description ?? "No description", callback);
-        if (!RegisterCommands._commandDefinitions.TryGetValue(name, out var list))
-        {
-            list = new List<CommandDefinition>();
-            RegisterCommands._commandDefinitions[name] = list;
-        }
-        
-        list.Add(definition);
+        RegisterCommands.Modules.Add(name, description ?? "No description", callback);
     }
 
     public void UnRegisterCommand(string commandName)
     {
-        var definitions = RegisterCommands._commandDefinitions[commandName];
-        if (definitions.Count == 0)
-            return;
-
-        foreach (var definition in definitions)
-        {
-            CS2_SimpleAdmin.Instance.RemoveCommand(commandName, definition.Callback);
-        }
+        RegisterCommands.Modules.Remove(commandName);
     }
 
     public TargetResult? GetTarget(CommandInfo command)
@@ -371,12 +356,12 @@ public class CS2_SimpleAdminApi : ICS2_SimpleAdminApi
         foreach (var player in players)
         {
             var playerName = player.PlayerName.Length > 26 ? player.PlayerName[..26] : player.PlayerName;
-            menu.AddOption(playerName, _ =>
+            var userId = player.UserId;
+            var account = player.SteamID;
+            menu.AddOption(playerName, caller =>
             {
-                if (player.IsValid)
-                {
-                    onSelect(admin, player);
-                }
+                if (PlayersMenu.CheckSelection(caller, player, userId, account, filter))
+                    onSelect(caller, player);
             });
         }
 

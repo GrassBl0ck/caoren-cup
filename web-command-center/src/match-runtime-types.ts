@@ -46,6 +46,7 @@ export interface MatchRuntimeSnapshot {
     currentRoundKey: string | null;
     lastEventSequence: number;
     readySeats?: MatchReadySeat[];
+    tacticalPauses?: { overtimeIndex: number; roster: 'a' | 'b'; used: number }[] | null;
     warmupEndsAtUnixMs?: number | null;
 }
 

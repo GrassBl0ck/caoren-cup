@@ -84,7 +84,8 @@ export const prunePluginCommandQueue = () => {
 
 export const enqueuePluginCommand = (
   type: string,
-  payload: Record<string, any>
+  payload: Record<string, any>,
+  coalesceWithPrevious?: (previous: Readonly<BridgeCommand>) => boolean
 ): BridgeCommand => {
   prunePluginCommandQueue();
 
@@ -95,6 +96,10 @@ export const enqueuePluginCommand = (
       throw new Error(policy.reason || '当前比赛模式不允许下发该服务器命令。');
     }
   }
+
+  const previous = pluginCommandQueue[pluginCommandQueue.length - 1];
+  if (previous?.type === type && previous.status === 'queued' && previous.sendAttempts === 0
+    && coalesceWithPrevious?.(previous)) return previous;
 
   const cmd: BridgeCommand = {
     id: uuidv4(),
