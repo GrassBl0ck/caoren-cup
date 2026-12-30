@@ -1504,7 +1504,7 @@
   "mc": {
     "title": "MC 目录",
     "scenario": "对照历史证据；候场、选图、实战、回厅、再开",
-    "fingerprint": "b8454d836a62154de1ec3e72cd44ae61d51c1b0126b774b7743bf0845122bf33",
+    "fingerprint": "e9816271de0d81a7169a94e572504d09862d8890a215853e074795760eff61fe",
     "entries": [
       "case:audit.outputs",
       "case:mc.history",

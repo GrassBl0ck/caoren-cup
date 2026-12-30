@@ -19,8 +19,9 @@ PRELUDE = '''    # [草台杯] Only load the selected map's additional plugin di
 PATCHED_WORLD = '        --world "$WORLD_DIR_NAME" "${plugin_args[@]}"\n'
 
 def render(original: str) -> str:
-    if PRELUDE in original:
-        restored = original.replace(PRELUDE, '', 1).replace(PATCHED_WORLD, WORLD, 1)
+    marker = PRELUDE if PRELUDE in original else PRELUDE.replace('草台杯', '草人杯')
+    if marker in original:
+        restored = original.replace(marker, '', 1).replace(PATCHED_WORLD, WORLD, 1)
         if hashlib.sha256(restored.encode('utf-8')).hexdigest() in LAUNCHER_SHA256:
             return original
         raise ValueError('Existing launcher delta differs from the recorded version')

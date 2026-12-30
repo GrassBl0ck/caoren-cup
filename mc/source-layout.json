@@ -14,6 +14,10 @@
     "cushion-wars-a/references/坐垫战争-设计确认汇总-V1.0.md": "cushion-wars/shared/references/imported-a-copy/坐垫战争-设计确认汇总-V1.0.md"
   },
   "integrationChanges": {
+    "third-party/old-combat-mechanics/.gitignore": {
+      "sha256": "960961935a114de9a01783d48becc97520b63736b3f185e16d633caafbcf1696",
+      "reason": "2.10.1: update only the project name in the Gradle wrapper integration comment."
+    },
     "cushion-wars-a/deploy/server/README.md": {
       "sha256": "6998ec50aa4b4d61a899d6f57bea695dbafce7056f6146f31ee6d58ded92cdab",
       "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents."

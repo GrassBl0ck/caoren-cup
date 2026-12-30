@@ -21,6 +21,8 @@ class DeploymentTest(unittest.TestCase):
     def test_previous_launcher_and_previously_patched_copy_still_work(self):
         original = SOURCE.read_text(encoding='utf-8').replace('草台杯', '草人杯')
         patched = render(original)
+        previous = patched.replace(PRELUDE, PRELUDE.replace('草台杯', '草人杯'))
+        self.assertEqual(render(previous), previous)
         self.assertEqual(render(patched), patched)
         self.assertEqual(patched.count(PRELUDE), 1)
 
