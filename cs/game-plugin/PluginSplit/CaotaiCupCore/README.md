@@ -1,6 +1,6 @@
 # CaotaiCupCore 许可说明
 
-Copyright (c) 2026 Caoren Cup Contributors
+Copyright (c) 2026 CaotaiCup Contributors
 
 SPDX-License-Identifier: AGPL-3.0-only
 

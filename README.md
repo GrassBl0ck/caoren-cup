@@ -142,7 +142,7 @@ CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端
 
 游戏内输入 `/ccsource`，或访问[源码与许可](https://caorencup.icu/source)查看各服务的版本与下载入口。服主请参阅[运行版本源码配置](docs/source-access.md)。
 
-Copyright (c) 2026 Caoren Cup Contributors
+Copyright (c) 2026 CaotaiCup Contributors
 
 自 2.10 起，公开自研代码默认采用 [GPL-3.0-only](LICENSE)。各模块的具体许可如下。
 

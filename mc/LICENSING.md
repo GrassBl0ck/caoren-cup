@@ -1,6 +1,6 @@
 # 草台杯 MC 分模块许可（自 2.10 起）
 
-Copyright (c) 2026 Caoren Cup Contributors
+Copyright (c) 2026 CaotaiCup Contributors
 
 [逐玩法清单](publication.json)记录目录、别名、公开决定及许可。下列约定适用于项目有权授权的自研代码，包括各玩法专用的构建脚本与测试。
 

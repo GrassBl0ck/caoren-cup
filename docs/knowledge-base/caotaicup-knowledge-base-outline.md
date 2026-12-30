@@ -53,7 +53,7 @@
 
 - `game-plugin/`：CS2 娱乐玩法插件本体。
 - `web-command-center/`：网页端对局指挥台。
-- `web-command-center/CaorenCupPlugin/`：网页端服务器桥接插件。
+- `cs/web-bridge/CaotaiCupPlugin/`：网页端服务器桥接插件。
 - `desktop-client/`：桌面客户端。
 - `mini-games-plugin/`：独立小游戏插件。
 
@@ -151,7 +151,7 @@
 
 ### 5.1 主配置
 
-- `CaorenCupConfig` 的顶层结构。
+- `CaotaiCupConfig` 的顶层结构。
 - 各模块配置类及字段。
 - 布尔开关、阵营目标、倍率、范围、概率、时间和阈值的含义。
 
