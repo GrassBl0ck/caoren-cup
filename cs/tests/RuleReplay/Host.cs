@@ -1,5 +1,5 @@
-global using CaorenCup;
-global using CaorenCup.Features;
+global using CaotaiCup;
+global using CaotaiCup.Features;
 global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Commands;
@@ -69,30 +69,30 @@ namespace CounterStrikeSharp.API.Modules.Utils
     }
 }
 
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
-    public static class CaorenCupChat
+    public static class CaotaiCupChat
     {
         public static void Reply(CCSPlayerController? player, string text) => PrintToConsole(text);
-        public static void PrintToConsole(string message) => CaorenCupUtils.Messages.Add(message);
+        public static void PrintToConsole(string message) => CaotaiCupUtils.Messages.Add(message);
     }
 
-    public static class CaorenCupCommandHelp
+    public static class CaotaiCupCommandHelp
     {
-        public static void Reply(CCSPlayerController? player, string name) => CaorenCupUtils.Messages.Add(name);
+        public static void Reply(CCSPlayerController? player, string name) => CaotaiCupUtils.Messages.Add(name);
     }
 }
 
-namespace CaorenCup
+namespace CaotaiCup
 {
-    public static class CaorenCupUtils
+    public static class CaotaiCupUtils
     {
         public static readonly List<string> Messages = [];
         public static void PrintToChat(CCSPlayerController player, string text) => Messages.Add(text);
         public static void PrintToChatAll(string text) => Messages.Add(text);
     }
 
-    public sealed class CaorenCupConfig
+    public sealed class CaotaiCupConfig
     {
         public PresetSettings Preset { get; set; } = new();
     }
@@ -125,7 +125,7 @@ namespace CaorenCup
         public void ResetRules() => Active.Clear();
     }
 
-    public sealed class CaorenCupPlugin(string folder)
+    public sealed class CaotaiCupPlugin(string folder)
     {
         private readonly Dictionary<string, Action<CCSPlayerController?, CommandInfo>> _commands = [];
         public string ConfigModulesDirectory => folder;
@@ -138,7 +138,7 @@ namespace CaorenCup
         public void Run(string command, CCSPlayerController? player = null)
         {
             Server.Commands.Clear();
-            CaorenCupUtils.Messages.Clear();
+            CaotaiCupUtils.Messages.Clear();
             var args = command.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             _commands[args[0]](player, new CommandInfo(args));
         }

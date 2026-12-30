@@ -190,7 +190,7 @@ class SourceDeployment(unittest.TestCase):
             deploy.prepare(["cs"], self.output / "wrong", expected_commit="0" * 40)
 
     def test_cs_archive_includes_ability_resources_without_exporting_the_website(self):
-        project = Path("cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/CaorenCupGamemode_Ability.csproj")
+        project = Path("cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/CaotaiCupGamemode_Ability.csproj")
         root = HERE.parent
         inputs = {
             (root / project.parent / item.attrib["Include"]).resolve().relative_to(root).as_posix()
@@ -218,7 +218,7 @@ class SourceDeployment(unittest.TestCase):
             names = bundle.namelist()
             self.assertIn("desktop-client/package.json", names)
             self.assertIn("web-command-center/scripts/check-postmatch-fun-stats.cjs", names)
-            bridge = "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs"
+            bridge = "cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.cs"
             self.assertTrue(bridge in names, f"Missing web check input: {bridge}")
             self.assertIn(bridge, bundle.read("web-command-center/scripts/check-postmatch-fun-stats.cjs").decode())
             self.assertEqual([p for p in names if p.startswith("cs/web-bridge/") and not p.endswith("/")],

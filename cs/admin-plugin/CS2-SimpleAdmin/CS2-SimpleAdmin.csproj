@@ -32,9 +32,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="CaorenCup.Admin.Tests" />
+    <InternalsVisibleTo Include="CaotaiCup.Admin.Tests" />
     <ProjectReference Include="..\CS2-SimpleAdminApi\CS2-SimpleAdminApi.csproj" Private="false" />
-    <ProjectReference Include="..\..\game-plugin\PluginSplit\CaorenCupContracts\CaorenCupContracts.csproj" Private="false" />
+    <ProjectReference Include="..\..\game-plugin\PluginSplit\CaotaiCupContracts\CaotaiCupContracts.csproj" Private="false" />
   </ItemGroup>
 <ItemGroup>
 	<None Update="lang\**\*.*" CopyToOutputDirectory="PreserveNewest" />

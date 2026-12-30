@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class FirstRoundGuideClockTests
 {
@@ -10,9 +10,9 @@ public sealed class FirstRoundGuideClockTests
     public void Only_the_six_special_modes_offer_a_guide()
     {
         foreach (var id in new[] { "unbalanced", "chaos", "undercover", "random", "ability", "infection" })
-            Assert.True(CaorenCupFirstRoundGuideAccess.SupportsMode(id), id);
+            Assert.True(CaotaiCupFirstRoundGuideAccess.SupportsMode(id), id);
         foreach (var id in new[] { "competitive", "duel", "rush", "warmup", "deathmatch", "unknown" })
-            Assert.False(CaorenCupFirstRoundGuideAccess.SupportsMode(id), id);
+            Assert.False(CaotaiCupFirstRoundGuideAccess.SupportsMode(id), id);
     }
 
     [Fact]

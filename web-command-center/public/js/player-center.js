@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   function byId(id) { return document.getElementById(id); }
-  function socket() { return window.__caorenCupLobbySocket || window.__caorenCupSocket || window.socket; }
+  function socket() { return window.__caotaiCupLobbySocket || window.__caotaiCupSocket || window.socket; }
   var current = {}, profile = {}, refreshing = false, ticketInFlight = false, operationInFlight = false;
   var hostView = !!window.caorenDesktop?.inspectSteam && /(?:^\?|&)desktopHost=1(?:&|$)/.test(window.location.search);
   var browserPage = (window.location.pathname || '').toLowerCase().replace(/(?:\.html)?\/?$/, '');

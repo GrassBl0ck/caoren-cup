@@ -1,11 +1,11 @@
-using CaorenCup.FunCommands;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.FunCommands;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Chaos;
 using System.Runtime.CompilerServices;
 using System.Text;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class HeadSizeTests
 {
@@ -315,7 +315,7 @@ public sealed class HeadSizeTests
         Assert.Contains("互斥", help);
         Assert.Contains("个人优先", help);
         // Core 将整个 GetHelpEntry 当作单条聊天消息，说明详情另走 /info 的分行输出。
-        Assert.InRange(Encoding.UTF8.GetByteCount(CaorenCupUtils.FormatHelpMenuLine(help)), 1, 240);
+        Assert.InRange(Encoding.UTF8.GetByteCount(CaotaiCupUtils.FormatHelpMenuLine(help)), 1, 240);
         Assert.Contains("/reset_plu", feature.GetFeatureDescription());
         var root = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(SourcePath())!, "../game-plugin"));
         var source = File.ReadAllText(Path.Combine(root, "Features/HeadSizeFeature.cs"));
@@ -323,10 +323,10 @@ public sealed class HeadSizeTests
         Assert.Contains("AdminManager.PlayerHasPermissions(player, \"@css/root\")", handler);
         Assert.True(handler.IndexOf("PlayerHasPermissions", StringComparison.Ordinal) < handler.IndexOf("_runtime.Execute", StringComparison.Ordinal));
         Assert.DoesNotContain("ReplyToCommand(", handler);
-        Assert.Contains("CaorenCup.Contracts.CaorenCupChat.Reply(player, message)", source);
-        Assert.Contains("CaorenCupUtils.PrintToChatAll", source);
+        Assert.Contains("CaotaiCup.Contracts.CaotaiCupChat.Reply(player, message)", source);
+        Assert.Contains("CaotaiCupUtils.PrintToChatAll", source);
         Assert.Contains("RegisterListener<Listeners.OnServerPostEntityThink>(OnTick)", source);
-        Assert.Contains("new HeadSizeFeature()", File.ReadAllText(Path.Combine(root, "CaorenCupPlugin.cs")));
+        Assert.Contains("new HeadSizeFeature()", File.ReadAllText(Path.Combine(root, "CaotaiCupPlugin.cs")));
     }
 
     private static string SourcePath([CallerFilePath] string path = "") => path;

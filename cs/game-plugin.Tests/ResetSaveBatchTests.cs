@@ -1,12 +1,12 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class ResetSaveBatchTests
@@ -14,22 +14,22 @@ public sealed class ResetSaveBatchTests
     private sealed class Fixture : IDisposable
     {
         private readonly DirectoryInfo _directory = Directory.CreateTempSubdirectory("cup-reset-tests-");
-        public CaorenCupCorePlugin Core { get; }
+        public CaotaiCupCorePlugin Core { get; }
         public bool Written => Directory.Exists(Core.ModulesDirectory);
 
         public Fixture()
         {
             // No server or native API is needed: use the production configuration store.
-            var store = new CaorenCupConfigStore(_directory.FullName);
-            Core = (CaorenCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaorenCupCorePlugin));
-            typeof(CaorenCupCorePlugin).GetField("_configStore", BindingFlags.Instance | BindingFlags.NonPublic)!
+            var store = new CaotaiCupConfigStore(_directory.FullName);
+            Core = (CaotaiCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaotaiCupCorePlugin));
+            typeof(CaotaiCupCorePlugin).GetField("_configStore", BindingFlags.Instance | BindingFlags.NonPublic)!
                 .SetValue(Core, store);
         }
 
-        public CaorenCupConfig Read()
+        public CaotaiCupConfig Read()
         {
             Assert.True(Written);
-            var store = new CaorenCupConfigStore(_directory.FullName);
+            var store = new CaotaiCupConfigStore(_directory.FullName);
             store.Load();
             return store.Config;
         }
@@ -169,7 +169,7 @@ public sealed class ResetSaveBatchTests
         using var f = new Fixture();
         var managed = new ManagedCvarScope();
         using var modes = new GameModeRuntime(managed, (_, _) => { }, _ => { }, () => "de_dust2", _ => { });
-        var type = typeof(CaorenCupCorePlugin);
+        var type = typeof(CaotaiCupCorePlugin);
         type.GetProperty(nameof(f.Core.ManagedCvars))!.SetValue(f.Core, managed);
         type.GetProperty(nameof(f.Core.GameModes))!.SetValue(f.Core, modes);
         var reset = type.GetMethod("ResetFeaturesForWarmup", BindingFlags.Instance | BindingFlags.NonPublic)!
@@ -177,19 +177,19 @@ public sealed class ResetSaveBatchTests
 
         bool wroteEarly = false;
         f.Core.Config.HpCap.Enabled = true;
-        CaorenCupModuleDescriptor Module(string name, Action action) =>
+        CaotaiCupModuleDescriptor Module(string name, Action action) =>
             new(f, name, name, name, () => "", () => "", () => "", () => null, action);
-        Assert.Empty(CaorenCupModuleRegistry.Snapshot());
+        Assert.Empty(CaotaiCupModuleRegistry.Snapshot());
         try
         {
-            CaorenCupModuleRegistry.Register(Module("first", () =>
+            CaotaiCupModuleRegistry.Register(Module("first", () =>
             {
                 f.Core.Config.HpCap.Min = 15;
                 f.Core.SaveConfig();
                 wroteEarly |= f.Written;
                 throw new InvalidOperationException("controlled failure");
             }));
-            CaorenCupModuleRegistry.Register(Module("second", () =>
+            CaotaiCupModuleRegistry.Register(Module("second", () =>
             {
                 f.Core.Config.PlaySound.Enabled = false;
                 f.Core.SaveConfig();
@@ -203,6 +203,6 @@ public sealed class ResetSaveBatchTests
             Assert.False(persisted.PlaySound.Enabled);
             Assert.Equal(15, persisted.HpCap.Min);
         }
-        finally { CaorenCupModuleRegistry.Unregister(f); }
+        finally { CaotaiCupModuleRegistry.Unregister(f); }
     }
 }

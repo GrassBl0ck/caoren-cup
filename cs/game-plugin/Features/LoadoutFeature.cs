@@ -4,18 +4,18 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class LoadoutFeature : ICaorenFeature
 {
     public string FeatureName => "Loadout (默认装备)";
 
     private const string Owner = "Loadout";
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private bool _enabled;
     private bool Active => _enabled && _plugin.ManagedCvars.HasOwner(Owner);
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.AddCommand("css_health_shot", "发放医疗针：/health_shot（/hs） 对象 针型", OnHealthShot);
@@ -24,7 +24,7 @@ public class LoadoutFeature : ICaorenFeature
         plugin.AddCommand("loadout", "默认装备控制: /loadout weapon|grenade|armor|buy|allow|healthshot|reset", OnCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config) { }
+    public void OnConfigParsed(CaotaiCupConfig config) { }
 
     public void OnUnload() => SetEnabled(false);
 
@@ -209,7 +209,7 @@ public class LoadoutFeature : ICaorenFeature
 
     private void HandleBuy(CCSPlayerController? player, CommandInfo info)
     {
-        if (info.ArgCount != 4 || !CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float buyTime))
+        if (info.ArgCount != 4 || !CaotaiCupUtils.TryParseFiniteFloat(info.GetArg(2), out float buyTime))
         {
             PrintUsage(player);
             return;
@@ -320,12 +320,12 @@ public class LoadoutFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/loadout");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/loadout");
 
     private bool HasRoot(CCSPlayerController? player)
     {
         if (player == null || AdminManager.PlayerHasPermissions(player, "@css/root")) return true;
-        CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+        CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
         return false;
     }
 
@@ -333,5 +333,5 @@ public class LoadoutFeature : ICaorenFeature
 
 
     private static void Announce(string message) =>
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[Loadout]{ChatColors.Default} {message}");
+        CaotaiCupUtils.PrintToChatAll($"{ChatColors.Green}[Loadout]{ChatColors.Default} {message}");
 }

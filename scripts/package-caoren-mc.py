@@ -2,7 +2,7 @@
 """Build one MC release bundle with separate game and experimental directories."""
 from pathlib import Path, PurePosixPath
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
-from mc_public import Policy, check_index
+from mc_public import Policy, check_index, check_archive
 from package_mc_network import (LEGACY_HASH, check_ocm_api, file_hash, legacy_plugins,
                                 rebuild_combat, rebuild_standalone, stage_network)
 from deployment_guide import copy_deployment_guide, documentation_outputs
@@ -100,6 +100,7 @@ def write_bundle(stage,output,version,provenance):
         if path.is_symlink() or not path.resolve().is_relative_to(stage.resolve()): raise ValueError('Bundle file escapes staging root')
         name=safe_relative(path.relative_to(stage).as_posix());raw=path.read_bytes()
         POLICY.check_bundle(name)
+        check_archive(name, raw)
         rows.append({'path':name,'size':len(raw),'sha256':digest(raw)})
         executable=name.endswith('.sh') or path.name in {'mapctl','mcctl','gradlew'}
         files.append((name,raw,executable))
@@ -194,7 +195,7 @@ def main():
     documentation_outputs(ROOT, args.version, 'mc/INSTALL.md')
     if network:
         initial_commit = checked_source_commit(ROOT)
-    output=args.output_root/'release-output'/('CaorenCupMC-服务器内容-'+args.version+'.zip')
+    output=args.output_root/'release-output'/('CaotaiCupMC-服务器内容-'+args.version+'.zip')
     if output.exists(): raise FileExistsError(output.name)
     if current:
         check_ocm_api(args.ocm_jar)
@@ -246,7 +247,7 @@ def main():
     stage_cushion_datapacks(MC,stage)
     copy(spirit,stage/'spirit-sky/plugins/CaorenSpiritSky.jar')
     copy(MC/'spirit-sky/map-template.json',stage/'spirit-sky/map-template.json')
-    (stage/'spirit-sky/README.md').write_text('灵空战锋 v0.1：Paper 26.3 / Java 25，正式4v4，支持管理员少人数测试。默认世界未配置，不自动开局。原创地图模板按 map-template.json 的固定版本另行下载，并按 map-template.json 核对 SHA-256；不覆盖已有玩家世界。完整安装、规则和验证边界见 ../source/spirit-sky/README.md。八人真实客户端、长期性能和平衡仍待验收。\n',encoding='utf-8')
+    (stage/'spirit-sky/README.md').write_text('灵空战锋 v0.1：Paper 26.3 / Java 25，正式4v4，支持管理员少人数测试。默认世界未配置，不自动开局。原创地图模板由管理员自行准备，并按 map-template.json 核对 SHA-256；不覆盖已有玩家世界。完整安装、规则和验证边界见 ../source/spirit-sky/README.md。八人真实客户端、长期性能和平衡仍待验收。\n',encoding='utf-8')
     for name in ['mapctl','mcctl']: copy(MC/'cushion-wars/cushion-wars-a/deploy/server'/name,stage/'shared/tools'/name,lf=True)
     copy(probe,stage/'experiments/cross-era/plugins'/probe.name)
     copy(combat,stage/'experiments/cross-era/plugins'/combat.name)
@@ -259,7 +260,7 @@ def main():
     copy(ROOT/'LICENSE', stage/'LICENSE')
     copy(ROOT/'LICENSES/Legacy-MIT.txt', stage/'LICENSES/Legacy-MIT.txt')
     for source,name in [(MC/'bedwars/LICENSE','AGPL-3.0-only.txt'),(MC/'platform/LICENSE','MPL-2.0.txt'),(MC/'third-party/old-combat-mechanics/LICENCE','OldCombatMechanics-MPL-2.0.txt'),(MC/'third-party/gradle-wrapper-LICENSE.txt','Gradle-Wrapper-LICENSE.txt')]: copy(source,stage/'LICENSES'/name)
-    (stage/'SOURCE.md').write_text('对应源码：https://github.com/GrassBl0ck/caoren-cup/tree/'+args.version+'/mc\n本包 source/ 同时保留全部收录源码及第三方原许可。授权范围见 source/LICENSING.md。公开玩法 AGPL-3.0-only，平台框架和接口 MPL-2.0，通用工具 GPL-3.0-only。历史二进制与第三方组件保留原许可。\n',encoding='utf-8')
+    (stage/'SOURCE.md').write_text('对应源码：https://github.com/GrassBl0ck/CaotaiCup/tree/'+args.version+'/mc\n本包 source/ 同时保留全部收录源码及第三方原许可。授权范围见 source/LICENSING.md。公开玩法 AGPL-3.0-only，平台框架和接口 MPL-2.0，通用工具 GPL-3.0-only。历史二进制与第三方组件保留原许可。\n',encoding='utf-8')
     provenance={'java':25,'paperApi':'26.3','experimentalDefaultEnabled':False,'sourceFiles':len(selected),'cushionJarSha256':digest(cushion.read_bytes()),'realtimeJarSha256':digest(realtime.read_bytes()),'combatJarSha256':digest(combat.read_bytes()),'probeJarSha256':digest(probe.read_bytes()),'spiritSkyJarSha256':digest(spirit.read_bytes()),'spiritSkyMapTemplate':json.loads((MC/'spirit-sky/map-template.json').read_text(encoding='utf-8')),'ocmBuild':'Complete reference source and Gradle build entry; no bundled shaded OCM binary'}
     provenance['sourceCommit'] = subprocess.check_output(
         ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()

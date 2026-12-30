@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class MoneyFeature
 {
@@ -55,8 +55,8 @@ public partial class OneHpFeature
         var nade=Random.Shared.GetItems(new[]{"weapon_smokegrenade","weapon_flashbang","weapon_hegrenade",t?"weapon_molotov":"weapon_incgrenade"},1)[0];
         foreach(var item in new[]{t?"weapon_ak47":"weapon_m4a1_silencer",t?"weapon_glock":"weapon_usp_silencer",nade}){
             if(items.Contains(item))continue;
-            if(CaorenCupGrenadeSupply.Types.Contains(item)){
-                if(!CaorenCupGrenadeSupply.TryGive(p,item))continue;
+            if(CaotaiCupGrenadeSupply.Types.Contains(item)){
+                if(!CaotaiCupGrenadeSupply.TryGive(p,item))continue;
                 var newItem=pawn.WeaponServices?.MyWeapons.Select(h=>h.Value).FirstOrDefault(w=>w?.DesignerName==item);
                 if(newItem!=null)_temporaryKit!.Add(newItem.EntityHandle.Raw);
             }else{

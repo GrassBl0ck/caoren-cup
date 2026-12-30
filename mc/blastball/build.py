@@ -1,4 +1,4 @@
-"""Build and check Blast Ball with the existing Caotai Cup toolchain."""
+"""Build and check Blast Ball with the existing CaotaiCup toolchain."""
 from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path

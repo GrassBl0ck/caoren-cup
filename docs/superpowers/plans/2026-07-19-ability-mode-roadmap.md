@@ -1,8 +1,8 @@
-# 草人杯异能模式实施路线图
+# 草台杯异能模式实施路线图
 
 > **执行要求：** 每个阶段必须使用 `subagent-driven-development`（推荐）或 `executing-plans` 技能执行；开始下一阶段前，先完成当前阶段的测试和人工验收。
 
-**目标：** 在不推翻现有草人杯大厅、旧版比赛插件比赛流程和卧底模式的前提下，分阶段交付网页 BP、可靠同步、插件运行时、13 个职业与伊斯塔露回溯。
+**目标：** 在不推翻现有草台杯大厅、旧版比赛插件比赛流程和卧底模式的前提下，分阶段交付网页 BP、可靠同步、插件运行时、13 个职业与伊斯塔露回溯。
 
 **依据规格：** `docs/superpowers/specs/2026-07-17-ability-mode-design.md`
 
@@ -44,8 +44,8 @@
 
 - `web-command-center/src/plugin-command-queue.ts`
 - `web-command-center/src/plugin-api.ts`
-- `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
-- `game-plugin/CaorenCupPlugin.cs`
+- `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
+- `game-plugin/CaotaiCupPlugin.cs`
 - 新增结构化同步协议、摘要算法、事务暂存和最终 ACK 测试
 
 **独立输出：** 网页能以同步 ID、比赛 ID、修订号和目录版本发送完整配置；娱乐插件原子校验并回报最终结果；赛前页显示同步状态；失败时只能重试或明确关闭本局异能模式。
@@ -93,14 +93,14 @@
 **最终验证：**
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run typecheck
 npm run test:ability-mode
 
-cd D:\OpenSourcework\caoren-cup-open-source\game-plugin
+cd <workspace>\caotai-cup-open-source\game-plugin
 dotnet build
 
-cd D:\OpenSourcework\caoren-cup-open-source\game-plugin.Tests
+cd <workspace>\caotai-cup-open-source\game-plugin.Tests
 dotnet test
 ```
 

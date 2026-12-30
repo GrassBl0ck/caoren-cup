@@ -1,18 +1,18 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
 using CounterStrikeSharp.API.Core.Commands;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class FirstRoundGuideMenuTests
 {
     [Fact]
     public void Exiting_all_menus_does_not_reopen_the_shop_after_reviewing_a_guide()
     {
-        var review = new CaorenCupInGameMenuPlugin.GuideWindow("random", null, ReturnToDraft: true);
+        var review = new CaotaiCupInGameMenuPlugin.GuideWindow("random", null, ReturnToDraft: true);
         Assert.True(review.ShouldReturnToDraft(exitAll: false));
         Assert.False(review.ShouldReturnToDraft(exitAll: true));
         Assert.False((review with { Sequence = 2 }).ShouldReturnToDraft(exitAll: false));
@@ -24,11 +24,11 @@ public sealed class FirstRoundGuideMenuTests
     {
         foreach (var id in new[] { "unbalanced", "chaos", "undercover", "random", "ability", "infection" })
         {
-            Assert.Contains("/help 可重看", CaorenCupInGameMenuPlugin.GuideTitle(id, true));
-            Assert.Contains("/cchelp 可重看", CaorenCupInGameMenuPlugin.GuideTitle(id, false));
+            Assert.Contains("/help 可重看", CaotaiCupInGameMenuPlugin.GuideTitle(id, true));
+            Assert.Contains("/cchelp 可重看", CaotaiCupInGameMenuPlugin.GuideTitle(id, false));
         }
         foreach (var id in new[] { "competitive", "duel", "rush", "deathmatch", "warmup" })
-            Assert.Null(CaorenCupInGameMenuPlugin.GuideTitle(id, true));
+            Assert.Null(CaotaiCupInGameMenuPlugin.GuideTitle(id, true));
     }
 
     [Theory]
@@ -40,7 +40,7 @@ public sealed class FirstRoundGuideMenuTests
     [InlineData("undercover", "你的目标和注意事项", "数值规范")]
     public void Guide_sections_after_the_introduction_match_the_mode(string mode, params string[] headings)
     {
-        var lines = CaorenCupInGameMenuPlugin.FirstRoundGuideCopy[mode].Lines;
+        var lines = CaotaiCupInGameMenuPlugin.FirstRoundGuideCopy[mode].Lines;
         Assert.Equal(headings, lines.Select(line => line.Heading).OfType<string>());
     }
 
@@ -55,26 +55,26 @@ public sealed class FirstRoundGuideMenuTests
         var decorator = (PluginCommandManagerDecorator)RuntimeHelpers.GetUninitializedObject(typeof(PluginCommandManagerDecorator));
         typeof(PluginCommandManagerDecorator).GetField("_inner", flags)!.SetValue(decorator, registry);
         commands.Add("helpall", []);
-        Assert.True(CaorenCupInGameMenuPlugin.CanRegisterHelp(decorator));
+        Assert.True(CaotaiCupInGameMenuPlugin.CanRegisterHelp(decorator));
         commands.Add("css_HELP", []);
-        Assert.False(CaorenCupInGameMenuPlugin.CanRegisterHelp(decorator));
+        Assert.False(CaotaiCupInGameMenuPlugin.CanRegisterHelp(decorator));
         commands.Clear();
         commands.Add("help", []);
-        Assert.False(CaorenCupInGameMenuPlugin.CanRegisterHelp(registry));
+        Assert.False(CaotaiCupInGameMenuPlugin.CanRegisterHelp(registry));
     }
 
     [Fact]
     public void Replay_and_stale_clicks_cannot_acknowledge_the_shared_countdown()
     {
         var service = new Guide();
-        Assert.True(new CaorenCupInGameMenuPlugin.GuideWindow("random", null).Confirm(1, service));
-        Assert.False(new CaorenCupInGameMenuPlugin.GuideWindow("random", 1).Confirm(1, service));
+        Assert.True(new CaotaiCupInGameMenuPlugin.GuideWindow("random", null).Confirm(1, service));
+        Assert.False(new CaotaiCupInGameMenuPlugin.GuideWindow("random", 1).Confirm(1, service));
         Assert.Empty(service.Acknowledged);
-        Assert.True(new CaorenCupInGameMenuPlugin.GuideWindow("random", 2).Confirm(2, service));
+        Assert.True(new CaotaiCupInGameMenuPlugin.GuideWindow("random", 2).Confirm(2, service));
         Assert.Equal([2UL], service.Acknowledged);
     }
 
-    private sealed class Guide : ICaorenCupFirstRoundGuide
+    private sealed class Guide : ICaotaiCupFirstRoundGuide
     {
         internal HashSet<ulong> Acknowledged { get; } = [];
         public FirstRoundGuideView? ViewFor(ulong steamId) => new(2, "random");

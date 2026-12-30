@@ -16,7 +16,7 @@
 | `cushion-wars/cushion-wars-a/datapacks/` | 世界规则 cw-entry 与 Esc 地图菜单 cw-maps-menu；棋盘由插件管理 |
 | `cushion-wars/cushion-wars-a/diagnostics/` | 仅保留独立 P0 能力探针；不作为普通玩法安装步骤 |
 | `cushion-wars/cushion-wars-b/plugins/` | 自研 CushionWarsRealtime 即时制 B；本地自动验证通过，真实服务端及玩家验收待完成 |
-| `spirit-sky/` | 灵空战锋独立插件和原创地图模板下载信息；完整八人试玩待验收 |
+| `spirit-sky/` | 灵空战锋独立插件和原创地图模板校验信息；完整八人试玩待验收 |
 | `shared/` | 地图菜单数据包及 Linux 地图管理参考工具 |
 | `experiments/cross-era/` | CrossEraCombat 管理插件、伤害观察探针、阶段02实验数据包与配置示例，默认不启用 |
 | `source/` | 全部收录源码、设计参考、OCM 工程及各自许可；用于复现和研究 |
@@ -65,7 +65,7 @@ python -B source/bedwars/tools/prepare_map.py windmill <原始仓库目录> <运
 
 ### 地图与升级
 
-- MC 主包不包含任何世界。精灵战争适配两队，原图非商业许可；风车山谷适配八队，保留上游 AGPL 许可和来源。独立的经典六图扩展包含两队、四队、八队各两张。已有主图时，将扩展中选定的 `maps/z29_*` 目录放到起床插件的 `maps/` 下。首次安装也可将任一新图单独复制为起床插件数据目录，在这份副本的 `arena.yml` 顶层增加 `waiting-world: world`，不要在 maps 下再装同名图。没有配置的队数不会出现在选图列表里。
+- MC 主包不包含任何世界。精灵战争适配两队，原图非商业许可；风车山谷适配八队，保留上游 AGPL 许可和来源。经典六图扩展须自行准备，包含两队、四队、八队各两张。已有主图时，将扩展中选定的 `maps/z29_*` 目录放到起床插件的 `maps/` 下。首次安装也可将任一新图单独复制为起床插件数据目录，在这份副本的 `arena.yml` 顶层增加 `waiting-world: world`，不要在 maps 下再装同名图。没有配置的队数不会出现在选图列表里。
 - 起床 2.10.0 在原 history.db 内新增经典、复古各自的累计和最近记录表。保留已有总战绩及对局去重记录；未记录模式的旧局不拆分。
 - 停止接收新局，确认无在局玩家并正常停服后再备份。分开保留程序与配置、世界与玩家、白名单及角色、恢复快照、商店和战绩、资源包。先在新目录还原验证，再切换程序。回退时保留新产生的数据与故障现场，兼容才复用最新数据，不兼容则停在隔离状态；不要把老快照直接盖回去。
 - 下文为旧实例和独立实验的安装说明。这些独立实例不会自动接入 26.4.1 大厅。
@@ -91,7 +91,7 @@ python -B source/bedwars/tools/prepare_map.py windmill <原始仓库目录> <运
 
 ## 灵空战锋
 
-将 `spirit-sky/plugins/CaorenSpiritSky.jar` 安装到所选 Paper 26.3 测试实例。按 `spirit-sky/map-template.json` 从指定的 v2.2.3 Release 下载原创地图模板并校验 SHA-256，解压到新世界目录；配置插件世界名后执行 `/sss admin validate`。默认世界为空，对局不会自动开始。完整规则、安装和少人数测试说明见 `source/spirit-sky/README.md`。
+将 `spirit-sky/plugins/CaorenSpiritSky.jar` 安装到所选 Paper 26.3 测试实例。自行准备原创地图模板，按 `spirit-sky/map-template.json` 校验 SHA-256，解压到新世界目录；配置插件世界名后执行 `/sss admin validate`。默认世界为空，对局不会自动开始。完整规则、安装和少人数测试说明见 `source/spirit-sky/README.md`。
 
 当前地图为粗模；八人客户端、载具操控、长期兵线性能、平衡和连续两局仍待用户验收。不要在未备份的现有世界上覆盖安装。
 

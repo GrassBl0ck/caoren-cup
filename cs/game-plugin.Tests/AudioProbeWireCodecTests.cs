@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
-using CaorenCup.QOL.PlaySound;
+using CaotaiCup.QOL.PlaySound;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AudioProbeWireCodecTests
 {

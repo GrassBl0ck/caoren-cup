@@ -7,7 +7,7 @@
 首次搭服时先停服，从 CS 包的 `examples/web-bridge/caoren_config.example.json` 复制到以下目录并命名为 `caoren_config.json`。升级已有配置时只补充缺少的字段。
 
 ```text
-cs2/game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupWebBridge/CaorenCupPlugin/
+cs2/game/csgo/addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupWebBridge/CaotaiCupPlugin/
 ```
 
 网站和 CS2 同机时填写以下 JSON，Token 与网站 `PLUGIN_TOKEN` 完全相同。

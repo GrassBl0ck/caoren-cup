@@ -1,4 +1,4 @@
-# CS2MiniGames 纳入草人杯源码与发布管理设计
+# CS2MiniGames 纳入草台杯源码与发布管理设计
 
 日期：2026-07-19
 
@@ -8,12 +8,12 @@
 
 ## 1. 目标
 
-把当前独立仓库中的 `CS2MiniGames` 纳入 Caoren Cup / 草人杯主仓库统一管理，同时继续把它作为独立的 CounterStrikeSharp 插件组件。
+把当前独立仓库中的 `CS2MiniGames` 纳入 CaotaiCup / 草台杯主仓库统一管理，同时继续把它作为独立的 CounterStrikeSharp 插件组件。
 
 纳入范围包括：
 
 - 源码与测试；
-- 草人杯 CI 构建和测试；
+- 草台杯 CI 构建和测试；
 - 独立打包脚本与包内容校验；
 - GitHub Release 的第四个附件；
 - README、部署文档和公开 Release notes 规则。
@@ -30,14 +30,14 @@
 - 删除原独立仓库；
 - 自动修改网站玩家公告；
 - 新增俄罗斯方块玩法功能；
-- 把其他插件的内部版本号改成草人杯 Release 版本。
+- 把其他插件的内部版本号改成草台杯 Release 版本。
 
 ## 3. 仓库结构
 
-草人杯仓库新增顶层组件目录：
+草台杯仓库新增顶层组件目录：
 
 ```text
-caoren-cup-open-source/
+caotai-cup-open-source/
 ├─ game-plugin/
 ├─ web-command-center/
 ├─ desktop-client/
@@ -69,13 +69,13 @@ dotnet build '.\CS2MiniGames.sln' -c Release
 
 1. 复制跟踪的源码、测试、脚本、README 和 GPL-3.0 LICENSE。
 2. 不复制原仓库 `.git/`、worktree 元数据、构建产物、测试结果、备份、数据库、日志或运行配置。
-3. 在草人杯仓库以一个迁移提交记录初始快照；详细开发历史继续保留在原独立仓库。
+3. 在草台杯仓库以一个迁移提交记录初始快照；详细开发历史继续保留在原独立仓库。
 4. 原独立仓库暂时保留且不删除。将其在 GitHub 标记为只读/已迁移属于后续外部操作，必须再次获得用户批准。
-5. 迁移后草人杯仓库成为后续开发的唯一事实来源，避免两个仓库同时维护。
+5. 迁移后草台杯仓库成为后续开发的唯一事实来源，避免两个仓库同时维护。
 
 ## 5. 版本管理
 
-继续沿用草人杯现有的双层版本规则：
+继续沿用草台杯现有的双层版本规则：
 
 - GitHub Release 和四个 ZIP 附件使用统一版本，例如 `v1.8.8`；
 - `CS2MiniGames` 插件内部版本继续独立管理，例如 `0.1.0`；
@@ -108,9 +108,9 @@ mini-games-plugin restore
 现有三个包扩展为四个包：
 
 ```text
-CaorenCup-修改插件本体-vX.X.X.zip
-CaorenCupWeb-网页端-vX.X.X.zip
-CaorenCupWebPlugin-网页端服务器插件-vX.X.X.zip
+CaotaiCup-修改插件本体-vX.X.X.zip
+CaotaiCupWeb-网页端-vX.X.X.zip
+CaotaiCupWebPlugin-网页端服务器插件-vX.X.X.zip
 CS2MiniGames-小游戏插件-vX.X.X.zip
 ```
 
@@ -269,7 +269,7 @@ chore/manage-minigames-plugin
 
 风险：迁移后继续修改独立仓库会产生分叉。
 
-控制：草人杯仓库成为唯一事实来源；原仓库后续标记已迁移。
+控制：草台杯仓库成为唯一事实来源；原仓库后续标记已迁移。
 
 ### SQLite 依赖遗漏
 
@@ -289,7 +289,7 @@ chore/manage-minigames-plugin
 
 ## 13. 完成标准
 
-满足以下条件才算“已纳入草人杯源码与发布管理”：
+满足以下条件才算“已纳入草台杯源码与发布管理”：
 
 - `mini-games-plugin/` 包含完整、可构建、可测试的插件源码；
 - CI 独立验证小游戏插件；

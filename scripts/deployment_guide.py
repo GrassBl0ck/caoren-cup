@@ -108,7 +108,7 @@ def render_markdown(root, source, destination, version, selected):
             link = quote(link, safe='/-_.~')
         else:
             kind = 'tree' if (root / relative).is_dir() else 'blob'
-            link = f'https://github.com/GrassBl0ck/caoren-cup/{kind}/{version}/' + quote(relative, safe='/')
+            link = f'https://github.com/GrassBl0ck/CaotaiCup/{kind}/{version}/' + quote(relative, safe='/')
         if fragment:
             link += '#' + fragment
         return match.group(1) + link + match.group(3)

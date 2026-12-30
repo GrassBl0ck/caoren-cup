@@ -1,7 +1,7 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 internal sealed partial class ClassicScopedPresets
 {

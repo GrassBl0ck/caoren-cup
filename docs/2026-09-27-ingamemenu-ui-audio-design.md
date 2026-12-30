@@ -1,4 +1,4 @@
-# 草人杯 InGameMenu 修复与统一音频管理设计
+# 草台杯 InGameMenu 修复与统一音频管理设计
 
 **版本：**2026-09-27 已确认版
 **用途：**另一对话的开发依据，末尾附可直接复制的开发提示词。
@@ -8,7 +8,7 @@
 
 ### 本次开发会话确认的修正
 
-- 音频插件保留实际项目与拆分方案的名称 `CaorenCupQOL_PlaySound.dll`，不改名。
+- 音频插件保留实际项目与拆分方案的名称 `CaotaiCupQOL_PlaySound.dll`，不改名。
 - 网页桥接及其测试项目统一为 .NET 10／CounterStrikeSharp 1.0.374，以引用现有共享协议。
 - `/dj t 2 300 true` 沿用实际玩法：共 2 段跳，包含地面跳跃，最多 1 次额外空中跳跃；只修正帮助，不改变跳跃机制。
 - 实施、测试和技术阻塞记录另见 `2026-09-27-ingamemenu-ui-audio-implementation.md`；本设计本身不是验收证明。
@@ -18,7 +18,7 @@
 ### 1.1 工作目录
 
 ```text
-D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg
+<workspace>\02-worktrees\caotai-cup\feat-v1.10-friberg
 ```
 
 沿用该工作树已有实现。工作树存在大量未提交改动，实施前检查当前状态，修改前备份。
@@ -27,12 +27,12 @@ D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg
 
 | 组件 | 当前源码位置 |
 | --- | --- |
-| 菜单 | `game-plugin/PluginSplit/CaorenCupInGameMenu/` |
+| 菜单 | `game-plugin/PluginSplit/CaotaiCupInGameMenu/` |
 | 菜单资源 | `game-plugin/Features/InGameMenu/resources/` |
-| Core | `game-plugin/PluginSplit/CaorenCupCore/` |
-| 公共协议 | `game-plugin/PluginSplit/CaorenCupContracts/` |
-| 音频广播 | `game-plugin/PluginSplit/CaorenCupQOL_PlaySound/` |
-| 网页桥接 | `web-command-center/CaorenCupPlugin/` |
+| Core | `game-plugin/PluginSplit/CaotaiCupCore/` |
+| 公共协议 | `game-plugin/PluginSplit/CaotaiCupContracts/` |
+| 音频广播 | `game-plugin/PluginSplit/CaotaiCupQOL_PlaySound/` |
+| 网页桥接 | `web-command-center/CaotaiCupPlugin/` |
 | 菜单相关测试 | `game-plugin.Tests/` |
 
 ### 1.2 本次开发内容
@@ -214,7 +214,7 @@ css_crcmenu_exit
 | 设置 | 范围 | 默认值 |
 | --- | --- | --- |
 | 背景透明度 | 0～100% | 10% |
-| 草人杯总音量 | 0～100% | 100% |
+| 草台杯总音量 | 0～100% | 100% |
 
 - 到达边界后禁止继续向外调整。
 - 不循环跳转。
@@ -351,10 +351,10 @@ css_reset_plu
 
 | 组件 | 职责 |
 | --- | --- |
-| `CaorenCupCore` | 保存和提供个人偏好 |
-| `CaorenCupContracts` | 定义个人偏好与音频服务协议 |
-| 现有 `CaorenCupQOL_PlaySound.dll` | 扩充为统一音频服务，保留 `/ps` |
-| `CaorenCupInGameMenu.dll` | 提供个人设置界面 |
+| `CaotaiCupCore` | 保存和提供个人偏好 |
+| `CaotaiCupContracts` | 定义个人偏好与音频服务协议 |
+| 现有 `CaotaiCupQOL_PlaySound.dll` | 扩充为统一音频服务，保留 `/ps` |
+| `CaotaiCupInGameMenu.dll` | 提供个人设置界面 |
 
 沿用现有插件和目录，不新增音频 DLL。
 
@@ -363,7 +363,7 @@ css_reset_plu
 首版统一保存：
 
 - 菜单背景透明度。
-- 草人杯总音量。
+- 草台杯总音量。
 - 鼠标效果设置：仅在验证通过后启用。
 
 协议预留音频分类，首版界面只提供总音量。
@@ -378,17 +378,17 @@ css_reset_plu
 
 ### 8.3 音量控制范围
 
-控制草人杯主动增加的声音，包括：
+控制草台杯主动增加的声音，包括：
 
 - 投票提示。
 - 网页桥接提醒。
 - `/ps` 音频广播。
 - 插件追加的痛叫和伤害声。
-- 草人杯菜单交互声音的统一控制目标。
+- 草台杯菜单交互声音的统一控制目标。
 
 不改变 CS2 正常枪声、脚步等原生游戏声音。
 
-总音量为 0 时，上述草人杯声音全部静音，包括通知，不设置强制绕过个人音量的声音。
+总音量为 0 时，上述草台杯声音全部静音，包括通知，不设置强制绕过个人音量的声音。
 
 个人静音不会暂停全服音乐，也不会影响其他玩家。
 
@@ -506,7 +506,7 @@ music.example
 
 验证失败的能力列为未完成，不伪装成成功；其他不依赖该能力的工作可以继续。
 
-停止操作必须针对草人杯管理的声音，不能停止全部游戏声音。
+停止操作必须针对草台杯管理的声音，不能停止全部游戏声音。
 
 ## 10. OGG 素材管理与构建
 
@@ -558,7 +558,7 @@ music.example
 使用：
 
 ```text
-一个草人杯工坊资源包
+一个草台杯工坊资源包
 ＝菜单资源＋音频资源
 ```
 
@@ -631,11 +631,11 @@ MAM 支持多个工坊 Addon 及客户端下载，但本项目的菜单和音频
 - 普通玩家无法重置功能。
 - root 和服务器控制台可重置。
 - 两名玩家不同音量分别生效。
-- 0% 不播放草人杯提示。
+- 0% 不播放草台杯提示。
 - 暂停恢复保持进度。
 - 新音乐、广播只替换各自通道。
 - 普通玩家不能管理全服长音频。
-- 停止草人杯音频不影响正常游戏声音。
+- 停止草台杯音频不影响正常游戏声音。
 - 重连和后来加入的玩家符合接入规则。
 
 **构建与分发**
@@ -653,12 +653,12 @@ MAM 支持多个工坊 Addon 及客户端下载，但本项目的菜单和音频
 复制下面内容，并附上本 Markdown 文档：
 
 ```text
-我们继续开发草人杯 v1.10 InGameMenu。
+我们继续开发草台杯 v1.10 InGameMenu。
 
-请阅读我附上的《草人杯 InGameMenu 修复与统一音频管理设计》。该文档中的产品规则已经确认；技术可行性验证尚未完成，不能将其视为已验证。
+请阅读我附上的《草台杯 InGameMenu 修复与统一音频管理设计》。该文档中的产品规则已经确认；技术可行性验证尚未完成，不能将其视为已验证。
 
 工作树：
-D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg
+<workspace>\02-worktrees\caotai-cup\feat-v1.10-friberg
 
 请按项目 AGENTS.md 和对应 agent-rules 开始工作：
 先检查当前状态、相关源码及既有改动，修改前备份，采用 UTF-8，保留其他未提交工作。
@@ -668,8 +668,8 @@ D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.10-friberg
 2. 数值控件改为 −5、−1、当前值、+1、+5，支持并保存 1% 精度。
 3. 指令帮助按参数顺序着色，用法、示例和具体效果说明同色对应，标题加粗并调整间距。
 4. 单独修复 Core 的 css_reset_plu 权限差异。
-5. Core 提供个人偏好，Contracts 定义公共协议，扩充现有 CaorenCupQOL_PlaySound.dll 为音频服务，菜单提供设置。
-6. 控制草人杯主动增加的声音，0% 全部静音，不修改玩家全局游戏音量。
+5. Core 提供个人偏好，Contracts 定义公共协议，扩充现有 CaotaiCupQOL_PlaySound.dll 为音频服务，菜单提供设置。
+6. 控制草台杯主动增加的声音，0% 全部静音，不修改玩家全局游戏音量。
 7. 实现并验证长音频播放、暂停原进度恢复、停止、循环、同通道替换和后来加入玩家的当前进度接入。
 8. 以 OGG 为用户导入格式，允许内部自动转换编译，生成一个包含菜单和音频的资源包。
 9. 沿用创意工坊＋MultiAddonManager 分发方案。工坊 ID 尚未创建，需要指导我首次发布和更新，最终发布由我确认并手动执行。

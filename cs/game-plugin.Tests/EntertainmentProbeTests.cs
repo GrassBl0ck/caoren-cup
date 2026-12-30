@@ -1,12 +1,12 @@
 using System.Numerics;
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Chaos;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 // Engine-independent probes. These callbacks stand in for the native win panel,
 // the map trace and per-client entity transmission; none is a client screenshot.

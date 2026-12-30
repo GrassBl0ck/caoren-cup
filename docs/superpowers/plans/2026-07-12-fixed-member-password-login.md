@@ -10,7 +10,7 @@
 
 ## Global Constraints
 
-- Work only in `D:\OpenSourcework\caoren-cup-open-source`; do not connect to or modify the server.
+- Work only in `<workspace>\caotai-cup-open-source`; do not connect to or modify the server.
 - Do not run `git pull`, switch branches, overwrite user changes, commit, push, tag, package, or deploy.
 - Treat `.github/workflows/ci.yml`, `desktop-client/package.json`, `desktop-client/package-lock.json`, `bot-improver-controller/`, `c4-effect-test-plugin*/`, `scripts/package-caoren-bot-controller.ps1`, and all unrelated untracked files as protected user work.
 - Before modifying an existing file, copy it into an ignored `backup_before_fixed_member_password_YYYYMMDD-HHMMSS/` directory and verify the directory is ignored.
@@ -347,16 +347,16 @@ Expected: typecheck PASS; every password match is limited to input handling and 
 ### Task 6: Bridge Plugin Cache and Reminder Predicate
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/LobbyReminderPolicy.cs`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
-- Create: `web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj`
-- Create: `web-command-center/CaorenCupPlugin.Tests/LobbyReminderPolicyTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/LobbyReminderPolicy.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/LobbyReminderPolicyTests.cs`
 
 **Interfaces:**
 - Produces: `LobbyReminderPolicy.ShouldRemind(bool isRealPlayer, string steamId, bool hasSuccessfulSync, DateTimeOffset lastSuccessfulSync, DateTimeOffset now, TimeSpan maxAge, IReadOnlySet<string> lobbySteamIds)`.
 - Consumes: `/api/plugin/state` fields `sessionId`, `generatedAt`, and `lobbySteamIds`.
 
-- [ ] **Step 1: Back up `CaorenCupPlugin.cs`**
+- [ ] **Step 1: Back up `CaotaiCupPlugin.cs`**
 
 Copy it into the ignored backup directory. New files have no original to back up.
 
@@ -379,7 +379,7 @@ Also test registered SteamID, never-synced state, exactly expired state, and sta
 
 - [ ] **Step 3: Run tests and verify missing policy failure**
 
-Run: `cd web-command-center/CaorenCupPlugin.Tests; dotnet test`
+Run: `cd web-command-center/CaotaiCupPlugin.Tests; dotnet test`
 
 Expected: FAIL because `LobbyReminderPolicy` does not exist.
 
@@ -397,9 +397,9 @@ For each `Utilities.GetPlayers()` entry passing `IsRealPlayer`, call the predica
 
 - [ ] **Step 7: Run plugin tests and build**
 
-Run: `cd web-command-center/CaorenCupPlugin.Tests; dotnet test`
+Run: `cd web-command-center/CaotaiCupPlugin.Tests; dotnet test`
 
-Run: `cd ../CaorenCupPlugin; dotnet build`
+Run: `cd ../CaotaiCupPlugin; dotnet build`
 
 Expected: tests PASS and plugin build succeeds with zero errors.
 
@@ -425,14 +425,14 @@ Describe user-visible fixed login and temporary login behavior, schema v2 migrat
 - [ ] **Step 3: Run complete required verification**
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run typecheck
 npm run test:lobby-identity
 
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center\CaorenCupPlugin.Tests
+cd <workspace>\caotai-cup-open-source\web-command-center\CaotaiCupPlugin.Tests
 dotnet test
 
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center\CaorenCupPlugin
+cd <workspace>\caotai-cup-open-source\web-command-center\CaotaiCupPlugin
 dotnet build
 ```
 
@@ -441,7 +441,7 @@ Expected: every command exits 0.
 - [ ] **Step 4: Scan for credential leakage and forbidden artifacts**
 
 ```powershell
-rg -n --hidden -S "console\.(log|warn|error).*password|Logger\..*password|deviceToken.*fixed|fixed.*deviceToken" web-command-center/src web-command-center/public web-command-center/CaorenCupPlugin
+rg -n --hidden -S "console\.(log|warn|error).*password|Logger\..*password|deviceToken.*fixed|fixed.*deviceToken" web-command-center/src web-command-center/public web-command-center/CaotaiCupPlugin
 git status --short --ignored
 git diff --check
 git diff --stat

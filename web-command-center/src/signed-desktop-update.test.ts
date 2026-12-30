@@ -69,11 +69,11 @@ test('the updater serves only matching signed metadata and executable; stale coo
     for (const cookie of ['', 'caoren_player_center=expired']) {
         for (const url of ['/rules', '/rules.html', '/css/app.css', '/css/caoren-2026.css', '/css/client-theme.css',
             '/css/room-icons.css', '/assets/brand.png', '/assets/brand-icon.png', '/assets/beian-police.png',
-            '/downloads/caoren-cup-full-rules.pdf']) {
+            '/downloads/caotai-cup-full-rules.pdf']) {
             const response = await get(url, { cookie, 'x-caoren-desktop-version': '2.8.7' });
             assert.equal(response.status, 200, url);
             const body = Buffer.from(await response.arrayBuffer());
-            if (url.startsWith('/rules')) assert.match(body.toString(), /caoren-cup-full-rules.pdf/);
+            if (url.startsWith('/rules')) assert.match(body.toString(), /caotai-cup-full-rules.pdf/);
             if (url.endsWith('.pdf')) assert.equal(body.subarray(0, 5).toString(), '%PDF-');
             if (url.endsWith('.png')) assert.equal(body.subarray(1, 4).toString(), 'PNG');
             if (url.endsWith('.css')) assert.match(response.headers.get('content-type'), /^text\/css/);

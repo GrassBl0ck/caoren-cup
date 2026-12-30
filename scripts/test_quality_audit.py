@@ -144,7 +144,7 @@ class IncrementalTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, patch.object(quality_audit, "ROOT", Path(folder)):
             root = Path(folder)
             (root / "desktop-client/scripts").mkdir(parents=True)
-            mode = "cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/"
+            mode = "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Chaos/"
             names = ["cs/game-plugin/module-configs/extra.json", "cs/new/settings.example.json", mode + "rules.json",
                      "web-command-center/public/extra.html", "desktop-client/src/extra.cjs"]
             excluded = ["cs/new/caoren_config.json", mode + "runtime/state.json", mode + "bin/copy.json",
@@ -158,7 +158,7 @@ class IncrementalTests(unittest.TestCase):
             self.assertEqual(set(names) - set(paths), set())
             self.assertTrue(set(paths).isdisjoint(excluded))
             self.assertEqual(quality_audit.module(mode + "rules.json"), "chaos")
-            self.assertEqual(paths.count("cs/web-bridge/CaorenCupPlugin/caoren_config.example.json"), 1)
+            self.assertEqual(paths.count("cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json"), 1)
 
     def test_mc_pack_checks_are_outputs_not_sources(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(quality_audit, "ROOT", Path(folder)):
@@ -328,7 +328,7 @@ class RegistrationTests(unittest.TestCase):
                 list(entries("example.ts", expr, {}))
 
     def test_dynamic_registration_must_still_exist_at_its_owner(self):
-        path = "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/PluginRuntime.cs"
+        path = "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/PluginRuntime.cs"
         call = 'AddCommand($"css_{alias}", desc, handler);'
         self.assertEqual(list(command_names(path, call)), [])
         for filename, source in ((path, "// " + call), (path, call + call), ("other/PluginRuntime.cs", call)):

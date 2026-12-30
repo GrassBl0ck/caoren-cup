@@ -1,4 +1,4 @@
-# 草人杯赛前指引与完整规则 PDF Implementation Plan
+# 草台杯赛前指引与完整规则 PDF Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -18,14 +18,14 @@
 - PDF 继续公开 `192.0.2.10:27015` 与 QQ `3465434029`。
 - PDF 和快速指引均包含 HTTP 下使用独立密码的提醒，不包含管理员密码、哈希、令牌、生产配置或服务器文件路径。
 - 页面沿用现有浅色/深色变量，断点覆盖 360px、768px、1440px 和 1920px。
-- 原 Word 文件 `C:\Users\grassbl0ck\Desktop\玩！\草人杯规则文档.docx` 只作为迁移来源，不修改、不删除、不提交。
+- 原 Word 文件 `%USERPROFILE%\Desktop\玩！\草台杯规则文档.docx` 只作为迁移来源，不修改、不删除、不提交。
 
 ---
 
 ### Task 1: 建立完整规则唯一内容源
 
 **Files:**
-- Create: `docs/rules/caoren-cup-full-rules.md`
+- Create: `docs/rules/caotai-cup-full-rules.md`
 - Create: `web-command-center/scripts/check-rules-content.cjs`
 - Modify: `web-command-center/package.json`
 
@@ -53,12 +53,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const sourcePath = path.join(root, 'docs', 'rules', 'caoren-cup-full-rules.md');
+const sourcePath = path.join(root, 'docs', 'rules', 'caotai-cup-full-rules.md');
 assert.ok(fs.existsSync(sourcePath), '完整规则 Markdown 不存在');
 const source = fs.readFileSync(sourcePath, 'utf8');
 
 for (const text of [
-  '# 草人杯完整规则',
+  '# 草台杯完整规则',
   '固定成员',
   '临时参赛者',
   'SteamID64',
@@ -101,14 +101,14 @@ Expected: FAIL with `完整规则 Markdown 不存在`。
 
 - [ ] **Step 4: 将 Word 内容迁移为完整 Markdown**
 
-Create `docs/rules/caoren-cup-full-rules.md` with this exact top-level outline:
+Create `docs/rules/caotai-cup-full-rules.md` with this exact top-level outline:
 
 ```markdown
-# 草人杯完整规则
+# 草台杯完整规则
 
 更新日期：2026-07-13
 
-## 一、草人杯简介
+## 一、草台杯简介
 ## 二、进入服务器与赛前准备
 ## 三、玩法分类总览
 ## 四、网页对局指挥台通用流程
@@ -119,7 +119,7 @@ Create `docs/rules/caoren-cup-full-rules.md` with this exact top-level outline:
 ## 九、Demo 查看方式
 ## 十、娱乐玩法修改汇总
 ## 十一、常见问题
-## 十二、关于草人杯
+## 十二、关于草台杯
 ## 十三、最终解释
 ```
 
@@ -134,7 +134,7 @@ Transcribe every substantive paragraph and table from the Word source. Rewrite t
 
 `!cclogin`、`!cccode` 和 `!ccbind` 继续保留，只用于首次识别失败、账号不一致或其他特殊情况的故障恢复，不是普通入场的默认步骤。
 
-> 密码提醒：草人杯当前使用 HTTP。固定成员应使用只给草人杯使用的独立密码，不要与 Steam、QQ、邮箱或其他网站共用。
+> 密码提醒：草台杯当前使用 HTTP。固定成员应使用只给草台杯使用的独立密码，不要与 Steam、QQ、邮箱或其他网站共用。
 ```
 
 In sections 7.3 and 8.2 replace “完成玩家绑定” with “进入网页大厅并完成本场确认”。Convert the entertainment modification summary from the Word two-column layout into a numbered Markdown list so the PDF can paginate cleanly。
@@ -148,9 +148,9 @@ Expected: PASS with `rules content contract checks passed`。
 - [ ] **Step 6: 提交规则源**
 
 ```powershell
-git add docs/rules/caoren-cup-full-rules.md web-command-center/scripts/check-rules-content.cjs web-command-center/package.json
+git add docs/rules/caotai-cup-full-rules.md web-command-center/scripts/check-rules-content.cjs web-command-center/package.json
 git diff --cached --check
-git commit -m "docs: migrate complete caoren cup rules"
+git commit -m "docs: migrate complete CaotaiCup rules"
 ```
 
 ---
@@ -161,12 +161,12 @@ git commit -m "docs: migrate complete caoren cup rules"
 - Create: `scripts/build-rules-pdf.py`
 - Create: `scripts/rules-pdf-requirements.txt`
 - Create: `web-command-center/scripts/check-rules-pdf.cjs`
-- Create: `web-command-center/public/downloads/caoren-cup-full-rules.pdf`
+- Create: `web-command-center/public/downloads/caotai-cup-full-rules.pdf`
 - Modify: `web-command-center/package.json`
 
 **Interfaces:**
-- Consumes: `docs/rules/caoren-cup-full-rules.md`。
-- Produces: `python scripts/build-rules-pdf.py --source docs/rules/caoren-cup-full-rules.md --output web-command-center/public/downloads/caoren-cup-full-rules.pdf --font C:\Windows\Fonts\simhei.ttf`；命令 `npm run test:rules-pdf`；公开 PDF 下载资产。
+- Consumes: `docs/rules/caotai-cup-full-rules.md`。
+- Produces: `python scripts/build-rules-pdf.py --source docs/rules/caotai-cup-full-rules.md --output web-command-center/public/downloads/caotai-cup-full-rules.pdf --font C:\Windows\Fonts\simhei.ttf`；命令 `npm run test:rules-pdf`；公开 PDF 下载资产。
 
 - [ ] **Step 1: 写入 PDF 资产契约测试**
 
@@ -177,7 +177,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const pdfPath = path.resolve(__dirname, '..', 'public', 'downloads', 'caoren-cup-full-rules.pdf');
+const pdfPath = path.resolve(__dirname, '..', 'public', 'downloads', 'caotai-cup-full-rules.pdf');
 assert.ok(fs.existsSync(pdfPath), '完整规则 PDF 不存在');
 const pdf = fs.readFileSync(pdfPath);
 assert.ok(pdf.length > 50_000, '完整规则 PDF 体积异常');
@@ -225,17 +225,17 @@ class MarkdownBlock:
 
 The parser must support `#`/`##`/`###` headings, paragraphs, ordered/unordered lists, block quotes and pipe tables. Build tables with `LongTable(table_data, repeatRows=1, splitByRow=1)` and convert the long entertainment list to paragraphs rather than a wide table. Register the chosen TrueType font with `pdfmetrics.registerFont(TTFont('CaorenRulesCJK', font_path))` and use it for every style.
 
-`resolve_cjk_font()` checks, in order: `--font`, environment variable `CAOREN_RULES_FONT`, `C:\Windows\Fonts\simhei.ttf`, `/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`; if none exists, raise `FileNotFoundError` with a command example. Use a `BaseDocTemplate` subclass and `afterFlowable()` to register heading entries in a `TableOfContents`, then call `multiBuild()` so the PDF contains a real generated directory. Set PDF title to `草人杯完整规则` and author to `GrassBl0ck` without embedding local file paths。
+`resolve_cjk_font()` checks, in order: `--font`, environment variable `CAOREN_RULES_FONT`, `C:\Windows\Fonts\simhei.ttf`, `/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc`; if none exists, raise `FileNotFoundError` with a command example. Use a `BaseDocTemplate` subclass and `afterFlowable()` to register heading entries in a `TableOfContents`, then call `multiBuild()` so the PDF contains a real generated directory. Set PDF title to `草台杯完整规则` and author to `GrassBl0ck` without embedding local file paths。
 
 - [ ] **Step 4: 生成 PDF**
 
 Run with the bundled Python runtime:
 
 ```powershell
-$python = 'C:\Users\grassbl0ck\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
+$python = '%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe'
 & $python scripts/build-rules-pdf.py `
-  --source docs/rules/caoren-cup-full-rules.md `
-  --output web-command-center/public/downloads/caoren-cup-full-rules.pdf `
+  --source docs/rules/caotai-cup-full-rules.md `
+  --output web-command-center/public/downloads/caotai-cup-full-rules.pdf `
   --font C:\Windows\Fonts\simhei.ttf
 ```
 
@@ -250,7 +250,7 @@ Expected: PASS with `rules PDF contract checks passed`。
 - [ ] **Step 6: 提交 PDF 构建链和资产**
 
 ```powershell
-git add scripts/build-rules-pdf.py scripts/rules-pdf-requirements.txt web-command-center/scripts/check-rules-pdf.cjs web-command-center/public/downloads/caoren-cup-full-rules.pdf web-command-center/package.json
+git add scripts/build-rules-pdf.py scripts/rules-pdf-requirements.txt web-command-center/scripts/check-rules-pdf.cjs web-command-center/public/downloads/caotai-cup-full-rules.pdf web-command-center/package.json
 git diff --cached --check
 git commit -m "docs: add downloadable complete rules PDF"
 ```
@@ -266,7 +266,7 @@ git commit -m "docs: add downloadable complete rules PDF"
 - Modify: `web-command-center/package.json`
 
 **Interfaces:**
-- Consumes: 现有 `app.css` 主题变量和 `/downloads/caoren-cup-full-rules.pdf`。
+- Consumes: 现有 `app.css` 主题变量和 `/downloads/caotai-cup-full-rules.pdf`。
 - Produces: 无登录要求的 `/rules.html`；命令 `npm run test:rules-guide`。
 
 - [ ] **Step 1: 备份 app.css 与 package.json**
@@ -294,7 +294,7 @@ for (const id of ['rules-join', 'rules-modes', 'rules-cs2', 'rules-conduct', 'ru
 for (const text of ['固定成员', '临时参赛者', '不平衡竞技', '卧底模式', '.sp 1/3/5/r', 'snd_toolvolume', '独立密码']) {
   assert.ok(html.includes(text), `缺少赛前指引文案：${text}`);
 }
-assert.match(html, /href="\/downloads\/caoren-cup-full-rules\.pdf"/);
+assert.match(html, /href="\/downloads\/caotai-cup-full-rules\.pdf"/);
 assert.ok(!html.includes('/socket.io/socket.io.js'), '公开规则页不应连接 Socket');
 assert.ok(!html.includes('管理员工作区'), '快速指引不应展示管理员内容');
 console.log('rules guide contract checks passed');
@@ -318,11 +318,11 @@ Create `public/rules.html` with:
 
 ```html
 <header class="rules-site-header">
-  <a class="rules-brand" href="/">草人杯对局指挥台</a>
+  <a class="rules-brand" href="/">草台杯对局指挥台</a>
   <nav aria-label="规则页导航">
     <a href="/">进入大厅</a>
     <a aria-current="page" href="/rules.html">赛前指引</a>
-    <a href="/downloads/caoren-cup-full-rules.pdf" download>完整规则 PDF</a>
+    <a href="/downloads/caotai-cup-full-rules.pdf" download>完整规则 PDF</a>
   </nav>
   <button id="theme-toggle" class="theme-toggle" type="button">深色模式</button>
 </header>
@@ -425,7 +425,7 @@ git commit -m "feat: expose rules guide before and after login"
 
 **Files:**
 - Verify: `web-command-center/public/rules.html`
-- Verify: `web-command-center/public/downloads/caoren-cup-full-rules.pdf`
+- Verify: `web-command-center/public/downloads/caotai-cup-full-rules.pdf`
 - Verify: all committed files and package contents
 
 **Interfaces:**
@@ -466,9 +466,9 @@ Run:
 ```powershell
 $out = 'release-build\rules-pdf-qa'
 New-Item -ItemType Directory -Force -Path $out | Out-Null
-& 'C:\Users\grassbl0ck\.cache\codex-runtimes\codex-primary-runtime\dependencies\bin\override\pdftoppm.cmd' `
+& '%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\bin\override\pdftoppm.cmd' `
   -png -r 150 `
-  'web-command-center\public\downloads\caoren-cup-full-rules.pdf' `
+  'web-command-center\public\downloads\caotai-cup-full-rules.pdf' `
   "$out\page"
 ```
 
@@ -495,18 +495,18 @@ Expected: all commands exit 0; identity test output has 56 passing tests and 0 f
 ```powershell
 git status --short --ignored
 git diff origin/main --name-only
-rg -n "管理员密码|password hash|PLUGIN_TOKEN|ADMIN_PASSWORD|/opt/caoren-cup|/root/game_servers" docs/rules web-command-center/public/rules.html
+rg -n "管理员密码|password hash|PLUGIN_TOKEN|ADMIN_PASSWORD|/opt/caotai-cup|/root/game_servers" docs/rules web-command-center/public/rules.html
 ```
 
 Expected: only planned public files differ; no backup, runtime, private Bot/C4 plugin, config, log or QA screenshot is tracked; sensitive scan returns no matches。Public IP and QQ matches are allowed only in the complete rules and player-facing connection/contact copy。
 
 - [ ] **Step 6: 验证网页发布包包含规则资产**
 
-Run `scripts/package-caoren-web.ps1 -Version v1.8.3`, then inspect `release-output/CaorenCupWeb-网页端-v1.8.3.zip`. It must contain:
+Run `scripts/package-caoren-web.ps1 -Version v1.8.3`, then inspect `release-output/CaotaiCupWeb-网页端-v1.8.3.zip`. It must contain:
 
 ```text
 public/rules.html
-public/downloads/caoren-cup-full-rules.pdf
+public/downloads/caotai-cup-full-rules.pdf
 ```
 
 It must not contain `node_modules/`, `runtime/`, backups, logs, `.env`, `caoren_config.json`, `ecosystem.config.cjs`, QA screenshots or the original Word file。

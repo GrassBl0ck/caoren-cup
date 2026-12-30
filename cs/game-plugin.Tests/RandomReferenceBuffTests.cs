@@ -1,8 +1,8 @@
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Random;
 using System.Numerics;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomReferenceBuffTests
 {
@@ -32,7 +32,7 @@ public sealed class RandomReferenceBuffTests
     [Fact]
     public void Chicken_sites_require_a_path_from_a_known_start_and_room_to_stand()
     {
-        var sites = CaorenCupRandomPlugin.ReachableChickenSites(
+        var sites = CaotaiCupRandomPlugin.ReachableChickenSites(
             [
                 new(new(0, 0, 0), new(128, 128, 0), new(64, 64, 0)),
                 new(new(128, 0, 0), new(144, 128, 0), new(136, 64, 0)),

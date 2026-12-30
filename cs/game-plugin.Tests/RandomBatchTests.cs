@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Random;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomBatchTests
 {
@@ -170,7 +170,7 @@ public sealed class RandomBatchTests
     [InlineData("incgrenade_projectile", "weapon_incgrenade")]
     [InlineData("inferno", null)]
     public void Split_uses_the_actual_projectile_kind(string designer, string? weapon) =>
-        Assert.Equal(weapon, CaorenCupRandomPlugin.ReferenceSplitWeapon(designer));
+        Assert.Equal(weapon, CaotaiCupRandomPlugin.ReferenceSplitWeapon(designer));
 
     [Theory]
     [InlineData(1, 2)]

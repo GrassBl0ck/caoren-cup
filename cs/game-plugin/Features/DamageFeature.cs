@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -7,19 +7,19 @@ using CounterStrikeSharp.API.Modules.Admin;
 using System;
 using System.Collections.Generic;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class DamageFeature : ICaorenFeature
 {
     public string FeatureName => "Damage Control (伤害与锁血)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private DamageSettings _settings = null!;
     internal bool ChaosWindow { private get; set; }
 
     private readonly DamageLossWindow _damageWindow = new();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -45,7 +45,7 @@ public class DamageFeature : ICaorenFeature
         });
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _settings = config.Damage;
     }
@@ -71,10 +71,10 @@ public class DamageFeature : ICaorenFeature
         int cap = _settings.Cap;
         float window = _settings.CapWindow;
         if (!stop && (info.ArgCount != 5 || target is not ("t" or "ct" or "all")
-            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out multiplier) || multiplier < 0
+            || !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out multiplier) || multiplier < 0
             || (info.GetArg(2).Trim() != "-" && !float.IsFinite(multiplier))
-            || !CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Cap, out cap) || cap < 0
-            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), _settings.CapWindow, out window) || window <= 0
+            || !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Cap, out cap) || cap < 0
+            || !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(4), _settings.CapWindow, out window) || window <= 0
             || (info.GetArg(4).Trim() != "-" && !float.IsFinite(window))))
         {
             PrintUsage(player);
@@ -82,7 +82,7 @@ public class DamageFeature : ICaorenFeature
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
         if (stop)
@@ -90,7 +90,7 @@ public class DamageFeature : ICaorenFeature
             _plugin.TakeOverTemporary("damage");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
@@ -108,14 +108,14 @@ public class DamageFeature : ICaorenFeature
         string multStr = multiplier == 1.0f ? "正常" : $"{multiplier}x";
         string capStr = cap == 0 ? "无限制" : $"{cap}HP / {window}秒";
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
-        CaorenCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 易伤:{multStr} | 锁血上限:{capStr}");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaotaiCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 易伤:{multStr} | 锁血上限:{capStr}");
     }
 
     private void PrintUsage(CCSPlayerController? player)
     {
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/dmg");
-        CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/dmg");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
     }
 
     // --- 游戏核心逻辑 ---
@@ -148,7 +148,7 @@ public class DamageFeature : ICaorenFeature
             float baseDamage = info.Damage;
             float scaledDamage = ScaledDamage(baseDamage, _settings.Multiplier);
 
-            if (CaorenCupUtils.IsHpCapEnabled(_plugin) && _settings.Multiplier > 1.0f)
+            if (CaotaiCupUtils.IsHpCapEnabled(_plugin) && _settings.Multiplier > 1.0f)
             {
                 float extraDamage = scaledDamage - baseDamage;
                 float maxExtraDamage = pawn.Health - _plugin.Config.HpCap.Min - baseDamage;
@@ -172,7 +172,7 @@ public class DamageFeature : ICaorenFeature
             }
             else
             {
-                int minHp = CaorenCupUtils.GetHpCapMin(_plugin, ChaosWindow ? 0 : 1);
+                int minHp = CaotaiCupUtils.GetHpCapMin(_plugin, ChaosWindow ? 0 : 1);
                 float maxHealthLoss = Math.Max(0, pawn.Health - minHp);
                 float allowedFinalDamage = Math.Min(remainingQuota, maxHealthLoss);
 
@@ -218,7 +218,7 @@ public class DamageFeature : ICaorenFeature
             if (excess > 0 && pawn.Health > 0)
             {
                 int restored = (int)Math.Min(int.MaxValue, (long)pawn.Health + excess);
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, restored);
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, restored);
             }
 
             // 累积量封顶

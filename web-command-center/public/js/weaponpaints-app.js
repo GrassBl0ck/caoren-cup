@@ -30,7 +30,7 @@
 
     const el = (id) => document.getElementById(id);
     const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
-    const socket = () => window.__caorenCupLobbySocket || window.__caorenCupSocket;
+    const socket = () => window.__caotaiCupLobbySocket || window.__caotaiCupSocket;
     const fingerprintWeaponDraft = (weapon) => window.WeaponPaintsDraft.fingerprintWeaponDraft(weapon);
     const isDraftFingerprintDirty = (baseline, current) => window.WeaponPaintsDraft.isDraftFingerprintDirty(baseline, current);
     const formatUnsavedWeaponMessage = (weaponName, paintName) => window.WeaponPaintsDraft.formatUnsavedWeaponMessage(weaponName, paintName);

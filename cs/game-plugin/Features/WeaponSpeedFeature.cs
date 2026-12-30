@@ -4,15 +4,15 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using System;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class WeaponSpeedFeature : ICaorenFeature
 {
     public string FeatureName => "武器速度控制 (WeaponSpeed)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private WeaponSpeedRuntimeSettings _settings = new();
     private readonly PlayerWeaponSpeedState[] _states = new PlayerWeaponSpeedState[65];
 
@@ -54,7 +54,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
     private const int MaxScalableAttackDelayTicks = 192;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -105,9 +105,9 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         return HookResult.Continue;
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
-        // 独立运行版，不写入 CaorenCup.json。
+        // 独立运行版，不写入 CaotaiCup.json。
     }
 
     public void OnUnload()
@@ -126,7 +126,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -148,7 +148,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("speed");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}武器速度控制已禁用。");
+            CaotaiCupUtils.PrintToChatAll($"{ChatColors.Red}武器速度控制已禁用。");
             return;
         }
 
@@ -158,19 +158,19 @@ public partial class WeaponSpeedFeature : ICaorenFeature
             return;
         }
 
-        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), 0, out _)))
+        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(4), 0, out _)))
         {
             PrintUsage(player);
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.SwitchSpeedPercent, out float switchSpeed))
+        if (!CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.SwitchSpeedPercent, out float switchSpeed))
         {
             PrintUsage(player);
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), _settings.FireSpeedPercent, out float fireSpeed))
+        if (!CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(3), _settings.FireSpeedPercent, out float fireSpeed))
         {
             PrintUsage(player);
             return;
@@ -187,7 +187,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
         ResetPlayerStates();
 
-        CaorenCupUtils.PrintToChatAll(
+        CaotaiCupUtils.PrintToChatAll(
             $"{ChatColors.Green}武器速度控制已启用！{ChatColors.Default} " +
             $"目标:{ChatColors.Green}{GetTargetDisplayName(target)}{ChatColors.Default} | " +
             $"切枪:{ChatColors.Green}{switchSpeed:F0}%{ChatColors.Default} | " +
@@ -201,14 +201,14 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/wspd");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/wspd");
 
     private void OnTick()
         => _plugin.MeasurePerformance("WeaponSpeed.OnTick", OnTickCore);
 
     private void OnTickCore()
     {
-        if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
+        if (!_settings.Enabled && !CaotaiCupPlugin.MayHavePersonalEffects) return;
         int now = Server.TickCount;
         if (now < _lastCleanupTick)
             _scaledUntil.Clear();
@@ -256,7 +256,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
     {
         var actor = @event.Userid;
-        var personal = actor is { IsValid: true } ? CaorenCupPlayerEffectsAccess.Get(actor) : null;
+        var personal = actor is { IsValid: true } ? CaotaiCupPlayerEffectsAccess.Get(actor) : null;
         if (personal is null && !_settings.Enabled) return HookResult.Continue;
 
         // 100% 或更低射速时，不做后坐力补偿。
@@ -333,7 +333,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
                 if (!player.IsValid || !player.PawnIsAlive) return;
                 if (player.TeamNum != shotTeam || player.Slot != shotSlot || _states[shotSlot] != state) return;
                 if (personal is null && !IsTarget(player)) return;
-                var current = CaorenCupPlayerEffectsAccess.Get(player);
+                var current = CaotaiCupPlayerEffectsAccess.Get(player);
                 if (personal is null ? !_settings.Enabled || current is not null :
                     current is null || current.Identity != personal.Identity || current.Round != personal.Round ||
                     current.RecoilMultiplier != personal.RecoilMultiplier) return;
@@ -396,7 +396,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
         var team = player.TeamNum;
         int slot = player.Slot;
         var originalPawn = player.PlayerPawn.Value?.EntityHandle.Raw;
-        var effect = CaorenCupPlayerEffectsAccess.Get(player);
+        var effect = CaotaiCupPlayerEffectsAccess.Get(player);
         state.SwitchPending = true;
 
         _plugin.AddTimer(0.01f, () =>
@@ -407,7 +407,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
                 player.EntityHandle.Raw != controllerHandle || !TryGetSpeeds(player, out var currentSpeed, out _) ||
                 Math.Abs(currentSpeed - switchSpeed) > 0.01f) return;
 
-            var current = CaorenCupPlayerEffectsAccess.Get(player);
+            var current = CaotaiCupPlayerEffectsAccess.Get(player);
             if (current?.Identity != effect?.Identity || current?.Round != effect?.Round) return;
             var pawn = player.PlayerPawn.Value;
             if (pawn == null || !pawn.IsValid || pawn.EntityHandle.Raw != originalPawn) return;
@@ -447,7 +447,7 @@ public partial class WeaponSpeedFeature : ICaorenFeature
 
     private bool TryGetSpeeds(CCSPlayerController player, out float switchSpeed, out float fireSpeed)
     {
-        var personal = CaorenCupPlayerEffectsAccess.Get(player);
+        var personal = CaotaiCupPlayerEffectsAccess.Get(player);
         switchSpeed = personal?.SwitchSpeedPercent ?? _settings.SwitchSpeedPercent;
         fireSpeed = personal?.FireSpeedPercent ?? _settings.FireSpeedPercent;
         return personal is not null || _settings.Enabled && !player.IsBot && IsTarget(player);
@@ -869,9 +869,9 @@ public partial class WeaponSpeedFeature : ICaorenFeature
     private void Reply(CCSPlayerController? player, string message)
     {
         if (player != null && player.IsValid)
-            CaorenCupUtils.PrintToChat(player, message);
+            CaotaiCupUtils.PrintToChat(player, message);
         else
-            CaorenCup.Contracts.CaorenCupChat.PrintToConsole(message);
+            CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole(message);
     }
 
     public string GetHelpEntry()

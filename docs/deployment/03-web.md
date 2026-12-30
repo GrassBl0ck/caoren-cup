@@ -26,7 +26,7 @@
 新安装先确认 `web` 目录为空。Ubuntu SSH 终端执行，文件名替换为所选 Release。
 
 ```bash
-unzip "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.10.0.zip" -d "$HOME/caoren/web"
+unzip "$HOME/caoren/downloads/CaotaiCupWeb-网页端-v2.10.0.zip" -d "$HOME/caoren/web"
 cd "$HOME/caoren/web"
 ls package.json package-lock.json src/server.ts pages/cs.html
 npm ci
@@ -35,7 +35,7 @@ npm ci
 Windows 服务端路线未验证。在开服机器 PowerShell 执行。
 
 ```powershell
-Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaorenCupWeb-网页端-v2.10.0.zip' -DestinationPath 'C:\Caoren\web'
+Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaotaiCupWeb-网页端-v2.10.0.zip' -DestinationPath 'C:\Caoren\web'
 Set-Location 'C:\Caoren\web'
 Get-Item package.json, package-lock.json, src/server.ts, pages/cs.html
 npm.cmd ci
@@ -51,7 +51,7 @@ npm.cmd ci
 node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-主持比赛需要客户端管理员账号。创建一个仅网站服务可读的 JSON 文件，例如 /etc/caoren-cup/room-admins.json，写入下列内容，并把示例邮箱换成管理员账号已验证的邮箱。用 CAOREN_ROOM_ADMIN_CONFIG 指向此文件，重启网站后从客户端选择「管理员身份」。只有旧网页密码的站点升级前也要完成这一步。已有账号 ID 授权名单的旧站点可以继续使用原名单；配置文件优先。
+主持比赛需要客户端管理员账号。创建一个仅网站服务可读的 JSON 文件，例如 /etc/caotai-cup/room-admins.json，写入下列内容，并把示例邮箱换成管理员账号已验证的邮箱。用 CAOREN_ROOM_ADMIN_CONFIG 指向此文件，重启网站后从客户端选择「管理员身份」。只有旧网页密码的站点升级前也要完成这一步。已有账号 ID 授权名单的旧站点可以继续使用原名单；配置文件优先。
 
 {"adminEmails":["host@example.org"]}
 
@@ -61,7 +61,7 @@ node -e "process.stdout.write(require('crypto').randomBytes(32).toString('hex'))
 export NODE_ENV=development
 export WEB_BIND_HOST=127.0.0.1
 export PORT=3000
-export CAOREN_ROOM_ADMIN_CONFIG='/etc/caoren-cup/room-admins.json'
+export CAOREN_ROOM_ADMIN_CONFIG='/etc/caotai-cup/room-admins.json'
 export PLUGIN_TOKEN='REPLACE_BRIDGE_TOKEN'
 export GAME_SERVER_CONNECT_URL='steam://connect/127.0.0.1:27015'
 npm start
@@ -135,7 +135,7 @@ $env:SMTP_PASSWORD='REPLACE_MAIL_AUTH_CODE'
 
 反向代理需转发 Socket.IO 的 WebSocket 升级请求，并保留实际站点的 Host、来源和会话。用客户端分别打开管理员和玩家视角，确认两边都能进入对应页面。连接被拒绝时检查站点来源、会话和角色，不要关闭验证。
 
-不登录也应能打开 `/rules`、`/rules.html` 和 `/downloads/caoren-cup-full-rules.pdf`，并加载指引使用的样式与图标。单独放行这些公开资源和指定下载文件；个人资料、管理、插件和比赛录像仍按原权限校验。
+不登录也应能打开 `/rules`、`/rules.html` 和 `/downloads/caotai-cup-full-rules.pdf`，并加载指引使用的样式与图标。单独放行这些公开资源和指定下载文件；个人资料、管理、插件和比赛录像仍按原权限校验。
 
 Ubuntu 可使用 PM2。在 Ubuntu 网站目录，先用 Ctrl+C 结束前台网站，再执行。
 
@@ -148,8 +148,8 @@ cp ecosystem.config.cjs.example ecosystem.config.cjs
 
 ```bash
 pm2 start ecosystem.config.cjs
-pm2 describe caoren-cup-web
-pm2 logs caoren-cup-web --lines 50
+pm2 describe caotai-cup-web
+pm2 logs caotai-cup-web --lines 50
 ```
 
 应显示 `online`，工作目录指向实际网站目录。日志查看用 Ctrl+C 退出后，执行 `pm2 save`，再执行 `pm2 startup` 并按其输出安装当前用户的开机启动服务。Node 使用用户目录安装时，生成的服务 PATH 也要包含该 Node 路径。[PM2 启动管理](https://pm2.keymetrics.io/docs/usage/startup/)
@@ -173,7 +173,7 @@ exit $LASTEXITCODE
 
 ## 5. 可选换肤数据库
 
-需要网站换肤时，另行准备匹配插件的 MySQL 数据库及专用用户，按换肤组件说明配置插件和网站的 `WEAPONPAINTS_DB_*`。发行网页包有独立 `weaponpaints-data/`，核对 `WEAPONPAINTS_DATA_ROOT` 指向包内该目录的完整路径。只装网站基础功能时，移除 PM2 示例中尚未配置的换肤数据库项，以实际功能健康检查判断可用范围。[换肤组件说明](../../cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/README.md)
+需要网站换肤时，另行准备匹配插件的 MySQL 数据库及专用用户，按换肤组件说明配置插件和网站的 `WEAPONPAINTS_DB_*`。发行网页包有独立 `weaponpaints-data/`，核对 `WEAPONPAINTS_DATA_ROOT` 指向包内该目录的完整路径。只装网站基础功能时，移除 PM2 示例中尚未配置的换肤数据库项，以实际功能健康检查判断可用范围。[换肤组件说明](../../cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/README.md)
 
 ## 6. 保留哪些数据
 

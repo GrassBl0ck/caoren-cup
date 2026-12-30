@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Random;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Random;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomSaleTests
 {

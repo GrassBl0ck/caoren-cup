@@ -13,12 +13,12 @@ Import-Module (Join-Path $PSScriptRoot 'CaorenRelease.psm1') -Force
 # Fail before creating output; do not silently rewrite deferred authentication.
 Assert-WebReleaseBoundary $repoRoot $Version
 Copy-DeploymentGuide -RepoRoot $repoRoot -Version $Version -ValidateOnly
-$dataRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/data'
+$dataRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/data'
 if (-not (Test-Path -LiteralPath (Join-Path $dataRoot 'skin-rarities.json'))) { throw 'Missing webpage item data' }
 $webEntries = @('package.json', 'package-lock.json', 'tsconfig.json', 'src/server.ts', 'public/index.html', 'pages/room.html', 'pages/login.html', 'public/js/web-room.js', 'public/css/web-room.css', 'public/css/client-theme.css', 'public/assets/room-banner.jpg', 'public/js/client-theme.js', 'pages/cs.html', 'pages/mc.html', 'pages/profile.html', 'public/js/portal.js', 'public/js/mc-board.js', 'public/css/portal.css', '.env.example', 'ACCOUNT-SETUP.md')
 $webEntries += 'pages/download-only.html'
 if ([version]$Version.Substring(1) -ge [version]'2.8.0') {
-    $webEntries += 'src/server-activity.ts', 'public/rules.html', 'public/downloads/caoren-cup-full-rules.pdf'
+    $webEntries += 'src/server-activity.ts', 'public/rules.html', 'public/downloads/caotai-cup-full-rules.pdf'
 }
 foreach ($entry in $webEntries) {
     if (-not (Test-Path -LiteralPath (Resolve-ReleasePath $repoRoot ('web-command-center/' + $entry)) -PathType Leaf)) { throw "Missing unified portal entry: $entry" }
@@ -28,7 +28,7 @@ if ($ValidateOnly) {
     Write-Output 'PASS: web release boundary and item data; no files or ZIP generated.'
     exit 0
 }
-$zipRelative = "release-output/CaorenCupWeb-网页端-$Version.zip"
+$zipRelative = "release-output/CaotaiCupWeb-网页端-$Version.zip"
 if (Test-Path -LiteralPath (Resolve-ReleasePath $repoRoot $zipRelative)) { throw 'Output already exists; do not overwrite' }
 $stage = Resolve-ReleasePath $repoRoot ('release-build/web-package-' + [Guid]::NewGuid().ToString('N'))
 $null = New-Item -ItemType Directory -Path $stage
@@ -69,11 +69,11 @@ Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/AGPL-3.0-only.tx
 Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $stage 'GPL-3.0-only.txt')
 Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'web-command-center/LICENSING.md') -Destination (Join-Path $stage 'LICENSING.md')
 Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/Legacy-MIT.txt') -Destination (Join-Path $stage 'Legacy-MIT.txt')
-[IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), "Backend AGPL-3.0-only · Frontend GPL-3.0-only · See LICENSING.md · Corresponding source: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip")
+[IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), "Backend AGPL-3.0-only · Frontend GPL-3.0-only · See LICENSING.md · Corresponding source: https://github.com/GrassBl0ck/CaotaiCup/archive/refs/tags/$Version.zip")
 Assert-ReleaseTree $stage ($required + @('LICENSE', 'GPL-3.0-only.txt', 'LICENSING.md', 'Legacy-MIT.txt', 'SOURCE.md'))
 Copy-DeploymentGuide -RepoRoot $repoRoot -Stage $stage -Version $Version
-Write-ReleaseFileManifest $stage $Version @('CaorenCupWeb') @()
+Write-ReleaseFileManifest $stage $Version @('CaotaiCupWeb') @()
 $result = New-PortableReleaseZip $repoRoot $stage $zipRelative
 Write-Output "Created: $($result.Path)"
 Write-Output "SHA256: $($result.SHA256)"
-Write-Output 'Bridge DLL is provided by CaorenCupServer; Minecraft content is provided separately by CaorenCupMC.'
+Write-Output 'Bridge DLL is provided by CaotaiCupServer; Minecraft content is provided separately by CaotaiCupMC.'

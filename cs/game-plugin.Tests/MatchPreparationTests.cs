@@ -1,17 +1,17 @@
-using CaorenCup.Contracts;
-using CaorenCup.Contracts.MatchRuntime;
-using CaorenCup.Core;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.Gamemodes.Competitive;
-using CaorenCup.Gamemodes.Deathmatch;
-using CaorenCup.Gamemodes.Infection;
-using CaorenCup.Gamemodes.Random;
-using CaorenCup.Gamemodes.Rush;
-using CaorenCup.Gamemodes.Unbalanced;
+using CaotaiCup.Contracts;
+using CaotaiCup.Contracts.MatchRuntime;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Competitive;
+using CaotaiCup.Gamemodes.Deathmatch;
+using CaotaiCup.Gamemodes.Infection;
+using CaotaiCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Rush;
+using CaotaiCup.Gamemodes.Unbalanced;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class MatchPreparationTests
@@ -47,7 +47,7 @@ public sealed class MatchPreparationTests
             InfectionRehearsal.Hud();
             DeathmatchPlugin.RehearseSpawn();
             UnbalancedModeProvider.RehearsePurchase();
-            CaorenCup.Effects.EffectsDispatcher.Rehearse();
+            CaotaiCup.Effects.EffectsDispatcher.Rehearse();
             var competitive = new CompetitiveGameModeProvider();
             Assert.True(competitive.Preparation.Advance("preview"));
             var rush = new RushGameModeProvider();
@@ -97,8 +97,8 @@ public sealed class MatchPreparationTests
     {
         int calls = 0;
         var provider = new TestMode(() => calls++);
-        CaorenCupPracticeState.EnterSleep();
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupPracticeState.EnterSleep();
+        CaotaiCupGameModeRegistry.Register(provider);
         try
         {
             Action? expire = null;
@@ -108,10 +108,10 @@ public sealed class MatchPreparationTests
             Assert.True(runtime.Start(warmupSeconds: seconds).Success);
             runtime.PrepareNext(null);
             Assert.Equal(expected, calls);
-            CaorenCupGameModeRegistry.Unregister(provider);
+            CaotaiCupGameModeRegistry.Unregister(provider);
             runtime.PrepareNext(null);
             Assert.Equal(expected, calls);
-            CaorenCupGameModeRegistry.Register(provider);
+            CaotaiCupGameModeRegistry.Register(provider);
             expire!();
             Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
             runtime.PrepareNext(null);
@@ -120,7 +120,7 @@ public sealed class MatchPreparationTests
             runtime.PrepareNext(null);
             Assert.Equal(expected, calls);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
@@ -129,8 +129,8 @@ public sealed class MatchPreparationTests
         int count = 0;
         var original = new TestMode(() => count++);
         var replacement = new TestMode(() => count += 10);
-        CaorenCupPracticeState.EnterSleep();
-        CaorenCupGameModeRegistry.Register(original);
+        CaotaiCupPracticeState.EnterSleep();
+        CaotaiCupGameModeRegistry.Register(original);
         var callbacks = new Queue<Action>();
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, action) => callbacks.Enqueue(action),
             _ => { }, () => "de_dust2", _ => { });
@@ -142,8 +142,8 @@ public sealed class MatchPreparationTests
             Assert.Equal(1, count);
             runtime.OnMapEnd();
             runtime.PrepareNext(null);
-            CaorenCupGameModeRegistry.Unregister(original);
-            CaorenCupGameModeRegistry.Register(replacement);
+            CaotaiCupGameModeRegistry.Unregister(original);
+            CaotaiCupGameModeRegistry.Register(replacement);
             runtime.OnMapStart();
             foreach (var callback in callbacks.ToArray()) callback();
             runtime.PrepareNext(null);
@@ -158,8 +158,8 @@ public sealed class MatchPreparationTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(original);
-            CaorenCupGameModeRegistry.Unregister(replacement);
+            CaotaiCupGameModeRegistry.Unregister(original);
+            CaotaiCupGameModeRegistry.Unregister(replacement);
         }
     }
 
@@ -176,7 +176,7 @@ public sealed class MatchPreparationTests
         Assert.NotSame(map, cache.ReadProfile(bytes).Map);
     }
 
-    private sealed class TestMode(Action enter) : ICaorenCupGameModeProvider, IWarmupParticipant
+    private sealed class TestMode(Action enter) : ICaotaiCupGameModeProvider, IWarmupParticipant
     {
         public WarmupPlan Preparation { get; } = new([enter, enter]);
         public GameModeDescriptor Descriptor { get; } = new("test-prepare", "test", "test", [], null, 20, []);

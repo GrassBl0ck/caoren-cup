@@ -2,11 +2,11 @@
 
 日期：2026-10-01
 
-状态：本轮 Panorama POC 已撤销，正式开发回到 `CaorenCupInGameMenu`。
+状态：本轮 Panorama POC 已撤销，正式开发回到 `CaotaiCupInGameMenu`。
 
 ## 1. 探索目标
 
-本轮探索的目标是验证：能否把草人杯比赛流程做成游戏内客户端 Panorama 界面，并支持比现有服务器按钮菜单更丰富的交互，例如玩家卡片拖拽、目标区域高亮、动画和文字输入。
+本轮探索的目标是验证：能否把草台杯比赛流程做成游戏内客户端 Panorama 界面，并支持比现有服务器按钮菜单更丰富的交互，例如玩家卡片拖拽、目标区域高亮、动画和文字输入。
 
 探索范围包括：
 
@@ -62,9 +62,9 @@ CounterStrikeSharp 版本曾从 1.0.374 更新到官方 v1.0.376，MetaMod 曾�
 
 因此不是 CSS 颜色、圆角或渐变导致失败，而是整个 VXML 结构未通过 Custom HUD 白名单校验。布局被拒绝后，面板整体不显示。
 
-## 4. 与现有 CaorenCupInGameMenu 的关系
+## 4. 与现有 CaotaiCupInGameMenu 的关系
 
-现有 `CaorenCupInGameMenu` 是正式业务插件，负责：
+现有 `CaotaiCupInGameMenu` 是正式业务插件，负责：
 
 - 管理员权限；
 - 玩家和管理员菜单；
@@ -92,7 +92,7 @@ POC 没有替代现有菜单的业务逻辑，也没有提高 `custom_hud_layout
 本轮结论是：
 
 - 服务器驱动的按钮菜单仍然可以继续使用；
-- `CaorenCupInGameMenu` 继续作为正式游戏内菜单；
+- `CaotaiCupInGameMenu` 继续作为正式游戏内菜单；
 - 真实拖拽不能直接加入当前 Custom HUD；
 - 不再继续维护本轮独立 Panorama POC。
 
@@ -179,8 +179,8 @@ VAC 官方也将修改核心 EXE、DLL 或提供对战优势的第三方修改�
 
 保留：
 
-- `CaorenCupInGameMenu` 现有插件和资源；
+- `CaotaiCupInGameMenu` 现有插件和资源；
 - MetaMod/CSS 版本更新后的运行环境；
 - MetaMod/CSS 更新回滚备份，因为它们属于独立的服务器版本维护操作，不是 Panorama POC 代码。
 
-后续开发回到现有 `CaorenCupInGameMenu`，不继续移动或删除其现有菜单代码。
+后续开发回到现有 `CaotaiCupInGameMenu`，不继续移动或删除其现有菜单代码。

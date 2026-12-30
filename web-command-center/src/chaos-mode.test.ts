@@ -171,7 +171,7 @@ test('长期设置只从游戏服读取；选择、队名、旧快照及开赛�
 test('轮盘仅在相应插件报告已加载后可选',()=>{
   assert.equal(isLoadedGameMode('chaos', ['random']),false);
   assert.equal(isLoadedGameMode('chaos', ['chaos']),true);
-  assert.equal(GAME_MODE_MANIFESTS.chaos.pluginKey,'CaorenCupGamemode_Chaos');
+  assert.equal(GAME_MODE_MANIFESTS.chaos.pluginKey,'CaotaiCupGamemode_Chaos');
 });
 test('通用比赛设置入口不能绕过轮盘插件加载状态',()=>{
   let handler: any;

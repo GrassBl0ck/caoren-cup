@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在现有 `CaorenCupPlugin` 中增加不依赖网页的管理员游戏内单挑流程，同时保留并隔离现有网页单挑。
+**Goal:** 在现有 `CaotaiCupPlugin` 中增加不依赖网页的管理员游戏内单挑流程，同时保留并隔离现有网页单挑。
 
-**Architecture:** 新增纯 C# `DuelGameSession` 作为可测试的状态机，新增纯命令解析器，并由现有 `CaorenCupPlugin` 负责 CounterStrikeSharp 事件、玩家、队伍与服务器命令适配。控制模式明确区分 `None`、`WebManaged`、`GameManaged`；游戏内模式屏蔽比赛遥测上报，但保留桥接心跳。
+**Architecture:** 新增纯 C# `DuelGameSession` 作为可测试的状态机，新增纯命令解析器，并由现有 `CaotaiCupPlugin` 负责 CounterStrikeSharp 事件、玩家、队伍与服务器命令适配。控制模式明确区分 `None`、`WebManaged`、`GameManaged`；游戏内模式屏蔽比赛遥测上报，但保留桥接心跳。
 
 **Tech Stack:** C#、.NET 8、CounterStrikeSharp API 1.0.367、xUnit 2.9.2、PowerShell。
 
@@ -13,7 +13,7 @@
 - 所有新增和修改文件使用 UTF-8。
 - 修改既有文件前创建 `.bak-YYYYMMDD-任务简述` 备份；备份、`bin/`、`obj/`、ZIP、日志和密钥配置不得提交。
 - 不修改或提交 `bot-improver-controller/`、其脚本、CI 改动及构建产物。
-- 本功能只修改 `web-command-center/CaorenCupPlugin/`、对应测试和项目文档；不修改网页业务、娱乐插件本体或桌面客户端。
+- 本功能只修改 `web-command-center/CaotaiCupPlugin/`、对应测试和项目文档；不修改网页业务、娱乐插件本体或桌面客户端。
 - 游戏内独立单挑不得读取、更新或展示在网页比赛状态中；普通插件心跳可以继续。
 - 地图、回合数、回合时间和道具模式只允许在开赛前修改。
 - T/CT 当前全部真人参赛；观察者和后来加入者不参赛；参赛身份与队伍以 SteamID 为准。
@@ -27,19 +27,19 @@
 
 | 文件 | 职责 |
 |---|---|
-| `web-command-center/CaorenCupPlugin/DuelGameSession.cs` | 独立单挑配置、控制模式、参赛者、阶段、比分、暂停和结束状态机。 |
-| `web-command-center/CaorenCupPlugin/DuelAdminCommandParser.cs` | `/duel` 子命令解析，不依赖 CounterStrikeSharp。 |
-| `web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs` | 首次改写前捕获 cvar，并在结束时恢复。 |
-| `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs` | 注册指令、适配玩家与事件、锁队、切图、暂停、遥测隔离和生命周期清理。 |
-| `web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs` | 状态机边界测试。 |
-| `web-command-center/CaorenCupPlugin.Tests/DuelAdminCommandParserTests.cs` | 管理员子命令语法测试。 |
+| `web-command-center/CaotaiCupPlugin/DuelGameSession.cs` | 独立单挑配置、控制模式、参赛者、阶段、比分、暂停和结束状态机。 |
+| `web-command-center/CaotaiCupPlugin/DuelAdminCommandParser.cs` | `/duel` 子命令解析，不依赖 CounterStrikeSharp。 |
+| `web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs` | 首次改写前捕获 cvar，并在结束时恢复。 |
+| `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs` | 注册指令、适配玩家与事件、锁队、切图、暂停、遥测隔离和生命周期清理。 |
+| `web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs` | 状态机边界测试。 |
+| `web-command-center/CaotaiCupPlugin.Tests/DuelAdminCommandParserTests.cs` | 管理员子命令语法测试。 |
 | `docs/duel-mode-test-flow.md` | 增加游戏内独立单挑本地与真人验收清单。 |
 
 ## Task 1: 建立独立单挑领域状态机
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/DuelGameSession.cs`
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/DuelGameSession.cs`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs`
 
 **Interfaces:**
 - Produces: `DuelControlMode`, `DuelLifecycle`, `DuelTeam`, `DuelGameStage`, `DuelGameConfig`, `DuelParticipant`, `DuelRoundResult`, `DuelGameSession`。
@@ -54,10 +54,10 @@
 创建 `DuelGameSessionTests.cs`，至少包含以下完整测试用例：
 
 ```csharp
-using CaorenCupPlugin;
+using CaotaiCupPlugin;
 using Xunit;
 
-namespace CaorenCupPlugin.Tests;
+namespace CaotaiCupPlugin.Tests;
 
 public sealed class DuelGameSessionTests
 {
@@ -139,7 +139,7 @@ public sealed class DuelGameSessionTests
 Run:
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter DuelGameSessionTests
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter DuelGameSessionTests
 ```
 
 Expected: FAIL，编译器指出 `DuelGameSession`、`DuelGameConfig` 等类型不存在。
@@ -149,7 +149,7 @@ Expected: FAIL，编译器指出 `DuelGameSession`、`DuelGameConfig` 等类型�
 `DuelGameSession.cs` 使用下列公开模型和核心规则；实现时保持这些签名不变：
 
 ```csharp
-namespace CaorenCupPlugin;
+namespace CaotaiCupPlugin;
 
 public enum DuelControlMode { None, WebManaged, GameManaged }
 public enum DuelLifecycle { Idle, Running, Paused, Finished }
@@ -262,7 +262,7 @@ public sealed class DuelGameSession
 Run:
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter DuelGameSessionTests
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter DuelGameSessionTests
 ```
 
 Expected: PASS，6 个状态机测试全部通过。
@@ -270,7 +270,7 @@ Expected: PASS，6 个状态机测试全部通过。
 - [ ] **Step 5: 提交领域状态机。**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelGameSession.cs web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelGameSession.cs web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs
 git diff --cached --stat
 git commit -m "feat: add game-managed duel session"
 ```
@@ -278,10 +278,10 @@ git commit -m "feat: add game-managed duel session"
 ## Task 2: 实现 `/duel` 子命令解析与参数验证
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/DuelAdminCommandParser.cs`
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelAdminCommandParserTests.cs`
-- Modify: `web-command-center/CaorenCupPlugin/DuelGameSession.cs`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/DuelAdminCommandParser.cs`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelAdminCommandParserTests.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/DuelGameSession.cs`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs`
 
 **Interfaces:**
 - Produces `DuelAdminCommandKind` 与 `DuelAdminCommand`。
@@ -291,10 +291,10 @@ git commit -m "feat: add game-managed duel session"
 - [ ] **Step 1: 写解析和配置失败测试。**
 
 ```csharp
-using CaorenCupPlugin;
+using CaotaiCupPlugin;
 using Xunit;
 
-namespace CaorenCupPlugin.Tests;
+namespace CaotaiCupPlugin.Tests;
 
 public sealed class DuelAdminCommandParserTests
 {
@@ -336,7 +336,7 @@ public sealed class DuelAdminCommandParserTests
 - [ ] **Step 2: 运行并确认失败。**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter "DuelAdminCommandParserTests|DuelGameSessionTests"
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter "DuelAdminCommandParserTests|DuelGameSessionTests"
 ```
 
 Expected: FAIL，缺少解析器和配置更新接口。
@@ -404,7 +404,7 @@ public static class DuelAdminCommandParser
 - [ ] **Step 4: 运行解析与状态机测试。**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter "DuelAdminCommandParserTests|DuelGameSessionTests"
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter "DuelAdminCommandParserTests|DuelGameSessionTests"
 ```
 
 Expected: PASS。
@@ -412,7 +412,7 @@ Expected: PASS。
 - [ ] **Step 5: 提交命令领域层。**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelAdminCommandParser.cs web-command-center/CaorenCupPlugin/DuelGameSession.cs web-command-center/CaorenCupPlugin.Tests/DuelAdminCommandParserTests.cs web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelAdminCommandParser.cs web-command-center/CaotaiCupPlugin/DuelGameSession.cs web-command-center/CaotaiCupPlugin.Tests/DuelAdminCommandParserTests.cs web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs
 git diff --cached --stat
 git commit -m "feat: parse game-managed duel commands"
 ```
@@ -420,8 +420,8 @@ git commit -m "feat: parse game-managed duel commands"
 ## Task 3: 接入管理员指令、地图和网页模式互斥
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-commands`（本地备份，不提交）
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
+- Create: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-commands`（本地备份，不提交）
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
 
 **Interfaces:**
 - Consumes: `DuelGameSession`、`DuelAdminCommandParser.Parse`。
@@ -431,8 +431,8 @@ git commit -m "feat: parse game-managed duel commands"
 - [ ] **Step 1: 建立主插件备份并记录基线。**
 
 ```powershell
-Copy-Item web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-commands
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
+Copy-Item web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-commands
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
 ```
 
 Expected: 现有测试全部 PASS；备份出现在 ignored 状态且不得暂存。
@@ -454,7 +454,7 @@ AddCommand("css_duel", "游戏内独立单挑管理。用法：/duel help", OnDu
 ```csharp
 if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
 {
-    ReplyToPlayer(player, "[草人杯] 只有服务器管理员可以管理单挑。");
+    ReplyToPlayer(player, "[草台杯] 只有服务器管理员可以管理单挑。");
     return;
 }
 ```
@@ -484,9 +484,9 @@ if (_duelSession.ControlMode == DuelControlMode.GameManaged)
 - [ ] **Step 5: 构建并手动检查命令注册。**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj
-rg -n "css_duel|OnDuelAdminCommand|SetDuelMapAsync|api/plugin/duel-map" web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj
+rg -n "css_duel|OnDuelAdminCommand|SetDuelMapAsync|api/plugin/duel-map" web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs
 ```
 
 Expected: 测试和构建 PASS；统一命令已注册；游戏内地图处理路径不再调用网页 API。
@@ -494,7 +494,7 @@ Expected: 测试和构建 PASS；统一命令已注册；游戏内地图处理�
 - [ ] **Step 6: 提交管理员指令接入。**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs
+git add web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs
 git status --short --ignored
 git diff --cached --stat
 git commit -m "feat: add in-game duel administration"
@@ -503,10 +503,10 @@ git commit -m "feat: add in-game duel administration"
 ## Task 4: 实现服务器配置作用域与比赛生命周期
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs`
-- Create: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-runtime`（本地备份，不提交）
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs`
+- Create: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-runtime`（本地备份，不提交）
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs`
 
 **Interfaces:**
 - Produces `DuelServerCvarScope.Set(name, value, fallback)` 与 `RestoreAll()`。
@@ -516,7 +516,7 @@ git commit -m "feat: add in-game duel administration"
 - [ ] **Step 1: 备份主插件并增加回合门闩测试。**
 
 ```powershell
-Copy-Item web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-runtime
+Copy-Item web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-runtime
 ```
 
 在状态机测试中补充：暂停期间的 `RecordRoundEnd` 不计分；结束后再次 `RecordRoundEnd` 不计分；`Clear()` 可重复调用且回到 `None/Idle`。
@@ -529,7 +529,7 @@ Copy-Item web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-cent
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Modules.Cvars;
 
-namespace CaorenCupPlugin;
+namespace CaotaiCupPlugin;
 
 public sealed class DuelServerCvarScope
 {
@@ -596,8 +596,8 @@ if (duelResult.Finished) FinishGameManagedDuel(duelResult);
 - [ ] **Step 6: 运行测试和构建。**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj
 ```
 
 Expected: PASS，无 nullable 警告新增。
@@ -605,7 +605,7 @@ Expected: PASS，无 nullable 警告新增。
 - [ ] **Step 7: 提交比赛生命周期。**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs
 git diff --cached --stat
 git commit -m "feat: run standalone duel lifecycle"
 ```
@@ -613,9 +613,9 @@ git commit -m "feat: run standalone duel lifecycle"
 ## Task 5: 实现掉线暂停、重连锁队、观察者限制与网页隔离
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-safety`（本地备份，不提交）
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-safety`（本地备份，不提交）
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs`
 
 **Interfaces:**
 - Produces: `EvaluateGameManagedConnectivity()`、`PauseGameManagedDuel(reason)`、`ResumeGameManagedDuel()`、`ShouldPublishMatchTelemetry()`。
@@ -624,7 +624,7 @@ git commit -m "feat: run standalone duel lifecycle"
 - [ ] **Step 1: 备份并补充在线状态测试。**
 
 ```powershell
-Copy-Item web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260725-game-duel-safety
+Copy-Item web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260725-game-duel-safety
 ```
 
 补充测试：任一参赛者首次缺席只触发一次自动暂停；重复轮询不重复触发；重连后仍暂停；一方完全无在线参赛者时 `TryResume` 返回明确中文错误。
@@ -686,8 +686,8 @@ private bool ShouldPublishMatchTelemetry() => _duelSession.ControlMode != DuelCo
 - [ ] **Step 7: 运行完整测试与构建。**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj
 ```
 
 Expected: PASS；构建产物仅位于 ignored 的 `bin/obj`。
@@ -695,7 +695,7 @@ Expected: PASS；构建产物仅位于 ignored 的 `bin/obj`。
 - [ ] **Step 8: 提交安全与隔离行为。**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin.Tests/DuelGameSessionTests.cs
+git add web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin.Tests/DuelGameSessionTests.cs
 git status --short --ignored
 git diff --cached --stat
 git commit -m "feat: isolate and protect in-game duels"
@@ -722,7 +722,7 @@ Copy-Item scripts/test-duel-mode-local.ps1 scripts/test-duel-mode-local.ps1.bak-
 在路径变量区增加：
 
 ```powershell
-$bridgeTestsRoot = Join-Path $webRoot 'CaorenCupPlugin.Tests'
+$bridgeTestsRoot = Join-Path $webRoot 'CaotaiCupPlugin.Tests'
 ```
 
 在桥接插件构建步骤之前增加：
@@ -754,8 +754,8 @@ Invoke-CheckedStep `
 
 ```powershell
 .\scripts\test-duel-mode-local.ps1
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj -c Release
 ```
 
 Expected: 所有命令退出码 0。若项目脚本已经包含后两项，避免重复执行并在交付记录中说明。
@@ -763,7 +763,7 @@ Expected: 所有命令退出码 0。若项目脚本已经包含后两项，避�
 - [ ] **Step 4: 做静态安全检查。**
 
 ```powershell
-rg -n "GameManaged|WebManaged|ShouldPublishMatchTelemetry|css_duel|mp_pause_match|mp_unpause_match" web-command-center/CaorenCupPlugin
+rg -n "GameManaged|WebManaged|ShouldPublishMatchTelemetry|css_duel|mp_pause_match|mp_unpause_match" web-command-center/CaotaiCupPlugin
 git diff --check
 git status --short --ignored
 ```

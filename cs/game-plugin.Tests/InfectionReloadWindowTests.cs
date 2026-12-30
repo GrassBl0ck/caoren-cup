@@ -1,8 +1,8 @@
-using CaorenCup.Gamemodes.Infection;
+using CaotaiCup.Gamemodes.Infection;
 using Xunit;
-using static CaorenCup.Gamemodes.Infection.InfectionReloadWindow;
+using static CaotaiCup.Gamemodes.Infection.InfectionReloadWindow;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class InfectionReloadWindowTests
 {

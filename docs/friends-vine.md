@@ -1,7 +1,7 @@
 # Friends Vine 循环缩放
 
-本功能归入现有娱乐插件 `CaorenCupFunCommands.dll`，不新增独立 DLL。
-宿主工程为 `game-plugin/CaorenCup.csproj`，功能入口为
+本功能归入现有娱乐插件 `CaotaiCupFunCommands.dll`，不新增独立 DLL。
+宿主工程为 `game-plugin/CaotaiCup.csproj`，功能入口为
 `cs/game-plugin/Features/FriendsVineFeature.cs`，纯逻辑位于 `cs/game-plugin/Features/FriendsVine/`。
 
 - 管理员在游戏内使用 `/friends_vine <最小倍数> <最大倍数> <周期秒数>`，简写 `/fv`。
@@ -17,5 +17,5 @@
 - 参数只保存在运行内存，不新增配置文件；插件重启后默认关闭。
 - 只改变整体缩放，不改变移动、跳跃、重力或动画，不实现非等比压扁拉长。
 
-验证：`dotnet test cs/game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj -c Release --filter "FullyQualifiedName~FriendsVineTests|FullyQualifiedName~Manual_cycle_control"`。
+验证：`dotnet test cs/game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj -c Release --filter "FullyQualifiedName~FriendsVineTests|FullyQualifiedName~Manual_cycle_control"`。
 纯逻辑测试不替代 CS2 的网络同步、碰撞和命中实测。

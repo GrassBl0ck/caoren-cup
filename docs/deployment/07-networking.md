@@ -84,7 +84,7 @@ New-NetFirewallRule -Name 'Caoren-Web-TCP' -DisplayName 'Caoren Web TCP' -Direct
 
 ```bash
 sudo apt install -y nginx
-sudo nano /etc/nginx/sites-available/caoren-cup
+sudo nano /etc/nginx/sites-available/caotai-cup
 ```
 
 文件已经存在时先备份。将下面内容写入，替换域名。
@@ -109,7 +109,7 @@ server {
 首次配置且目标链接尚不存在时启用该站点，再检查语法。[Nginx 官方入门](https://nginx.org/en/docs/beginners_guide.html)
 
 ```bash
-sudo ln -s /etc/nginx/sites-available/caoren-cup /etc/nginx/sites-enabled/caoren-cup
+sudo ln -s /etc/nginx/sites-available/caotai-cup /etc/nginx/sites-enabled/caotai-cup
 sudo nginx -t
 sudo systemctl reload nginx
 ```

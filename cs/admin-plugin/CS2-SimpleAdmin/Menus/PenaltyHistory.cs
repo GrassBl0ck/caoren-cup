@@ -1,5 +1,5 @@
 using System.Data;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -71,9 +71,9 @@ public partial class CS2_SimpleAdmin
     {
         if (!viewer.IsValid || !AdminManager.PlayerHasPermissions(viewer, "@css/root") ||
             !target.IsValid || target.IsBot || target.IsHLTV || target.SteamID == 0 || !viewer.CanTarget(target)) return;
-        if (DatabaseProvider is not { } database || CaorenCupAdminToolMenuAccess.TryGet() is not { } surface)
+        if (DatabaseProvider is not { } database || CaotaiCupAdminToolMenuAccess.TryGet() is not { } surface)
         {
-            CaorenCupChat.Reply(viewer, "处罚记录暂不可用。");
+            CaotaiCupChat.Reply(viewer, "处罚记录暂不可用。");
             return;
         }
 
@@ -117,7 +117,7 @@ public partial class CS2_SimpleAdmin
             Server.NextWorldUpdate(() =>
             {
                 if (viewer.IsValid && viewer.SteamID == viewerId && viewer.UserId == userId &&
-                    ReferenceEquals(surface, CaorenCupAdminToolMenuAccess.TryGet()))
+                    ReferenceEquals(surface, CaotaiCupAdminToolMenuAccess.TryGet()))
                     surface.TryReplace(viewer, pending, options);
             });
         }

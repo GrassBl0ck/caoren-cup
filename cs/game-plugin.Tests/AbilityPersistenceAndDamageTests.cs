@@ -3,7 +3,7 @@ using Caoren.AbilityMode;
 using System.Text.Json;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilityPersistenceAndDamageTests
 {

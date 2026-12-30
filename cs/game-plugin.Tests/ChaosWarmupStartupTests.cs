@@ -1,15 +1,15 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using CounterStrikeSharp.API;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class ChaosWarmupStartupTests
 {
-    private sealed class Mode(string id) : ICaorenCupGameModeProvider
+    private sealed class Mode(string id) : ICaotaiCupGameModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new(id, id, "test", [], null, GameModeDefaults.WarmupSeconds,
             id switch
@@ -53,8 +53,8 @@ public sealed class ChaosWarmupStartupTests
         public Harness(string id = "chaos", bool verifyCvars = false, bool deferPreset = false, bool nextFrame = false)
         {
             Mode = new(id);
-            CaorenCupPracticeState.EnterSleep();
-            CaorenCupGameModeRegistry.Register(Mode);
+            CaotaiCupPracticeState.EnterSleep();
+            CaotaiCupGameModeRegistry.Register(Mode);
             Runtime = new GameModeRuntime(new ManagedCvarScope(),
                 (delay, callback) => Timers.Enqueue(callback, (_time + delay, _timerOrder++)),
                 command =>
@@ -103,7 +103,7 @@ public sealed class ChaosWarmupStartupTests
         public void Dispose()
         {
             Runtime.Dispose();
-            CaorenCupGameModeRegistry.Unregister(Mode);
+            CaotaiCupGameModeRegistry.Unregister(Mode);
         }
     }
 
@@ -247,7 +247,7 @@ public sealed class ChaosWarmupStartupTests
 
     [Fact] public void Shipped_baseline_recognizes_both_official_versions_but_not_an_edited_one()
     {
-        using var file = typeof(GameModeRuntime).Assembly.GetManifestResourceStream("CaorenCup.Core.DefaultCommon")!;
+        using var file = typeof(GameModeRuntime).Assembly.GetManifestResourceStream("CaotaiCup.Core.DefaultCommon")!;
         using var reader = new StreamReader(file);
         string[] commands = reader.ReadToEnd().Split('\n').Select(line => line.Trim())
             .Where(line => line.Length > 0 && !line.StartsWith("//")).ToArray();
@@ -264,7 +264,7 @@ public sealed class ChaosWarmupStartupTests
         Assert.False(ChaosWarmupBaseline.IsShippedFile(commands.Select(line => line == "sv_gravity 800" ? "sv_gravity 400" : line)));
     }
 
-    private sealed class BufferedWaitingMode : ICaorenCupWaitingModeProvider
+    private sealed class BufferedWaitingMode : ICaotaiCupWaitingModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new("deathmatch", "waiting", "test", [], null, 0, [])
             { WaitingOnly = true };
@@ -281,15 +281,15 @@ public sealed class ChaosWarmupStartupTests
     [Fact]
     public void Local_mode_takes_the_cvar_snapshot_after_waiting_mode_restore_commands_drain()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var commands = new List<string>();
         var startupReads = new List<string>();
         string nativeWinRules = "1";
         Action? afterNativeCommands = null;
         var waiting = new BufferedWaitingMode();
         var mode = new LocalIntroMode(new List<string>(), () => startupReads.Add(nativeWinRules));
-        CaorenCupGameModeRegistry.Register(waiting);
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(waiting);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, commands.Add,
@@ -310,12 +310,12 @@ public sealed class ChaosWarmupStartupTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(mode);
-            CaorenCupGameModeRegistry.Unregister(waiting);
+            CaotaiCupGameModeRegistry.Unregister(mode);
+            CaotaiCupGameModeRegistry.Unregister(waiting);
         }
     }
 
-    private sealed class LocalIntroMode(List<string> steps, Action? readSettings = null) : ICaorenCupLocalGameModeProvider
+    private sealed class LocalIntroMode(List<string> steps, Action? readSettings = null) : ICaotaiCupLocalGameModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new("local-intro-test", "local", "test", [], null, 15, []);
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ok");
@@ -332,10 +332,10 @@ public sealed class ChaosWarmupStartupTests
 
     [Fact] public void Locally_managed_warmup_applies_the_common_preset_before_its_provider()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var steps = new List<string>();
         var mode = new LocalIntroMode(steps);
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => {}, steps.Add, () => "de_ancient", _ => {});
@@ -343,14 +343,14 @@ public sealed class ChaosWarmupStartupTests
             Assert.True(runtime.Start().Success);
             Assert.Equal(new[] { "exec grass/default_common.cfg", "local-warmup" }, steps);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+        finally { CaotaiCupGameModeRegistry.Unregister(mode); }
     }
 
     [Fact] public void Unregistering_the_provider_cancels_the_setup()
     {
         using var h = new Harness();
         h.Runtime.Start(); h.Step();
-        CaorenCupGameModeRegistry.Unregister(h.Mode);
+        CaotaiCupGameModeRegistry.Unregister(h.Mode);
         h.Step();
         Assert.Equal(GameModeLifecycleState.Error, h.Runtime.State.Lifecycle);
         Assert.Equal("0",h.Values["a"]);

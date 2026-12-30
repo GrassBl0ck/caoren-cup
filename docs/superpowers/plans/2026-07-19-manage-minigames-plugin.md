@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Import the verified standalone CS2MiniGames plugin into the Caoren Cup repository as an independent component, add CI and a fourth reproducible Release package, and update public management documentation without deploying or changing external repositories.
+**Goal:** Import the verified standalone CS2MiniGames plugin into the CaotaiCup repository as an independent component, add CI and a fourth reproducible Release package, and update public management documentation without deploying or changing external repositories.
 
 **Architecture:** Preserve `CS2MiniGames` as an API-independent plugin component under `mini-games-plugin/`; do not merge it into `game-plugin/`. Build and test it independently, stage only publish output plus its GPL-3.0 license, validate the staged tree and final ZIP, then expose it as the fourth Release asset. Work in the isolated `chore/manage-minigames-plugin` worktree based on local tag `v1.8.7`.
 
@@ -10,17 +10,17 @@
 
 ## Global Constraints
 
-- Work only in `D:\OpenSourcework\caoren-cup-open-source\.worktrees\manage-minigames-plugin` unless a step explicitly performs a read-only integrity check against another local repository.
+- Work only in `<workspace>\caotai-cup-open-source\.worktrees\manage-minigames-plugin` unless a step explicitly performs a read-only integrity check against another local repository.
 - Integration base is local `v1.8.7`, commit `5c428cc9d718632bc5c09e2edc36d4d4b2563faf`.
-- Source snapshot is standalone `D:\OpenSourcework\CS2MiniGames` at `a2eeef1427226091b0f596ec58b30211c0aff6eb`.
+- Source snapshot is standalone `<workspace>\CS2MiniGames` at `a2eeef1427226091b0f596ec58b30211c0aff6eb`.
 - The standalone repository must remain unchanged and must not be deleted, pushed, archived, or retagged.
-- The current dirty checkout at `D:\OpenSourcework\caoren-cup-open-source` is protected user work. Never stage, overwrite, clean, reset, switch, or commit in it.
+- The current dirty checkout at `<workspace>\caotai-cup-open-source` is protected user work. Never stage, overwrite, clean, reset, switch, or commit in it.
 - Before modifying any existing file, copy it to an ignored `backup_before_minigames_integration_YYYYMMDD/` directory and record matching SHA-256 values.
 - Use `apply_patch` for tracked text edits. Task 1's verified 53-file snapshot copy is the only bulk mechanical-copy exception.
 - Never stage backups, `.superpowers/`, `bin/`, `obj/`, `TestResults/`, `release-build/`, `release-output/`, ZIP files, databases, logs, runtime configuration, or secrets.
 - Use UTF-8 for all text files. PowerShell-facing Chinese ZIP labels must be created from UTF-8 Base64 so Windows PowerShell 5.1 does not corrupt them.
 - The fourth asset is exactly `CS2MiniGames-小游戏插件-vX.X.X.zip`.
-- ZIP version follows the Caoren Cup Release; `CS2MiniGames.ModuleVersion` remains independently versioned (`0.1.0` for this snapshot).
+- ZIP version follows the CaotaiCup Release; `CS2MiniGames.ModuleVersion` remains independently versioned (`0.1.0` for this snapshot).
 - The component is GPL-3.0 even though the repository root project is MIT; the component license boundary must be explicit.
 - No GitHub push, PR, tag, Release, server upload, server file mutation, plugin reload, or process restart is authorized by this plan.
 - After every task, run a read-only check of the protected checkout and confirm its pre-existing dirty file list is unchanged.
@@ -67,8 +67,8 @@
 Run:
 
 ```powershell
-$protected = 'D:\OpenSourcework\caoren-cup-open-source'
-$source = 'D:\OpenSourcework\CS2MiniGames'
+$protected = '<workspace>\caotai-cup-open-source'
+$source = '<workspace>\CS2MiniGames'
 
 git -C $protected status --short --branch
 git -C $source status --short --branch
@@ -138,7 +138,7 @@ Expected: the test command fails because the solution does not exist. This is th
 Run this mechanical snapshot copy from the integration worktree root:
 
 ```powershell
-$source = 'D:\OpenSourcework\CS2MiniGames'
+$source = '<workspace>\CS2MiniGames'
 $expectedHead = 'a2eeef1427226091b0f596ec58b30211c0aff6eb'
 $destination = Join-Path (Get-Location) 'mini-games-plugin'
 
@@ -171,7 +171,7 @@ Expected: exactly the 53 tracked files appear under `mini-games-plugin/`; no `.g
 Run:
 
 ```powershell
-$source = 'D:\OpenSourcework\CS2MiniGames'
+$source = '<workspace>\CS2MiniGames'
 $destination = Join-Path (Get-Location) 'mini-games-plugin'
 $mismatches = @()
 
@@ -562,7 +562,7 @@ foreach ($required in @(
     'web-typecheck:',
     'dotnet-build:',
     'working-directory: game-plugin',
-    'working-directory: web-command-center/CaorenCupPlugin'
+    'working-directory: web-command-center/CaotaiCupPlugin'
 )) {
     if (-not $workflow.Contains($required)) {
         throw "Existing CI contract was removed: $required"
@@ -623,9 +623,9 @@ Expected: backup hashes match and the old three-package wording is found.
 Replace the public package list with exactly:
 
 ```text
-CaorenCup-修改插件本体-vX.X.X.zip
-CaorenCupWeb-网页端-vX.X.X.zip
-CaorenCupWebPlugin-网页端服务器插件-vX.X.X.zip
+CaotaiCup-修改插件本体-vX.X.X.zip
+CaotaiCupWeb-网页端-vX.X.X.zip
+CaotaiCupWebPlugin-网页端服务器插件-vX.X.X.zip
 CS2MiniGames-小游戏插件-vX.X.X.zip
 ```
 
@@ -658,7 +658,7 @@ mini-games-plugin/
 <CS2>/game/csgo/addons/counterstrikesharp/plugins/CS2MiniGames/
 ```
 
-小游戏插件内部版本独立管理；ZIP 文件名使用草人杯统一 Release 版本。运行数据库和服务器配置不属于公开包。
+小游戏插件内部版本独立管理；ZIP 文件名使用草台杯统一 Release 版本。运行数据库和服务器配置不属于公开包。
 ````
 
 Change Release upload guidance from three ZIPs to four ZIPs, and change “统一上传三个包” wording to “统一上传四个包；服务器只部署实际改动组件”. Do not add private server paths to the public README.
@@ -668,7 +668,7 @@ Replace the root license paragraph with this mixed-license boundary:
 ```md
 ## 许可证
 
-草人杯仓库主体使用 MIT License。
+草台杯仓库主体使用 MIT License。
 
 `mini-games-plugin/` 作为独立组件使用 GNU General Public License v3.0（GPL-3.0），其复制、修改和分发以该目录内的 `LICENSE` 为准。发布或再分发小游戏插件二进制时必须保留对应许可证与源码获取方式。
 ```
@@ -709,7 +709,7 @@ Keep the existing numbered sections unchanged except for adding this new section
 Create `docs/release-notes-template.md` with exactly this public structure and guidance:
 
 ```md
-# Caoren Cup vX.X.X 更新说明
+# CaotaiCup vX.X.X 更新说明
 
 ## 一、网页端
 
@@ -815,8 +815,8 @@ Expected: 170/170 tests, 0 warnings/errors, verifier PASS.
 Run:
 
 ```powershell
-dotnet build '.\game-plugin\CaorenCup.csproj' -c Release -warnaserror
-dotnet build '.\web-command-center\CaorenCupPlugin\CaorenCupPlugin.csproj' `
+dotnet build '.\game-plugin\CaotaiCup.csproj' -c Release -warnaserror
+dotnet build '.\web-command-center\CaotaiCupPlugin\CaotaiCupPlugin.csproj' `
   -c Release -warnaserror
 ```
 
@@ -864,11 +864,11 @@ Expected: branch `chore/manage-minigames-plugin` has no tracked changes; only ex
 Run:
 
 ```powershell
-git -C 'D:\OpenSourcework\CS2MiniGames' status --short --branch
-git -C 'D:\OpenSourcework\CS2MiniGames' rev-parse HEAD
-git -C 'D:\OpenSourcework\caoren-cup-open-source' status --short --branch
+git -C '<workspace>\CS2MiniGames' status --short --branch
+git -C '<workspace>\CS2MiniGames' rev-parse HEAD
+git -C '<workspace>\caotai-cup-open-source' status --short --branch
 
-$protected = 'D:\OpenSourcework\caoren-cup-open-source'
+$protected = '<workspace>\caotai-cup-open-source'
 $baseline = Get-Content `
     '.\.superpowers\sdd\minigames-protected-baseline.json' `
     -Raw -Encoding UTF8 | ConvertFrom-Json

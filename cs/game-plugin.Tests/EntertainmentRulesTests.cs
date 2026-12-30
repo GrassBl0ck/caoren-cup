@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class EntertainmentRulesTests
 {

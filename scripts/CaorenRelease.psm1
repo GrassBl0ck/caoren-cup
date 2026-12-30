@@ -38,7 +38,7 @@ function Read-ServerPackageManifest {
         if ($plugin.directory -match '(^|[\\/])\.\.([\\/]|$)' -or
             ($plugin.directory -split '[\\/]')[-1] -cne $plugin.name -or
             $directories.ContainsKey($plugin.directory)) { throw 'Invalid plugin destination' }
-        $null = Resolve-ReleasePath $RepoRoot ('release-build/check/plugins/CaorenCup/' + $plugin.directory)
+        $null = Resolve-ReleasePath $RepoRoot ('release-build/check/plugins/CaotaiCup/' + $plugin.directory)
         $project = Resolve-ReleasePath $RepoRoot $plugin.project
         if (-not (Test-Path -LiteralPath $project -PathType Leaf)) { throw "Missing project: $($plugin.project)" }
         [xml]$projectXml = Get-Content -LiteralPath $project -Raw -Encoding UTF8
@@ -77,7 +77,7 @@ function Test-ReleaseEntry {
     if ($name -match '(^|/)\.\.(/|$)' -or $name -match '^/|^[A-Za-z]:' -or
         $name -match '(^|/)(\.git|\.vs|node_modules|bin|obj|runtime|TestResults|release-build|release-output|tests?|backup[^/]*|Diagnostics|ParticleMenu|friberg-game|development)(/|$)' -or
         $name -match '(?i)\.(bak|backup|log|zip|rar|7z|vpk|nav|pem|key|pfx)(-|$|\.)' -or
-        $name -match '(?i)(^|/)(CaorenCup[^/]*Diagnostics[^/]*|CaorenCupInterfaceProbe[^/]*|playerdata|player-stats|[^/]+\.erasures|private|prod-config)(/|$)' -or
+        $name -match '(?i)(^|/)(CaotaiCup[^/]*Diagnostics[^/]*|CaotaiCupInterfaceProbe[^/]*|playerdata|player-stats|[^/]+\.erasures|private|prod-config)(/|$)' -or
         $name -match '(?i)\.previous\.(json|cjs|ya?ml|toml|conf)$' -or
         $name -match '(?i)\.(db|sqlite|sqlite3)($|-(wal|shm|journal)$)' -or
         $name -match '(?i)(^|/)(\.env(?:\.(?!example$)[^/]+)?|caoren_config\.json|ecosystem\.config\.cjs|player-preferences\.json|menu-user-preferences\.json|identity-store\.json|player-center-sessions\.json|live-session-snapshot\.json|id_rsa|server_io\.py)$') {
@@ -196,7 +196,7 @@ function Copy-ReleaseWebTree {
     )
     foreach ($entry in Get-ReleaseTrackedPaths $RepoRoot 'web-command-center') {
         $relative = $entry.Substring('web-command-center/'.Length)
-        if (-not (Test-ReleaseEntry $relative) -or $relative -match '^(CaorenCupPlugin|CaorenCupPlugin.Tests|scripts|public/weaponpaints)/' -or
+        if (-not (Test-ReleaseEntry $relative) -or $relative -match '^(CaotaiCupPlugin|CaotaiCupPlugin.Tests|scripts|public/weaponpaints)/' -or
             $relative -match '\.test\.[jt]s$|postmatch-mock-test\.html$' -or
             $relative -in $testOnly -or
             ($Version -match '^v1\.10\.' -and $relative -match '(^|/)steam-(auth|openid)[^/]*\.ts$')) { continue }
@@ -205,8 +205,8 @@ function Copy-ReleaseWebTree {
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
         Copy-Item -LiteralPath $itemPath -Destination $target
     }
-    $data = Resolve-ReleasePath $RepoRoot 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/data'
-    $dataScope = 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/data'
+    $data = Resolve-ReleasePath $RepoRoot 'cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/data'
+    $dataScope = 'cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/data'
     foreach ($entry in Get-ReleaseTrackedPaths $RepoRoot $dataScope) {
         $relative = $entry.Substring($dataScope.Length + 1)
         if (-not (Test-ReleaseEntry $relative) -or $relative -notmatch '^skin-rarities\.json$|^(en|zh-CN)/(skins|stickers|music|keychains|gloves|collectibles|agents)\.json$') { continue }
@@ -215,7 +215,7 @@ function Copy-ReleaseWebTree {
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
         Copy-Item -LiteralPath $itemPath -Destination $target
     }
-    $component = Resolve-ReleasePath $RepoRoot 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints'
+    $component = Resolve-ReleasePath $RepoRoot 'cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints'
     foreach ($name in @('LICENSE', 'UPSTREAM.md')) {
         Copy-Item -LiteralPath (Join-Path $component $name) -Destination (Resolve-ReleasePath $Destination ('weaponpaints-data/' + $name))
     }
@@ -227,7 +227,7 @@ function Copy-ReleasePublishTree {
         $relative = $item.FullName.Substring($Source.Length).TrimStart('\', '/').Replace('\', '/')
         if (-not (Test-ReleaseEntry $relative) -or
             $relative -match '^(resources|module-configs|gamedata)/' -or
-            $item.Name -in @('CaorenCupContracts.dll', 'CaorenCupContracts.pdb', 'CaorenCupContracts.deps.json', 'CounterStrikeSharp.API.dll', 'CounterStrikeSharp.API.pdb', 'CounterStrikeSharp.API.xml')) { continue }
+            $item.Name -in @('CaotaiCupContracts.dll', 'CaotaiCupContracts.pdb', 'CaotaiCupContracts.deps.json', 'CounterStrikeSharp.API.dll', 'CounterStrikeSharp.API.pdb', 'CounterStrikeSharp.API.xml')) { continue }
         $allowed = $relative -match '\.(dll|pdb|so|dylib)$|(\.deps|\.runtimeconfig)\.json$' -or
             $relative -match '^data/(skin-rarities\.json|(en|zh-CN)/(skins|stickers|music|keychains|gloves|collectibles|agents)\.json)$' -or
             $relative -match '^Database/Migrations/(Mysql|Sqlite)/[0-9]{3}_[A-Za-z0-9_]+\.sql$' -or
@@ -414,7 +414,7 @@ function Convert-GuideMarkdown {
         } else {
             $kind = if (Test-Path -LiteralPath $resolved -PathType Container) { 'tree' } else { 'blob' }
             $encoded = (($relative.Split('/') | ForEach-Object { [Uri]::EscapeDataString($_) }) -join '/')
-            $link = "https://github.com/GrassBl0ck/caoren-cup/$kind/$Version/$encoded"
+            $link = "https://github.com/GrassBl0ck/CaotaiCup/$kind/$Version/$encoded"
         }
         return $match.Groups[1].Value + $link + $fragment + $match.Groups[3].Value
     }.GetNewClosure()

@@ -52,7 +52,7 @@ async function fixture() {
         const response = await fetch(base + url, {
             method: body === undefined ? 'GET' : 'POST', redirect: 'manual',
             headers: {
-                'user-agent': 'CaorenCupDesktopClient/2.2.4',
+                'user-agent': 'CaotaiCupDesktopClient/2.2.4',
                 ...(body === undefined ? {} : { 'content-type': 'application/json' }),
                 ...(cookie ? { cookie } : {}), ...(origin ? { origin } : {}),
             },

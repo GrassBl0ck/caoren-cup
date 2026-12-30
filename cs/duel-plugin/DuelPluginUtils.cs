@@ -134,11 +134,11 @@ internal static class DuelPluginUtils
             .Trim();
 
     internal static string FormatPrivateChatMessage(string message) =>
-        CaorenCup.Contracts.CaorenCupChat.FormatPrivateMessage(StripChatTag(message));
+        CaotaiCup.Contracts.CaotaiCupChat.FormatPrivateMessage(StripChatTag(message));
 
     internal static string FormatGlobalChatMessage(string message) =>
-        CaorenCup.Contracts.CaorenCupChat.FormatGlobalMessage(StripChatTag(message));
+        CaotaiCup.Contracts.CaotaiCupChat.FormatGlobalMessage(StripChatTag(message));
 
     internal static void PrintToAllPlayers(string message) =>
-        CaorenCup.Contracts.CaorenCupChat.PrintToChatAll(StripChatTag(message));
+        CaotaiCup.Contracts.CaotaiCupChat.PrintToChatAll(StripChatTag(message));
 }

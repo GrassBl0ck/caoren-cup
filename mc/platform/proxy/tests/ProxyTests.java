@@ -620,7 +620,7 @@ public final class ProxyTests {
         a.send("ccsource");
         assert a.messages.getLast().contains("caorencup.icu/source#mc") && b.messages.isEmpty();
         b.send("ccsource");
-        assert b.messages.getLast().contains("github.com/GrassBl0ck/caoren-cup") && a.messages.size() == 1;
+        assert b.messages.getLast().contains("github.com/GrassBl0ck/CaotaiCup") && a.messages.size() == 1;
         a.messages.clear();
         b.messages.clear();
         assert allowed(plugin, a) && !allowed(plugin, c);

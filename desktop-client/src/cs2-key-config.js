@@ -189,11 +189,11 @@ async function inspectConfig(steam) {
   }
   // Only overlay the generated file named on this CS2 process. Later changes in the
   // client's settings are pending until restart, not proof of this session's keys.
-  if (steam.running && steam.keyFile === 'caorencup_keys_' + steam.steamId + '.cfg' &&
+  if (steam.running && steam.keyFile === 'caotaicup_keys_' + steam.steamId + '.cfg' &&
       Number.isFinite(steam.gameStartedAt) && userKeysTime <= steam.gameStartedAt) {
     const file = path.join(cfg, steam.keyFile);
     const scriptText = await readText(file);
-    if (!scriptText.startsWith('// CaorenCup generated key bindings\r\n') ||
+    if (!scriptText.startsWith('// CaotaiCup generated key bindings\r\n') ||
         (await fs.stat(file)).mtimeMs > steam.gameStartedAt) throw Error('无法确认本次启动的键位');
     for (const line of statements(scriptText)) await interpret(line, 0);
   }

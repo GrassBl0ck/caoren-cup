@@ -9,7 +9,7 @@
 | 网站 | CAOREN_RECORDS_ROOT | 独立持久目录，绝对路径，限一个网站写者。未设置时战绩中心接口关闭。 |
 | 游戏实例 | CAOREN_RECORDS_OUTBOX | 该实例专用、可写、重启后保留的绝对路径。未设置时不启动采集；正式服、普通服及测试服不能共用。 |
 | 网站 | CAOREN_FORMAL_ARCHIVE_ROOT | 现有正式比赛归档，每场一个 UUID 子目录及 match.json。迁移只读此目录。 |
-| 网站 | CAOREN_RECORDS_DEMO_ROOT | 可选。网站能只读访问的普通服 demos/caorencup 录像目录，文件名须包含完整比赛 UUID。 |
+| 网站 | CAOREN_RECORDS_DEMO_ROOT | 可选。网站能只读访问的普通服 demos/caotaicup 录像目录，文件名须包含完整比赛 UUID。 |
 
 不要将这些目录放在网站 public 下。录像目录、旧归档和永久战绩目录相互独立。新记录按比赛 ID 保存到 matches，按账号保存到 shelves；index-v1 存放列表摘要。结构化记录长期保留，录像沿用原期限，过期不删战绩和收藏。列表只检查当页录像，不下载录像文件。正式归档生成期间显示生成中，已确认文件可用后再下载；旧记录缺失的信息不补零。下载完成后由桌面端按站点和场次记住本机保存位置。
 

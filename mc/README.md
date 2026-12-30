@@ -77,7 +77,7 @@ python -B scripts/package-caoren-mc.py --version v2.10.0 --purpur-libraries <lib
 
 ## 本地检查
 
-MC 服务器内容包为 `CaorenCupMC-服务器内容-vX.Y.Z.zip`，内部按大厅与起床（network）、13 个可选后端（optional，含跨时代实验）、独立版坐垫战争、灵空战锋、共用地图工具和跨时代实验分目录，安装步骤见 [INSTALL.md](INSTALL.md)。包中包含自研插件 JAR、自研地图数据包、通用切图工具、收录源码与许可。OCM 参考工程以完整源码和构建入口提供；实验内容默认不启用。
+MC 服务器内容包为 `CaotaiCupMC-服务器内容-vX.Y.Z.zip`，内部按大厅与起床（network）、13 个可选后端（optional，含跨时代实验）、独立版坐垫战争、灵空战锋、共用地图工具和跨时代实验分目录，安装步骤见 [INSTALL.md](INSTALL.md)。包中包含自研插件 JAR、自研地图数据包、通用切图工具、收录源码与许可。OCM 参考工程以完整源码和构建入口提供；实验内容默认不启用。
 
 完成插件构建后，按上方「本机打包」示例指定各项依赖和新的输出目录。构建需要 JDK 25 及已说明的编译依赖，不启动游戏或自动覆盖服务器。
 

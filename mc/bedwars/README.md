@@ -60,7 +60,7 @@ emeralds:
 
 - [Elves War](https://www.curseforge.com/minecraft/worlds/bedwars-map-elves-war-4v4-8v8/files/2527267)：_ForgeUser13686646，CC BY-NC 3.0，只取该版本原 ZIP。两侧床移除，仅对角红蓝两队。命令：`python -B mc/bedwars/tools/prepare_map.py elves <原始ZIP> <新目录>`。
 - [风车山谷](https://github.com/a0571145/a05777MC/blob/535a18c91e4e6336f367690e61cfee056d3c02fd/maps/SOURCES.md)：a0571145，AGPL-3.0-only。获取此提交的原始目录，保留 LICENSE、config/bedwars/arenas/windmill_vale.toml 和 maps/arenas/windmill_vale/region。命令：`python -B mc/bedwars/tools/prepare_map.py windmill <原始仓库目录> <新目录>`。不编译上游服务器。
-- 独立六图扩展：双城对峙、冰川裂谷（两队），琥珀堡垒、水城钟楼（四队），翠竹亭台、珊瑚环礁（八队）。随附可安装点位和模板，不需要再转换。任选其一作为主图时，在主图配置顶层写入 `waiting-world: world`，不重复登记。地图和适配材料保留 AGPL-3.0-only，详见扩展内许可与接入说明。
+- 已有六图扩展（GitHub 不提供地图）：双城对峙、冰川裂谷（两队），琥珀堡垒、水城钟楼（四队），翠竹亭台、珊瑚环礁（八队）。随附可安装点位和模板，不需要再转换。任选其一作为主图时，在主图配置顶层写入 `waiting-world: world`，不重复登记。地图和适配材料保留 AGPL-3.0-only，详见扩展内许可与接入说明。
 - 外部地图、服务器配置和背包快照不随源码分发。
 
 ## 复古模式

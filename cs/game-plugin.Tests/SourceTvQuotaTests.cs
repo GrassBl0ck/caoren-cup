@@ -1,14 +1,14 @@
 using System.Runtime.CompilerServices;
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Random;
-using CaorenCup.Core;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Warmup;
-using CaorenCup.Gamemodes.Deathmatch;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Random;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Warmup;
+using CaotaiCup.Gamemodes.Deathmatch;
 using CounterStrikeSharp.API;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class SourceTvQuotaTests
@@ -287,7 +287,7 @@ public sealed class SourceTvQuotaTests
     [InlineData("9")]
     public void Warmup_to_random_and_back_clears_late_bots_before_zero_regardless_of_start_quota(string initialQuota)
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var waiting = (WarmupPlugin)RuntimeHelpers.GetUninitializedObject(typeof(WarmupPlugin));
         var random = new RandomGameModeProvider(() => GameModeResult.Ok("ready"), () => { }, () => { });
         var timers = new PriorityQueue<Action, float>();
@@ -311,8 +311,8 @@ public sealed class SourceTvQuotaTests
                 return true;
             }, () => quota = "0");
 
-        CaorenCupGameModeRegistry.Register(waiting);
-        CaorenCupGameModeRegistry.Register(random);
+        CaotaiCupGameModeRegistry.Register(waiting);
+        CaotaiCupGameModeRegistry.Register(random);
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (delay, f) => timers.Enqueue(f, delay),
@@ -347,8 +347,8 @@ public sealed class SourceTvQuotaTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(random);
-            CaorenCupGameModeRegistry.Unregister(waiting);
+            CaotaiCupGameModeRegistry.Unregister(random);
+            CaotaiCupGameModeRegistry.Unregister(waiting);
         }
     }
 }

@@ -1,10 +1,10 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Random;
 using System.Xml.Linq;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomAdminMenuTests
 {
@@ -46,7 +46,7 @@ public sealed class RandomAdminMenuTests
             Assert.Equal(id + "_host", (string?)button.Parent!.Attribute("id"));
             Assert.Single(button.Parent.Elements("Panel"), panel => ((string?)panel.Attribute("class"))?.Contains("CaorenHoverHint") == true);
         }
-        var source = File.ReadAllText(Path.Combine(root, "cs/game-plugin/PluginSplit/CaorenCupInGameMenu/RandomAdminMenuFeature.cs"));
+        var source = File.ReadAllText(Path.Combine(root, "cs/game-plugin/PluginSplit/CaotaiCupInGameMenu/RandomAdminMenuFeature.cs"));
         Assert.Contains("GetAdminView(player)", source);
         Assert.DoesNotContain(".GetView(", source);
         Assert.DoesNotContain(".Purchase(", source);

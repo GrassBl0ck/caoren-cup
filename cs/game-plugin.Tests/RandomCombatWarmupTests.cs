@@ -1,16 +1,16 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomCombatWarmupTests
 {
     private const BindingFlags Declared = BindingFlags.DeclaredOnly | BindingFlags.Static | BindingFlags.Instance |
         BindingFlags.Public | BindingFlags.NonPublic;
     private static readonly Action<CancellationToken, Action<RuntimeMethodHandle>> Prepare =
-        typeof(CaorenCupRandomPlugin).GetMethod("PrepareCombatPaths", Declared)!
+        typeof(CaotaiCupRandomPlugin).GetMethod("PrepareCombatPaths", Declared)!
             .CreateDelegate<Action<CancellationToken, Action<RuntimeMethodHandle>>>();
 
     // Keep the reviewed contract independent of the implementation. Record is
@@ -31,7 +31,7 @@ public sealed class RandomCombatWarmupTests
             "OnDeath", "Award", "QueueReferenceRespawn", "KillSupplies", "TickFieldSupport",
             "GrowOnKill", "RescueTeam", "DeathSupplies"
         ];
-        foreach (var name in plugin) yield return (typeof(CaorenCupRandomPlugin), name);
+        foreach (var name in plugin) yield return (typeof(CaotaiCupRandomPlugin), name);
         foreach (var name in new[] { "CancelActiveChoices", "Record", "Usage", "TryReserve", "AwardPerformance" })
             yield return (typeof(RandomMatch), name);
     }

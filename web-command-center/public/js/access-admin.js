@@ -9,7 +9,7 @@
     try {
       if (typeof ws !== 'undefined' && ws && ws.emit) return ws;
     } catch (_error) {}
-    return window.__caorenCupLobbySocket || window.__caorenCupSocket || window.socket || null;
+    return window.__caotaiCupLobbySocket || window.__caotaiCupSocket || window.socket || null;
   }
 
   var latestServerStatus = null;

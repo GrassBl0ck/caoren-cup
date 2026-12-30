@@ -28,15 +28,15 @@ flowchart LR
 
 ## 下载什么
 
-在同一个 Release 页面下载所需附件，核对版本号和发布说明。GitHub 自动生成的 Source code 附件用于源码路线。网络不便时可在 Windows 下载后上传。[发行版本](https://github.com/GrassBl0ck/caoren-cup/releases)
+在同一个 Release 页面下载所需附件，核对版本号和发布说明。GitHub 自动生成的 Source code 附件用于源码路线。网络不便时可在 Windows 下载后上传。[发行版本](https://github.com/GrassBl0ck/CaotaiCup/releases)
 
 | 附件前缀 | 用途 | 还需要自己准备 |
 |---|---|---|
-| `CaorenCupServer-服务器插件合集-` | CS 插件及共享契约 | CS2 本体、框架、按功能需要的第三方组件与资源 |
-| `CaorenCupWeb-网页端-` | 共用网站 | Node.js、npm、邮箱 SMTP，公网使用 HTTPS |
-| `CaorenCupMC-服务器内容-` | MC 玩法插件、数据包、源码与地图转换工具 | Java、相应游戏服务端、世界与大资源 |
+| `CaotaiCupServer-服务器插件合集-` | CS 插件及共享契约 | CS2 本体、框架、按功能需要的第三方组件与资源 |
+| `CaotaiCupWeb-网页端-` | 共用网站 | Node.js、npm、邮箱 SMTP，公网使用 HTTPS |
+| `CaotaiCupMC-服务器内容-` | MC 玩法插件、数据包、源码与地图转换工具 | Java、相应游戏服务端、世界与大资源 |
 | Windows 客户端 MSI | 参赛与主持比赛 | 自建服需[配置站点](../../desktop-client/SERVER-SETUP.md) |
-| `CaorenCupUpdate-` | 指定模块的局部更新 | 先核对基础版本、接口及配套资源要求 |
+| `CaotaiCupUpdate-` | 指定模块的局部更新 | 先核对基础版本、接口及配套资源要求 |
 
 服务器插件包的 `addons/` 对应 CS2 的 `game/csgo/addons/`。MC 包的每个玩法分别安装。安装目录树见对应章节，先解压到单独的暂存文件夹查看。
 
@@ -63,7 +63,7 @@ Node 20 已结束官方维护，新部署选择仍受支持的 LTS。教程采�
 Windows 下载文件后，在文件所在目录执行，替换文件名。
 
 ```powershell
-Get-FileHash -LiteralPath '.\CaorenCupWeb-网页端-v2.10.0.zip' -Algorithm SHA256
+Get-FileHash -LiteralPath '.\CaotaiCupWeb-网页端-v2.10.0.zip' -Algorithm SHA256
 ```
 
 结果应为 64 位十六进制摘要。与发布者提供的摘要比较。仅自己计算出的摘要可用于核对传输前后的一致性，其可信来源仍需要确认。

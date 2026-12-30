@@ -48,7 +48,7 @@ for (const obsolete of ['邀请码', '!cccode', '!ccbind 绑定码', '/cclogin',
 }
 
 assert.doesNotMatch(html, /\/ccbind|游戏码登录|网页参赛|网页版|用 Steam 连接|只用于参赛|请先验证当前 Steam/);
-assert.match(html, /href="\/downloads\/caoren-cup-full-rules\.pdf"/);
+assert.match(html, /href="\/downloads\/caotai-cup-full-rules\.pdf"/);
 for (const mode of ['competitive', 'undercover', 'ability', 'rush', 'duel', 'unbalanced', 'chaos', 'random', 'deathmatch', 'warmup']) {
   assert.ok(html.includes(`id="guide-${mode}"`), `缺少桌面客户端直达的模式指引：${mode}`);
 }

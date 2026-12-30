@@ -1,5 +1,5 @@
-using CaorenCup.Gamemodes.Deathmatch;
-using CaorenCup.Gamemodes.Warmup;
+using CaotaiCup.Gamemodes.Deathmatch;
+using CaotaiCup.Gamemodes.Warmup;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Memory;
 
@@ -40,7 +40,7 @@ bool Blocked(ushort item, AcquireMethod method = AcquireMethod.Buy)
 
 dm.Load(false);
 warmup.Load(false);
-Check("registration and waiting descriptors", CaorenCupGameModeRegistry.Snapshot().ToHashSet().SetEquals([dm, warmup])
+Check("registration and waiting descriptors", CaotaiCupGameModeRegistry.Snapshot().ToHashSet().SetEquals([dm, warmup])
     && dm.Descriptor.WaitingOnly && warmup.Descriptor.WaitingOnly && Server.Commands.Count == 0);
 Check("validate without changing state", dm.ValidateStart(new(dm.Descriptor.Id, "test", 0, new Dictionary<string, string>()), context).Success &&
     warmup.ValidateStart(new(warmup.Descriptor.Id, "test", 0, new Dictionary<string, string>()), context).Success && ammo.Value == 0 && !Blocked(1));
@@ -201,7 +201,7 @@ dm.Unload(true);
 warmup.Unload(true);
 Frame();
 Check("unload restores resources", wallet.Account == 74 && hook.Callback == null && ammo.Value == 0
-    && player.Pawn.HideHUD == 0 && rules.RoundTime == 90 && CaorenCupGameModeRegistry.Snapshot().Length == 0);
+    && player.Pawn.HideHUD == 0 && rules.RoundTime == 90 && CaotaiCupGameModeRegistry.Snapshot().Length == 0);
 // Exercise retries through Core rather than calling the provider directly.
 dm = new DeathmatchPlugin();
 warmup = new WarmupPlugin();
@@ -217,13 +217,13 @@ void Execute(string command)
     }
     Server.ExecuteCommand(command);
 }
-var layers = new CaorenCup.Core.ModeCvarLayers(Execute)
+var layers = new CaotaiCup.Core.ModeCvarLayers(Execute)
 {
     Load = _ => [],
     Read = name => name == "mp_buytime" ? "75" : null
 };
-var managed = new CaorenCup.Features.ManagedCvarScope();
-var session = new CaorenCup.Core.WaitingModeSession(managed, new()
+var managed = new CaotaiCup.Features.ManagedCvarScope();
+var session = new CaotaiCup.Core.WaitingModeSession(managed, new()
 {
     ExecuteServerCommand = Execute,
     GetCurrentMap = () => "test",

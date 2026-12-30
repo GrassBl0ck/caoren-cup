@@ -129,8 +129,8 @@ function activeSlots(keys) {
     return found.length || uncertain ? null : '';
   });
 }
-const header = '// CaorenCup generated key bindings';
-const cfgName = id => 'caorencup_keys_' + id + '.cfg';
+const header = '// CaotaiCup generated key bindings';
+const cfgName = id => 'caotaicup_keys_' + id + '.cfg';
 
 async function atomicWrite(file, text) {
   const temp = file + '.' + randomUUID() + '.tmp';
@@ -148,7 +148,7 @@ async function withProfileLock(file, work) {
   const lock = net.createServer(socket => socket.destroy());
   await new Promise((resolve, reject) => {
     lock.once('error', e => reject(e.code === 'EADDRINUSE' ? Error('另一个客户端正在更新键位，请重试。') : e));
-    lock.listen('\\\\.\\pipe\\caorencup-keybinds-' + name, resolve);
+    lock.listen('\\\\.\\pipe\\caotaicup-keybinds-' + name, resolve);
   });
   try { return await work(); }
   finally { await new Promise(resolve => lock.close(resolve)); }

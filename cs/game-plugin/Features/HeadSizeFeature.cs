@@ -1,4 +1,4 @@
-using CaorenCup.FunCommands;
+using CaotaiCup.FunCommands;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -8,7 +8,7 @@ using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
 using Microsoft.Extensions.Logging;
 using System.Security.Cryptography;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public sealed partial class HeadSizeFeature : ICaorenFeature
 {
@@ -29,7 +29,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
 
     public string FeatureName => "HeadSize";
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _logger = plugin.Logger;
         _plugin = plugin;
@@ -51,7 +51,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         });
     }
 
-    public void OnConfigParsed(CaorenCupConfig config) { }
+    public void OnConfigParsed(CaotaiCupConfig config) { }
     public void OnUnload()
     {
         _unloaded = true;
@@ -101,8 +101,8 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         var args = Enumerable.Range(1, Math.Max(0, info.ArgCount - 1)).Select(info.GetArg).ToArray();
         if (!HeadSizeRules.TryParse(args, out var command, out var error))
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/hd");
-            if (args.Length != 0) CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, error);
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/hd");
+            if (args.Length != 0) CaotaiCup.Contracts.CaotaiCupCommandHelp.ReplyLine(player, error);
             return;
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
@@ -114,7 +114,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         {
             _plugin.TakeOverTemporary("head");
             var reset = ResetAll();
-            CaorenCupUtils.PrintToChatAll(reset.Success
+            CaotaiCupUtils.PrintToChatAll(reset.Success
                 ? (_schemaSupported == true
                     ? "头部模块已关闭，个人和队伍设置已清空，玩家头部已恢复 1x。"
                     : "头部模块已关闭，个人和队伍设置已清空；当前没有玩家需要恢复。")
@@ -139,8 +139,8 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         var result = _runtime.Execute(command, players);
         if (!result.Success && result.Update.Error is null)
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/hd");
-            foreach (var message in result.Messages) CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, message);
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/hd");
+            foreach (var message in result.Messages) CaotaiCup.Contracts.CaotaiCupCommandHelp.ReplyLine(player, message);
             return;
         }
         if (result.Success)
@@ -150,18 +150,18 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
             {
                 LogFailure(ex.Message);
                 ResetAll();
-                CaorenCupUtils.PrintToChatAll("原生大头开关启用失败，模块已关闭并尝试恢复 1x，请检查服务器日志。");
+                CaotaiCupUtils.PrintToChatAll("原生大头开关启用失败，模块已关闭并尝试恢复 1x，请检查服务器日志。");
                 return;
             }
         }
         else if (_runtime.Mode == HeadSizeMode.Off) ResetAll();
         foreach (var message in result.Messages)
         {
-            if (result.Success) CaorenCupUtils.PrintToChatAll(message);
+            if (result.Success) CaotaiCupUtils.PrintToChatAll(message);
             else Reply(player, info, message);
         }
         if (!result.Success && result.Update.Error != null)
-            CaorenCupUtils.PrintToChatAll("头部缩放设置未能完整应用，模块已关闭并尝试恢复 1x，请管理员检查日志。");
+            CaotaiCupUtils.PrintToChatAll("头部缩放设置未能完整应用，模块已关闭并尝试恢复 1x，请管理员检查日志。");
         if (result.Update.Error != null) LogFailure(result.Update.Error);
         _nextGateCheck = 0;
     }
@@ -177,7 +177,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
             {
                 LogFailure(ex.Message);
                 ResetAll();
-                CaorenCupUtils.PrintToChatAll("原生大头开关失效，模块已关闭并尝试恢复 1x，请管理员检查日志。");
+                CaotaiCupUtils.PrintToChatAll("原生大头开关失效，模块已关闭并尝试恢复 1x，请管理员检查日志。");
                 return;
             }
         }
@@ -188,7 +188,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         {
             LogFailure(readError);
             ResetAll();
-            CaorenCupUtils.PrintToChatAll("读取玩家数据失败，头部模块已关闭并尝试恢复 1x，请管理员检查日志。");
+            CaotaiCupUtils.PrintToChatAll("读取玩家数据失败，头部模块已关闭并尝试恢复 1x，请管理员检查日志。");
             return;
         }
         var update = _runtime.Refresh(players);
@@ -196,7 +196,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         {
             LogFailure(update.Error!);
             ResetAll();
-            CaorenCupUtils.PrintToChatAll("头部缩放写入失败，模块已关闭并尝试恢复 1x，请管理员检查日志。");
+            CaotaiCupUtils.PrintToChatAll("头部缩放写入失败，模块已关闭并尝试恢复 1x，请管理员检查日志。");
         }
     }
 
@@ -256,7 +256,7 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
         "03a9bf867f1582024e13f59810229f51bbc1158ea57de05421acf61980310a84" or
         "dd8056de261ea692f7b7b9fff26a0591ee13db3cd126fc851321dfd86ad29942";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private Task<bool>? _verification;
     private static bool VerifyImage(string path)
     {
@@ -367,14 +367,14 @@ public sealed partial class HeadSizeFeature : ICaorenFeature
 
     private static void Reply(CCSPlayerController? player, CommandInfo command, string message)
     {
-        CaorenCup.Contracts.CaorenCupChat.Reply(player, message);
+        CaotaiCup.Contracts.CaotaiCupChat.Reply(player, message);
     }
 
     private void LogFailure(string message)
     {
         // 写入插件 UTF-8 日志，避免 screen 控制台中文编码影响诊断。
-        if (_logger != null) _logger.LogError("{Tag} 头部模块：{Message}", CaorenCupUtils.Tag, message);
-        else Console.WriteLine($"{CaorenCupUtils.Tag} 头部模块：{message}");
+        if (_logger != null) _logger.LogError("{Tag} 头部模块：{Message}", CaotaiCupUtils.Tag, message);
+        else Console.WriteLine($"{CaotaiCupUtils.Tag} 头部模块：{message}");
     }
 
     private sealed class HeadPawn(CCSPlayerPawn pawn) : IHeadSizePawn

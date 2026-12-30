@@ -24,13 +24,13 @@
 
 ## File Structure
 
-- Create: `web-command-center/CaorenCupPlugin/DuelRuntimePolicy.cs` — 纯逻辑：合法枪械、首选武器、丢枪判断、引擎回合上限和临时 CVar 计划。
-- Create: `web-command-center/CaorenCupPlugin/DuelCleanupState.cs` — 纯状态：两阶段清理是否等待重启回合、原控制模式和幂等消费。
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelRuntimePolicyTests.cs` — 武器与 CVar 策略测试。
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelCleanupStateTests.cs` — 两阶段清理状态测试。
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs` — 共享运行时激活、丢枪拦截、配装校验、默认切枪、网页/游戏内最终回合和两阶段清理。
-- Modify: `web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs` — 保持通用捕获/恢复职责，补充批量应用入口。
-- Modify: `web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs` — 插件集成边界、命令顺序和遥测隔离回归。
+- Create: `web-command-center/CaotaiCupPlugin/DuelRuntimePolicy.cs` — 纯逻辑：合法枪械、首选武器、丢枪判断、引擎回合上限和临时 CVar 计划。
+- Create: `web-command-center/CaotaiCupPlugin/DuelCleanupState.cs` — 纯状态：两阶段清理是否等待重启回合、原控制模式和幂等消费。
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelRuntimePolicyTests.cs` — 武器与 CVar 策略测试。
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelCleanupStateTests.cs` — 两阶段清理状态测试。
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs` — 共享运行时激活、丢枪拦截、配装校验、默认切枪、网页/游戏内最终回合和两阶段清理。
+- Modify: `web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs` — 保持通用捕获/恢复职责，补充批量应用入口。
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs` — 插件集成边界、命令顺序和遥测隔离回归。
 - Create: `web-command-center/src/duel-runtime-config.ts` — 构造网页单挑传给桥接插件的唯一配置命令。
 - Create: `web-command-center/src/duel-runtime-config.test.ts` — 网页配置负载和命令收敛测试。
 - Modify: `web-command-center/src/game-flow-manager.ts` — 删除网页端重复 CVar 命令，改用配置构造器。
@@ -43,8 +43,8 @@
 ### Task 1: Add pure duel runtime policy
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/DuelRuntimePolicy.cs`
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelRuntimePolicyTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/DuelRuntimePolicy.cs`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelRuntimePolicyTests.cs`
 
 **Interfaces:**
 - Consumes: existing internal `DuelStage` and public `DuelGameConfig`.
@@ -63,9 +63,9 @@
 Create `DuelRuntimePolicyTests.cs` with these exact cases:
 
 ```csharp
-using CaorenCupPlugin;
+using CaotaiCupPlugin;
 
-namespace CaorenCupPlugin.Tests;
+namespace CaotaiCupPlugin.Tests;
 
 public sealed class DuelRuntimePolicyTests
 {
@@ -112,7 +112,7 @@ public sealed class DuelRuntimePolicyTests
 Run:
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter DuelRuntimePolicyTests
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter DuelRuntimePolicyTests
 ```
 
 Expected: FAIL because `DuelRuntimePolicy`, `DuelLoadoutRule`, `DuelCvarSetting` and `DuelPreferredWeaponSlot` do not exist.
@@ -168,8 +168,8 @@ Define the two records and enum above the class. Keep the non-firearm name set p
 Run:
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter DuelRuntimePolicyTests
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter DuelRuntimePolicyTests
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
 ```
 
 Expected: the focused tests PASS; the full suite reports at least 122 existing tests plus the new policy cases, with 0 failures.
@@ -177,7 +177,7 @@ Expected: the focused tests PASS; the full suite reports at least 122 existing t
 - [ ] **Step 5: Commit the policy**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelRuntimePolicy.cs web-command-center/CaorenCupPlugin.Tests/DuelRuntimePolicyTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelRuntimePolicy.cs web-command-center/CaotaiCupPlugin.Tests/DuelRuntimePolicyTests.cs
 git commit -m "feat: add shared duel runtime policy"
 ```
 
@@ -186,24 +186,24 @@ git commit -m "feat: add shared duel runtime policy"
 ### Task 2: Make the plugin own duel runtime CVar activation
 
 **Files:**
-- Modify: `web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:613-718`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:2517-2575`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:613-718`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:2517-2575`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs`
 
 **Interfaces:**
 - Consumes: `DuelRuntimePolicy.BuildCvarPlan(DuelGameConfig)` from Task 1.
 - Produces:
   - `DuelServerCvarScope.Apply(IEnumerable<DuelCvarSetting> settings)`
-  - `CaorenCupPlugin.ActivateDuelRuntime(DuelGameConfig config)`
+  - `CaotaiCupPlugin.ActivateDuelRuntime(DuelGameConfig config)`
   - `ConfigureDuelMode` accepts payload property `roundTimeMinutes`.
 
 - [ ] **Step 1: Back up existing files**
 
 ```powershell
-Copy-Item web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs.bak-20260727-duel-runtime-polish
-Copy-Item web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260727-duel-runtime-polish
-Copy-Item web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs.bak-20260727-duel-runtime-polish
+Copy-Item web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs.bak-20260727-duel-runtime-polish
+Copy-Item web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260727-duel-runtime-polish
+Copy-Item web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs.bak-20260727-duel-runtime-polish
 ```
 
 - [ ] **Step 2: Add failing CVar activation tests**
@@ -257,7 +257,7 @@ Refactor the existing CVar-scope tests to call this helper only when doing so ke
 - [ ] **Step 3: Run the focused test and verify RED**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter Duel_runtime_cvars_are_applied_and_restored_as_one_scope
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter Duel_runtime_cvars_are_applied_and_restored_as_one_scope
 ```
 
 Expected: FAIL because `DuelServerCvarScope.Apply` does not exist.
@@ -277,7 +277,7 @@ public void Apply(IEnumerable<DuelCvarSetting> settings)
 }
 ```
 
-Add one shared helper to `CaorenCupPlugin` and replace the duplicated GameManaged assignments/CVar calls:
+Add one shared helper to `CaotaiCupPlugin` and replace the duplicated GameManaged assignments/CVar calls:
 
 ```csharp
 private void ActivateDuelRuntime(DuelGameConfig config)
@@ -304,8 +304,8 @@ In `ConfigureDuelMode`, parse `roundTimeMinutes` with the existing invariant num
 - [ ] **Step 5: Run tests and build**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj -c Release
 ```
 
 Expected: all tests PASS; Release build has 0 warnings and 0 errors.
@@ -313,7 +313,7 @@ Expected: all tests PASS; Release build has 0 warnings and 0 errors.
 - [ ] **Step 6: Commit CVar ownership**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelServerCvarScope.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelServerCvarScope.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs
 git commit -m "refactor: centralize duel runtime cvars"
 ```
 
@@ -322,9 +322,9 @@ git commit -m "refactor: centralize duel runtime cvars"
 ### Task 3: Enforce legal firearms and preferred round weapon
 
 **Files:**
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:188-220`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:2840-2920`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:188-220`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:2840-2920`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs`
 
 **Interfaces:**
 - Consumes: `DuelLoadoutRule`, `DuelRuntimePolicy.ShouldBlockDrop`, and `BuildLoadoutRule` from Task 1.
@@ -361,12 +361,12 @@ private static string ReadPluginSource()
     {
         var candidate = Path.Combine(
             directory.FullName,
-            "CaorenCupPlugin",
-            "CaorenCupPlugin.cs");
+            "CaotaiCupPlugin",
+            "CaotaiCupPlugin.cs");
         if (File.Exists(candidate)) return File.ReadAllText(candidate);
     }
 
-    throw new FileNotFoundException("Could not locate CaorenCupPlugin.cs from the test output directory.");
+    throw new FileNotFoundException("Could not locate CaotaiCupPlugin.cs from the test output directory.");
 }
 ```
 
@@ -375,7 +375,7 @@ Also add a pure assertion that an allowed pistol/rifle remains in `AllowedFirear
 - [ ] **Step 2: Run focused tests and verify RED**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter "Duel_drop_listener_and_single_retry_are_wired|BuildLoadoutRule"
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter "Duel_drop_listener_and_single_retry_are_wired|BuildLoadoutRule"
 ```
 
 Expected: FAIL because the listener and helpers are not wired.
@@ -395,7 +395,7 @@ private HookResult OnDuelDropCommand(CCSPlayerController? player, CommandInfo co
 {
     if (!_duelModeEnabled || !IsRealPlayer(player)) return HookResult.Continue;
     if (!DuelRuntimePolicy.ShouldBlockDrop(PlayerEquipment(player).ActiveWeapon)) return HookResult.Continue;
-    player!.PrintToChat($" {ChatColors.Green}[草人杯]{ChatColors.Default} 单挑期间不能丢弃枪械。");
+    player!.PrintToChat($" {ChatColors.Green}[草台杯]{ChatColors.Default} 单挑期间不能丢弃枪械。");
     return HookResult.Handled;
 }
 ```
@@ -448,8 +448,8 @@ private bool CanApplyDuelLoadoutContinuation(CCSPlayerController player, ulong s
 - [ ] **Step 6: Run tests and build**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj -c Release
 ```
 
 Expected: all tests PASS; build has 0 warnings and 0 errors.
@@ -457,7 +457,7 @@ Expected: all tests PASS; build has 0 warnings and 0 errors.
 - [ ] **Step 7: Commit weapon enforcement**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs
+git add web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs
 git commit -m "fix: enforce duel weapon rules"
 ```
 
@@ -466,11 +466,11 @@ git commit -m "fix: enforce duel weapon rules"
 ### Task 4: Implement plugin-controlled completion and two-phase cleanup
 
 **Files:**
-- Create: `web-command-center/CaorenCupPlugin/DuelCleanupState.cs`
-- Create: `web-command-center/CaorenCupPlugin.Tests/DuelCleanupStateTests.cs`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:1089-1112`
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs:1323-1537`
-- Modify: `web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs`
+- Create: `web-command-center/CaotaiCupPlugin/DuelCleanupState.cs`
+- Create: `web-command-center/CaotaiCupPlugin.Tests/DuelCleanupStateTests.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:1089-1112`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs:1323-1537`
+- Modify: `web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs`
 
 **Interfaces:**
 - Consumes: existing `DuelControlMode`, outbound FIFO queue, `DuelTelemetryIsolationState`, and CVar retry methods.
@@ -486,9 +486,9 @@ git commit -m "fix: enforce duel weapon rules"
 Create `DuelCleanupStateTests.cs`:
 
 ```csharp
-using CaorenCupPlugin;
+using CaotaiCupPlugin;
 
-namespace CaorenCupPlugin.Tests;
+namespace CaotaiCupPlugin.Tests;
 
 public sealed class DuelCleanupStateTests
 {
@@ -516,7 +516,7 @@ public sealed class DuelCleanupStateTests
 - [ ] **Step 2: Run focused tests and verify RED**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter DuelCleanupStateTests
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter DuelCleanupStateTests
 ```
 
 Expected: FAIL because `DuelCleanupState` does not exist.
@@ -608,9 +608,9 @@ On plugin unload or map-change cleanup, use an explicit immediate-restore path b
 - [ ] **Step 7: Run cleanup tests and full regression**
 
 ```powershell
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj --filter "DuelCleanupStateTests|FinalReviewFixTests|DuelGameSessionTests"
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build web-command-center/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj --filter "DuelCleanupStateTests|FinalReviewFixTests|DuelGameSessionTests"
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.csproj -c Release
 ```
 
 Expected: all tests PASS; build has 0 warnings and 0 errors.
@@ -618,7 +618,7 @@ Expected: all tests PASS; build has 0 warnings and 0 errors.
 - [ ] **Step 8: Commit two-phase cleanup**
 
 ```powershell
-git add web-command-center/CaorenCupPlugin/DuelCleanupState.cs web-command-center/CaorenCupPlugin.Tests/DuelCleanupStateTests.cs web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs web-command-center/CaorenCupPlugin.Tests/FinalReviewFixTests.cs
+git add web-command-center/CaotaiCupPlugin/DuelCleanupState.cs web-command-center/CaotaiCupPlugin.Tests/DuelCleanupStateTests.cs web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs web-command-center/CaotaiCupPlugin.Tests/FinalReviewFixTests.cs
 git commit -m "fix: avoid duel end map vote"
 ```
 
@@ -817,7 +817,7 @@ git commit -m "test: cover duel runtime regressions"
 
 ```powershell
 git diff --stat 235bdbf..HEAD
-git diff 235bdbf..HEAD -- web-command-center/CaorenCupPlugin web-command-center/CaorenCupPlugin.Tests web-command-center/src web-command-center/package.json scripts/test-duel-mode-local.ps1 docs/duel-mode-test-flow.md
+git diff 235bdbf..HEAD -- web-command-center/CaotaiCupPlugin web-command-center/CaotaiCupPlugin.Tests web-command-center/src web-command-center/package.json scripts/test-duel-mode-local.ps1 docs/duel-mode-test-flow.md
 ```
 
 Check each approved requirement against an actual code path and test. Confirm GameManaged never reaches `QueueEvent("round_end", ...)`, while WebManaged final telemetry precedes restart.

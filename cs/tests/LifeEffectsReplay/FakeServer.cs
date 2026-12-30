@@ -2,10 +2,10 @@ global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Utils;
 global using CounterStrikeSharp.API.Modules.Commands;
-global using CaorenCup;
-global using CaorenCup.Features;
+global using CaotaiCup;
+global using CaotaiCup.Features;
 using CounterStrikeSharp.API.Modules.Timers;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using GameTimer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
 namespace CounterStrikeSharp.API
@@ -150,17 +150,17 @@ namespace CounterStrikeSharp.API.Modules.Timers
     }
 }
 
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
     public class VisualEffect;
-    public static class CaorenCupCommandHelp { public static void Reply(object? player, string name) { } }
-    public static class CaorenCupChat
+    public static class CaotaiCupCommandHelp { public static void Reply(object? player, string name) { } }
+    public static class CaotaiCupChat
     {
         public static List<string> Messages { get; } = [];
         public static void Reply(CCSPlayerController? player, string text) => Messages.Add(text);
         public static void PrintToConsole(string message) => Messages.Add(message);
     }
-    public static class CaorenCupPlayerMovement
+    public static class CaotaiCupPlayerMovement
     {
         public static void SetMultiplier(CCSPlayerPawn pawn, float speed) => pawn.VelocityModifier = speed;
     }
@@ -172,7 +172,7 @@ namespace CaorenCup.Contracts
     }
 }
 
-namespace CaorenCup
+namespace CaotaiCup
 {
     public interface ICaorenFeature;
     public class TemporaryVisuals
@@ -198,12 +198,12 @@ namespace CaorenCup
         public string Target = "all";
         public float Arg1, Arg2, Arg3, Arg4;
     }
-    public class CaorenCupConfig
+    public class CaotaiCupConfig
     {
         public LifeSettings OneHp = new();
         public FriendlyFireSettings FriendlyFire = new();
     }
-    public static class CaorenCupUtils
+    public static class CaotaiCupUtils
     {
         public static void PrintToChat(object player, string message) { }
         public static void PrintToChatAll(string message) { }
@@ -226,7 +226,7 @@ namespace CaorenCup
         public static void ApplyModuleHealth(object plugin, CCSPlayerPawn pawn, int hp) => pawn.Health = hp;
         public static void ApplyModuleSetHealth(object plugin, CCSPlayerPawn pawn, int hp) => pawn.Health = hp;
     }
-    public class CaorenCupPlugin
+    public class CaotaiCupPlugin
     {
         public TemporaryVisuals? Visuals;
         public FriendlyFireSettings? RoundMedic;
@@ -282,7 +282,7 @@ namespace CaorenCup
         }
     }
 }
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     public partial class OneHpFeature
     {

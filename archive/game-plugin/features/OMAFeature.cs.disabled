@@ -5,16 +5,16 @@ using CounterStrikeSharp.API.Modules.Events;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Cvars;
-using CaorenCup;
+using CaotaiCup;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class OMAFeature : ICaorenFeature
 {
     public string FeatureName => "One Man Army";
 
     private OMASettings _settings = new();
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
 
     // 运行时状态
     private int _soloTeam = 0; // 0=Off, 2=T, 3=CT
@@ -22,7 +22,7 @@ public class OMAFeature : ICaorenFeature
     private CounterStrikeSharp.API.Modules.Timers.Timer? _radarUpdateTimer = null;
     private bool _isWallhackActive = false;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -48,7 +48,7 @@ public class OMAFeature : ICaorenFeature
         plugin.AddCommand("oma_swap", "手动换边", OnCommandSwap);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _settings = config.OneManArmy;
         _soloTeam = _settings.DefaultMode; // 加载默认配置
@@ -76,7 +76,7 @@ public class OMAFeature : ICaorenFeature
     private void OnCommandHelpMenu(CCSPlayerController? player, CommandInfo info)
     {
         if (player == null) return;
-        CaorenCupUtils.PrintToChat(player, "=== OMA 指令 ===");
+        CaotaiCupUtils.PrintToChat(player, "=== OMA 指令 ===");
         player.PrintToChat($" {ChatColors.Green}/oma_mode <0/t/ct>{ChatColors.Default} 开启/关闭模式");
         player.PrintToChat($" {ChatColors.Green}/oma_solo <hp/ap/speed/dmg> <val>{ChatColors.Default} 设置Solo属性");
         player.PrintToChat($" {ChatColors.Green}/oma_team <hp/speed/ban_awp> <val>{ChatColors.Default} 设置Team属性");
@@ -87,59 +87,59 @@ public class OMAFeature : ICaorenFeature
     private void OnCommandMode(CCSPlayerController? caller, CommandInfo info)
     {
         if (caller == null) return;
-        if (info.ArgCount < 2) { CaorenCupUtils.PrintToChat(caller, "用法: /oma_mode <0/t/ct>"); return; }
+        if (info.ArgCount < 2) { CaotaiCupUtils.PrintToChat(caller, "用法: /oma_mode <0/t/ct>"); return; }
 
         string arg = info.GetArg(1).ToLower();
         if (arg == "0") _soloTeam = 0;
         else if (arg == "t" || arg == "2") _soloTeam = 2;
         else if (arg == "ct" || arg == "3") _soloTeam = 3;
-        else { CaorenCupUtils.PrintToChat(caller, "无效参数"); return; }
+        else { CaotaiCupUtils.PrintToChat(caller, "无效参数"); return; }
 
         string modeStr = _soloTeam == 0 ? "关闭" : (_soloTeam == 2 ? "T Solo" : "CT Solo");
-        CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("OMA模式", "状态", modeStr));
+        CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("OMA模式", "状态", modeStr));
     }
 
     private void OnCommandSolo(CCSPlayerController? caller, CommandInfo info)
     {
         if (caller == null) return;
-        if (info.ArgCount < 3) { CaorenCupUtils.PrintToChat(caller, "用法: /oma_solo <hp/ap/speed/dmg> <val>"); return; }
+        if (info.ArgCount < 3) { CaotaiCupUtils.PrintToChat(caller, "用法: /oma_solo <hp/ap/speed/dmg> <val>"); return; }
 
         string key = info.GetArg(1).ToLower();
         string valStr = info.GetArg(2);
 
-        if (key == "hp" && int.TryParse(valStr, out int hp)) { _settings.SoloHealth = hp; CaorenCupUtils.PrintToChatAll($"Solo血量设为 {hp}"); }
-        else if (key == "ap" && int.TryParse(valStr, out int ap)) { _settings.SoloArmor = ap; CaorenCupUtils.PrintToChatAll($"Solo护甲设为 {ap}"); }
-        else if (key == "speed" && float.TryParse(valStr, out float spd)) { _settings.SoloSpeed = spd; CaorenCupUtils.PrintToChatAll($"Solo速度设为 {spd}"); }
-        else if (key == "dmg" && float.TryParse(valStr, out float dmg)) { _settings.SoloDamage = dmg; CaorenCupUtils.PrintToChatAll($"Solo伤害设为 {dmg}"); }
+        if (key == "hp" && int.TryParse(valStr, out int hp)) { _settings.SoloHealth = hp; CaotaiCupUtils.PrintToChatAll($"Solo血量设为 {hp}"); }
+        else if (key == "ap" && int.TryParse(valStr, out int ap)) { _settings.SoloArmor = ap; CaotaiCupUtils.PrintToChatAll($"Solo护甲设为 {ap}"); }
+        else if (key == "speed" && float.TryParse(valStr, out float spd)) { _settings.SoloSpeed = spd; CaotaiCupUtils.PrintToChatAll($"Solo速度设为 {spd}"); }
+        else if (key == "dmg" && float.TryParse(valStr, out float dmg)) { _settings.SoloDamage = dmg; CaotaiCupUtils.PrintToChatAll($"Solo伤害设为 {dmg}"); }
     }
 
     private void OnCommandTeam(CCSPlayerController? caller, CommandInfo info)
     {
         if (caller == null) return;
-        if (info.ArgCount < 3) { CaorenCupUtils.PrintToChat(caller, "用法: /oma_team <hp/speed/ban_awp> <val>"); return; }
+        if (info.ArgCount < 3) { CaotaiCupUtils.PrintToChat(caller, "用法: /oma_team <hp/speed/ban_awp> <val>"); return; }
 
         string key = info.GetArg(1).ToLower();
         string valStr = info.GetArg(2);
 
-        if (key == "hp" && int.TryParse(valStr, out int hp)) { _settings.TeamHealth = hp; CaorenCupUtils.PrintToChatAll($"Team血量设为 {hp}"); }
-        else if (key == "speed" && float.TryParse(valStr, out float spd)) { _settings.TeamSpeed = spd; CaorenCupUtils.PrintToChatAll($"Team速度设为 {spd}"); }
-        else if (key == "ban_awp") { _settings.BanTeamAWP = (valStr == "1"); CaorenCupUtils.PrintToChatAll($"Team禁狙: {_settings.BanTeamAWP}"); }
+        if (key == "hp" && int.TryParse(valStr, out int hp)) { _settings.TeamHealth = hp; CaotaiCupUtils.PrintToChatAll($"Team血量设为 {hp}"); }
+        else if (key == "speed" && float.TryParse(valStr, out float spd)) { _settings.TeamSpeed = spd; CaotaiCupUtils.PrintToChatAll($"Team速度设为 {spd}"); }
+        else if (key == "ban_awp") { _settings.BanTeamAWP = (valStr == "1"); CaotaiCupUtils.PrintToChatAll($"Team禁狙: {_settings.BanTeamAWP}"); }
     }
 
     private void OnCommandWh(CCSPlayerController? caller, CommandInfo info)
     {
         if (caller == null) return;
-        if (info.ArgCount < 2) { CaorenCupUtils.PrintToChat(caller, "用法: /oma_wh <0/1>"); return; }
+        if (info.ArgCount < 2) { CaotaiCupUtils.PrintToChat(caller, "用法: /oma_wh <0/1>"); return; }
 
         _settings.WallhackEnabled = (info.GetArg(1) == "1");
-        CaorenCupUtils.PrintToChatAll($"雷达透视: {(_settings.WallhackEnabled ? "开启" : "关闭")}");
+        CaotaiCupUtils.PrintToChatAll($"雷达透视: {(_settings.WallhackEnabled ? "开启" : "关闭")}");
     }
 
     private void OnCommandSwap(CCSPlayerController? caller, CommandInfo info)
     {
         if (_soloTeam == 0) return;
         _soloTeam = (_soloTeam == 2) ? 3 : 2;
-        CaorenCupUtils.PrintToChatAll($"强制换边！现在 {(_soloTeam == 2 ? "T" : "CT")} 是独勇者！");
+        CaotaiCupUtils.PrintToChatAll($"强制换边！现在 {(_soloTeam == 2 ? "T" : "CT")} 是独勇者！");
     }
 
     // --- 游戏逻辑 ---
@@ -187,8 +187,8 @@ public class OMAFeature : ICaorenFeature
             if (player.TeamNum == _soloTeam)
             {
                 // Solo 属性
-                int soloHealth = CaorenCupUtils.ClampModuleSetHealth(_plugin, _settings.SoloHealth);
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, soloHealth);
+                int soloHealth = CaotaiCupUtils.ClampModuleSetHealth(_plugin, _settings.SoloHealth);
+                CaotaiCupUtils.ApplyModuleSetHealth(_plugin, pawn, soloHealth);
                 pawn.MaxHealth = Math.Max(pawn.MaxHealth, soloHealth); // 保持 OMA 原有高血量行为
                 try { Utilities.SetStateChanged(pawn, "CBaseEntity", "m_iMaxHealth"); } catch { }
                 pawn.ArmorValue = _settings.SoloArmor;
@@ -198,7 +198,7 @@ public class OMAFeature : ICaorenFeature
             else
             {
                 // Team 属性
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, _settings.TeamHealth);
+                CaotaiCupUtils.ApplyModuleSetHealth(_plugin, pawn, _settings.TeamHealth);
                 pawn.VelocityModifier = _settings.TeamSpeed;
                 Utilities.SetStateChanged(pawn, "CCSPlayerPawn", "m_flVelocityModifier");
             }
@@ -224,7 +224,7 @@ public class OMAFeature : ICaorenFeature
                 {
                     var vp = victim.PlayerPawn.Value;
                     int newHp = vp.Health - extra;
-                    if (newHp <= 0 && !CaorenCupUtils.IsHpCapEnabled(_plugin))
+                    if (newHp <= 0 && !CaotaiCupUtils.IsHpCapEnabled(_plugin))
                     {
                         vp.Health = 0;
                         Utilities.SetStateChanged(vp, "CBaseEntity", "m_iHealth");
@@ -232,7 +232,7 @@ public class OMAFeature : ICaorenFeature
                     }
                     else
                     {
-                        CaorenCupUtils.ApplyModuleHealth(_plugin, vp, newHp);
+                        CaotaiCupUtils.ApplyModuleHealth(_plugin, vp, newHp);
                     }
                 }
             }
@@ -251,8 +251,8 @@ public class OMAFeature : ICaorenFeature
             var p = attacker.PlayerPawn.Value;
             if (p != null)
             {
-                int maxHp = CaorenCupUtils.GetHpCapMax(_plugin, _settings.SoloHealth);
-                CaorenCupUtils.ApplyModuleHealth(_plugin, p, Math.Min(maxHp, p.Health + _settings.SoloHeal));
+                int maxHp = CaotaiCupUtils.GetHpCapMax(_plugin, _settings.SoloHealth);
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, p, Math.Min(maxHp, p.Health + _settings.SoloHeal));
             }
         }
         return HookResult.Continue;
@@ -283,12 +283,12 @@ public class OMAFeature : ICaorenFeature
         {
             if (_settings.BanTeamAWP && @event.Weapon == "weapon_awp")
             {
-                CaorenCupUtils.PrintToChat(player, $"{ChatColors.Red}挑战者禁止购买 AWP！");
+                CaotaiCupUtils.PrintToChat(player, $"{ChatColors.Red}挑战者禁止购买 AWP！");
                 return HookResult.Stop;
             }
             if (_settings.BanTeamHelm && @event.Weapon == "item_assaultsuit")
             {
-                CaorenCupUtils.PrintToChat(player, $"{ChatColors.Red}挑战者禁止购买头盔！");
+                CaotaiCupUtils.PrintToChat(player, $"{ChatColors.Red}挑战者禁止购买头盔！");
                 return HookResult.Stop;
             }
         }
@@ -313,7 +313,7 @@ public class OMAFeature : ICaorenFeature
         if (_soloTeam == 0 || !_settings.AutoSwap) return HookResult.Continue;
         _soloTeam = (_soloTeam == 2) ? 3 : 2;
         string t = _soloTeam == 3 ? "CT方" : "T方";
-        CaorenCupUtils.PrintToChatAll($"半场互换！{ChatColors.Green}{t}{ChatColors.Default} 成为独勇者！");
+        CaotaiCupUtils.PrintToChatAll($"半场互换！{ChatColors.Green}{t}{ChatColors.Default} 成为独勇者！");
         return HookResult.Continue;
     }
 

@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomHistoryFactTests
 {
@@ -74,7 +74,7 @@ public sealed class RandomHistoryFactTests
     [Fact]
     public void Halvings_only_count_actual_decreases_even_after_time_skips()
     {
-        var life = new CaorenCupRandomPlugin.RoundHealth(RandomCatalog.HalfLife, 9, 0, 5);
+        var life = new CaotaiCupRandomPlugin.RoundHealth(RandomCatalog.HalfLife, 9, 0, 5);
         Assert.Equal(9, life.Advance(1, 0, 0));
         Assert.Equal(0, life.AppliedHalvings);
         Assert.Equal(2, life.Advance(9, 0, 15));
@@ -83,7 +83,7 @@ public sealed class RandomHistoryFactTests
         Assert.Equal(1, life.AppliedHalvings);
         Assert.Equal(1, life.Advance(1, 0, 45));
         Assert.Equal(0, life.AppliedHalvings);
-        var other = new CaorenCupRandomPlugin.RoundHealth(RandomCatalog.OldEra, 1500, 0, 5);
+        var other = new CaotaiCupRandomPlugin.RoundHealth(RandomCatalog.OldEra, 1500, 0, 5);
         Assert.Equal(1500, other.Advance(1, 0, 45));
         Assert.Equal(0, other.AppliedHalvings);
     }

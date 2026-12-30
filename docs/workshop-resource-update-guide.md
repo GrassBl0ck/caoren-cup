@@ -23,7 +23,7 @@
 | 工坊 ID | **3810054981**，更新沿用这个 ID |
 | 工坊页面 | [菜单与音频资源](https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981) |
 | 内容 | 菜单布局、样式、声音事件库、已登记音频及 `addoninfo.txt`；2026-10-22 起含异能 HUD 与异能菜单布局 |
-| 服务插件 | `CaorenCupQOL_PlaySound.dll`；异能相关为 `CaorenCupGamemode_Ability.dll` 与 `CaorenCupInGameMenu.dll` |
+| 服务插件 | `CaotaiCupQOL_PlaySound.dll`；异能相关为 `CaotaiCupGamemode_Ability.dll` 与 `CaotaiCupInGameMenu.dll` |
 | 管理入口 | `/ccmenu_admin` → 音乐与音频广播；`/caudio` |
 | 玩家入口 | `/ccmenu`；投票 `/ccvote` |
 | 服务器分发 | MultiAddonManager，使用 `mm_extra_addons` |
@@ -41,7 +41,7 @@
 - 根目录下的 [菜单与音频资源](../cs/game-plugin/Features/InGameMenu/resources/) 包含 `panorama/layout/custom_game/`、`panorama/styles/custom_game/`、图标、特效和 `addoninfo.txt`。构建使用正式目录，不用 `resources/development/` 的副本。
 - [资源构建](../scripts/build-caoren-menu-audio.ps1)列出本版的 15 组布局和样式及额外公共样式。2.10 的菜单修改涉及 `caoren_player_menu.vxml`、`caoren_player_menu.vcss`、`caoren_admin_menu.vxml` 和 `caoren_vote.vxml`。仅合入特效的 `--effects-only` 不更新这些菜单。
 - [工坊分卷准备工具](../scripts/prepare-caoren-workshop.py)要使用完整、经过核对的编译目录，保留原有音频、生化模型及许可。菜单测试包和单独的特效包都不能代替完整 Addon。
-- 音频插件位于 [CaorenCupQOL_PlaySound](../cs/game-plugin/PluginSplit/CaorenCupQOL_PlaySound/)，菜单由 [CaorenCupInGameMenu](../cs/game-plugin/PluginSplit/CaorenCupInGameMenu/) 提供。异能职业和技能使用 [CaorenCupGamemode_Ability](../cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/)。
+- 音频插件位于 [CaotaiCupQOL_PlaySound](../cs/game-plugin/PluginSplit/CaotaiCupQOL_PlaySound/)，菜单由 [CaotaiCupInGameMenu](../cs/game-plugin/PluginSplit/CaotaiCupInGameMenu/) 提供。异能职业和技能使用 [CaotaiCupGamemode_Ability](../cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/)。
 
 ### 2.1 资源文件清单（2026-10-22 基线）
 
@@ -63,7 +63,7 @@
 |---|---|
 | 菜单 DLL 中的帮助文字、命令列表、字符串间距或权限判断 | 对应服务器 DLL；资源文件未变时无需更新工坊 |
 | `.vxml` 布局、`.vcss` 样式、提示声音事件 | 重新编译资源并更新工坊；涉及新的对话变量／控件 ID 时还要同步菜单 DLL |
-| 异能菜单 / 异能 HUD 的布局或变量 | 按改动同步 `caoren_player_menu.vxml`、`caoren_admin_menu.vxml`、`caoren_ability_hud.vxml` 及对应样式，重新编译后更新工坊；**并同步 `CaorenCupInGameMenu.dll`**——布局只提供控件，变量填充与点击分发全在 DLL 侧 |
+| 异能菜单 / 异能 HUD 的布局或变量 | 按改动同步 `caoren_player_menu.vxml`、`caoren_admin_menu.vxml`、`caoren_ability_hud.vxml` 及对应样式，重新编译后更新工坊；**并同步 `CaotaiCupInGameMenu.dll`**——布局只提供控件，变量填充与点击分发全在 DLL 侧 |
 | 新 OGG、替换音频内容、循环资源或时长变化 | 重新构建音频资源、声音事件库、`audio-events.json`、`audio-assets.json`，同步服务器清单和工坊 |
 | 新音频控制协议、插件逻辑或共享 Contracts | 按具体影响范围另行构建／部署插件；不能只更新 VPK |
 

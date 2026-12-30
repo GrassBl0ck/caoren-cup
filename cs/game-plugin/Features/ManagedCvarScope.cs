@@ -2,7 +2,7 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Cvars;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public sealed class ManagedCvarScope
 {

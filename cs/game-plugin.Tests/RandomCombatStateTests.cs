@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomCombatStateTests
 {
@@ -61,7 +61,7 @@ public sealed class RandomCombatStateTests
     [Fact]
     public void Extra_health_participates_in_subsequent_halvings_without_being_reapplied()
     {
-        var state = new CaorenCupRandomPlugin.RoundHealth(RandomCatalog.HalfLife, 32768, 0, 5);
+        var state = new CaotaiCupRandomPlugin.RoundHealth(RandomCatalog.HalfLife, 32768, 0, 5);
         Assert.Equal(32768, state.Advance(100, 0, 0));
         Assert.Equal(16384, state.Advance(32768, 0, 5));
         Assert.Equal(15534, state.Advance(15384, 150, 8));

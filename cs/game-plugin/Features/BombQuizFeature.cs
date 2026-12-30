@@ -9,13 +9,13 @@ using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class BombQuizFeature : ICaorenFeature
 {
     public string FeatureName => "黑客攻防(动态下包测验)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private BombQuizSettings _settings = null!;
     private readonly Random _rng = new();
 
@@ -52,7 +52,7 @@ public class BombQuizFeature : ICaorenFeature
     // 常量：表示 CT 延迟采用动态计算模式
     private const float AUTO_CT_DELAY = -999f;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         _plugin.AddCommand("css_bq", "黑客攻防设置", OnCommandBq);
@@ -67,7 +67,7 @@ public class BombQuizFeature : ICaorenFeature
         _plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _settings = config.BombQuiz;
         if (!_settings.Enabled) ClearAllState();
@@ -87,7 +87,7 @@ public class BombQuizFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -96,13 +96,13 @@ public class BombQuizFeature : ICaorenFeature
         {
             _plugin.TakeOverTemporary("quiz");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll("黑客攻防已关闭。");
+            CaotaiCupUtils.PrintToChatAll("黑客攻防已关闭。");
             return;
         }
 
         if (!TryParseQuiz(args, out int type, out float overTime, out float ctDelay))
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/bq");
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/bq");
             return;
         }
 
@@ -116,7 +116,7 @@ public class BombQuizFeature : ICaorenFeature
         string ctDelayStr = ctDelay == AUTO_CT_DELAY ? "动态公式(0.1*时间+0.4)" : $"{ctDelay}s";
         string overTimeStr = overTime > 0 ? overTime + "s" : "跟随题型自动";
 
-        CaorenCupUtils.PrintToChatAll($"黑客攻防已更新 -> 题库: \u0004{type}\u0001 | 时间: \u0004{overTimeStr}\u0001 | CT延迟: \u0004{ctDelayStr}\u0001");
+        CaotaiCupUtils.PrintToChatAll($"黑客攻防已更新 -> 题库: \u0004{type}\u0001 | 时间: \u0004{overTimeStr}\u0001 | CT延迟: \u0004{ctDelayStr}\u0001");
     }
 
     internal static bool TryParseQuiz(IReadOnlyList<string> args, out int type, out float overTime, out float ctDelay)
@@ -126,8 +126,8 @@ public class BombQuizFeature : ICaorenFeature
         ctDelay = AUTO_CT_DELAY;
         return args.Count is >= 1 and <= 3 &&
             args[0].All(c => c is >= '1' and <= '7') && int.TryParse(args[0], out type) &&
-            (args.Count < 2 || CaorenCupUtils.TryParseFiniteFloat(args[1], out overTime)) &&
-            (args.Count < 3 || CaorenCupUtils.TryParseFiniteFloat(args[2], out ctDelay));
+            (args.Count < 2 || CaotaiCupUtils.TryParseFiniteFloat(args[1], out overTime)) &&
+            (args.Count < 3 || CaotaiCupUtils.TryParseFiniteFloat(args[2], out ctDelay));
     }
 
     // --- 动态题库与默认时间生成器 ---
@@ -235,7 +235,7 @@ public class BombQuizFeature : ICaorenFeature
         {
             if (p != null && p.IsValid && p.TeamNum == (byte)team)
             {
-                CaorenCup.Contracts.CaorenCupChat.PrintToGroup([p], $"{prefix} \u0001{action}: \u0004{question} = ? \u0001(限时 \u0002{Math.Round(remainingTime, 2)}秒\u0001)");
+                CaotaiCup.Contracts.CaotaiCupChat.PrintToGroup([p], $"{prefix} \u0001{action}: \u0004{question} = ? \u0001(限时 \u0002{Math.Round(remainingTime, 2)}秒\u0001)");
             }
         }
     }
@@ -251,13 +251,13 @@ public class BombQuizFeature : ICaorenFeature
         StopQuestionTimers();
         if (attempt.Survival)
         {
-            CaorenCupUtils.PrintToChatAll($"\u000C[C4警报] \u0001CT方成员 \u0004{speaker.PlayerName} \u0001率先破解代码！C4已瘫痪！");
+            CaotaiCupUtils.PrintToChatAll($"\u000C[C4警报] \u0001CT方成员 \u0004{speaker.PlayerName} \u0001率先破解代码！C4已瘫痪！");
             FailCurrentPlant(attempt, "CT反向黑客入侵", false);
         }
         else
         {
             _attempt = null;
-            CaorenCupUtils.PrintToChatAll($"\u0007[C4系统] \u0001T方成员 \u0004{speaker.PlayerName} \u0001率先完成加密！C4起爆程序正常运行！");
+            CaotaiCupUtils.PrintToChatAll($"\u0007[C4系统] \u0001T方成员 \u0004{speaker.PlayerName} \u0001率先完成加密！C4起爆程序正常运行！");
         }
         return HookResult.Continue;
     }
@@ -268,9 +268,9 @@ public class BombQuizFeature : ICaorenFeature
         Server.ExecuteCommand("ent_remove planted_c4");
         if (_attempt != attempt) return;
 
-        if (isTimeout) CaorenCupUtils.PrintToChatAll("\u0002[C4系统] 双方均未在限时内完成破解！C4系统死机！");
-        CaorenCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001由于 {reason}，C4已被移除！");
-        CaorenCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001杀光对方！CT将在 \u0002{_settings.SurvivalTimeoutSeconds}\u0001 秒后强制获胜。");
+        if (isTimeout) CaotaiCupUtils.PrintToChatAll("\u0002[C4系统] 双方均未在限时内完成破解！C4系统死机！");
+        CaotaiCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001由于 {reason}，C4已被移除！");
+        CaotaiCupUtils.PrintToChatAll($"\u0004[生存战触发] \u0001杀光对方！CT将在 \u0002{_settings.SurvivalTimeoutSeconds}\u0001 秒后强制获胜。");
 
         foreach (var p in Utilities.GetPlayers())
         {
@@ -280,7 +280,7 @@ public class BombQuizFeature : ICaorenFeature
             if (!p.PawnIsAlive) p.Respawn();
             if (_attempt != attempt) return;
             if (p.IsValid && p.PawnIsAlive && p.TeamNum == (int)CsTeam.CounterTerrorist && p.PlayerPawn.Value is { } pawn)
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, 100);
+                CaotaiCupUtils.ApplyModuleSetHealth(_plugin, pawn, 100);
         }
 
         if (_attempt != attempt) return;
@@ -297,13 +297,13 @@ public class BombQuizFeature : ICaorenFeature
     private void DrainHealth(Attempt attempt)
     {
         if (_attempt != attempt) return;
-        int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+        int minHp = CaotaiCupUtils.GetHpCapMin(_plugin, 1);
         foreach (var p in Utilities.GetPlayers())
         {
             if (_attempt != attempt) return;
             if (p is not { IsValid: true, PawnIsAlive: true } || p.TeamNum != (int)CsTeam.Terrorist
                 || p.PlayerPawn.Value is not { } pawn || pawn.Health <= minHp) continue;
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, Math.Max(minHp, pawn.Health - _settings.TDrainDamage));
+            CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, Math.Max(minHp, pawn.Health - _settings.TDrainDamage));
         }
     }
 
@@ -327,17 +327,17 @@ public class BombQuizFeature : ICaorenFeature
         ClearAllState();
         if (tAlive && ctAlive)
         {
-            CaorenCupUtils.PrintToChatAll("\u0002生存战超时！T方任务失败，判定 CT 获胜。");
+            CaotaiCupUtils.PrintToChatAll("\u0002生存战超时！T方任务失败，判定 CT 获胜。");
             Server.ExecuteCommand("css_slay @t");
         }
         else if (ctAlive)
         {
-            CaorenCupUtils.PrintToChatAll("\u000CCT 肃清了敌人，赢得了生存战！");
+            CaotaiCupUtils.PrintToChatAll("\u000CCT 肃清了敌人，赢得了生存战！");
             Server.ExecuteCommand("terminate_round 0 2");
         }
         else if (tAlive)
         {
-            CaorenCupUtils.PrintToChatAll("\u0007T 肃清了敌人，赢得了生存战！");
+            CaotaiCupUtils.PrintToChatAll("\u0007T 肃清了敌人，赢得了生存战！");
             Server.ExecuteCommand("terminate_round 0 3");
         }
     }

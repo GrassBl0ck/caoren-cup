@@ -33,7 +33,7 @@
 运行：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npx tsx --test src/ability-catalog.test.ts
 ```
 
@@ -444,7 +444,7 @@ git commit -m "feat(web): add ability BP admin controls and gates"
 **Step 1：运行自动化验证**
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run test:ability-mode
 npm run test:lobby-identity
 npm run test:match-command-policy

@@ -7,14 +7,14 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class OneHpFeature : ICaorenFeature
 {
     public string FeatureName => "秽土转生/亡语模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
 
     // 追踪每回合触发过的玩家
     private readonly HashSet<uint> _triggeredPlayers = new HashSet<uint>();
@@ -26,7 +26,7 @@ public partial class OneHpFeature : ICaorenFeature
     // 追踪回合状态，防止回合结束后还强制复活人
     private bool _isRoundActive = false;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -45,7 +45,7 @@ public partial class OneHpFeature : ICaorenFeature
         _plugin.AddCommand("css_1hp", "控制秽土转生与亡语效果", OnOneHpCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         CancelPending();
         _config = config;
@@ -91,7 +91,7 @@ public partial class OneHpFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -123,7 +123,7 @@ public partial class OneHpFeature : ICaorenFeature
             _plugin.TakeOverTemporary("death");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 秽土转生模块。";
-            CaorenCupUtils.PrintToChatAll(msg);
+            CaotaiCupUtils.PrintToChatAll(msg);
             return;
         }
 
@@ -133,7 +133,7 @@ public partial class OneHpFeature : ICaorenFeature
             return;
         }
 
-        if (argCount < 3 || !CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), _config.OneHp.Mode, out int mode) || mode < 1 || mode > 2)
+        if (argCount < 3 || !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(2), _config.OneHp.Mode, out int mode) || mode < 1 || mode > 2)
         {
             PrintUsage(player);
             return;
@@ -144,10 +144,10 @@ public partial class OneHpFeature : ICaorenFeature
         float arg3 = _config.OneHp.Arg3;
         float arg4 = _config.OneHp.Arg4;
 
-        if ((argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), arg1, out arg1)) ||
-            (argCount >= 5 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(4), arg2, out arg2)) ||
-            (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), arg3, out arg3)) ||
-            (argCount >= 7 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)))
+        if ((argCount >= 4 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(3), arg1, out arg1)) ||
+            (argCount >= 5 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(4), arg2, out arg2)) ||
+            (argCount >= 6 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(5), arg3, out arg3)) ||
+            (argCount >= 7 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(6), arg4, out arg4)))
         {
             PrintUsage(player);
             return;
@@ -156,12 +156,12 @@ public partial class OneHpFeature : ICaorenFeature
         // Omitted parameters retain the previous values, which may belong to the other mode.
         if (mode == 1 && arg1 is not (0f or 1f or 2f))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, "请指定复活位置：0 原地、1 己方出生点、2 敌方出生点。");
+            CaotaiCup.Contracts.CaotaiCupChat.Reply(player, "请指定复活位置：0 原地、1 己方出生点、2 敌方出生点。");
             return;
         }
         if (arg1 < 0 || arg2 < 0 || (mode == 1 && (arg3 < 1 || arg4 < 0)))
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(player, mode == 1
+            CaotaiCup.Contracts.CaotaiCupChat.Reply(player, mode == 1
                 ? "复活血量至少为 1，等待时间和无敌时间不能为负数。"
                 : "爆炸伤害和半径不能为负数。");
             return;
@@ -183,11 +183,11 @@ public partial class OneHpFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string modeStr = mode == 1 ? "秽土转生" : "死后自爆";
-        CaorenCupUtils.PrintToChatAll($"效果已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 模式: \u0004{modeStr}\u0001");
+        CaotaiCupUtils.PrintToChatAll($"效果已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 模式: \u0004{modeStr}\u0001");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/1hp");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/1hp");
 
     // --- 锁血机制 ---
     private HookResult OnPlayerHurt(EventPlayerHurt @event, GameEventInfo info)
@@ -203,7 +203,7 @@ public partial class OneHpFeature : ICaorenFeature
             var pawn = victim.PlayerPawn?.Value;
             if (pawn != null && victim.PawnIsAlive)
             {
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, pawn, protection.Health);
+                CaotaiCupUtils.ApplyModuleSetHealth(_plugin, pawn, protection.Health);
             }
         }
         return HookResult.Continue;
@@ -309,7 +309,7 @@ public partial class OneHpFeature : ICaorenFeature
                 if (targetPos != null && targetAng != null)
                     newPawn.Teleport(targetPos, targetAng, new Vector(0, 0, 0));
                 else if (locationType != 1)
-                    CaorenCupUtils.PrintToChat(player, "原定复活位置不可用，已改在己方出生点复活。");
+                    CaotaiCupUtils.PrintToChat(player, "原定复活位置不可用，已改在己方出生点复活。");
 
                 // 2. 发放满配神装
                 if (_temporaryKit!=null) GiveTemporaryKit(player,newPawn);
@@ -337,15 +337,15 @@ public partial class OneHpFeature : ICaorenFeature
 
                 }
                 // 3. 设置血量与锁血无敌
-                int finalRespawnHp = CaorenCupUtils.ClampModuleSetHealth(_plugin, targetHp);
-                CaorenCupUtils.ApplyModuleSetHealth(_plugin, newPawn, finalRespawnHp);
+                int finalRespawnHp = CaotaiCupUtils.ClampModuleSetHealth(_plugin, targetHp);
+                CaotaiCupUtils.ApplyModuleSetHealth(_plugin, newPawn, finalRespawnHp);
 
                 if (invincibilityTime > 0)
                 {
                     var protection = new HpLock(life, finalRespawnHp, epoch);
                     _lockedHpPlayers[controller] = protection;
                     // 如果给了无敌时间，给玩家一个屏幕提示更爽
-                    CaorenCupUtils.PrintToChat(player, $"[\u0006秽土转生\u0001] 你已复活，并获得了 \u0004{invincibilityTime}\u0001 秒的无敌时间！");
+                    CaotaiCupUtils.PrintToChat(player, $"[\u0006秽土转生\u0001] 你已复活，并获得了 \u0004{invincibilityTime}\u0001 秒的无敌时间！");
 
                     _plugin.AddTimer(invincibilityTime, () =>
                     {
@@ -354,13 +354,13 @@ public partial class OneHpFeature : ICaorenFeature
                         _lockedHpPlayers.Remove(controller);
                         if (Current(life, true) is { } player)
                         {
-                            CaorenCupUtils.PrintToChat(player, "[\u0006秽土转生\u0001] 无敌时间结束！");
+                            CaotaiCupUtils.PrintToChat(player, "[\u0006秽土转生\u0001] 无敌时间结束！");
                         }
                     });
                 }
                 else
                 {
-                    CaorenCupUtils.PrintToChat(player, "[\u0006秽土转生\u0001] 你已复苏，重返战场！");
+                    CaotaiCupUtils.PrintToChat(player, "[\u0006秽土转生\u0001] 你已复苏，重返战场！");
                 }
             });
         });
@@ -387,14 +387,14 @@ public partial class OneHpFeature : ICaorenFeature
             if (distance <= radius)
             {
                 int newHp = enemyPawn.Health - damage;
-                if (newHp <= 0 && !CaorenCupUtils.IsHpCapEnabled(_plugin))
+                if (newHp <= 0 && !CaotaiCupUtils.IsHpCapEnabled(_plugin))
                 {
                     enemyPawn.Health = 1;
                     enemy.CommitSuicide(false, true);
                 }
                 else
                 {
-                    CaorenCupUtils.ApplyModuleHealth(_plugin, enemyPawn, newHp);
+                    CaotaiCupUtils.ApplyModuleHealth(_plugin, enemyPawn, newHp);
                 }
             }
         }

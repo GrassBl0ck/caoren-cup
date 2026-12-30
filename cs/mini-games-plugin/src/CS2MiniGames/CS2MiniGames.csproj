@@ -16,6 +16,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../../../game-plugin/PluginSplit/CaorenCupContracts/CaorenCupContracts.csproj" />
+    <ProjectReference Include="../../../game-plugin/PluginSplit/CaotaiCupContracts/CaotaiCupContracts.csproj" />
   </ItemGroup>
 </Project>

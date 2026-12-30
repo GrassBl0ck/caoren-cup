@@ -1,4 +1,4 @@
-﻿using CaorenCup.Contracts;
+﻿using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -31,9 +31,9 @@ public partial class CS2_SimpleAdmin
                      .Where(p => AdminManager.PlayerHasPermissions(new SteamID(p.SteamID), "@css/chat")))
         {
             if (_localizer != null)
-                CaorenCupChat.Send(CaorenCupChat.StripChatColors(_localizer["sa_adminchat_template_admin",
+                CaotaiCupChat.Send(CaotaiCupChat.StripChatColors(_localizer["sa_adminchat_template_admin",
                     caller == null ? _localizer["sa_console"] : caller.PlayerName,
-                    utf8String]), CaorenCupChatAudience.Group, player.PrintToChat);
+                    utf8String]), CaotaiCupChatAudience.Group, player.PrintToChat);
         }
     }
 
@@ -55,7 +55,7 @@ public partial class CS2_SimpleAdmin
 
         foreach (var player in Helper.GetValidPlayers())
         {
-            CaorenCupChat.Send(utf8String.ReplaceColorTags(), CaorenCupChatAudience.Global, player.PrintToChat);
+            CaotaiCupChat.Send(utf8String.ReplaceColorTags(), CaotaiCupChatAudience.Global, player.PrintToChat);
         }
     }
 
@@ -78,8 +78,8 @@ public partial class CS2_SimpleAdmin
         {
             if (_localizer == null) return;
             using var culture = new WithTemporaryCulture(player.GetLanguage());
-            CaorenCupChat.Send(CaorenCupChat.StripChatColors(_localizer["sa_adminsay_prefix", utf8String.ReplaceColorTags()]),
-                CaorenCupChatAudience.Global, player.PrintToChat);
+            CaotaiCupChat.Send(CaotaiCupChat.StripChatColors(_localizer["sa_adminsay_prefix", utf8String.ReplaceColorTags()]),
+                CaotaiCupChatAudience.Global, player.PrintToChat);
         }
     }
 
@@ -103,14 +103,14 @@ public partial class CS2_SimpleAdmin
         var message = string.Join(" ", Enumerable.Range(2, command.ArgCount - 2).Select(command.GetArg)).Trim();
         if (playersToTarget.Count == 0 || message.Length == 0)
         {
-            CaorenCupChat.Reply(caller, "请选择在线玩家并输入私信内容。");
+            CaotaiCupChat.Reply(caller, "请选择在线玩家并输入私信内容。");
             return;
         }
 
         foreach (var player in playersToTarget)
-            CaorenCupChat.PrintToChat(player, $"({callerName}) {message}".ReplaceColorTags());
+            CaotaiCupChat.PrintToChat(player, $"({callerName}) {message}".ReplaceColorTags());
 
-        CaorenCupChat.Reply(caller, "私信已发送。");
+        CaotaiCupChat.Reply(caller, "私信已发送。");
     }
 
     /// <summary>

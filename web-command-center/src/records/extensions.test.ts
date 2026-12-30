@@ -117,7 +117,7 @@ test('recording status follows signed-in participant, actual demo file and expir
   assert.equal((await view()).state, 'recording');
   await store.ingest({ ...p, recording: 'processing' });
   assert.equal((await view()).state, 'processing');
-  const file = 'caorencup_duel_' + p.id + '_part01.dem';
+  const file = 'caotaicup_duel_' + p.id + '_part01.dem';
   await fs.writeFile(path.join(dir, file), 'test bytes');
   assert.deepEqual(await view(), { state: 'ready', files: [file] });
   const [h] = await store.list();

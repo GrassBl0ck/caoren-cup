@@ -5,7 +5,7 @@ int failed = 0;
 void Check(string name, Func<bool> scenario)
 {
     Utilities.Players.Clear();
-    CaorenCup.Contracts.CaorenCupChat.Messages.Clear();
+    CaotaiCup.Contracts.CaotaiCupChat.Messages.Clear();
     CEntityInstance.Registry.Clear();
     Server.CurrentTime = 0;
     try
@@ -30,13 +30,13 @@ CCSPlayerController Join(uint slot, byte team=2)
     return player;
 }
 
-void Die(CaorenCupPlugin host, CCSPlayerController player)
+void Die(CaotaiCupPlugin host, CCSPlayerController player)
 {
     player.PawnIsAlive = false;
     host.Emit(new EventPlayerDeath(player));
 }
 
-float Hit(CaorenCupPlugin host, CCSPlayerController player, CCSPlayerController? source=null, float damage=100)
+float Hit(CaotaiCupPlugin host, CCSPlayerController player, CCSPlayerController? source=null, float damage=100)
 {
     var hit = new CTakeDamageInfo(damage, (source ?? player).Body);
     if (source == null) host.Listener<Listeners.OnEntityTakeDamagePre>()(player.Body, hit);
@@ -44,9 +44,9 @@ float Hit(CaorenCupPlugin host, CCSPlayerController player, CCSPlayerController?
     return hit.Damage;
 }
 
-CaorenCupPlugin Revive(string args="all 1 1 0.2 25 1")
+CaotaiCupPlugin Revive(string args="all 1 1 0.2 25 1")
 {
-    var host = new CaorenCupPlugin();
+    var host = new CaotaiCupPlugin();
     var feature = new OneHpFeature();
     feature.Init(host);
     feature.OnConfigParsed(new());
@@ -140,12 +140,12 @@ Check("revive old timeout cannot cancel new round lock", () =>
     return a.Body.Health == 25;
 });
 
-CaorenCupPlugin Friendly(bool medic=false)
+CaotaiCupPlugin Friendly(bool medic=false)
 {
-    var host = new CaorenCupPlugin();
+    var host = new CaotaiCupPlugin();
     var feature = new FriendlyFireFeature();
     feature.Init(host);
-    var config = new CaorenCupConfig();
+    var config = new CaotaiCupConfig();
     feature.OnConfigParsed(config);
     host.Command("css_ffire all -1 0");
     if (medic) host.RoundMedic = config.FriendlyFire;
@@ -199,9 +199,9 @@ Check("friendly self, enemy, no kill, zero and kill", () =>
     return Hit(host,a,b) > 100;
 });
 
-CaorenCupPlugin LastLife()
+CaotaiCupPlugin LastLife()
 {
-    var host = new CaorenCupPlugin();
+    var host = new CaotaiCupPlugin();
     new LhImmFeature().Init(host);
     host.Command("css_lhimm all 1 50");
     host.Emit(new EventRoundStart());
@@ -410,10 +410,10 @@ Check("lastlife zero duration still consumes use", () =>
     return Hit(host,a) == 0 && Hit(host,a) == 100 && a.Body.VelocityModifier == 1;
 });
 
-CaorenCupPlugin Combined()
+CaotaiCupPlugin Combined()
 {
-    var host = new CaorenCupPlugin();
-    var config = new CaorenCupConfig();
+    var host = new CaotaiCupPlugin();
+    var config = new CaotaiCupConfig();
     var medic = new FriendlyFireFeature();
     medic.OnConfigParsed(config);
     medic.Init(host);
@@ -536,7 +536,7 @@ Check("an explosion amount cannot silently become a spawn selector", () =>
     var target = Join(2, 3);
     host.Command("css_1hp all 1");
     host.Command("css_1hp all 1 - 0.2 25 1");
-    if (CaorenCup.Contracts.CaorenCupChat.Messages.Count(line => line.Contains("复活位置")) != 2) return false;
+    if (CaotaiCup.Contracts.CaotaiCupChat.Messages.Count(line => line.Contains("复活位置")) != 2) return false;
     Die(host, player);
     if (target.Body.Health != 80) return false;
     host.Emit(new EventRoundStart());

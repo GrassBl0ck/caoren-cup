@@ -79,3 +79,49 @@ web-command-center/runtime/
 # Task-local operational and deployment records are retained outside public source.
 /tasks/TASK-20261031-CS-MC-PORTAL.md
 /handoffs/TASK-20261031-CS-MC-PORTAL-report.md
+
+# Internal coordination and local deployment evidence
+/tasks/
+/handoffs/
+/docs/*-handoff.md
+/docs/*-overnight-work.md
+/docs/*-backup-cleanup-list.md
+/private/
+/backups/
+/artifacts/
+*.pem
+*.pfx
+*.p12
+*.key
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+*.dem
+*.tar
+*.tgz
+*.tar.gz
+
+# Minecraft worlds and exported templates (including exports outside mc/)
+*.mca
+*.mcr
+*.mcc
+*.schem
+*.schematic
+*.litematic
+*.mcworld
+level.dat*
+session.lock
+uid.dat
+playerdata/
+
+# Local identities, player state and server secrets
+identity.json
+identity.previous.json
+identity-store.json
+player-preferences.json
+menu-user-preferences.json
+live-session-snapshot.json
+player-center-sessions.json
+id_rsa
+*.secret

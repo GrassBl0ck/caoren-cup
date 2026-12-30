@@ -1,10 +1,10 @@
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.Gamemodes.Random;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Contracts;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Random;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class CatalogReplayTests
 {

@@ -1,13 +1,13 @@
 using System.Runtime.CompilerServices;
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Deathmatch;
-using CaorenCup.Gamemodes.Rush;
-using CaorenCup.Gamemodes.Warmup;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Deathmatch;
+using CaotaiCup.Gamemodes.Rush;
+using CaotaiCup.Gamemodes.Warmup;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class WaitingModeTests
@@ -22,7 +22,7 @@ public sealed class WaitingModeTests
     [InlineData("chaos")]
     public void Selection_and_options_survive_failed_start_and_map_change_until_cancelled(string id)
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var events = new List<string>();
         var warmup = new WaitingProvider("warmup", events);
         var mode = new FormalProvider(id) { Ready = false };
@@ -31,10 +31,10 @@ public sealed class WaitingModeTests
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (delay, run) => timers.Enqueue(run, delay),
             _ => { }, () => map, events.Add) { LoadChaosBaseline = () => null };
         // Supply only the managed runtime: the normal Core constructor requires a running CS2 engine.
-        var core = (CaorenCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaorenCupCorePlugin));
-        typeof(CaorenCupCorePlugin).GetProperty(nameof(core.GameModes))!.SetValue(core, runtime);
-        CaorenCupGameModeRegistry.Register(warmup);
-        CaorenCupGameModeRegistry.Register(mode);
+        var core = (CaotaiCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaotaiCupCorePlugin));
+        typeof(CaotaiCupCorePlugin).GetProperty(nameof(core.GameModes))!.SetValue(core, runtime);
+        CaotaiCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             runtime.StartDefaultWaitingMode();
@@ -73,8 +73,8 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(mode);
-            CaorenCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(mode);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
         }
     }
 
@@ -87,7 +87,7 @@ public sealed class WaitingModeTests
         Action? expire = null;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => expire = callback,
             commands.Add, () => map, _ => { });
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             Assert.True(runtime.SelectMode("rush").Success);
@@ -100,7 +100,7 @@ public sealed class WaitingModeTests
             expire!();
             Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+        finally { CaotaiCupGameModeRegistry.Unregister(mode); }
     }
 
     [Theory]
@@ -114,8 +114,8 @@ public sealed class WaitingModeTests
         var timers = new List<Action>();
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timers.Add(callback),
             _ => { }, () => "de_dust2", events.Add);
-        CaorenCupGameModeRegistry.Register(waiting);
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(waiting);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             runtime.SelectMode("competitive");
@@ -130,7 +130,7 @@ public sealed class WaitingModeTests
             Assert.Equal("competitive", runtime.State.ModeId);
             Assert.Equal(GameModeLifecycleState.Lobby, runtime.State.Lifecycle);
             Assert.Null(runtime.State.MatchId);
-            Assert.False(CaorenCupMatchAuthority.IsOwned);
+            Assert.False(CaotaiCupMatchAuthority.IsOwned);
             mode.Ready = true;
             Assert.True(runtime.Start().Success);
             Assert.Equal("4", mode.LastRequest!.Overrides["setting"]);
@@ -141,8 +141,8 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(mode);
-            CaorenCupGameModeRegistry.Unregister(waiting);
+            CaotaiCupGameModeRegistry.Unregister(mode);
+            CaotaiCupGameModeRegistry.Unregister(waiting);
         }
     }
 
@@ -153,8 +153,8 @@ public sealed class WaitingModeTests
         var deathmatch = new WaitingProvider("deathmatch", events);
         var warmup = new WaitingProvider("warmup", events);
         using var runtime = Runtime(events);
-        CaorenCupGameModeRegistry.Register(deathmatch);
-        CaorenCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(deathmatch);
+        CaotaiCupGameModeRegistry.Register(warmup);
         try
         {
             runtime.StartDefaultWaitingMode();
@@ -167,8 +167,8 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(deathmatch);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(deathmatch);
         }
     }
 
@@ -179,8 +179,8 @@ public sealed class WaitingModeTests
         var deathmatch = new WaitingProvider("deathmatch", events);
         var warmup = new WaitingProvider("warmup", events, failStart: true);
         using var runtime = Runtime(events);
-        CaorenCupGameModeRegistry.Register(deathmatch);
-        CaorenCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(deathmatch);
+        CaotaiCupGameModeRegistry.Register(warmup);
         try
         {
             Assert.True(runtime.SelectMode("deathmatch").Success);
@@ -190,8 +190,8 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(deathmatch);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(deathmatch);
         }
     }
 
@@ -206,13 +206,13 @@ public sealed class WaitingModeTests
         var fresh = new WaitingProvider("deathmatch", events);
         var warmup = new WaitingProvider("warmup", events);
         using var runtime = Runtime(events);
-        CaorenCupGameModeRegistry.Register(old);
-        CaorenCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(old);
+        CaotaiCupGameModeRegistry.Register(warmup);
         try
         {
             runtime.StartDefaultWaitingMode();
-            CaorenCupGameModeRegistry.Unregister(old);
-            if (loadsReplacement) CaorenCupGameModeRegistry.Register(fresh);
+            CaotaiCupGameModeRegistry.Unregister(old);
+            if (loadsReplacement) CaotaiCupGameModeRegistry.Register(fresh);
 
             Assert.True(runtime.RepairWaitingModeRegistration());
             Assert.Equal(expected, runtime.RunningWaitingMode?.Id);
@@ -222,9 +222,9 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(fresh);
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(old);
+            CaotaiCupGameModeRegistry.Unregister(fresh);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(old);
         }
     }
 
@@ -253,9 +253,9 @@ public sealed class WaitingModeTests
         Action? timer = null;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timer = callback,
             _ => { }, () => "de_ancient", _ => { });
-        CaorenCupGameModeRegistry.Register(deathmatch);
-        CaorenCupGameModeRegistry.Register(warmup);
-        CaorenCupGameModeRegistry.Register(formal);
+        CaotaiCupGameModeRegistry.Register(deathmatch);
+        CaotaiCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(formal);
         try
         {
             runtime.StartDefaultWaitingMode();
@@ -279,9 +279,9 @@ public sealed class WaitingModeTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(formal);
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(deathmatch);
+            CaotaiCupGameModeRegistry.Unregister(formal);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(deathmatch);
         }
     }
 
@@ -295,26 +295,26 @@ public sealed class WaitingModeTests
         var warmup = new WaitingProvider("warmup", events);
         using var runtime = Runtime(events);
         var hosted = new object();
-        CaorenCupGameModeRegistry.Register(deathmatch);
-        CaorenCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(deathmatch);
+        CaotaiCupGameModeRegistry.Register(warmup);
         try
         {
             runtime.StartDefaultWaitingMode();
-            Assert.True(CaorenCupMatchAuthority.TryAcquire(hosted));
+            Assert.True(CaotaiCupMatchAuthority.TryAcquire(hosted));
             Assert.False(runtime.SuppressAutomaticBots);
             Assert.True(runtime.SuspendWaitingForHostedMatch().Success);
             Assert.Null(runtime.RunningWaitingMode);
             runtime.ResumeWaitingAfterHostedMatch(oldMode);
             Assert.Null(runtime.RunningWaitingMode);
-            CaorenCupMatchAuthority.Release(hosted);
+            CaotaiCupMatchAuthority.Release(hosted);
             runtime.ResumeWaitingAfterHostedMatch(oldMode);
             Assert.Equal(expected, runtime.RunningWaitingMode?.Id);
         }
         finally
         {
-            CaorenCupMatchAuthority.Release(hosted);
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(deathmatch);
+            CaotaiCupMatchAuthority.Release(hosted);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(deathmatch);
         }
     }
 
@@ -325,29 +325,29 @@ public sealed class WaitingModeTests
         var waiting = new WaitingProvider("deathmatch", events);
         var hosted = new HostedModeView();
         using var runtime = Runtime(events);
-        CaorenCupGameModeRegistry.Register(waiting);
-        CaorenCupMatchAdministration.PublishHosted(hosted);
+        CaotaiCupGameModeRegistry.Register(waiting);
+        CaotaiCupMatchAdministration.PublishHosted(hosted);
         try
         {
             runtime.StartDefaultWaitingMode();
-            Assert.Equal("deathmatch", CaorenCupMatchAdministration.GetActiveGameModeId(runtime));
+            Assert.Equal("deathmatch", CaotaiCupMatchAdministration.GetActiveGameModeId(runtime));
 
             hosted.ControlsMatch = true;
-            Assert.Null(CaorenCupMatchAdministration.GetActiveGameModeId(runtime));
+            Assert.Null(CaotaiCupMatchAdministration.GetActiveGameModeId(runtime));
             hosted.ActiveModeId = "ability";
-            Assert.Equal("ability", CaorenCupMatchAdministration.GetActiveGameModeId(runtime));
+            Assert.Equal("ability", CaotaiCupMatchAdministration.GetActiveGameModeId(runtime));
 
             hosted.ControlsMatch = false;
-            Assert.Equal("deathmatch", CaorenCupMatchAdministration.GetActiveGameModeId(runtime));
+            Assert.Equal("deathmatch", CaotaiCupMatchAdministration.GetActiveGameModeId(runtime));
         }
         finally
         {
-            CaorenCupMatchAdministration.WithdrawHosted(hosted);
-            CaorenCupGameModeRegistry.Unregister(waiting);
+            CaotaiCupMatchAdministration.WithdrawHosted(hosted);
+            CaotaiCupGameModeRegistry.Unregister(waiting);
         }
     }
 
-    private sealed class HostedModeView : ICaorenCupHostedMatchAdministration
+    private sealed class HostedModeView : ICaotaiCupHostedMatchAdministration
     {
         public bool ControlsMatch { get; set; }
         public string? ActiveModeId { get; set; }
@@ -366,7 +366,7 @@ public sealed class WaitingModeTests
     private static GameModeRuntime Runtime(List<string> events) =>
         new(new ManagedCvarScope(), (_, _) => events.Add("timer"), _ => { }, () => "de_ancient", _ => { });
 
-    private sealed class FormalProvider(string id = "waiting-formal-test") : ICaorenCupGameModeProvider
+    private sealed class FormalProvider(string id = "waiting-formal-test") : ICaotaiCupGameModeProvider
     {
         public bool Ready { get; set; } = true;
         public GameModeStartRequest? LastRequest { get; private set; }
@@ -384,7 +384,7 @@ public sealed class WaitingModeTests
         public GameModeResult OnStopped(GameModeRuntimeContext context) => GameModeResult.Ok("stopped");
     }
 
-    private sealed class WaitingProvider(string id, List<string> events, bool failStart = false) : ICaorenCupWaitingModeProvider
+    private sealed class WaitingProvider(string id, List<string> events, bool failStart = false) : ICaotaiCupWaitingModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new(id, id, id, [], null, 0, []) { WaitingOnly = true };
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ready");

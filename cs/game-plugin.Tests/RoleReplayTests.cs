@@ -1,12 +1,12 @@
 using Caoren;
 using Caoren.AbilityMode;
-using CaorenCup;
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Ability;
-using CaorenCup.Gamemodes.Infection;
+using CaotaiCup;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Ability;
+using CaotaiCup.Gamemodes.Infection;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilityReplayTests
 {

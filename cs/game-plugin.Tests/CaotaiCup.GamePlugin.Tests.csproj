@@ -1,0 +1,50 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Remove="ParticleMenu\**" />
+    <EmbeddedResource Remove="ParticleMenu\**" />
+    <None Remove="ParticleMenu\**" />
+    <Compile Remove="Diagnostics\**" />
+    <EmbeddedResource Remove="Diagnostics\**" />
+    <None Remove="Diagnostics\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 单独链接纯逻辑验证隔离/权限；正式插件不包含此文件。 -->
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Chaos\CaotaiCupGamemode_Chaos.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Infection\CaotaiCupGamemode_Infection.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Random\CaotaiCupGamemode_Random.csproj" />
+    <Compile Include="..\game-plugin\PluginSplit\CaotaiCupInGameMenu\DevelopmentMenuTransparency.cs" Link="DevelopmentMenuTransparency.cs" />
+    <ProjectReference Include="..\game-plugin\CaotaiCup.csproj" />
+    <ProjectReference Include="..\duel-plugin\CaorenDuel.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupContracts\CaotaiCupContracts.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupCore\CaotaiCupCore.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupEffects\CaotaiCupEffects.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupInGameMenu\CaotaiCupInGameMenu.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupQOL_PlaySound\CaotaiCupQOL_PlaySound.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupQOL_SimpleHP\CaotaiCupQOL_SimpleHP.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_RUSH\CaotaiCupGamemode_RUSH.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Competitive\CaotaiCupGamemode_Competitive.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Deathmatch\CaotaiCupGamemode_Deathmatch.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Warmup\CaotaiCupGamemode_Warmup.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Unbalanced\CaotaiCupGamemode_Unbalanced.csproj" />
+    <ProjectReference Include="..\game-plugin\PluginSplit\CaotaiCupGamemode_Ability\CaotaiCupGamemode_Ability.csproj" />
+  </ItemGroup>
+</Project>

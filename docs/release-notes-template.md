@@ -1,4 +1,4 @@
-# Caotai Cup vX.X.X 更新说明
+# CaotaiCup vX.X.X 更新说明
 
 ## 一、网页端
 

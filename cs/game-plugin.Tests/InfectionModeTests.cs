@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Infection;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Infection;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class InfectionModeTests
 {
@@ -135,7 +135,7 @@ public sealed class InfectionModeTests
     public void Mode_contract_limits_map_and_rejects_engine_cvar_overrides()
     {
         var descriptor = InfectionModePolicy.Descriptor;
-        Assert.True(typeof(ICaorenCupLocalGameModeProvider).IsAssignableFrom(typeof(InfectionPlugin)));
+        Assert.True(typeof(ICaotaiCupLocalGameModeProvider).IsAssignableFrom(typeof(InfectionPlugin)));
         Assert.Equal("infection", descriptor.Id);
         Assert.Null(descriptor.RequiredMap);
         Assert.False(descriptor.SupportsMap("de_unknown"));
@@ -146,7 +146,7 @@ public sealed class InfectionModeTests
             Assert.True(InfectionModePolicy.Validate(start, map, new()).Success);
             Assert.False(InfectionModePolicy.Validate(start with { MapName = null }, map, new()).Success);
         }
-        Assert.Equal("CaorenCupGamemode_Infection", descriptor.ModuleKey);
+        Assert.Equal("CaotaiCupGamemode_Infection", descriptor.ModuleKey);
         Assert.False(descriptor.SupportsMap("de_dust2_workshop"));
         Assert.All(descriptor.Cvars, c => Assert.True(c.RestoreOnStop && !c.WebEditable && !c.GameEditable));
         var maxRounds = Assert.Single(descriptor.Cvars, c => c.Name == "mp_maxrounds");

@@ -10,7 +10,7 @@
 
 ## 版本证据
 
-- `game-plugin/CaorenCup.csproj` 明确引用 `CounterStrikeSharp.API` 版本 `1.0.367`。
+- `game-plugin/CaotaiCup.csproj` 明确引用 `CounterStrikeSharp.API` 版本 `1.0.367`。
 - 本机 NuGet 包的 nuspec 将该版本对应到 CounterStrikeSharp 提交 `60a7239eb70a331f8c0ee55645ad47f79635f306`；官方标签 `v1.0.367` 也指向同一提交。
 - 1.0.367 的 `Listeners` 只提供 `OnPlayerButtonsChanged(CCSPlayerController, PlayerButtons pressed, PlayerButtons released)`。它返回 `void`，不是可返回 `HookResult` 的拦截 Hook：
   <https://github.com/roflmuffin/CounterStrikeSharp/blob/60a7239eb70a331f8c0ee55645ad47f79635f306/managed/CounterStrikeSharp.API/Core/Listeners.g.cs#L226-L232>

@@ -1,5 +1,5 @@
-global using CaorenCup;
-global using CaorenCup.Features;
+global using CaotaiCup;
+global using CaotaiCup.Features;
 global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Commands;
@@ -91,13 +91,13 @@ namespace CounterStrikeSharp.API.Modules.Admin
         public static bool PlayerHasPermissions(CCSPlayerController player, string permission) => false;
     }
 }
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
-    static class CaorenCupPlayerEffectsAccess
+    static class CaotaiCupPlayerEffectsAccess
     {
         public static object? Get(CCSPlayerController player) => player.Personal ? player : null;
     }
-    static class CaorenCupGrenadeSupply
+    static class CaotaiCupGrenadeSupply
     {
         public static bool TryGive(CCSPlayerController player, string weapon)
         {
@@ -105,23 +105,23 @@ namespace CaorenCup.Contracts
             return true;
         }
     }
-    static class CaorenCupWeaponAmmo { public static void AddClip(Pawn weapon, int amount) => weapon.Clip += amount; }
-    static class CaorenCupCommandHelp
+    static class CaotaiCupWeaponAmmo { public static void AddClip(Pawn weapon, int amount) => weapon.Clip += amount; }
+    static class CaotaiCupCommandHelp
     {
         public static void Reply(CCSPlayerController? player, string help) { }
         public static void ReplyLine(CCSPlayerController? player, string text) { }
     }
-    static class CaorenCupChat
+    static class CaotaiCupChat
     {
         public static string Last = "";
         public static void Reply(CCSPlayerController? player, string text) => PrintToConsole(text);
         public static void PrintToConsole(string text) => Last = text;
     }
 }
-namespace CaorenCup
+namespace CaotaiCup
 {
     public interface ICaorenFeature;
-    public class CaorenCupConfig
+    public class CaotaiCupConfig
     {
         internal MoneySettings Money = new();
         internal AmmoSettings Ammo = new();
@@ -138,7 +138,7 @@ namespace CaorenCup
         public string Target = "all";
         public float BulletChance, GrenadeChance;
     }
-    static class CaorenCupUtils
+    static class CaotaiCupUtils
     {
         public static bool TryParseOptionalFloat(string arg, float fallback, out float result) => TryParseFiniteFloat(arg, out result);
         public static bool TryParseFiniteFloat(string arg, out float result) => float.TryParse(arg, out result) && float.IsFinite(result);
@@ -147,7 +147,7 @@ namespace CaorenCup
         public static void PrintToChat(CCSPlayerController player, string text) { }
         public static void PrintToChatAll(string text) { }
     }
-    public class CaorenCupPlugin
+    public class CaotaiCupPlugin
     {
         internal ManagedCvarScope ManagedCvars = new();
         internal Shots ClassicPresets = new();
@@ -194,7 +194,7 @@ namespace CaorenCup
         }
     }
 }
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     public partial class ArmorFeature
     {

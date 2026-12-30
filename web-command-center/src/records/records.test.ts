@@ -208,7 +208,7 @@ test('old fields remain unknown, demo cleanup does not delete match or leak priv
     delete process.env.CAOREN_RECORDS_DEMO_ROOT;
   });
   await store.ingest({ ...local, start: now - 1000, end: now });
-  const demo = 'caorencup_duel_' + local.id + '_part01.dem';
+  const demo = 'caotaicup_duel_' + local.id + '_part01.dem';
   await fs.writeFile(path.join(dir, demo), 'synthetic');
   assert.deepEqual((await readRecordDemo(local.id, [a])).result.demos, [demo]);
   assert.equal(await readRecordDemo(local.id, [c]), undefined);

@@ -1,11 +1,11 @@
-using CaorenCup.Features;
+using CaotaiCup.Features;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class DoubleJumpCommandTests
 {
-    private readonly CaorenCupConfig _config = new()
+    private readonly CaotaiCupConfig _config = new()
     {
         DoubleJump = new() { Target = "ct", MaxJumps = 4, Velocity = 275, AllowInstantJump = true }
     };

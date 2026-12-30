@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class ModeMenuWarmupTests
 {
@@ -120,13 +120,13 @@ public sealed class ModeMenuWarmupTests
     [InlineData("deathmatch", null, 4)]
     public async Task Production_steps_prepare_real_callbacks_and_help_without_running_the_engine(string mode, string? match, int expected)
     {
-        var steps = CaorenCupInGameMenuPlugin.BuildCommonWarmupSteps(new(mode, match),
+        var steps = CaotaiCupInGameMenuPlugin.BuildCommonWarmupSteps(new(mode, match),
             CommandHelpCatalog.LoadPlayer(), CommandHelpCatalog.Load());
         Assert.Equal(expected, steps.Count);
         foreach (var step in steps) await Task.Run(step);
     }
 
-    private sealed class HostedView : ICaorenCupHostedMatchAdministration
+    private sealed class HostedView : ICaotaiCupHostedMatchAdministration
     {
         public bool ControlsMatch => true;
         public MatchWarmup? ActiveWarmup { get; set; }

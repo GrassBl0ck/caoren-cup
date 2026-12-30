@@ -79,7 +79,7 @@ MKs tooltip 现在只展示非 0 的多杀项，并按对手人数过滤不可�
 已执行：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run typecheck
 ```
 

@@ -44,8 +44,8 @@ function Test-GamePluginChanged {
 }
 
 $webRoot = Join-Path $repoRoot 'web-command-center'
-$bridgeRoot = Join-Path $repoRoot 'cs/web-bridge/CaorenCupPlugin'
-$bridgeTestsRoot = Join-Path $repoRoot 'cs/web-bridge/CaorenCupPlugin.Tests'
+$bridgeRoot = Join-Path $repoRoot 'cs/web-bridge/CaotaiCupPlugin'
+$bridgeTestsRoot = Join-Path $repoRoot 'cs/web-bridge/CaotaiCupPlugin.Tests'
 $gamePluginRoot = Join-Path $repoRoot 'cs/game-plugin'
 
 Write-Host "Duel mode local test gate" -ForegroundColor Green

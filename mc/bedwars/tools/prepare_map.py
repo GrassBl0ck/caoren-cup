@@ -59,7 +59,7 @@ def elves(archive):
     attribution = ("Elves War by _ForgeUser13686646 · CC BY-NC 3.0\n"
                    "https://www.curseforge.com/minecraft/worlds/bedwars-map-elves-war-4v4-8v8/files/2527267\n"
                    "https://creativecommons.org/licenses/by-nc/3.0/\n"
-                   "Caotai Cup: two active teams; neutral side islands; runtime bed colors and supplies.\n")
+                   "CaotaiCup: two active teams; neutral side islands; runtime bed colors and supplies.\n")
     return config, regions, {"SOURCE.txt": attribution.encode()}
 
 
@@ -71,7 +71,7 @@ def windmill(root):
     regions = {name: checked(root / "maps/arenas/windmill_vale/region" / name, digest)
                for name, digest in hashes.items() if name.endswith(".mca")}
     sources["SOURCE.txt"] = (f"a0571145/a05777MC · AGPL-3.0-only\nhttps://github.com/a0571145/a05777MC/tree/{version}\n"
-                             "Caotai Cup: converted point configuration and added runtime chests and bed colors.\n").encode()
+                             "CaotaiCup: converted point configuration and added runtime chests and bed colors.\n").encode()
     original = tomllib.loads(sources["windmill.toml"].decode())
     config = {"id": "风车山谷", "enabled": True, "build-min": 38, "build-max": 110, "teams": {},
               "diamonds": nodes(original["diamond_generators"]), "emeralds": nodes(original["emerald_generators"])}

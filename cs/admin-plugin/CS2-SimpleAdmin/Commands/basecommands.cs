@@ -1,11 +1,11 @@
 using System.Collections;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
-using CaorenCup.Features;
+using CaotaiCup.Features;
 using CounterStrikeSharp.API.Modules.Entities;
 using CounterStrikeSharp.API.Modules.Menu;
 using CounterStrikeSharp.API.Modules.Utils;
@@ -45,7 +45,7 @@ public partial class CS2_SimpleAdmin
         {
             if (!AdminManager.PlayerHasPermissions(caller, "@css/kick"))
             {
-                CaorenCupChat.Reply(caller, "没有权限查看其他玩家的处罚。");
+                CaotaiCupChat.Reply(caller, "没有权限查看其他玩家的处罚。");
                 return;
             }
             var targets = GetTarget(command);
@@ -55,14 +55,14 @@ public partial class CS2_SimpleAdmin
                     && caller.CanTarget(player)).Take(2).ToArray();
             if (eligible is not { Length: 1 })
             {
-                CaorenCupChat.Reply(caller, "请指定一位有权限查看的在线玩家。");
+                CaotaiCupChat.Reply(caller, "请指定一位有权限查看的在线玩家。");
                 return;
             }
             target = eligible[0];
         }
         if (!PlayersInfo.TryGetValue(target.SteamID, out var playerInfo))
         {
-            CaorenCupChat.Reply(caller, "玩家资料尚未就绪，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料尚未就绪，请稍后重试。");
             return;
         }
 
@@ -235,7 +235,7 @@ public partial class CS2_SimpleAdmin
 
         foreach (var line in lines)
         {
-            CaorenCupChat.Reply(caller, CaorenCupChat.StripChatColors(line.ReplaceColorTags()));
+            CaotaiCupChat.Reply(caller, CaotaiCupChat.StripChatColors(line.ReplaceColorTags()));
         }
     }
 
@@ -252,7 +252,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -260,12 +260,12 @@ public partial class CS2_SimpleAdmin
 
         if (command.GetArg(2).Length <= 0)
         {
-            CaorenCupChat.Reply(caller, "请输入玩家名。");
+            CaotaiCupChat.Reply(caller, "请输入玩家名。");
             return;
         }
         if (!command.GetArg(3).Contains('@') && !command.GetArg(3).Contains('#'))
         {
-            CaorenCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
+            CaotaiCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
             return;
         }
 
@@ -314,7 +314,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -351,13 +351,13 @@ public partial class CS2_SimpleAdmin
 
         if (!command.GetArg(1).StartsWith("#"))
         {
-            CaorenCupChat.Reply(caller, "权限组名需要以 # 开头。");
+            CaotaiCupChat.Reply(caller, "权限组名需要以 # 开头。");
             return;
         }
 
         if (!command.GetArg(2).StartsWith($"@") && !command.GetArg(2).StartsWith($"#"))
         {
-            CaorenCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
+            CaotaiCupChat.Reply(caller, "权限或组名无效，请检查 @ 或 # 前缀。");
             return;
         }
 
@@ -401,7 +401,7 @@ public partial class CS2_SimpleAdmin
 
         if (!command.GetArg(1).StartsWith($"#"))
         {
-            CaorenCupChat.Reply(caller, "权限组名需要以 # 开头。");
+            CaotaiCupChat.Reply(caller, "权限组名需要以 # 开头。");
             return;
         }
 
@@ -435,7 +435,7 @@ public partial class CS2_SimpleAdmin
     {
         if (DatabaseProvider == null) return;
         ReloadAdmins(caller);
-        CaorenCupChat.Reply(caller, "正在重新加载管理员和权限组。");
+        CaotaiCupChat.Reply(caller, "正在重新加载管理员和权限组。");
     }
     
     /// <summary>
@@ -451,7 +451,7 @@ public partial class CS2_SimpleAdmin
 
         if (Instance.CacheManager is not { } cache)
         {
-            CaorenCupChat.Reply(caller, "封禁缓存尚未就绪，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "封禁缓存尚未就绪，请稍后重试。");
             return;
         }
         var issuer = caller?.SteamID;
@@ -462,7 +462,7 @@ public partial class CS2_SimpleAdmin
                 ? "已重新加载封禁记录。"
                 : "重新加载封禁记录失败，缓存未更改，请稍后重试。"));
         });
-        CaorenCupChat.Reply(caller, "正在重新加载封禁记录。");
+        CaotaiCupChat.Reply(caller, "正在重新加载封禁记录。");
     }
 
     /// <summary>
@@ -481,7 +481,7 @@ public partial class CS2_SimpleAdmin
         if (!SilentPlayers.Add(caller.Slot))
         {
             SilentPlayers.Remove(caller.Slot);
-            CaorenCupChat.Reply(caller, "已退出隐身。");
+            CaotaiCupChat.Reply(caller, "已退出隐身。");
             if (caller.TeamNum <= 1)
                 caller.ChangeTeam(CsTeam.Spectator);
             SimpleAdminApi?.OnAdminToggleSilentEvent(caller.Slot, false);
@@ -493,7 +493,7 @@ public partial class CS2_SimpleAdmin
             if (caller.PlayerPawn?.Value?.LifeState == (int)LifeState_t.LIFE_ALIVE)
                 caller.PlayerPawn.Value?.CommitSuicide(true, false);
 
-            CaorenCupChat.Reply(caller, "已开启隐身。");
+            CaotaiCupChat.Reply(caller, "已开启隐身。");
             var userId = caller.UserId;
             var account = caller.SteamID;
             void MoveIfStillHidden(CsTeam team)
@@ -526,12 +526,12 @@ public partial class CS2_SimpleAdmin
         if (!AdminDisabledJoinComms.Add(caller.SteamID))
         {
             AdminDisabledJoinComms.Remove(caller.SteamID);
-            CaorenCupChat.Reply(caller, "已恢复处罚通知。");
+            CaotaiCupChat.Reply(caller, "已恢复处罚通知。");
         }
         else
         {
             AdminDisabledJoinComms.Add(caller.SteamID);
-            CaorenCupChat.Reply(caller, "已隐藏处罚通知。");
+            CaotaiCupChat.Reply(caller, "已隐藏处罚通知。");
         }
     }
 
@@ -560,7 +560,7 @@ public partial class CS2_SimpleAdmin
 
             if (!PlayersInfo.TryGetValue(player.SteamID, out var playerInfo) || playerInfo.UserId != player.UserId)
             {
-                CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+                CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
                 return;
             }
 
@@ -695,7 +695,7 @@ public partial class CS2_SimpleAdmin
             var issuerUserId = caller.UserId;
             if (!PlayersInfo.TryGetValue(steamId, out var target))
             {
-                CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+                CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
                 return;
             }
 
@@ -722,7 +722,7 @@ public partial class CS2_SimpleAdmin
                                 return;
                             if (!IsCurrent())
                             {
-                                CaorenCupChat.Reply(controller, "玩家状态已变化，请重新打开警告列表。");
+                                CaotaiCupChat.Reply(controller, "玩家状态已变化，请重新打开警告列表。");
                                 return;
                             }
 
@@ -735,7 +735,7 @@ public partial class CS2_SimpleAdmin
                                 {
                                     if (changed > 0)
                                     {
-                                        if (announce) CaorenCupChat.PrintToChatAll($"已解除 {name} 的一条警告。");
+                                        if (announce) CaotaiCupChat.PrintToChatAll($"已解除 {name} 的一条警告。");
                                     }
                                     else
                                         ReplyToIssuer(issuer, changed == 0 ? "这条警告已失效。" : "解除警告失败，请稍后重试。");
@@ -1056,20 +1056,20 @@ public partial class CS2_SimpleAdmin
 
         if (cvar == null)
         {
-            CaorenCupChat.Reply(caller, $"找不到变量 {command.GetArg(1)}。");
+            CaotaiCupChat.Reply(caller, $"找不到变量 {command.GetArg(1)}。");
             return;
         }
 
         if (cvar.Name.Equals("sv_cheats") && !AdminManager.PlayerHasPermissions(new SteamID(caller!.SteamID), "@css/cheats"))
         {
-            CaorenCupChat.Reply(caller, $"没有权限修改 {command.GetArg(1)}。");
+            CaotaiCupChat.Reply(caller, $"没有权限修改 {command.GetArg(1)}。");
             return;
         }
 
         Helper.LogCommand(caller, command);
         var value = command.GetArg(2);
         Server.ExecuteCommand($"{cvar.Name} {value}");
-        CaorenCupChat.Reply(caller, $"已提交变量修改：{cvar.Name} = {value}。");
+        CaotaiCupChat.Reply(caller, $"已提交变量修改：{cvar.Name} = {value}。");
         Logger.LogInformation($"{callerName} changed cvar {cvar.Name} to {value}.");
     }
 
@@ -1085,7 +1085,7 @@ public partial class CS2_SimpleAdmin
         var callerName = caller == null ? _localizer?["sa_console"] ?? "Console" : caller.PlayerName;
         Helper.LogCommand(caller, command);
         Server.ExecuteCommand(command.ArgString);
-        CaorenCupChat.Reply(caller, "已提交服务器指令。");
+        CaotaiCupChat.Reply(caller, "已提交服务器指令。");
         Logger.LogInformation($"{callerName} executed command ({command.ArgString}).");
     }
 
@@ -1180,7 +1180,7 @@ public partial class CS2_SimpleAdmin
     {
         Helper.LogCommand(admin, "css_restartgame");
 
-        CaorenCupChat.PrintToChatAll("管理员已请求重开本局。");
+        CaotaiCupChat.PrintToChatAll("管理员已请求重开本局。");
         Server.ExecuteCommand("mp_restartgame 2");
     }
 }

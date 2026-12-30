@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CaotaiCupGamemode_Deathmatch</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
+    <InternalsVisibleTo Include="CaotaiCup.GamePlugin.Tests" />
+    <ProjectReference Include="..\CaotaiCupContracts\CaotaiCupContracts.csproj" />
+  </ItemGroup>
+</Project>

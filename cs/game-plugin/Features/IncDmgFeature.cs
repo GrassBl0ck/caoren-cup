@@ -5,20 +5,20 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using System;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class IncDmgFeature : ICaorenFeature
 {
     public string FeatureName => "动态时间伤害模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
 
     private float _roundStartTime = 0f;
     private bool _isRoundActive = false;
     private int _shownInterval = -1;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -34,7 +34,7 @@ public class IncDmgFeature : ICaorenFeature
         _plugin.AddCommand("css_incdmg", "控制动态时间伤害", OnIncDmgCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _shownInterval = -1;
         _config = config;
@@ -57,7 +57,7 @@ public class IncDmgFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -88,7 +88,7 @@ public class IncDmgFeature : ICaorenFeature
             _plugin.TakeOverTemporary("ramp");
             SetEnabled(false);
             string msg = "已 \x02禁用\x01 动态时间伤害。";
-            CaorenCupUtils.PrintToChatAll(msg);
+            CaotaiCupUtils.PrintToChatAll(msg);
             return;
         }
 
@@ -101,9 +101,9 @@ public class IncDmgFeature : ICaorenFeature
         float rate = _config.IncDmg.Rate;
         if (argCount >= 3)
         {
-            if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), rate, out rate))
+            if (!CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), rate, out rate))
             {
-                CaorenCup.Contracts.CaorenCupChat.Reply(player, "倍率格式错误，请输入有效的数字 (如 0.01 或 -0.01)。");
+                CaotaiCup.Contracts.CaotaiCupChat.Reply(player, "倍率格式错误，请输入有效的数字 (如 0.01 或 -0.01)。");
                 return;
             }
         }
@@ -116,11 +116,11 @@ public class IncDmgFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string msgAll = $"时间伤害 已开启 -> 影响阵营: \x04{targetArg.ToUpper()}\x01 | 5秒递增倍率: \x04{rate}";
-        CaorenCupUtils.PrintToChatAll(msgAll);
+        CaotaiCupUtils.PrintToChatAll(msgAll);
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/incdmg");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/incdmg");
 
     // --- 核心时间伤害计算逻辑 ---
     private HookResult OnRoundStart(EventRoundStart @event, GameEventInfo info)
@@ -183,15 +183,15 @@ public class IncDmgFeature : ICaorenFeature
 
         if (diff > 0)
         {
-            int minHealth = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+            int minHealth = CaotaiCupUtils.GetHpCapMin(_plugin, 1);
             if (pawn.Health > minHealth)
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Max(minHealth, pawn.Health - diff));
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Max(minHealth, pawn.Health - diff));
         }
         else
         {
-            int maxHealth = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
+            int maxHealth = CaotaiCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
             if (pawn.Health < maxHealth)
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(maxHealth, pawn.Health - diff));
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(maxHealth, pawn.Health - diff));
         }
 
         return HookResult.Continue;

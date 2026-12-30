@@ -17,13 +17,13 @@ SHARED = {
 # A new loop must declare its source instead of silently contributing zero entries.
 DYNAMIC_ARGUMENTS = {
     "cs/admin-plugin/CS2-SimpleAdmin/Commands/RegisterCommands.cs": {"name", "alias"},
-    "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs": {'$"css_{mode}"'},
+    "cs/game-plugin/PluginSplit/CaotaiCupCore/CaotaiCupCoreCommands.cs": {'$"css_{mode}"'},
     "cs/duel-plugin/CaorenDuelPlugin.cs": {'"css_" + alias'},
-    "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCorePauseCommands.cs": {"name"},
-    "cs/game-plugin/PluginSplit/CaorenCupInGameMenu/InGameMenuFeature.cs": {"name", "legacyName"},
-    "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/PluginRuntime.cs": {'$"css_{alias}"'},
-    "cs/web-bridge/CaorenCupPlugin/AbilityMatchIntegration.cs": {"commandName"},
-    "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs": {
+    "cs/game-plugin/PluginSplit/CaotaiCupCore/CaotaiCupCorePauseCommands.cs": {"name"},
+    "cs/game-plugin/PluginSplit/CaotaiCupInGameMenu/InGameMenuFeature.cs": {"name", "legacyName"},
+    "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/PluginRuntime.cs": {'$"css_{alias}"'},
+    "cs/web-bridge/CaotaiCupPlugin/AbilityMatchIntegration.cs": {"commandName"},
+    "cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.cs": {
         "AbilitySyncProtocol.AckCommandName", "AbilityRuntimeProtocol.ReadyCommandName"
     },
 }
@@ -112,7 +112,7 @@ def command_names(path, text):
         yield from aliases_in(group[1])
     elif path.endswith(("/AbilitySyncProtocol.cs", "/AbilityRuntimeProtocol.cs")):
         yield from re.findall(r'const string (?:Ack|Ready)CommandName\s*=\s*"(css_\w+)"', text)
-    elif path.endswith(("/PluginHelpCatalog.cs", "/CaorenCupCorePauseCommands.cs")):
+    elif path.endswith(("/PluginHelpCatalog.cs", "/CaotaiCupCorePauseCommands.cs")):
         for group in re.findall(r'(?:PauseCommands|ModeCommandIds[^=]*)\s*=\s*\[([^\]]+)\]', text):
             for cmd in aliases_in(group):
                 yield cmd if cmd.startswith("css_") else "css_" + cmd

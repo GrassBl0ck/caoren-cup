@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const root = path.resolve(__dirname, '..', '..');
-const sourcePath = path.join(root, 'docs', 'rules', 'caoren-cup-full-rules.md');
+const sourcePath = path.join(root, 'docs', 'rules', 'caotai-cup-full-rules.md');
 assert.ok(fs.existsSync(sourcePath), '完整规则 Markdown 不存在');
 const source = fs.readFileSync(sourcePath, 'utf8');
 

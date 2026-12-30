@@ -1,11 +1,11 @@
 using Caoren;
 using Caoren.AbilityMode;
-using CaorenCup.Gamemodes.Ability;
+using CaotaiCup.Gamemodes.Ability;
 using System.Numerics;
 using System.Runtime.InteropServices;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilityRoles4BTests
 {

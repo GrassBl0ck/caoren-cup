@@ -6,7 +6,7 @@ const path = require('node:path');
 const { planReset, applyReset } = require('./reset-account-data.cjs');
 function fixture(t) {
   const tempDir = fs.realpathSync(os.tmpdir());
-  const root = fs.mkdtempSync(path.join(tempDir, 'caorencup-reset-test-'));
+  const root = fs.mkdtempSync(path.join(tempDir, 'caotaicup-reset-test-'));
   t.after(() => {
     assert.equal(fs.realpathSync(root), root);
     assert.equal(path.dirname(root), tempDir);

@@ -42,7 +42,7 @@ async function test() {
   session.defaultSession.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (req, done) => {
     done({ cancel: new URL(req.url).origin !== origin });
   });
-  const manager = createPopupManager(origin, 'CaorenCupDesktopClient/test');
+  const manager = createPopupManager(origin, 'CaotaiCupDesktopClient/test');
   const room = new BrowserWindow({ show: false, width: 1000, height: 750 });
   await room.loadURL('data:text/html,<title>Room</title>');
   const open = async (layout, route) => {

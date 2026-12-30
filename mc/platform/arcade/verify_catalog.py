@@ -1,4 +1,4 @@
-"""Validate a Caotai Cup arcade directory against the actual wifi-left registry."""
+"""Validate a CaotaiCup arcade directory against the actual wifi-left registry."""
 import argparse
 import hashlib
 import re

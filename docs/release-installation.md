@@ -21,19 +21,19 @@
 
 新服从本版完整合集安装，跳过下方历史版本的逐版补丁步骤。旧服先停服并备份，在原有目录合并本版 `addons/`、`cfg/` 和 `maps/`，保留自定义配置和数据。旧服若自定义了单挑配置，请核对 `mp_freezetime 0`。使用旧版独立小游戏或管理插件的服务器仍需按下文迁移，避免加载两份。
 
-核对原工坊条目 3810054981 已更新，重启后检查轮盘揭晓、狂欢进度和挡板模型。确保服务器能读取本版 `cfg/grass/` 下的通用和各模式配置。网页和桥接配套更新，以便同步独占设置和团队赛果。新增的 `CaorenCupAdminConsole` 放在 `CaorenCupQOLs/` 下，只有具备 `@css/rcon` 权限的管理员可在游戏控制台使用 `r <服务器命令>`。自建服 MSI 按安装目录中的 `SERVER-SETUP.md` 配置站点；官网增量包只适用于官网客户端。
+核对原工坊条目 3810054981 已更新，重启后检查轮盘揭晓、狂欢进度和挡板模型。确保服务器能读取本版 `cfg/grass/` 下的通用和各模式配置。网页和桥接配套更新，以便同步独占设置和团队赛果。新增的 `CaotaiCupAdminConsole` 放在 `CaotaiCupQOLs/` 下，只有具备 `@css/rcon` 权限的管理员可在游戏控制台使用 `r <服务器命令>`。自建服 MSI 按安装目录中的 `SERVER-SETUP.md` 配置站点；官网增量包只适用于官网客户端。
 
 ## v2.8.5 随机乱斗与规则轮盘特效
 
 场景特效限于黑洞、击飞、特殊烟雾、定身和无敌。掩体放置预览仅本人可见。个人状态条同时最多显示三项，优先显示影响操作的状态与倒计时，普通回血和加甲沿用原生反馈。
 
-使用同一版本的共享契约、`CaorenCupEffects`、`CaorenCupFunCommands`、`CaorenCupInGameMenu`、随机乱斗和规则轮盘插件。将 `CaorenCupEffects` 安装到与 Core 同级的目录，保留共享契约的唯一安装位置。核对原工坊条目中的特效资源后重新开图，让服务端预加载粒子。仅更新 DLL 不会向玩家分发新贴图和 HUD。
+使用同一版本的共享契约、`CaotaiCupEffects`、`CaotaiCupFunCommands`、`CaotaiCupInGameMenu`、随机乱斗和规则轮盘插件。将 `CaotaiCupEffects` 安装到与 Core 同级的目录，保留共享契约的唯一安装位置。核对原工坊条目中的特效资源后重新开图，让服务端预加载粒子。仅更新 DLL 不会向玩家分发新贴图和 HUD。
 
 ## v2.8.4 生化领地首测
 
 在 v2.8.1 服务器合集上依次应用 v2.8.3 和 v2.8.4 局部更新。停服备份后，把更新包的 `addons/`、`maps/` 和随包提供的 `cfg/` 按层级合并到 `game/csgo/`，保留已有配置和运行数据。使用网页控制时同步更新网页包。
 
-- 生化插件目录为 `addons/counterstrikesharp/plugins/CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_Infection/`。保留 `LICENSE.SimpleZombieMode.txt` 和插件下的 10 份 `maps/*.territory.json`。原版地图和导航文件不随包分发。不要并行加载上游插件。
+- 生化插件目录为 `addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupGamemodes/CaotaiCupGamemode_Infection/`。保留 `LICENSE.SimpleZombieMode.txt` 和插件下的 10 份 `maps/*.territory.json`。原版地图和导航文件不随包分发。不要并行加载上游插件。
 - 选枪脚本位于游戏的 `maps/scripts/caoren_infection_select_rifle.vjs_c`。保留现有桥接、共享契约的唯一安装位置和工坊条目 `3810054981`，更新该条目的资源后再进服。
 - 在支持的原版地图上用 `/gm infection`、`/gm start` 开赛；至少 3 名真人选队后开始回合。切图或升级游戏后如地图预检失败，请核对地图版本与配套领地文件。回退时一起恢复原插件、配套文件和网页，不覆盖玩家数据。
 
@@ -41,7 +41,7 @@
 
 2.8 的服务器合集自身提供管理员功能及贪吃蛇。只需另备匹配的 MetaMod、CounterStrikeSharp、MultiAddonManager 和同版工坊资源。既有异能模式随包保留，独立开发中的异能更新不包含在本次改动内。
 
-- 备份原 SimpleAdmin 主插件和 FunCommands 配置、处置数据库、小游戏数据库及旧 CS2Snake 排行。MySQL 沿用原连接和库；SQLite 服先停旧插件，再把已备份的库放到新版主插件目录下配置的相对路径（默认 `CaorenCup/CaorenCupAdmin/CS2-SimpleAdmin/cs2-simpleadmin.sqlite`）。保留原库作回滚，不用示例配置覆盖现服开关。
+- 备份原 SimpleAdmin 主插件和 FunCommands 配置、处置数据库、小游戏数据库及旧 CS2Snake 排行。MySQL 沿用原连接和库；SQLite 服先停旧插件，再把已备份的库放到新版主插件目录下配置的相对路径（默认 `CaotaiCup/CaotaiCupAdmin/CS2-SimpleAdmin/cs2-simpleadmin.sqlite`）。保留原库作回滚，不用示例配置覆盖现服开关。
 - 在隔离实例先更新 Core、共享合约、菜单、桥接、模式以及小游戏和管理员模块。保持 `shared/CS2-SimpleAdminApi/` 中只有一份该接口程序集。沿用原主 DLL 名称与配置识别名，发布包不会附带现服凭据或数据库。
 - 维护窗口内移走旧 SimpleAdmin/FunCommands 和独立 CS2Snake 的活动 DLL，保留可回滚副本。保留 CS2Snake 旧成绩库在小游戏迁移路径；新版在自己的 `snake.db` 不存在时读取旧库生成独立副本。按[贪吃蛇迁移说明](../cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)核对自定义旧目录。新旧组件不要同时加载。
 - 如果 MenuManagerCore 或 PlayerSettings 仍被其他现服功能使用，先盘点用途；草台杯 2.8 的管理员组件自身不需要它们。逐项核对管理员命令、权限、日志/处置历史和小游戏排行榜，再决定是否停用无其他用途的旧配套。
@@ -66,27 +66,27 @@
 
 本次增加共用账户的 CS / MC 入口、邮箱验证码注册、补绑及密码恢复，保留既有 CS 大厅与玩法。CS、MC 源码分别位于 `cs/`、`mc/`，共用网站仍位于 `web-command-center/`。Windows 桌面壳未变更，继续使用现有客户端。
 
-从现有稳定环境进行本次增量升级时，配套更新网站与 `CaorenCupPlugin` 网页桥接；桥接 `/ccreg` 改为网页注册指引，`/cclogin` 提供可信身份码。其他 CS 插件应按自己的变更与安装清单选择更新，取得合集不代表需要覆盖全部插件。保留 `runtime/`、账号、会话、比赛与换肤运行数据。
+从现有稳定环境进行本次增量升级时，配套更新网站与 `CaotaiCupPlugin` 网页桥接；桥接 `/ccreg` 改为网页注册指引，`/cclogin` 提供可信身份码。其他 CS 插件应按自己的变更与安装清单选择更新，取得合集不代表需要覆盖全部插件。保留 `runtime/`、账号、会话、比赛与换肤运行数据。
 
-客户端 ZIP 保持 `CaorenCupClient-v1.11.1.zip` 文件名并放入网页的 `public/downloads/` 目录，供首页下载按钮使用。
+客户端 ZIP 保持 `CaotaiCupClient-v1.11.1.zip` 文件名并放入网页的 `public/downloads/` 目录，供首页下载按钮使用。
 
 网页端应通过 HTTPS 反向代理访问；同机部署可设置 `TRUST_PROXY=loopback`、`WEB_BIND_HOST=127.0.0.1`，并保留游戏桥接的同机内部连接。浏览器使用会话保持登录，服务端保存密码校验值；Steam 一键登录继续关闭。升级时保留账号、会话及比赛运行数据。
 
 ## 三个主包
 
-- CaorenCupServer：确认发布的服务器插件合集，包括共享契约及必要 gamedata。
-- CaorenCupWeb：网页程序、静态页面与网页换肤数据。
-- CaorenCupMC：MC 自研插件、数据包、地图转换工具、实验内容和完整收录源码。内部分玩法目录，安装步骤见 MC 包的 INSTALL.md。
+- CaotaiCupServer：确认发布的服务器插件合集，包括共享契约及必要 gamedata。
+- CaotaiCupWeb：网页程序、静态页面与网页换肤数据。
+- CaotaiCupMC：MC 自研插件、数据包、地图转换工具、实验内容和完整收录源码。内部分玩法目录，安装步骤见 MC 包的 INSTALL.md。
 
 服务器包从当前仓库项目构建，按 scripts/server-package-manifest.json 明确列出组件。当前清单从已固定版本的派生源码构建管理员插件及 FunCommands；贪吃蛇属于 CS2MiniGames，不再分发独立插件。不要用生产插件目录补齐构建产物。
 
-局部更新包以 CaorenCupUpdate 开头，仅安装包内清单列出的模块。共享契约发生变化时，应同时更新使用该接口的模块并验证兼容，不将局部包描述为完整安装。
+局部更新包以 CaotaiCupUpdate 开头，仅安装包内清单列出的模块。共享契约发生变化时，应同时更新使用该接口的模块并验证兼容，不将局部包描述为完整安装。
 
 ## 安装结构与旧版迁移
 
-服务器包内的 addons/counterstrikesharp/ 对应游戏 csgo/addons/counterstrikesharp/。plugins/CaorenCup/ 只作分类目录，各子目录名与主 DLL 名对应；共享契约位于 shared/CaorenCupContracts/。
+服务器包内的 addons/counterstrikesharp/ 对应游戏 csgo/addons/counterstrikesharp/。plugins/CaotaiCup/ 只作分类目录，各子目录名与主 DLL 名对应；共享契约位于 shared/CaotaiCupContracts/。
 
-升级前备份旧插件、配置和数据，核对旧 CaorenCup/CaorenCup.dll 的处理方案。旧 DLL 留在分类根目录会阻止其下插件自动发现；迁移应在单独维护窗口完成，并验证回滚。不要未经核对批量删除旧目录。
+升级前备份旧插件、配置和数据，核对旧 CaotaiCup/CaotaiCup.dll 的处理方案。旧 DLL 留在分类根目录会阻止其下插件自动发现；迁移应在单独维护窗口完成，并验证回滚。不要未经核对批量删除旧目录。
 
 examples/ 中的预设仅用于新安装，不自动覆盖现有 module-configs/。保留玩家偏好、账号身份、数据库、排行榜、换肤设置和生产凭据。包内没有这些运行数据，不能通过整目录覆盖删除它们。
 
@@ -115,7 +115,7 @@ RUSH 的 DLL 与资源补丁是两个交付环节。tools/rush/ 只包含补丁�
 
 ## 发布范围与许可
 
-本版按发行清单提供服务端组件。独立诊断工具不随包安装，CaorenCupFunCommands 保留既有性能统计调用。
+本版按发行清单提供服务端组件。独立诊断工具不随包安装，CaotaiCupFunCommands 保留既有性能统计调用。
 
 MC 公开玩法采用 AGPL-3.0-only，平台和公共接口采用 MPL-2.0；OldCombatMechanics 保留 MPL-2.0。坐垫战争仍待真人玩法验收，跨时代 PvP 为实验与观察原型。第三方游玩地图、世界、音频与其数据包源码不随当前仓库或发行包分发，由管理员自行准备，不在 CS 服务器包中安装；第三方组件保留各自许可。
 
@@ -123,7 +123,7 @@ MC 公开玩法采用 AGPL-3.0-only，平台和公共接口采用 MPL-2.0；OldC
 
 | 发行包 | 组件与许可文件 |
 |---|---|
-| CS2 服务器 | 自研服务端插件和原生组件适用 AGPL-3.0-only，见 `licenses/CaorenCup-AGPL-3.0-only.txt`。共享契约 `CaorenCupContracts` 和共享配置 `ModeConfigs/` 适用 GPL-3.0-only，见 `licenses/CaorenCup-GPL-3.0-only.txt`。 |
+| CS2 服务器 | 自研服务端插件和原生组件适用 AGPL-3.0-only，见 `licenses/CaotaiCup-AGPL-3.0-only.txt`。共享契约 `CaotaiCupContracts` 和共享配置 `ModeConfigs/` 适用 GPL-3.0-only，见 `licenses/CaotaiCup-GPL-3.0-only.txt`。 |
 | 网站 | 后端适用 AGPL-3.0-only，见 `LICENSE`。前端自研代码适用 GPL-3.0-only，见 `GPL-3.0-only.txt`。具体范围见 `LICENSING.md`。 |
 | MC 服务器 | 公开玩法、平台及通用工具的许可范围见 `source/LICENSING.md`。 |
 

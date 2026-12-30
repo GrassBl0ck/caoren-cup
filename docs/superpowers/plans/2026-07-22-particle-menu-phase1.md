@@ -1,4 +1,4 @@
-# 已废弃：草人杯全地图粒子菜单第一阶段 Implementation Plan
+# 已废弃：草台杯全地图粒子菜单第一阶段 Implementation Plan
 
 > **状态：已废弃，2026-07-22。** 本计划假设 CounterStrikeSharp 能完成鼠标输入与攻击拦截；该假设已被输入 Hook 核查否定。用户已决定改用新版 SwiftlyS2 单独承载菜单，不能执行本计划。
 
@@ -38,10 +38,10 @@
 ## Task 1: 建立可测试的菜单领域层
 
 **Files:**
-- Create: `game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+- Create: `game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 - Create: `game-plugin.Tests/Program.cs`
 - Create: `game-plugin/Features/ParticleMenu/ParticleMenuContracts.cs`
-- Modify: `game-plugin/CaorenCup.sln`
+- Modify: `game-plugin/CaotaiCup.sln`
 
 **Interfaces:**
 - Produces `MenuActionKind`, `MenuItem`, `MenuPage`, `ParticleMenuState`, `MenuInput`, `MenuTransition`。
@@ -60,7 +60,7 @@ Expect("open target", root.Items[0].TargetPageId == "child", failures);
 
 - [ ] **Step 2: 运行失败测试。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 编译失败并指出上述领域类型尚不存在。
 
@@ -77,14 +77,14 @@ public sealed record MenuTransition(ParticleMenuState State, bool RequiresRender
 
 - [ ] **Step 4: 验证。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 输出 `All ParticleMenu tests passed.`
 
 - [ ] **Step 5: 提交。**
 
 ```powershell
-git add game-plugin.Tests game-plugin/Features/ParticleMenu/ParticleMenuContracts.cs game-plugin/CaorenCup.sln
+git add game-plugin.Tests game-plugin/Features/ParticleMenu/ParticleMenuContracts.cs game-plugin/CaotaiCup.sln
 git commit -m "test: add particle menu domain contracts"
 ```
 
@@ -112,7 +112,7 @@ Expect("close cleans", nav.Apply(new MenuInput(0, false, false, true)).RequiresC
 
 - [ ] **Step 2: 运行失败测试。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 编译失败，提示 `ParticleMenuNavigator` 不存在。
 
@@ -155,7 +155,7 @@ public sealed class ParticleMenuNavigator
 
 - [ ] **Step 4: 验证并提交。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 全部导航断言通过。
 
@@ -170,8 +170,8 @@ git commit -m "feat: add particle menu navigation"
 - Create: `game-plugin/Features/ParticleMenu/ParticleMenuConfig.cs`
 - Create: `game-plugin/Features/ParticleMenu/ParticleMenuFeature.cs`
 - Create: `game-plugin/module-configs/particle-menu.json`
-- Modify: `game-plugin/CaorenCupConfig.cs`
-- Modify: `game-plugin/CaorenCupPlugin.cs`
+- Modify: `game-plugin/CaotaiCupConfig.cs`
+- Modify: `game-plugin/CaotaiCupPlugin.cs`
 - Modify: `game-plugin.Tests/Program.cs`
 
 **Interfaces:**
@@ -189,7 +189,7 @@ Expect("invalid settings fail", !settings.IsValid(out _), failures);
 
 - [ ] **Step 2: 运行失败测试。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 编译失败，提示 `ParticleMenuSettings` 不存在。
 
@@ -216,16 +216,16 @@ public sealed class ParticleMenuSettings
 }
 ```
 
-在 `CaorenCupConfig` 添加 `[JsonPropertyName("ParticleMenu")] public ParticleMenuSettings ParticleMenu { get; set; } = new();`，在主插件功能列表最后添加 `new ParticleMenuFeature()`。命令仅允许 `@css/root`；配置关闭只提示管理员。玩家断线、回合开始、地图结束和卸载均走同一 `CleanupPlayer/CleanupAll`。
+在 `CaotaiCupConfig` 添加 `[JsonPropertyName("ParticleMenu")] public ParticleMenuSettings ParticleMenu { get; set; } = new();`，在主插件功能列表最后添加 `new ParticleMenuFeature()`。命令仅允许 `@css/root`；配置关闭只提示管理员。玩家断线、回合开始、地图结束和卸载均走同一 `CleanupPlayer/CleanupAll`。
 
 - [ ] **Step 4: 验证并提交。**
 
-Run: `dotnet build game-plugin/CaorenCup.csproj; dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet build game-plugin/CaotaiCup.csproj; dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 两个命令退出码为 0。
 
 ```powershell
-git add game-plugin/CaorenCupConfig.cs game-plugin/CaorenCupPlugin.cs game-plugin/Features/ParticleMenu game-plugin/module-configs/particle-menu.json game-plugin.Tests
+git add game-plugin/CaotaiCupConfig.cs game-plugin/CaotaiCupPlugin.cs game-plugin/Features/ParticleMenu game-plugin/module-configs/particle-menu.json game-plugin.Tests
 git commit -m "feat: add particle menu feature shell"
 ```
 
@@ -251,7 +251,7 @@ Expect("base layers", ParticleMenuRenderer.CountRequiredEntities(0) == 2, failur
 
 - [ ] **Step 2: 运行失败测试。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 编译失败，提示 `ParticleMenuRenderer` 不存在。
 
@@ -266,7 +266,7 @@ public static bool CanRender(int itemCount, int cap) => itemCount >= 0 && CountR
 
 - [ ] **Step 4: 验证并提交。**
 
-Run: `dotnet build game-plugin/CaorenCup.csproj; dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet build game-plugin/CaotaiCup.csproj; dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 成功并输出 `All ParticleMenu tests passed.`
 
@@ -374,7 +374,7 @@ Expect("over-budget rejected", !result.Allowed && result.Reason == "entity-budge
 
 - [ ] **Step 2: 运行失败测试。**
 
-Run: `dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 编译失败，提示 `CanOpen` 或 `MenuOpenResult` 不存在。
 
@@ -391,7 +391,7 @@ public static MenuOpenResult CanOpen(ParticleMenuSettings settings, int itemCoun
 
 - [ ] **Step 4: 本地验证和测试服验收。**
 
-Run: `dotnet build game-plugin/CaorenCup.csproj; dotnet run --project game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj`
+Run: `dotnet build game-plugin/CaotaiCup.csproj; dotnet run --project game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj`
 
 Expected: 构建与测试均通过；测试矩阵的全部项目有结果。
 

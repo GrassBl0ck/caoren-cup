@@ -33,7 +33,7 @@
 
 - [ ] **Step 1: Back up every existing file**
 
-Run from `D:\OpenSourcework\caoren-cup-rules-guide\web-command-center`:
+Run from `<workspace>\caotai-cup-rules-guide\web-command-center`:
 
 ```powershell
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
@@ -56,7 +56,7 @@ assert.ok(choiceGuideIndex >= 0, '缺少始终显示的登录方式选择说明'
 assert.ok(choiceGuideIndex < modeSwitchIndex, '登录方式选择说明必须位于切换按钮上方');
 
 for (const text of [
-  '管理员给了你草人杯成员密码',
+  '管理员给了你草台杯成员密码',
   '管理员给了你本场邀请码',
   '成员账号登录',
   '使用邀请码加入',
@@ -87,7 +87,7 @@ Insert above `.login-mode-switch` in `index.html`:
 <aside id="login-choice-guide" class="login-choice-guide" aria-labelledby="login-choice-guide-title">
     <strong id="login-choice-guide-title">不确定该选哪一种？</strong>
     <div class="login-choice-guide-options">
-        <p><span>收到成员密码</span>管理员给了你草人杯成员密码，请选择“成员账号登录”。</p>
+        <p><span>收到成员密码</span>管理员给了你草台杯成员密码，请选择“成员账号登录”。</p>
         <p><span>收到本场邀请码</span>管理员给了你本场邀请码，请选择“使用邀请码加入”。</p>
     </div>
 </aside>
@@ -100,7 +100,7 @@ Change only visible copy while retaining IDs and handlers:
 <button id="login-mode-temporary" ...>使用邀请码加入</button>
 
 <h3 id="fixed-member-title">成员账号登录</h3>
-<p>使用管理员登记的 SteamID64 和草人杯独立密码。不需要邀请码，也不需要填写昵称；大厅昵称由管理员预设。</p>
+<p>使用管理员登记的 SteamID64 和草台杯独立密码。不需要邀请码，也不需要填写昵称；大厅昵称由管理员预设。</p>
 ...
 <button id="fixed-member-login-btn" ...>登录并进入大厅</button>
 
@@ -110,7 +110,7 @@ Change only visible copy while retaining IDs and handlers:
 <button id="lobby-invite-enter-btn" ...>使用邀请码进入大厅</button>
 ```
 
-Change the member password placeholder to `草人杯成员密码`. Do not change administrator workspace text.
+Change the member password placeholder to `草台杯成员密码`. Do not change administrator workspace text.
 
 - [ ] **Step 5: Add scoped responsive styling**
 
@@ -179,12 +179,12 @@ git commit -m "fix: clarify player login choices"
 - Modify: `web-command-center/scripts/check-rules-guide.cjs`
 - Modify: `web-command-center/scripts/check-rules-content.cjs`
 - Modify: `web-command-center/public/rules.html`
-- Modify: `docs/rules/caoren-cup-full-rules.md`
-- Modify (generated): `web-command-center/public/downloads/caoren-cup-full-rules.pdf`
+- Modify: `docs/rules/caotai-cup-full-rules.md`
+- Modify (generated): `web-command-center/public/downloads/caotai-cup-full-rules.pdf`
 
 **Interfaces:**
 - Consumes: approved player terms from Task 1.
-- Produces: consistent public guide, Markdown source and downloadable PDF; PDF URL remains `/downloads/caoren-cup-full-rules.pdf`.
+- Produces: consistent public guide, Markdown source and downloadable PDF; PDF URL remains `/downloads/caotai-cup-full-rules.pdf`.
 
 - [ ] **Step 1: Back up rule source and tests**
 
@@ -193,8 +193,8 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 Copy-Item web-command-center\scripts\check-rules-guide.cjs "web-command-center\scripts\check-rules-guide.cjs.bak-$stamp-login-wording"
 Copy-Item web-command-center\scripts\check-rules-content.cjs "web-command-center\scripts\check-rules-content.cjs.bak-$stamp-login-wording"
 Copy-Item web-command-center\public\rules.html "web-command-center\public\rules.html.bak-$stamp-login-wording"
-Copy-Item docs\rules\caoren-cup-full-rules.md "docs\rules\caoren-cup-full-rules.md.bak-$stamp-login-wording"
-Copy-Item web-command-center\public\downloads\caoren-cup-full-rules.pdf "web-command-center\public\downloads\caoren-cup-full-rules.pdf.bak-$stamp-login-wording"
+Copy-Item docs\rules\caotai-cup-full-rules.md "docs\rules\caotai-cup-full-rules.md.bak-$stamp-login-wording"
+Copy-Item web-command-center\public\downloads\caotai-cup-full-rules.pdf "web-command-center\public\downloads\caotai-cup-full-rules.pdf.bak-$stamp-login-wording"
 ```
 
 - [ ] **Step 2: Change rule contract tests first**
@@ -259,7 +259,7 @@ Rename sections:
 Use these exact opening descriptions:
 
 ```markdown
-如果管理员为你登记了 SteamID64 并设置了草人杯成员密码，请使用“成员账号登录”。该方式不需要邀请码，也不需要填写昵称；大厅昵称由管理员预设。
+如果管理员为你登记了 SteamID64 并设置了草台杯成员密码，请使用“成员账号登录”。该方式不需要邀请码，也不需要填写昵称；大厅昵称由管理员预设。
 
 如果管理员给了你本场邀请码，请使用“使用邀请码加入”，并填写本场昵称和 17 位 SteamID64。
 ```
@@ -271,9 +271,9 @@ Apply the same terms in section `4.1 大厅与本场确认`. Keep administrator 
 Run from repository root:
 
 ```powershell
-& 'C:\Users\grassbl0ck\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' scripts\build-rules-pdf.py `
-  --source docs\rules\caoren-cup-full-rules.md `
-  --output web-command-center\public\downloads\caoren-cup-full-rules.pdf
+& '%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe' scripts\build-rules-pdf.py `
+  --source docs\rules\caotai-cup-full-rules.md `
+  --output web-command-center\public\downloads\caotai-cup-full-rules.pdf
 ```
 
 Expected: `Created PDF:` followed by the repository PDF path.
@@ -292,7 +292,7 @@ Expected: all three pass.
 - [ ] **Step 8: Commit public documentation changes**
 
 ```powershell
-git add docs/rules/caoren-cup-full-rules.md web-command-center/public/rules.html web-command-center/public/downloads/caoren-cup-full-rules.pdf web-command-center/scripts/check-rules-guide.cjs web-command-center/scripts/check-rules-content.cjs
+git add docs/rules/caotai-cup-full-rules.md web-command-center/public/rules.html web-command-center/public/downloads/caotai-cup-full-rules.pdf web-command-center/scripts/check-rules-guide.cjs web-command-center/scripts/check-rules-content.cjs
 git commit -m "docs: explain login choices by credential"
 ```
 
@@ -375,11 +375,11 @@ Do not upload or change server state before the user explicitly approves deploym
 
 - [ ] **Step 3: Build and inspect the web package after authorization**
 
-Build `CaorenCupWeb-网页端-v1.8.4.zip`, verify it includes updated `public/index.html`, `public/rules.html`, CSS and PDF, and excludes backups, runtime data, configuration and `node_modules`.
+Build `CaotaiCupWeb-网页端-v1.8.4.zip`, verify it includes updated `public/index.html`, `public/rules.html`, CSS and PDF, and excludes backups, runtime data, configuration and `node_modules`.
 
 - [ ] **Step 4: Deploy only the web package after authorization**
 
-Use the saved WinSCP session, upload to `/tmp`, create a timestamped server backup, overlay only the web package, restart only `caoren-cup-web`, and verify the homepage, guide and PDF over public HTTP.
+Use the saved WinSCP session, upload to `/tmp`, create a timestamped server backup, overlay only the web package, restart only `caotai-cup-web`, and verify the homepage, guide and PDF over public HTTP.
 
 - [ ] **Step 5: Update the website player announcement**
 

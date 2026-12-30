@@ -2,7 +2,7 @@
 
 ## 背景
 
-本次只处理 Caoren Cup 网页端后端采集与桥接插件事件发送问题，不改前端布局。
+本次只处理 CaotaiCup 网页端后端采集与桥接插件事件发送问题，不改前端布局。
 
 原始问题包括：
 
@@ -31,19 +31,19 @@
 
 ## 修改文件
 
-- `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
+- `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
 - `web-command-center/src/plugin-api.ts`
 
 修改前已创建备份：
 
-- `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs.bak-20260529-round-kill-stats`
+- `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs.bak-20260529-round-kill-stats`
 - `web-command-center/src/plugin-api.ts.bak-20260529-round-kill-stats`
 
 备份文件符合 `.bak-*` 忽略规则，不应提交到 Git。
 
 ## 桥接插件修改
 
-在 `CaorenCupPlugin.cs` 中做了以下处理：
+在 `CaotaiCupPlugin.cs` 中做了以下处理：
 
 - 新增插件出站消息队列，使用单 reader 串行发送事件和 snapshot。
 - 每条出站事件带上：
@@ -82,14 +82,14 @@
 已执行并通过：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run typecheck
 ```
 
 结果：TypeScript 检查通过。
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center\CaorenCupPlugin
+cd <workspace>\caotai-cup-open-source\web-command-center\CaotaiCupPlugin
 dotnet build
 ```
 

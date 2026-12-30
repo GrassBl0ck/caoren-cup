@@ -1,8 +1,8 @@
-# 草人杯 SwiftlyS2 粒子菜单本地测试设计
+# 草台杯 SwiftlyS2 粒子菜单本地测试设计
 
 ## 状态与目标
 
-本设计替代已废弃的 CounterStrikeSharp-only 粒子菜单方案。目标是在新版 SwiftlyS2 上制作本地、私有的两层可点击测试菜单，同时保持现有 CaorenCup CounterStrikeSharp 插件不迁移、不改动、不接入菜单业务。
+本设计替代已废弃的 CounterStrikeSharp-only 粒子菜单方案。目标是在新版 SwiftlyS2 上制作本地、私有的两层可点击测试菜单，同时保持现有 CaotaiCup CounterStrikeSharp 插件不迁移、不改动、不接入菜单业务。
 
 第一阶段只证明四件事：SwiftlyS2 与 CounterStrikeSharp 可以隔离共存；菜单可使用原始 UserCmd 输入；菜单期间不会开火；菜单在所有退出路径都能恢复玩家状态。
 
@@ -11,17 +11,17 @@
 私有菜单项目位于：
 
 ```text
-D:\OpenSourcework\caoren-particle-menu-swiftlys2\
+<workspace>\caoren-particle-menu-swiftlys2\
 ```
 
-该目录是公开仓库 `D:\OpenSourcework\caoren-cup-open-source\` 的同级目录，不属于该仓库。不得把私有菜单源码复制、移动、作为子模块添加或提交到公开仓库。
+该目录是公开仓库 `<workspace>\caotai-cup-open-source\` 的同级目录，不属于该仓库。不得把私有菜单源码复制、移动、作为子模块添加或提交到公开仓库。
 
-第一阶段不创建 GitHub Release，不增加现有三个公开 Release ZIP，也不改变 CaorenCup 的部署包。
+第一阶段不创建 GitHub Release，不增加现有三个公开 Release ZIP，也不改变 CaotaiCup 的部署包。
 
 ## 架构边界
 
 ```text
-CaorenCup / CounterStrikeSharp
+CaotaiCup / CounterStrikeSharp
   ├─ 现有娱乐玩法、网页桥接和比赛逻辑
   ├─ 不引用 SwiftlyS2
   └─ 不处理粒子菜单
@@ -34,7 +34,7 @@ CaorenParticleMenu / SwiftlyS2
   └─ 共存诊断日志
 ```
 
-SwiftlyS2 菜单插件不得直接调用 CaorenCup 的 C# 对象、配置或业务方法。第一阶段只有固定菜单；后续如需调用业务，必须单独设计带玩家身份校验的跨框架桥接。
+SwiftlyS2 菜单插件不得直接调用 CaotaiCup 的 C# 对象、配置或业务方法。第一阶段只有固定菜单；后续如需调用业务，必须单独设计带玩家身份校验的跨框架桥接。
 
 ## 私有项目结构
 
@@ -80,9 +80,9 @@ caoren-particle-menu-swiftlys2/
 
 旧 Swiftly Lua 的历史兼容性结论不能外推到新版 SwiftlyS2；新版没有对 CounterStrikeSharp 的官方兼容承诺。因此共存状态只能通过隔离测试服验证，不能预先承诺稳定。
 
-依次验证：仅 SwiftlyS2；仅 CounterStrikeSharp/CaorenCup；两者同时运行的两种加载顺序；完整重启；连续换图；玩家连接、断线和死亡；网页桥接命令；菜单的打开、确认、返回和关闭；数小时稳定运行及崩溃转储。
+依次验证：仅 SwiftlyS2；仅 CounterStrikeSharp/CaotaiCup；两者同时运行的两种加载顺序；完整重启；连续换图；玩家连接、断线和死亡；网页桥接命令；菜单的打开、确认、返回和关闭；数小时稳定运行及崩溃转储。
 
-失败回滚只停止加载 SwiftlyS2 菜单插件，保留 CounterStrikeSharp 和 CaorenCup 原状。第一阶段菜单不得写入草人杯配置、比赛数据或网页端状态，因此不需要业务数据回滚。
+失败回滚只停止加载 SwiftlyS2 菜单插件，保留 CounterStrikeSharp 和 CaotaiCup 原状。第一阶段菜单不得写入草台杯配置、比赛数据或网页端状态，因此不需要业务数据回滚。
 
 ## 资源路线与验收
 
@@ -96,5 +96,5 @@ caoren-particle-menu-swiftlys2/
 2. 菜单期间没有开火事件、弹药变化、伤害、枪声、弹孔或投掷物；
 3. 按住左键关闭时，松开前没有开火，松开后下一次全新按下才允许开火；
 4. 死亡、断线、换图、插件停止时没有视角锁、输入锁或粒子残留；
-5. SwiftlyS2 与 CounterStrikeSharp/CaorenCup 同时运行时，现有草人杯和网页桥接正常；
+5. SwiftlyS2 与 CounterStrikeSharp/CaotaiCup 同时运行时，现有草台杯和网页桥接正常；
 6. 第一阶段没有真实业务动作和跨框架调用。

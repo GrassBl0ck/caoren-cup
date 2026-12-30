@@ -1,4 +1,4 @@
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 // A scope follows the team rather than taking a snapshot of its current occupants.
 // Individual scopes use the controller handle including its serial, never a reusable slot.

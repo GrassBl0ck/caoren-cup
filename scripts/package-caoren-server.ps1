@@ -17,11 +17,11 @@ Import-Module (Join-Path $PSScriptRoot 'CaorenRelease.psm1') -Force
 $manifest = Read-ServerPackageManifest $repoRoot
 $plugins = @(Select-ReleaseModules $manifest $Modules)
 Copy-DeploymentGuide -RepoRoot $repoRoot -Version $Version -ValidateOnly
-$hasAudio = 'CaorenCupQOL_PlaySound' -in @($plugins.name)
-$hasFunCommands = 'CaorenCupFunCommands' -in @($plugins.name)
+$hasAudio = 'CaotaiCupQOL_PlaySound' -in @($plugins.name)
+$hasFunCommands = 'CaotaiCupFunCommands' -in @($plugins.name)
 $adminPlugins = @('CS2-SimpleAdmin', 'CS2-SimpleAdmin_FunCommands')
 $needsAdminApi = @($plugins | Where-Object { $_.name -in $adminPlugins }).Count -gt 0
-$infection = @($plugins | Where-Object { $_.name -ceq 'CaorenCupGamemode_Infection' })
+$infection = @($plugins | Where-Object { $_.name -ceq 'CaotaiCupGamemode_Infection' })
 $hasInfection = $infection.Count -gt 0
 $infectionFiles = @()
 $selectorPath = $null
@@ -49,7 +49,7 @@ if ($hasInfection) {
 $needsContracts = $hasInfection
 foreach ($plugin in $plugins) {
     [xml]$project = Get-Content -LiteralPath (Resolve-ReleasePath $repoRoot $plugin.project) -Raw -Encoding UTF8
-    if ($project.SelectNodes('//ProjectReference') | Where-Object { $_.Include -match 'CaorenCupContracts\.csproj$' }) {
+    if ($project.SelectNodes('//ProjectReference') | Where-Object { $_.Include -match 'CaotaiCupContracts\.csproj$' }) {
         $needsContracts = $true
     }
 }
@@ -84,7 +84,7 @@ if ($hasInfection) {
 }
 $partial = $Modules.Count -gt 0
 $label = if ($partial) { '局部更新' } else { '服务器插件合集' }
-$baseName = if ($partial) { 'CaorenCupUpdate-' + ($Modules -join '+') } else { 'CaorenCupServer' }
+$baseName = if ($partial) { 'CaotaiCupUpdate-' + ($Modules -join '+') } else { 'CaotaiCupServer' }
 $zipRelative = "release-output/$baseName-$label-$Version.zip"
 if (Test-Path -LiteralPath (Resolve-ReleasePath $repoRoot $zipRelative)) { throw 'Package already exists; do not overwrite' }
 if ('CS2MiniGames' -in @($plugins.name)) {
@@ -102,7 +102,7 @@ function Assert-PortableDebugPath([string]$Assembly) {
             foreach ($entry in $pe.ReadDebugDirectory()) {
                 if ($entry.Type -ne 'CodeView') { continue }
                 $path = $pe.ReadCodeViewDebugDirectoryData($entry).Path.Replace('\', '/')
-                if ($path.Contains('/') -and -not $path.StartsWith('/_/caoren-cup/', [StringComparison]::Ordinal)) {
+                if ($path.Contains('/') -and -not $path.StartsWith('/_/caotai-cup/', [StringComparison]::Ordinal)) {
                     throw "Local debug path in $([IO.Path]::GetFileName($Assembly)). Rebuild the release with PathMap."
                 }
             }
@@ -110,7 +110,7 @@ function Assert-PortableDebugPath([string]$Assembly) {
     } finally { $stream.Dispose() }
 }
 
-$releaseOptions = @('-c', 'Release', '--no-restore', '-warnaserror', "-p:PathMap=$repoRoot=/_/caoren-cup")
+$releaseOptions = @('-c', 'Release', '--no-restore', '-warnaserror', "-p:PathMap=$repoRoot=/_/caotai-cup")
 $buildRoot = Resolve-ReleasePath $repoRoot ('release-build/server-package-' + [Guid]::NewGuid().ToString('N'))
 $stage = Join-Path $buildRoot 'stage'
 $null = New-Item -ItemType Directory -Path $stage -Force
@@ -121,29 +121,29 @@ foreach ($plugin in $plugins) {
     & dotnet publish (Resolve-ReleasePath $repoRoot $plugin.project) @releaseOptions -p:EnableMenuDevelopmentControls=false -p:EnableAudioCapabilityProbe=false -o $publish
     if ($LASTEXITCODE -ne 0) { throw "Publish failed: $($plugin.name). Restore dependencies separately before retrying." }
     Assert-PortableDebugPath (Join-Path $publish ($plugin.name + '.dll'))
-    $relative = 'addons/counterstrikesharp/plugins/CaorenCup/' + $plugin.directory
+    $relative = 'addons/counterstrikesharp/plugins/CaotaiCup/' + $plugin.directory
     $destination = Resolve-ReleasePath $stage $relative
     Copy-ReleasePublishTree $publish $destination
     $required += "$relative/$($plugin.name).dll", "$relative/$($plugin.name).deps.json"
-    if ($plugin.name -eq 'CaorenCupCore') {
+    if ($plugin.name -eq 'CaotaiCupCore') {
         $required += "$relative/LICENSE", "$relative/README.md"
     }
-    if ($plugin.name -eq 'CaorenCupGamemode_Infection') {
+    if ($plugin.name -eq 'CaotaiCupGamemode_Infection') {
         $required += @(Copy-InfectionReleaseFiles -Files $infectionFiles -Stage $stage -PluginDirectory $relative)
     }
-    if ($plugin.name -eq 'CaorenCupGamemode_Chaos') {
+    if ($plugin.name -eq 'CaotaiCupGamemode_Chaos') {
         Copy-Item -LiteralPath (Join-Path $publish 'chaos-pool.json') -Destination (Join-Path $destination 'chaos-pool.json')
         $required += "$relative/chaos-pool.json"
     }
-    if ($plugin.name -eq 'CaorenCupGamemode_Random') {
+    if ($plugin.name -eq 'CaotaiCupGamemode_Random') {
         Copy-Item -LiteralPath (Join-Path $publish 'catalog-source.json') -Destination (Join-Path $destination 'catalog-source.json')
-        $required += "$relative/native/libcaorencup_engine.so", "$relative/catalog-source.json"
+        $required += "$relative/native/libcaotaicup_engine.so", "$relative/catalog-source.json"
     }
     if ($plugin.name -eq 'CaorenWeaponPaints') {
         $required += "$relative/LICENSE", "$relative/UPSTREAM.md", "$relative/MySqlConnector.dll", "$relative/data/skin-rarities.json"
         $gamedata = Resolve-ReleasePath $stage 'addons/counterstrikesharp/gamedata/weaponpaints.json'
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $gamedata) -Force
-        Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/gamedata/weaponpaints.json') -Destination $gamedata
+        Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/gamedata/weaponpaints.json') -Destination $gamedata
         $required += 'addons/counterstrikesharp/gamedata/weaponpaints.json'
     }
     if ($plugin.name -eq 'CS2MiniGames') {
@@ -171,11 +171,11 @@ foreach ($plugin in $plugins) {
     }
 }
 $modeConfigs = @($plugins | Where-Object { $_.PSObject.Properties['modeConfig'] } | ForEach-Object { $_.modeConfig })
-if ('CaorenCupPlugin' -in @($plugins.name)) { $modeConfigs += 'default_competitive.cfg', 'default_ability.cfg' }
+if ('CaotaiCupPlugin' -in @($plugins.name)) { $modeConfigs += 'default_competitive.cfg', 'default_ability.cfg' }
 if ($modeConfigs.Count) { $modeConfigs += 'default_common.cfg' }
-if ('CaorenCupCore' -in @($plugins.name)) { $modeConfigs += 'waiting_humans_only.cfg' }
+if ('CaotaiCupCore' -in @($plugins.name)) { $modeConfigs += 'waiting_humans_only.cfg' }
 if ($modeConfigs.Count) {
-    $cfgRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaorenCupCore/ModeConfigs'
+    $cfgRoot = Resolve-ReleasePath $repoRoot 'cs/game-plugin/PluginSplit/CaotaiCupCore/ModeConfigs'
     $target = Resolve-ReleasePath $stage 'cfg/grass'
     $null = New-Item -ItemType Directory -Path $target -Force
     foreach ($name in ($modeConfigs | Sort-Object -Unique)) {
@@ -187,11 +187,11 @@ if ($needsContracts) {
     $publish = Join-Path $buildRoot 'contracts-publish'
     & dotnet publish (Resolve-ReleasePath $repoRoot $manifest.contracts.project) @releaseOptions -o $publish
     if ($LASTEXITCODE -ne 0) { throw 'Contracts publish failed' }
-    Assert-PortableDebugPath (Join-Path $publish 'CaorenCupContracts.dll')
-    $relative = 'addons/counterstrikesharp/shared/CaorenCupContracts/CaorenCupContracts.dll'
+    Assert-PortableDebugPath (Join-Path $publish 'CaotaiCupContracts.dll')
+    $relative = 'addons/counterstrikesharp/shared/CaotaiCupContracts/CaotaiCupContracts.dll'
     $destination = Resolve-ReleasePath $stage $relative
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force
-    Copy-Item -LiteralPath (Join-Path $publish 'CaorenCupContracts.dll') -Destination $destination
+    Copy-Item -LiteralPath (Join-Path $publish 'CaotaiCupContracts.dll') -Destination $destination
     $required += $relative
 }
 if ($needsAdminApi) {
@@ -206,19 +206,19 @@ if ($needsAdminApi) {
     $required += $relative
 }
 if ($hasAudio) {
-    $audioDir = Resolve-ReleasePath $stage 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound'
+    $audioDir = Resolve-ReleasePath $stage 'addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupQOLs/CaotaiCupQOL_PlaySound'
     Copy-Item -LiteralPath $AudioEventsPath -Destination (Join-Path $audioDir 'audio-events.json')
     Copy-Item -LiteralPath $AudioAssetsPath -Destination (Join-Path $audioDir 'audio-assets.json')
-    $required += 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/audio-events.json'
-    $required += 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/audio-assets.json'
+    $required += 'addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupQOLs/CaotaiCupQOL_PlaySound/audio-events.json'
+    $required += 'addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupQOLs/CaotaiCupQOL_PlaySound/audio-assets.json'
 }
 if ($hasFunCommands) {
     $example = Resolve-ReleasePath $stage 'examples/module-configs/presets.grass.json'
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $example) -Force
     Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'cs/game-plugin/module-configs/presets.grass.json') -Destination $example
 }
-if ('CaorenCupGamemode_RUSH' -in @($plugins.name)) {
-    $assetRoot = 'cs/game-plugin/PluginSplit/CaorenCupGamemode_RUSH/AssetTools/'
+if ('CaotaiCupGamemode_RUSH' -in @($plugins.name)) {
+    $assetRoot = 'cs/game-plugin/PluginSplit/CaotaiCupGamemode_RUSH/AssetTools/'
     foreach ($relative in @('README.md', 'addoninfo.txt', 'build_neutral_decider.py', 'VpkPack/Program.cs', 'VpkPack/VpkPack.csproj')) {
         $target = Resolve-ReleasePath $stage ('tools/rush/' + $relative)
         $null = New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force
@@ -226,38 +226,38 @@ if ('CaorenCupGamemode_RUSH' -in @($plugins.name)) {
     }
 }
 $licenses = Resolve-ReleasePath $stage 'licenses'
-if ('CaorenCupPlugin' -in @($plugins.name)) {
+if ('CaotaiCupPlugin' -in @($plugins.name)) {
     $bridgeExample = Resolve-ReleasePath $stage 'examples/web-bridge/caoren_config.example.json'
     $null = New-Item -ItemType Directory -Path (Split-Path -Parent $bridgeExample) -Force
-    Copy-Item -LiteralPath (Join-Path $repoRoot 'cs/web-bridge/CaorenCupPlugin/caoren_config.example.json') -Destination $bridgeExample
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json') -Destination $bridgeExample
 }
 $null = New-Item -ItemType Directory -Path $licenses -Force
-Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/AGPL-3.0-only.txt') -Destination (Join-Path $licenses 'CaorenCup-AGPL-3.0-only.txt')
-Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $licenses 'CaorenCup-GPL-3.0-only.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/AGPL-3.0-only.txt') -Destination (Join-Path $licenses 'CaotaiCup-AGPL-3.0-only.txt')
+Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSE') -Destination (Join-Path $licenses 'CaotaiCup-GPL-3.0-only.txt')
 Copy-Item -LiteralPath (Resolve-ReleasePath $repoRoot 'LICENSES/Legacy-MIT.txt') -Destination (Join-Path $licenses 'Legacy-MIT.txt')
-$required += 'licenses/CaorenCup-AGPL-3.0-only.txt', 'licenses/CaorenCup-GPL-3.0-only.txt', 'licenses/Legacy-MIT.txt', 'SOURCE.md'
+$required += 'licenses/CaotaiCup-AGPL-3.0-only.txt', 'licenses/CaotaiCup-GPL-3.0-only.txt', 'licenses/Legacy-MIT.txt', 'SOURCE.md'
 Copy-DeploymentGuide -RepoRoot $repoRoot -Stage $stage -Version $Version
-$sourceText = "Source repository: https://github.com/GrassBl0ck/caoren-cup" + [Environment]::NewLine +
+$sourceText = "Source repository: https://github.com/GrassBl0ck/CaotaiCup" + [Environment]::NewLine +
     "Release tag: $Version (verify the published tag before distribution)." + [Environment]::NewLine +
-    "First-party CS server plugins and native components: AGPL-3.0-only. ModeConfigs/ and CaorenCupContracts: GPL-3.0-only. Modified AGPL services must prominently offer all remote users free access to the corresponding source of the running version." + [Environment]::NewLine +
-    "Download the corresponding source and build files: https://github.com/GrassBl0ck/caoren-cup/archive/refs/tags/$Version.zip" + [Environment]::NewLine +
-    "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
+    "First-party CS server plugins and native components: AGPL-3.0-only. ModeConfigs/ and CaotaiCupContracts: GPL-3.0-only. Modified AGPL services must prominently offer all remote users free access to the corresponding source of the running version." + [Environment]::NewLine +
+    "Download the corresponding source and build files: https://github.com/GrassBl0ck/CaotaiCup/archive/refs/tags/$Version.zip" + [Environment]::NewLine +
+    "GPL-3.0 components, when included: cs/admin-plugin/; cs/mini-games-plugin/; cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/." + [Environment]::NewLine +
     "Corresponding source must be available at the release tag; each component retains its own license."
-if ('CaorenCupCore' -in @($plugins.name)) {
+if ('CaotaiCupCore' -in @($plugins.name)) {
     $sourceText += [Environment]::NewLine +
-        "CaorenCupCore.dll (AGPL-3.0-only): cs/game-plugin/PluginSplit/CaorenCupCore/."
+        "CaotaiCupCore.dll (AGPL-3.0-only): cs/game-plugin/PluginSplit/CaotaiCupCore/."
 }
 if ($hasInfection) {
     # Only packages carrying the selector receive its installation section.
     Add-Content -LiteralPath (Join-Path $stage 'INSTALL.md') -Encoding UTF8 -NoNewline -Value ("`n" + $selectorGuide.TrimEnd() + "`n")
-    $sourceText += [Environment]::NewLine + 'SimpleZombieMode (MIT): retain the upstream notice in addons/counterstrikesharp/plugins/CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_Infection/LICENSE.SimpleZombieMode.txt; do not load the original plugin alongside it.'
+    $sourceText += [Environment]::NewLine + 'SimpleZombieMode (MIT): retain the upstream notice in addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupGamemodes/CaotaiCupGamemode_Infection/LICENSE.SimpleZombieMode.txt; do not load the original plugin alongside it.'
 }
 [IO.File]::WriteAllText((Join-Path $stage 'SOURCE.md'), $sourceText, (New-Object Text.UTF8Encoding($false)))
-$contracts = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CaorenCupContracts.dll')
+$contracts = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CaotaiCupContracts.dll')
 if ($contracts.Count -ne [int]$needsContracts) { throw 'Contracts must be shared exactly once when required' }
 $adminApis = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Filter 'CS2-SimpleAdminApi.dll')
 if ($adminApis.Count -ne [int]$needsAdminApi) { throw 'Administrator API must be shared exactly once when required' }
-$oldDll = Join-Path $stage 'addons/counterstrikesharp/plugins/CaorenCup/CaorenCup.dll'
+$oldDll = Join-Path $stage 'addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCup.dll'
 if (Test-Path -LiteralPath $oldDll) { throw 'Old umbrella DLL would block nested plugin discovery' }
 $selectorMetadata = $null
 if ($hasInfection) {

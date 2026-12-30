@@ -6,14 +6,14 @@ using CounterStrikeSharp.API.Modules.Utils;
 using System;
 using System.Collections.Generic;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class BladeAuraFeature : ICaorenFeature
 {
     public string FeatureName => "无极剑气(挥刀波)模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
 
     private const float BaseKnifeRange = 64.0f;
     private const float LightSlashFront = 34f;
@@ -21,14 +21,14 @@ public class BladeAuraFeature : ICaorenFeature
     private const float HeavyStabFront = 65f;
     private const float HeavyStabBack = 153f;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         _plugin.RegisterEventHandler<EventWeaponFire>(OnWeaponFire, HookMode.Post);
         _plugin.AddCommand("css_aura", "控制剑气效果", OnAuraCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _config = config;
     }
@@ -46,7 +46,7 @@ public class BladeAuraFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -77,7 +77,7 @@ public class BladeAuraFeature : ICaorenFeature
             _plugin.TakeOverTemporary("aura");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 剑气模块。";
-            CaorenCupUtils.PrintToChatAll(msg);
+            CaotaiCupUtils.PrintToChatAll(msg);
             return;
         }
 
@@ -91,13 +91,13 @@ public class BladeAuraFeature : ICaorenFeature
         float decay = _config.Aura.DecayRate;
         int minDmg = _config.Aura.MinDamage;
 
-        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalSwitch(info.GetArg(2), allowKb, out allowKb))
+        if (argCount >= 3 && !CaotaiCupUtils.TryParseOptionalSwitch(info.GetArg(2), allowKb, out allowKb))
         {
             PrintUsage(player);
             return;
         }
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), decay, out decay)) { PrintUsage(player); return; }
-        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), minDmg, out minDmg)) { PrintUsage(player); return; }
+        if (argCount >= 4 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(3), decay, out decay)) { PrintUsage(player); return; }
+        if (argCount >= 5 && !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(4), minDmg, out minDmg)) { PrintUsage(player); return; }
 
         _plugin.TakeOverTemporary("aura");
         _config.Aura.Enabled = true;
@@ -108,11 +108,11 @@ public class BladeAuraFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string kbStr = allowKb ? "开启" : "关闭";
-        CaorenCupUtils.PrintToChatAll($"剑气已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 击退: \u0004{kbStr}\u0001 | 折减: \u0004{decay * 100}%\u0001 | 溃散阈值: \u0004{minDmg}\u0001");
+        CaotaiCupUtils.PrintToChatAll($"剑气已更新 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 击退: \u0004{kbStr}\u0001 | 折减: \u0004{decay * 100}%\u0001 | 溃散阈值: \u0004{minDmg}\u0001");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/aura");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/aura");
 
     // --- 核心：剑气挥出逻辑 ---
     private HookResult OnWeaponFire(EventWeaponFire @event, GameEventInfo info)
@@ -206,10 +206,10 @@ public class BladeAuraFeature : ICaorenFeature
     private int ApplyAuraDamage(CCSPlayerPawn victimPawn, int damage)
     {
         int before = victimPawn.Health;
-        int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+        int minHp = CaotaiCupUtils.GetHpCapMin(_plugin, 1);
         if (before <= minHp) return 0;
-        if (!CaorenCupUtils.ApplyModuleHealth(_plugin, victimPawn, Math.Max(minHp, before - damage))) return 0;
-        CaorenCup.Contracts.CaorenCupAudioAccess.Play("gameplay.blade.damage", source: victimPawn);
+        if (!CaotaiCupUtils.ApplyModuleHealth(_plugin, victimPawn, Math.Max(minHp, before - damage))) return 0;
+        CaotaiCup.Contracts.CaotaiCupAudioAccess.Play("gameplay.blade.damage", source: victimPawn);
         return before - victimPawn.Health;
     }
 
@@ -218,7 +218,7 @@ public class BladeAuraFeature : ICaorenFeature
         var scale = damage / 50f * _config.Kb.Multiplier;
         float horizontal = _config.Kb.Horizontal * scale;
         if (!float.IsFinite(horizontal) || !float.IsFinite(_config.Kb.Vertical)) return;
-        CaorenCup.Contracts.CaorenCupPlayerMovement.Knockback(victimPawn, attackerPawn, horizontal, _config.Kb.Vertical);
+        CaotaiCup.Contracts.CaotaiCupPlayerMovement.Knockback(victimPawn, attackerPawn, horizontal, _config.Kb.Vertical);
     }
 
     public string GetHelpEntry() => "/aura - 无极剑气(挥刀远程伤害)管理";

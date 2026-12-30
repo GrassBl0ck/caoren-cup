@@ -1,4 +1,4 @@
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class WeaponSpeedFeature
 {

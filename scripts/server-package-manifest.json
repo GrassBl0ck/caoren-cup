@@ -2,32 +2,32 @@
   "schemaVersion": 1,
   "workshopId": "3810054981",
   "plugins": [
-    { "name": "CaorenCupCore", "modeConfig": "default_common.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCore.csproj", "directory": "CaorenCupCore" },
-    {"name": "CaorenCupEffects", "project": "cs/game-plugin/PluginSplit/CaorenCupEffects/CaorenCupEffects.csproj", "directory": "CaorenCupEffects"},
-    { "name": "CS2-SimpleAdmin", "project": "cs/admin-plugin/CS2-SimpleAdmin/CS2-SimpleAdmin.csproj", "directory": "CaorenCupAdmin/CS2-SimpleAdmin" },
-    { "name": "CS2-SimpleAdmin_FunCommands", "project": "cs/admin-plugin/CS2-SimpleAdmin_FunCommands/CS2-SimpleAdmin_FunCommands.csproj", "directory": "CaorenCupAdmin/CS2-SimpleAdmin_FunCommands" },
-    { "name": "CaorenCupFunCommands", "project": "cs/game-plugin/CaorenCup.csproj", "directory": "CaorenCupFunCommands" },
-    { "name": "CaorenCupInGameMenu", "project": "cs/game-plugin/PluginSplit/CaorenCupInGameMenu/CaorenCupInGameMenu.csproj", "directory": "CaorenCupInGameMenu" },
-    { "name": "CaorenCupGamemode_Competitive", "modeConfig": "default_competitive.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Competitive/CaorenCupGamemode_Competitive.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Competitive" },
-    { "name": "CaorenCupGamemode_Warmup", "modeConfig": "default_warmup.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Warmup/CaorenCupGamemode_Warmup.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Warmup" },
-    { "name": "CaorenCupGamemode_Deathmatch", "modeConfig": "default_deathmatch.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Deathmatch/CaorenCupGamemode_Deathmatch.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Deathmatch" },
-    { "name": "CaorenCupGamemode_Chaos", "modeConfig": "default_chaos.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/CaorenCupGamemode_Chaos.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Chaos" },
-    { "name": "CaorenCupGamemode_Infection", "modeConfig": "default_infection.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Infection/CaorenCupGamemode_Infection.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Infection", "selectorAsset": "maps/scripts/caoren_infection_select_rifle.vjs_c" },
-    { "name": "CaorenCupGamemode_Unbalanced", "modeConfig": "default_unbalanced.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Unbalanced/CaorenCupGamemode_Unbalanced.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Unbalanced" },
-    { "name": "CaorenCupGamemode_Random", "modeConfig": "default_random.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Random/CaorenCupGamemode_Random.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Random" },
-    { "name": "CaorenCupGamemode_RUSH", "modeConfig": "default_rush.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_RUSH/CaorenCupGamemode_RUSH.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_RUSH" },
-    { "name": "CaorenCupGamemode_Ability", "modeConfig": "default_ability.cfg", "project": "cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/CaorenCupGamemode_Ability.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Ability" },
-    { "name": "CaorenCupGamemode_Duel", "modeConfig": "default_duel.cfg", "project": "cs/duel-plugin/CaorenDuel.csproj", "directory": "CaorenCupGamemodes/CaorenCupGamemode_Duel" },
-    { "name": "CaorenCupQOL_PlaySound", "project": "cs/game-plugin/PluginSplit/CaorenCupQOL_PlaySound/CaorenCupQOL_PlaySound.csproj", "directory": "CaorenCupQOLs/CaorenCupQOL_PlaySound" },
-    { "name": "CaorenCupAdminConsole", "project": "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenCupAdminConsole/CaorenCupAdminConsole.csproj", "directory": "CaorenCupQOLs/CaorenCupAdminConsole" },
-    { "name": "CaorenCupQOL_SimpleHP", "project": "cs/game-plugin/PluginSplit/CaorenCupQOL_SimpleHP/CaorenCupQOL_SimpleHP.csproj", "directory": "CaorenCupQOLs/CaorenCupQOL_SimpleHP" },
-    { "name": "CaorenWeaponPaints", "project": "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/CaorenWeaponPaints.csproj", "directory": "CaorenCupQOLs/CaorenWeaponPaints" },
-    { "name": "CaorenCupPlugin", "modeConfig": "default_practice.cfg", "project": "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.csproj", "directory": "CaorenCupWebBridge/CaorenCupPlugin" },
-    { "name": "CS2MiniGames", "project": "cs/mini-games-plugin/src/CS2MiniGames/CS2MiniGames.csproj", "directory": "CaorenCupMiniGames/CS2MiniGames" }
+    { "name": "CaotaiCupCore", "modeConfig": "default_common.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupCore/CaotaiCupCore.csproj", "directory": "CaotaiCupCore" },
+    {"name": "CaotaiCupEffects", "project": "cs/game-plugin/PluginSplit/CaotaiCupEffects/CaotaiCupEffects.csproj", "directory": "CaotaiCupEffects"},
+    { "name": "CS2-SimpleAdmin", "project": "cs/admin-plugin/CS2-SimpleAdmin/CS2-SimpleAdmin.csproj", "directory": "CaotaiCupAdmin/CS2-SimpleAdmin" },
+    { "name": "CS2-SimpleAdmin_FunCommands", "project": "cs/admin-plugin/CS2-SimpleAdmin_FunCommands/CS2-SimpleAdmin_FunCommands.csproj", "directory": "CaotaiCupAdmin/CS2-SimpleAdmin_FunCommands" },
+    { "name": "CaotaiCupFunCommands", "project": "cs/game-plugin/CaotaiCup.csproj", "directory": "CaotaiCupFunCommands" },
+    { "name": "CaotaiCupInGameMenu", "project": "cs/game-plugin/PluginSplit/CaotaiCupInGameMenu/CaotaiCupInGameMenu.csproj", "directory": "CaotaiCupInGameMenu" },
+    { "name": "CaotaiCupGamemode_Competitive", "modeConfig": "default_competitive.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Competitive/CaotaiCupGamemode_Competitive.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Competitive" },
+    { "name": "CaotaiCupGamemode_Warmup", "modeConfig": "default_warmup.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Warmup/CaotaiCupGamemode_Warmup.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Warmup" },
+    { "name": "CaotaiCupGamemode_Deathmatch", "modeConfig": "default_deathmatch.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Deathmatch/CaotaiCupGamemode_Deathmatch.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Deathmatch" },
+    { "name": "CaotaiCupGamemode_Chaos", "modeConfig": "default_chaos.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Chaos/CaotaiCupGamemode_Chaos.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Chaos" },
+    { "name": "CaotaiCupGamemode_Infection", "modeConfig": "default_infection.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Infection/CaotaiCupGamemode_Infection.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Infection", "selectorAsset": "maps/scripts/caoren_infection_select_rifle.vjs_c" },
+    { "name": "CaotaiCupGamemode_Unbalanced", "modeConfig": "default_unbalanced.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Unbalanced/CaotaiCupGamemode_Unbalanced.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Unbalanced" },
+    { "name": "CaotaiCupGamemode_Random", "modeConfig": "default_random.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Random/CaotaiCupGamemode_Random.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Random" },
+    { "name": "CaotaiCupGamemode_RUSH", "modeConfig": "default_rush.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_RUSH/CaotaiCupGamemode_RUSH.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_RUSH" },
+    { "name": "CaotaiCupGamemode_Ability", "modeConfig": "default_ability.cfg", "project": "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/CaotaiCupGamemode_Ability.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Ability" },
+    { "name": "CaotaiCupGamemode_Duel", "modeConfig": "default_duel.cfg", "project": "cs/duel-plugin/CaorenDuel.csproj", "directory": "CaotaiCupGamemodes/CaotaiCupGamemode_Duel" },
+    { "name": "CaotaiCupQOL_PlaySound", "project": "cs/game-plugin/PluginSplit/CaotaiCupQOL_PlaySound/CaotaiCupQOL_PlaySound.csproj", "directory": "CaotaiCupQOLs/CaotaiCupQOL_PlaySound" },
+    { "name": "CaotaiCupAdminConsole", "project": "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaotaiCupAdminConsole/CaotaiCupAdminConsole.csproj", "directory": "CaotaiCupQOLs/CaotaiCupAdminConsole" },
+    { "name": "CaotaiCupQOL_SimpleHP", "project": "cs/game-plugin/PluginSplit/CaotaiCupQOL_SimpleHP/CaotaiCupQOL_SimpleHP.csproj", "directory": "CaotaiCupQOLs/CaotaiCupQOL_SimpleHP" },
+    { "name": "CaorenWeaponPaints", "project": "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/CaorenWeaponPaints.csproj", "directory": "CaotaiCupQOLs/CaorenWeaponPaints" },
+    { "name": "CaotaiCupPlugin", "modeConfig": "default_practice.cfg", "project": "cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.csproj", "directory": "CaotaiCupWebBridge/CaotaiCupPlugin" },
+    { "name": "CS2MiniGames", "project": "cs/mini-games-plugin/src/CS2MiniGames/CS2MiniGames.csproj", "directory": "CaotaiCupMiniGames/CS2MiniGames" }
   ],
   "contracts": {
-    "name": "CaorenCupContracts",
-    "project": "cs/game-plugin/PluginSplit/CaorenCupContracts/CaorenCupContracts.csproj"
+    "name": "CaotaiCupContracts",
+    "project": "cs/game-plugin/PluginSplit/CaotaiCupContracts/CaotaiCupContracts.csproj"
   },
   "adminApi": {
     "name": "CS2-SimpleAdminApi",
@@ -39,6 +39,6 @@
     { "name": "MultiAddonManager", "status": "prerequisite-not-bundled", "referenceVersion": "1.7.5" }
   ],
   "excludedComponents": [
-    "friberg-game", "ParticleMenu", "Diagnostics", "CaorenCupInterfaceProbe", "Wingman", "Ultimates"
+    "friberg-game", "ParticleMenu", "Diagnostics", "CaotaiCupInterfaceProbe", "Wingman", "Ultimates"
   ]
 }

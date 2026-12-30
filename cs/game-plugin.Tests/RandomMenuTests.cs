@@ -1,10 +1,10 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 using System.Xml.Linq;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 public sealed class RandomMenuTests
 {
     [Fact]
@@ -31,9 +31,9 @@ public sealed class RandomMenuTests
         var awarded = RandomCatalog.Cards.Single(card => card.Key == "extra_jump").View(2);
         var result = new GameModeResult(success, success ? "升级成功" : "页面已更新，请重新选择。");
         var closed = RandomMenuPresentation.FinishPurchase(result, awarded,
-            message => CaorenCupChat.Send(message, CaorenCupChatAudience.Private, events.Add), () => events.Add("close"));
+            message => CaotaiCupChat.Send(message, CaotaiCupChatAudience.Private, events.Add), () => events.Add("close"));
         Assert.Equal(success, closed);
-        Assert.Equal(CaorenCupChat.FormatPrivateMessage(result.Message), events[0]);
+        Assert.Equal(CaotaiCupChat.FormatPrivateMessage(result.Message), events[0]);
         if (!success)
         {
             Assert.Single(events);
@@ -42,7 +42,7 @@ public sealed class RandomMenuTests
         Assert.Equal("close", events[^1]);
         Assert.Equal(3, events.Count);
         var visible = events[1].Replace("\x01", "").Replace("\x0B", "");
-        Assert.Equal(CaorenCupChat.FormatPrivateMessage(awarded.DetailedDescription).Replace("\x01", ""), visible);
+        Assert.Equal(CaotaiCupChat.FormatPrivateMessage(awarded.DetailedDescription).Replace("\x01", ""), visible);
         Assert.Contains("额外 2 次空中跳", visible);
         Assert.Contains("\x0B" + "2" + "\x01" + " 次", events[1]);
         Assert.DoesNotContain("1 次空中跳", visible);
@@ -294,8 +294,8 @@ public sealed class RandomMenuTests
         var dialog = Assert.Single(doc.Descendants("Panel"), p => (string?)p.Attribute("id") == "dialog");
         Assert.DoesNotContain("StandardMenuFrame", (string)dialog.Attribute("class")!);
         var rows = dialog.Descendants("Panel").Where(p => ((string?)p.Attribute("id"))?.StartsWith("guide_line_") == true).ToArray();
-        Assert.Equal(CaorenCupInGameMenuPlugin.GuideLineSlots, rows.Length);
-        Assert.All(CaorenCupInGameMenuPlugin.FirstRoundGuideCopy.Values, copy =>
+        Assert.Equal(CaotaiCupInGameMenuPlugin.GuideLineSlots, rows.Length);
+        Assert.All(CaotaiCupInGameMenuPlugin.FirstRoundGuideCopy.Values, copy =>
             Assert.InRange(copy.Lines.Length, 1, rows.Length));
         for (int i = 0; i < rows.Length; i++)
         {

@@ -2,7 +2,7 @@
   "random": {
     "title": "随机乱斗",
     "scenario": "获取、刷新、交易、成长、死亡、换边、重开",
-    "fingerprint": "dd78bb115473bbf349b7f0171af4ff39d03468eb5edb548b844c6257f58e2a89",
+    "fingerprint": "6cd501b197a65220f72adee570a922429c56079a7601ec7fbc769a03c8b7ddf5",
     "entries": [
       "cards:ammo_coupon 弹药优惠券",
       "cards:ant 蚂蚁",
@@ -84,7 +84,7 @@
       "command:css_rbdebug",
       "command:css_rbkeys",
       "command:css_rbskill",
-      "project:CaorenCupGamemode_Random"
+      "project:CaotaiCupGamemode_Random"
     ],
     "expectations": {
       "case:shop.undo-global": "撤销全局唯一卡后，其他玩家缺位补齐，旧购买请求失效",
@@ -97,7 +97,7 @@
   "chaos": {
     "title": "规则轮盘",
     "scenario": "抽选与冲突、重抽、叠加、回合恢复",
-    "fingerprint": "774aa2c36ffcfd2f38cd457e4b42b0c262bb2fd7a2ee09d871ec534713225433",
+    "fingerprint": "8961359a6abfc977577c7111ae371bc4f63d08eb4a17c087b40f408eb0e13ec0",
     "entries": [
       "case:chaos.draw",
       "case:chaos.pairs",
@@ -207,7 +207,7 @@
       "modifiers:W16 身体是护盾",
       "modifiers:W17 最后一颗不是最后一颗",
       "modifiers:W18 红灯慢射，绿灯快射",
-      "project:CaorenCupGamemode_Chaos"
+      "project:CaotaiCupGamemode_Chaos"
     ],
     "expectations": {
       "case:modifier.body-manual": "管理员手动接管本组 M11 时立即释放体型，重复关闭和同组重开不反弹，下一组重新生效；不影响 M12。",
@@ -219,7 +219,7 @@
   "ability": {
     "title": "异能",
     "scenario": "禁选、分配、技能、断线补位、职业开关、清除",
-    "fingerprint": "337db39dc6f59f4c7b892d3250f54b3fdfa97ca2aae975cf8a458c5848a6cea3",
+    "fingerprint": "df59c3904fb164caeee21556f8ce924dd4d4b21406445c77a8ebf41a87525c88",
     "entries": [
       "case:ability.gate",
       "case:ability.multi-round",
@@ -256,7 +256,7 @@
       "command:css_charge",
       "command:css_ult",
       "command:ult",
-      "project:CaorenCupGamemode_Ability",
+      "project:CaotaiCupGamemode_Ability",
       "role:assassin",
       "role:balance",
       "role:berserker",
@@ -284,12 +284,12 @@
   "unbalanced": {
     "title": "非对称竞技",
     "scenario": "购点限额、固定随机互斥、换边和回合恢复",
-    "fingerprint": "1d07a99128580f3189a16d483c51433dd5fddb970db8bd4c1d27001cad58ede1",
+    "fingerprint": "05180239da66b8020ab43ecfa701afad87bb2d9ead993a72110b9d45ecc7b46a",
     "entries": [
       "case:points.adjust",
       "case:points.cap",
       "command:css_sp",
-      "project:CaorenCupGamemode_Unbalanced"
+      "project:CaotaiCupGamemode_Unbalanced"
     ],
     "expectations": {
       "case:points.cap": "同回合开关不突破限购；下一回合恢复",
@@ -299,7 +299,7 @@
   "duel": {
     "title": "单挑",
     "scenario": "准备、配置、掉线、续赛、结算和重开",
-    "fingerprint": "3a88c569a3b65fe3e9497b053c4ec74061ac45ecd63aa7bfb10cca8def5ddcb3",
+    "fingerprint": "912b7a2b07511e36e8b057798e574796778acde5f556b948a00a21d149ee4837",
     "entries": [
       "case:config.retry",
       "case:reset.active",
@@ -344,7 +344,7 @@
   "infection": {
     "title": "生化",
     "scenario": "感染、装备归还、重生、胜负与重开",
-    "fingerprint": "fd54238c21156b5eaf2041abc838f5691963d6655a1cf21a3861923decdb5a72",
+    "fingerprint": "13d78e7926b3a6d36bd536fd123ba6ed1cad7ad7c620a61c87042640ff8b4b6f",
     "entries": [
       "case:infection.restart",
       "case:spawn.interrupt",
@@ -352,7 +352,7 @@
       "case:territory.lifecycle",
       "case:territory.navigation",
       "command:css_infectionhud",
-      "project:CaorenCupGamemode_Infection",
+      "project:CaotaiCupGamemode_Infection",
       "surface:caoren_infection_select_rifle",
       "territory:de_ancient",
       "territory:de_anubis",
@@ -376,19 +376,19 @@
   "competitive": {
     "title": "竞技",
     "scenario": "开赛、半场、加时、暂停、回滚、结算",
-    "fingerprint": "3681ae38a5dbf7e526f8949af83ae32e619a9431df3d6fec1a1a7473206eb4e8",
+    "fingerprint": "3cb4eebf1336140bfdb3e0cc6745502ac8fc074de14f2fad0bed7203fa7e2333",
     "entries": [
-      "project:CaorenCupGamemode_Competitive"
+      "project:CaotaiCupGamemode_Competitive"
     ],
     "expectations": {}
   },
   "rush": {
     "title": "RUSH",
     "scenario": "出生、攻防、换边及停局恢复",
-    "fingerprint": "57778d589c584d7cfc04f3419e29e21114c6b6a373891aaf404a49dd23553d6c",
+    "fingerprint": "c6ef189e31905293b352bd6bed2de76a6d116cdca7804ca4f7e8773835a30e37",
     "entries": [
       "case:begin.signal",
-      "project:CaorenCupGamemode_RUSH",
+      "project:CaotaiCupGamemode_RUSH",
       "project:VpkPack"
     ],
     "expectations": {
@@ -398,10 +398,10 @@
   "deathmatch": {
     "title": "自由死斗",
     "scenario": "出生、选枪、击杀补给、重生与退出",
-    "fingerprint": "69ffc71f973b4e486a6bb2e6d6e10dbc3ab5fee87f9c932b53607dc4d3bf2147",
+    "fingerprint": "92c6fbb291763474d15eb529e70859ad34005196297fd6c92b3042a46742df47",
     "entries": [
       "case:map.resume",
-      "project:CaorenCupGamemode_Deathmatch"
+      "project:CaotaiCupGamemode_Deathmatch"
     ],
     "expectations": {
       "case:map.resume": "地图结束后暂停旧死斗事件，恢复失败不发武器或补给，重试成功再恢复；退出、断线与卸载释放旧任务。缺项恢复前重选不能假成功，补齐后能再次激活，手动设置不被覆盖。"
@@ -410,10 +410,10 @@
   "warmup": {
     "title": "无限热身",
     "scenario": "进入、预热、跳过、切图及取消",
-    "fingerprint": "7848d9d7fc3b78cdc79a2f14e86425394582ca0c7b682957c9336734c010bf29",
+    "fingerprint": "5812223ae1e742fabe24542f13fe455cae51481eaf0501060286480f4fc2b2ea",
     "entries": [
       "case:waiting.restart",
-      "project:CaorenCupGamemode_Warmup"
+      "project:CaotaiCupGamemode_Warmup"
     ],
     "expectations": {
       "case:waiting.restart": "两次验证无限热身启动、重复停止、旧模式退出及重新进入的命令顺序。停止中断后重选相同模式应完成清理再激活，不能只返回成功。"
@@ -422,7 +422,7 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "8dc223d9320755c6fbe0f14e06e2ebb4b7e1ac9876406a59921e36dff26bb0b9",
+    "fingerprint": "d55f3a48f27612f08e824660f90e56db9e602b2301685fa279ef89255c77bc99",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
@@ -663,11 +663,11 @@
       "preset:yirenchengjunt",
       "preset:zeus",
       "preset:zombie",
-      "project:CaorenCup",
-      "project:CaorenCupContracts",
-      "project:CaorenCupCore",
-      "project:CaorenCupEffects",
-      "project:CaorenCupInterfaceProbe"
+      "project:CaotaiCup",
+      "project:CaotaiCupContracts",
+      "project:CaotaiCupCore",
+      "project:CaotaiCupEffects",
+      "project:CaotaiCupInterfaceProbe"
     ],
     "expectations": {
       "case:source.web-archive": "单独导出网站源码能运行赛后统计检查。保留桌面客户端和换肤数据，仅收录必要的桥接源码文件。",
@@ -701,7 +701,7 @@
   "menu": {
     "title": "菜单与界面",
     "scenario": "普通玩家和管理员、浏览取消、投票、关闭恢复输入",
-    "fingerprint": "1e0bb2e7afa10f3d1bdda0c12829d30560a7268ae83cf1cc0bb4441528fdd7ec",
+    "fingerprint": "8370380a3f954c357bcc2ef8770834ebe22fd088e15d23e8e684de95571314d2",
     "entries": [
       "Admin:css_1hp",
       "Admin:css_acc",
@@ -822,7 +822,7 @@
       "hud:panorama/styles/custom_game/caoren_results.vcss",
       "hud:panorama/styles/custom_game/caoren_roulette_icons.vcss",
       "hud:panorama/styles/custom_game/caoren_vote.vcss",
-      "project:CaorenCupInGameMenu"
+      "project:CaotaiCupInGameMenu"
     ],
     "expectations": {
       "case:vote.cancel": "投票截止时按票数结算，不再接受管理员取消",
@@ -834,7 +834,7 @@
   "qol": {
     "title": "辅助功能",
     "scenario": "个人设置、换肤、伤害查询、可见范围与重连",
-    "fingerprint": "13d3d2348848a5176fc079967c6eb880e7546540e8877159fff7ef59b1787dc0",
+    "fingerprint": "06df791704ebf90e40789a3f9f57502ce38962c8e55fa75447c6b25bf9dfeeea",
     "entries": [
       "case:skin.input",
       "case:skin.lifecycle",
@@ -861,10 +861,10 @@
       "command:css_ws",
       "command:r",
       "command:wp_refresh",
-      "project:CaorenCupAdminConsole",
-      "project:CaorenCupQOL_PlaySound",
-      "project:CaorenCupQOL_SimpleHP",
-      "project:CaorenWeaponPaints"
+      "project:CaorenWeaponPaints",
+      "project:CaotaiCupAdminConsole",
+      "project:CaotaiCupQOL_PlaySound",
+      "project:CaotaiCupQOL_SimpleHP"
     ],
     "expectations": {
       "case:skin.input": "精确匹配已注册的换肤命令，切换菜单不被上次搜索吞掉",
@@ -874,7 +874,7 @@
   "admin": {
     "title": "管理",
     "scenario": "权限、目标、成功公示、失败私聊、撤销",
-    "fingerprint": "f16c0762a0047bb298059ac44d0b33b0cd0aaaa3601ad0568ec9851a4cabb631",
+    "fingerprint": "c62a6d9fcd205e12c4cab8103237544b03e3e074ec1a7b1d9e3af0b77f41b457",
     "entries": [
       "case:commands.reload",
       "case:penalty.input",
@@ -974,7 +974,7 @@
   "mini": {
     "title": "小游戏",
     "scenario": "进入、按键、得分、退出、重复启动",
-    "fingerprint": "a889552da458f3250cc0fba7c826e8d222a0c0afa2e0295809989cadbfdfe364",
+    "fingerprint": "eb9611daa93fe1318e9fee937584c5b69b94ef714fb32745069905b87008c2a9",
     "entries": [
       "case:input.lifecycle",
       "command:css_minigames",
@@ -999,7 +999,7 @@
   "bridge": {
     "title": "网站桥接",
     "scenario": "绑定、准入、重连、乱序重放、结束上报",
-    "fingerprint": "1dd93ecdc5025955d0d010d0f89dde5ad572f443ff4d0f1c4849d5c0c3589db3",
+    "fingerprint": "47539981955e1ad619de2409b0e337386822f3f122b8a8890b8c8980755623dc",
     "entries": [
       "case:ability.delivery",
       "case:commands.shared",
@@ -1049,7 +1049,7 @@
       "command:css_unready",
       "command:css_up",
       "command:css_ur",
-      "project:CaorenCupPlugin"
+      "project:CaotaiCupPlugin"
     ],
     "expectations": {
       "case:practice.session": "重复开启不抢控制权；临时无敌和机器人蹲下状态在退出时撤销。换连接、换图、同图重开后旧传送失效；存删点位串行。",
@@ -1062,7 +1062,7 @@
   "web": {
     "title": "网站",
     "scenario": "登录、建房、报名、选项回退、开赛、断线、结算再开",
-    "fingerprint": "1afe709e5b9fb2e91054c5313b73828420c24a7da1fa0c22a6334a0a80ff978c",
+    "fingerprint": "74af8a57b3c59821b3eed63bc6b0beaca5c61c3afe4894ae25eb62dcf8677c99",
     "entries": [
       "case:ability.delivery",
       "case:ability.parallel",
@@ -1121,6 +1121,8 @@
       "get:/cs.html",
       "get:/cs/",
       "get:/desktop-update",
+      "get:/downloads/caoren-cup-setup.msi",
+      "get:/downloads/caoren-cup-update.exe",
       "get:/downloads/caotai-cup-setup.msi",
       "get:/downloads/caotai-cup-update.exe",
       "get:/index.html",
@@ -1367,7 +1369,7 @@
   "records": {
     "title": "战绩",
     "scenario": "中止不记、重复上报、重启查询、录像与权限",
-    "fingerprint": "488b72841ffe932f07c470440821189acfd7e7702a3fc21d3cb0bc7a714ec595",
+    "fingerprint": "0ffbb902a334f44e54f6f36020ce0516068f560390a8f9f29ae530d1e737953c",
     "entries": [
       "case:archive.retention",
       "case:collection.owner",
@@ -1397,7 +1399,7 @@
   "desktop": {
     "title": "桌面",
     "scenario": "安装更新、身份、连接取消、下载、设置还原",
-    "fingerprint": "5f2985481fec422477b382a8384c724322a10f2439b0cd38a67f5747a1eeb647",
+    "fingerprint": "925bec42cf20556988e443e3848fe1014e7a24abc3eb2bb3ef6a83b141187196",
     "entries": [
       "case:connect.abort",
       "case:download.close",
@@ -1502,7 +1504,7 @@
   "mc": {
     "title": "MC 目录",
     "scenario": "对照历史证据；候场、选图、实战、回厅、再开",
-    "fingerprint": "955128f5256fe7dab38b973b0b4d8537221192d05010cb9c31a3c79eefed23db",
+    "fingerprint": "b8454d836a62154de1ec3e72cd44ae61d51c1b0126b774b7743bf0845122bf33",
     "entries": [
       "case:audit.outputs",
       "case:mc.history",

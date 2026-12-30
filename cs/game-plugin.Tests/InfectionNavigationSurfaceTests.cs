@@ -1,8 +1,8 @@
 using System.Numerics;
-using CaorenCup.Gamemodes.Infection;
+using CaotaiCup.Gamemodes.Infection;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class InfectionNavigationSurfaceTests
 {

@@ -43,7 +43,7 @@
 
 ## 工具兼容与发布注意
 
-2.8.5 的 CS 插件统一使用 net10.0。小游戏通过 CaorenCupContracts 引用统一消息工具，换肤插件仍在编译时链接同一份 CaorenCupChat.cs 源码。
+2.8.5 的 CS 插件统一使用 net10.0。小游戏通过 CaotaiCupContracts 引用统一消息工具，换肤插件仍在编译时链接同一份 CaotaiCupChat.cs 源码。
 
 本次修改了共享 Contracts 以及多个调用方；后续部署须按交付清单配套更新共享 Contracts 与受影响 DLL，不能只替换 FunCommands。2026-11-07 已按授权配套部署；没有创建正式 Release。换肤主 DLL 配套更新其 MySqlConnector 2.6.1，配置、数据与音频清单保留。
 

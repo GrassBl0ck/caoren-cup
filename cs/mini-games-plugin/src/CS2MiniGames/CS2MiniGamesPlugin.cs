@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using System.Diagnostics;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -96,14 +96,14 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
             player.SteamID);
         if (!steamId.HasValue)
         {
-            CaorenCupChat.Reply(player, "小游戏：Steam 身份尚未验证，请稍后重试。");
+            CaotaiCupChat.Reply(player, "小游戏：Steam 身份尚未验证，请稍后重试。");
             return;
         }
 
         var slot = player.Slot;
         if (_manager.TryGet(slot, out _))
         {
-            CaorenCupChat.Reply(player, "小游戏：你已经在进行一局游戏，请先按 Tab 退出。");
+            CaotaiCupChat.Reply(player, "小游戏：你已经在进行一局游戏，请先按 Tab 退出。");
             return;
         }
 
@@ -153,7 +153,7 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
                 Logger.LogError(error, "启动玩家槽位 {Slot} 的{Game}时发生错误。", slot, name));
         if (!committed)
         {
-            CaorenCupChat.Reply(player, "小游戏：当前游戏无法开始，请稍后再试。");
+            CaotaiCupChat.Reply(player, "小游戏：当前游戏无法开始，请稍后再试。");
         }
     }
 
@@ -162,22 +162,22 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
     {
         if (_repository is null)
         {
-            CaorenCupChat.Reply(player, "小游戏：排行榜尚未准备好。");
+            CaotaiCupChat.Reply(player, "小游戏：排行榜尚未准备好。");
             return;
         }
 
         var top = _repository.GetTop(TetrisGameName, 10);
-        CaorenCupChat.Reply(player, "俄罗斯方块：全服排行榜 Top 10");
+        CaotaiCupChat.Reply(player, "俄罗斯方块：全服排行榜 Top 10");
         if (top.Count == 0)
         {
-            CaorenCupChat.Reply(player, "暂无记录，完成一局后即可上榜。");
+            CaotaiCupChat.Reply(player, "暂无记录，完成一局后即可上榜。");
         }
         else
         {
             for (var index = 0; index < top.Count; index++)
             {
                 var entry = top[index];
-                CaorenCupChat.Reply(player,
+                CaotaiCupChat.Reply(player,
                     $"{index + 1}. {entry.PlayerName} - {entry.Score} 分 / {entry.Lines} 行 / Lv.{entry.Level}");
             }
         }
@@ -192,12 +192,12 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
             player.SteamID);
         if (!steamId.HasValue)
         {
-            CaorenCupChat.Reply(player, "你的 Steam 身份尚未验证，暂时无法查询个人最佳。");
+            CaotaiCupChat.Reply(player, "你的 Steam 身份尚未验证，暂时无法查询个人最佳。");
             return;
         }
 
         var best = _repository.GetPlayerBest(TetrisGameName, steamId.Value);
-        CaorenCupChat.Reply(player,
+        CaotaiCupChat.Reply(player,
             best is null
                 ? "你的最佳成绩：暂无。输入 /tetris 开始挑战。"
                 : $"你的最佳成绩：{best.Score} 分 / {best.Lines} 行 / Lv.{best.Level}");
@@ -205,12 +205,12 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
 
     [ConsoleCommand("css_tetrishelp", "查看俄罗斯方块操作说明")]
     public void OnTetrisHelpCommand(CCSPlayerController? player, CommandInfo command) =>
-        CaorenCupChat.Reply(player,
+        CaotaiCupChat.Reply(player,
             "俄罗斯方块：A/D 移动，S 软降，Space 硬降，E 顺时针，R 逆时针/重开，W 暂存，Tab 退出。");
 
     [ConsoleCommand("css_minigames", "查看小游戏列表")]
     public void OnMiniGamesCommand(CCSPlayerController? player, CommandInfo command) =>
-        CaorenCupChat.Reply(player,
+        CaotaiCupChat.Reply(player,
             _snakeScores is null
                 ? "小游戏：俄罗斯方块 /tetris，排行榜 /toptetris。"
                 : "小游戏：俄罗斯方块 /tetris，贪吃蛇 /snake。排行榜：/toptetris、/topsnake。");
@@ -229,20 +229,20 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
     {
         if (player is null)
         {
-            CaorenCupChat.Reply(player, "小游戏：该命令只能由游戏内玩家使用。");
+            CaotaiCupChat.Reply(player, "小游戏：该命令只能由游戏内玩家使用。");
             return false;
         }
 
         if (!player.IsValid || player.IsBot)
         {
-            CaorenCupChat.Reply(player, "小游戏：机器人无法开始小游戏。");
+            CaotaiCupChat.Reply(player, "小游戏：机器人无法开始小游戏。");
             return false;
         }
 
         if (_manager?.TryGet(player.Slot, out _) != true && player.PawnIsAlive &&
             player.PlayerPawn.Value is { IsValid: true } pawn && pawn.MoveType != MoveType_t.MOVETYPE_WALK)
         {
-            CaorenCupChat.Reply(player, "恢复正常移动后才能打开小游戏。");
+            CaotaiCupChat.Reply(player, "恢复正常移动后才能打开小游戏。");
             return false;
         }
 
@@ -359,9 +359,9 @@ public sealed partial class CS2MiniGamesPlugin : BasePlugin, IPluginConfig<MiniG
 
     private static void PrintControls(CCSPlayerController player)
     {
-        CaorenCupChat.PrintToChat(player,
+        CaotaiCupChat.PrintToChat(player,
             "俄罗斯方块：A/D 移动｜S 软降｜Space 硬降｜E 顺时针｜R 逆时针/重开｜W 暂存｜Tab 退出");
-        CaorenCupChat.PrintToChat(player, "俄罗斯方块：输入 /toptetris 查看排行榜。");
+        CaotaiCupChat.PrintToChat(player, "俄罗斯方块：输入 /toptetris 查看排行榜。");
     }
 
     private sealed record RuntimeBinding(

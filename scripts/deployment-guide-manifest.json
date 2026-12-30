@@ -19,9 +19,9 @@
     "web-command-center/ACCOUNT-SETUP.md",
     "mc/INSTALL.md",
     "mc/cushion-wars/cushion-wars-b/README.md",
-    "cs/game-plugin/PluginSplit/CaorenCupGamemode_RUSH/AssetTools/README.md",
-    "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/README.md",
-    "cs/web-bridge/CaorenCupPlugin/MATCH-RUNTIME.md",
+    "cs/game-plugin/PluginSplit/CaotaiCupGamemode_RUSH/AssetTools/README.md",
+    "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/README.md",
+    "cs/web-bridge/CaotaiCupPlugin/MATCH-RUNTIME.md",
     "web-command-center/docs/ability-v223-integration.md"
   ]
 }

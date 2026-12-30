@@ -1,16 +1,16 @@
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Random;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomEffectsRulesTests
 {
     [Fact]
     public void Wall_preview_ignores_hidden_bodies_without_changing_the_placement_trace()
     {
-        var preview = CaorenCupRandomPlugin.WallTrace(preview: true);
-        var placement = CaorenCupRandomPlugin.WallTrace(preview: false);
+        var preview = CaotaiCupRandomPlugin.WallTrace(preview: true);
+        var placement = CaotaiCupRandomPlugin.WallTrace(preview: false);
         Assert.Equal(Masks.PlayerSolidBrushOnly, preview.InteractsWith);
         Assert.True(preview.InteractsExclude.HasFlag(Contents.Player | Contents.Hitbox));
         Assert.Equal(Masks.PlayerSolid, placement.InteractsWith);

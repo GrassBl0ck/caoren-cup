@@ -176,7 +176,7 @@ git commit -m "feat: authorize update announcements by admin socket session"
 - Test: `web-command-center/scripts/check-update-announcement-ui.cjs`
 
 **Interfaces:**
-- Consumes: `window.__caorenCupSocket` 与 Task 2 事件名。
+- Consumes: `window.__caotaiCupSocket` 与 Task 2 事件名。
 - Produces: `adminSocketRequest(event, payload)` 与状态栏错误 `管理员会话已失效，请重新登录`。
 - Preserves: 编辑器、版本变更二次确认、重新提醒、并发锁、筛选和公共公告抽屉。
 
@@ -199,7 +199,7 @@ Expected: FAIL，当前脚本仍有密码 prompt 和 HTTP fetch。
 
 ```js
 function adminSocketRequest(event, payload) {
-  const socket = window.__caorenCupSocket;
+  const socket = window.__caotaiCupSocket;
   if (!socket || !socket.connected) {
     return Promise.reject(new Error('管理员会话已失效，请重新登录'));
   }
@@ -246,7 +246,7 @@ git commit -m "fix: remove repeated admin password prompt for announcements"
 - [ ] **Step 1: 运行完整回归**
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-rules-guide\web-command-center
+cd <workspace>\caotai-cup-rules-guide\web-command-center
 npm run typecheck
 npm run test:update-announcements
 npm run test:update-announcement-ui

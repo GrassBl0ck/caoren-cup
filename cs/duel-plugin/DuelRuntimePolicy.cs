@@ -1,5 +1,5 @@
 using System.Globalization;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 
 namespace CaorenDuel;
 

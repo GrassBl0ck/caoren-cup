@@ -18,6 +18,24 @@ package=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(package)
 
 class McPackageTests(unittest.TestCase):
+    def test_world_exports_are_not_public(self):
+        from io import BytesIO
+        from mc_public import check_archive
+
+        def packed(name, data):
+            buffer = BytesIO()
+            with zipfile.ZipFile(buffer, "w") as archive:
+                archive.writestr(name, data)
+            return buffer.getvalue()
+
+        for path in ("custom/LEVEL.DAT_old", "DIM-1/region/r.0.0.mca", "playerdata/a.dat",
+                     "maps/island.schem", "data/map_0.dat", "private/secret", "backup.7z"):
+            self.assertFalse(package.POLICY.allows("bedwars/" + path))
+            with self.assertRaises(ValueError):
+                check_archive("release.zip", packed("nested.zip", packed(path, b"world")))
+        check_archive("menu.zip", packed("data/menu/dialog/main.json", b"{}"))
+        self.assertTrue(package.POLICY.allows("bedwars/examples/world.yml"))
+
     def test_private_addon_stays_out_of_public_source(self):
         for name in ('adapter/GooseMenus.java', 'client/client-lock.json', 'build_private.py',
                      'bridge/CupRules.java', 'README.md', 'maps/oak_court.yml'):

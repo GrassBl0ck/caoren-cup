@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class CommandHelpCatalogTests
 {
@@ -32,14 +32,14 @@ public sealed class CommandHelpCatalogTests
         foreach (string name in new[] { "/kh", "/dj", "/hpcap", "/hd", "/fv", "/fh", "/dmg", "/ammo" })
         {
             var entry = catalog.Entries.Single(e => e.Name == name);
-            var lines = CaorenCupCommandHelp.Lines(name).ToArray();
+            var lines = CaotaiCupCommandHelp.Lines(name).ToArray();
             Assert.Contains(entry.Console, lines[0]);
             Assert.All(entry.Usage, usage => Assert.Contains($"用法：{usage}", lines));
             Assert.All(entry.Parameters, parameter => Assert.Contains($"参数：{parameter}", lines));
         }
-        Assert.Contains(CaorenCupCommandHelp.Lines("/hpcap"), line => line.Contains("/hpcap 0 99"));
-        Assert.Contains(CaorenCupCommandHelp.Lines("/fv"), line => line.Contains("/friends_vine"));
-        Assert.Contains(CaorenCupCommandHelp.Lines("/kh"), line => line.Contains("/kh ct -10"));
+        Assert.Contains(CaotaiCupCommandHelp.Lines("/hpcap"), line => line.Contains("/hpcap 0 99"));
+        Assert.Contains(CaotaiCupCommandHelp.Lines("/fv"), line => line.Contains("/friends_vine"));
+        Assert.Contains(CaotaiCupCommandHelp.Lines("/kh"), line => line.Contains("/kh ct -10"));
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public sealed class CommandHelpCatalogTests
         var source = player.Entries.Single(entry => entry.Name == "/ccsource");
         Assert.Equal("css_ccsource", source.Console);
         Assert.Equal(new[] { "/ccsource" }, source.Usage);
-        Assert.Contains(source.Notes, note => note.Contains("github.com/GrassBl0ck/caoren-cup"));
+        Assert.Contains(source.Notes, note => note.Contains("github.com/GrassBl0ck/CaotaiCup"));
         var damage = player.Entries.Single(entry => entry.Name == "/cchp");
         Assert.Equal("css_cchp", damage.Console);
         Assert.Contains(".hp", damage.Usage);

@@ -1,13 +1,13 @@
 using System.Text;
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.QOL.SimpleHP;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.QOL.SimpleHP;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class PluginHelpCatalogTests
 {
@@ -26,11 +26,11 @@ public sealed class PluginHelpCatalogTests
         Assert.Single(PluginHelpCatalog.Render([]), line => line.Contains('｜'));
 
         var chat = new List<string>();
-        foreach (var line in lines) CaorenCupChat.SendHelp(line, chat.Add);
+        foreach (var line in lines) CaotaiCupChat.SendHelp(line, chat.Add);
         Assert.Equal(lines.Length, chat.Count);
         Assert.All(chat, line =>
         {
-            Assert.InRange(Encoding.UTF8.GetByteCount(line), 1, CaorenCupChat.MaxChatBytes);
+            Assert.InRange(Encoding.UTF8.GetByteCount(line), 1, CaotaiCupChat.MaxChatBytes);
             Assert.StartsWith($" {ChatColors.Green}[草台杯]{ChatColors.Default} ", line);
             Assert.Equal(1, line.Split("[草台杯]").Length - 1);
         });
@@ -99,7 +99,7 @@ public sealed class PluginHelpCatalogTests
     [InlineData(null, false)]
     public void Damage_query_shortcut_only_matches_the_whole_chat_message(string? message, bool expected)
     {
-        Assert.Equal(expected, CaorenCupSimpleHpPlugin.IsQueryShortcut(message));
+        Assert.Equal(expected, CaotaiCupSimpleHpPlugin.IsQueryShortcut(message));
     }
 
     [Fact]
@@ -155,10 +155,10 @@ public sealed class PluginHelpCatalogTests
 
         var publicQueries = modes[..rootGate];
         Assert.Matches(
-            @"if \(info.ArgCount < 2\)\s*\{\s*CaorenCupCommandHelp\.ReplyLine\(player, ReadMatchStatus\(\)\);\s*foreach \(var line in PluginHelpCatalog\.RenderGameModes\([^\r\n]+\)\)\s*CaorenCupCommandHelp\.ReplyLine\(player, line\);\s*return;\s*\}",
+            @"if \(info.ArgCount < 2\)\s*\{\s*CaotaiCupCommandHelp\.ReplyLine\(player, ReadMatchStatus\(\)\);\s*foreach \(var line in PluginHelpCatalog\.RenderGameModes\([^\r\n]+\)\)\s*CaotaiCupCommandHelp\.ReplyLine\(player, line\);\s*return;\s*\}",
             publicQueries);
         Assert.Contains("Enumerable.Range(2, info.ArgCount - 2).Select(info.GetArg).ToArray()", publicQueries);
-        Assert.Contains("CaorenCupGameModeRegistry.Find(action) as ICaorenCupLocalGameModeProvider", publicQueries);
+        Assert.Contains("CaotaiCupGameModeRegistry.Find(action) as ICaotaiCupLocalGameModeProvider", publicQueries);
         Assert.Matches(
             """var publicHelp = provider\?\.Descriptor\.Available == true && args\.Length == 1 &&\s*string\.Equals\(args\[0\]\.Trim\(\), "help", StringComparison\.OrdinalIgnoreCase\);""",
             publicQueries);
@@ -182,13 +182,13 @@ public sealed class PluginHelpCatalogTests
         foreach (var (handler, next) in new[] { ("Status", "Info"), ("Info", "InfoCast") })
         {
             var query = Handler(source, handler, next);
-            Assert.Contains("CaorenCupModuleRegistry.Find(info.GetArg(1))", query);
+            Assert.Contains("CaotaiCupModuleRegistry.Find(info.GetArg(1))", query);
             Assert.DoesNotContain("HasRoot", query);
         }
         Assert.Contains("if (!HasRoot(player))", Handler(source, "InfoCast", "Rules"));
     }
 
-    private static CaorenCupModuleDescriptor Module(object owner, string key, string name, string type) =>
+    private static CaotaiCupModuleDescriptor Module(object owner, string key, string name, string type) =>
         new(owner, key, name, type, () => "/internal <管理员参数>", () => "已禁用", () => "说明", () => null, null);
 
     private static string Handler(string source, string name, string next) => source[
@@ -197,7 +197,7 @@ public sealed class PluginHelpCatalogTests
 
     private static string ReadCoreCommands()
     {
-        const string path = "cs/game-plugin/PluginSplit/CaorenCupCore/CaorenCupCoreCommands.cs";
+        const string path = "cs/game-plugin/PluginSplit/CaotaiCupCore/CaotaiCupCoreCommands.cs";
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             var candidate = Path.Combine(directory.FullName, path);

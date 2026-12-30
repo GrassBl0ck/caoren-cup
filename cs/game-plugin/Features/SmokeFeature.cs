@@ -9,13 +9,13 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class SmokeFeature : ICaorenFeature
 {
     public string FeatureName => "Smoke (高级烟雾控制)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private SmokeSettings _settings = null!;
     private int _roundEpoch;
     private bool _roundEnded;
@@ -24,7 +24,7 @@ public class SmokeFeature : ICaorenFeature
     private CounterStrikeSharp.API.Modules.Timers.Timer? _effectTimer = null;
     private const string PainSoundPath = "sounds/player/damage/male/pain01.vsnd";
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -37,7 +37,7 @@ public class SmokeFeature : ICaorenFeature
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _settings = config.Smoke;
     }
@@ -67,7 +67,7 @@ public class SmokeFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -91,7 +91,7 @@ public class SmokeFeature : ICaorenFeature
             _plugin.TakeOverTemporary("smoke");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
@@ -112,11 +112,11 @@ public class SmokeFeature : ICaorenFeature
         // 解析时长
         float duration = _settings.Duration;
         string arg2 = info.GetArg(2);
-        if (!CaorenCupUtils.TryParseOptionalFloat(arg2, _settings.Duration, out duration) || duration <= 0)
+        if (!CaotaiCupUtils.TryParseOptionalFloat(arg2, _settings.Duration, out duration) || duration <= 0)
         { PrintUsage(player); return; }
 
         // 解析血量变动 (正数回血，负数扣血)
-        if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.HealthChangePerSecond, out int hpChange))
+        if (!CaotaiCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.HealthChangePerSecond, out int hpChange))
         {
             PrintUsage(player);
             return;
@@ -136,12 +136,12 @@ public class SmokeFeature : ICaorenFeature
         string durationStr = duration > 0 ? $"{duration}秒" : "默认时长";
         string effectStr = hpChange > 0 ? $"{ChatColors.Green}恢复生命 {hpChange}/秒" : (hpChange < 0 ? $"{ChatColors.Red}受到伤害 {Math.Abs((long)hpChange)}/秒" : "无影响");
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
-        CaorenCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 时长:{durationStr} | 效果:{effectStr}{ChatColors.Default}");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaotaiCupUtils.PrintToChatAll($" 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 时长:{durationStr} | 效果:{effectStr}{ChatColors.Default}");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/smoke");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/smoke");
 
     // --- 游戏核心逻辑 ---
 
@@ -308,32 +308,32 @@ public class SmokeFeature : ICaorenFeature
         if (change > 0) // 回血逻辑
         {
             int maxHp = pawn.MaxHealth > 0 ? pawn.MaxHealth : 100;
-            maxHp = CaorenCupUtils.GetHpCapMax(_plugin, maxHp);
+            maxHp = CaotaiCupUtils.GetHpCapMax(_plugin, maxHp);
             if (currentHp >= maxHp) return;
             if (newHp > maxHp) newHp = maxHp;
         }
         else if (change < 0)
         {
-            int minHp = CaorenCupUtils.GetHpCapMin(_plugin, 0);
-            if (CaorenCupUtils.IsHpCapEnabled(_plugin) && currentHp <= minHp) return;
-            if (CaorenCupUtils.IsHpCapEnabled(_plugin) && newHp < minHp) newHp = minHp;
+            int minHp = CaotaiCupUtils.GetHpCapMin(_plugin, 0);
+            if (CaotaiCupUtils.IsHpCapEnabled(_plugin) && currentHp <= minHp) return;
+            if (CaotaiCupUtils.IsHpCapEnabled(_plugin) && newHp < minHp) newHp = minHp;
         }
 
-        if (newHp <= 0 && !CaorenCupUtils.IsHpCapEnabled(_plugin)) // 致死逻辑
+        if (newHp <= 0 && !CaotaiCupUtils.IsHpCapEnabled(_plugin)) // 致死逻辑
         {
             pawn.CommitSuicide(false, true);
-            CaorenCupUtils.PrintToChatAll($" {ChatColors.Red}☠ {player.PlayerName} {ChatColors.Default}在烟雾中窒息而亡！");
+            CaotaiCupUtils.PrintToChatAll($" {ChatColors.Red}☠ {player.PlayerName} {ChatColors.Default}在烟雾中窒息而亡！");
         }
         else if (newHp != currentHp)
         {
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
+            CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
             newHp = pawn.Health;
             _plugin.Visuals?.SmokeContact(player, newHp - currentHp);
 
             // 只有扣血(change < 0)时才播放受伤音效
             if (change < 0 && _settings.PlaySound)
             {
-                CaorenCup.Contracts.CaorenCupAudioAccess.Play("gameplay.smoke.pain", [player]);
+                CaotaiCup.Contracts.CaotaiCupAudioAccess.Play("gameplay.smoke.pain", [player]);
             }
         }
     }

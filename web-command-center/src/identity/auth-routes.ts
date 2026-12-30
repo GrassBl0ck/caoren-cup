@@ -37,7 +37,7 @@ import { desktopVersion, webPlayersEnabled } from '../web-player-access';
 
 // This chooses the session's interface. Hosting also requires a configured admin account and verified Steam identity.
 const usesPlayerView = (req: express.Request) =>
-    req.query.view === 'player' || !/\b(?:CaorenCupDesktopClient|Electron)\/\d/.test(req.get('User-Agent') || '');
+    req.query.view === 'player' || !/\b(?:CaotaiCupDesktopClient|Electron)\/\d/.test(req.get('User-Agent') || '');
 
 const defaultAccountLoginGuard = new AccountLoginGuard();
 

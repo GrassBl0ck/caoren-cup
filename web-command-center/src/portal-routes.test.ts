@@ -33,7 +33,7 @@ test('pausing browser play removes public entry points and rejects old sessions 
     const request = (route: string, headers = {}, method = 'GET') => fetch(origin + route, {
         method, headers: { cookie: 'caoren_player_center=fixture', ...headers }, redirect: 'manual',
     });
-    const desktop = { 'user-agent': 'Electron/45 CaorenCupDesktopClient/2.8.11' };
+    const desktop = { 'user-agent': 'Electron/45 CaotaiCupDesktopClient/2.8.11' };
     assert.equal(webPlayersEnabled(), false);
     assert.equal(desktopVersion(desktop), '2.8.11');
     for (const route of ['/', '/index.html?next=room']) {
@@ -91,7 +91,7 @@ test('public downloads and existing desktop pages share URLs without sharing pre
     t.after(async () => { await new Promise<void>(resolve => server.close(() => resolve())); await rm(folder, { recursive: true }); });
     await once(server, 'listening');
     const origin = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
-    const desktop = { 'User-Agent': 'Electron/31.0 CaorenCupDesktopClient/2.2.4' };
+    const desktop = { 'User-Agent': 'Electron/31.0 CaotaiCupDesktopClient/2.2.4' };
     const get = (url: string, headers: Record<string, string> = {}) => fetch(origin + url, { headers, redirect: 'manual' });
     for (const url of ['/', '/index.html', '/?next=cs']) {
         const browser = await get(url);
@@ -245,6 +245,7 @@ test('configured installer mirrors are linked directly while an invalid mirror l
     assert.equal(download.status, 302);
     assert.equal(download.headers.get('location'), mirror);
     assert.equal(await (await get('/downloads/caotai-cup-update.exe')).text(), 'test patch');
+    assert.equal(await (await get('/downloads/caoren-cup-update.exe')).text(), 'test patch');
     assert.match(await (await get('/')).text(), /href="\/desktop-update"/);
     const page = await (await get('/desktop-update')).text();
     assert.match(page, /href="\/downloads\/caotai-cup-update\.exe"/);

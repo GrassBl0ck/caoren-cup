@@ -5,15 +5,15 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using System;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class ArmorFeature : ICaorenFeature
 {
     public string FeatureName => "Armor (防弹衣耐久控制)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
 
-    // 独立运行时配置：不写入 CaorenCup.json，重启后默认关闭
+    // 独立运行时配置：不写入 CaotaiCup.json，重启后默认关闭
     private ArmorRuntimeSettings _settings = new();
 
     private sealed class ArmorRuntimeSettings
@@ -25,7 +25,7 @@ public partial class ArmorFeature : ICaorenFeature
 
     private int _revision;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.RegisterListener<Listeners.OnMapEnd>(() => _revision++);
@@ -43,7 +43,7 @@ public partial class ArmorFeature : ICaorenFeature
         plugin.RegisterEventHandler<EventItemPurchase>(OnItemPurchase, HookMode.Post);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         // 独立版不依赖总配置
     }
@@ -64,7 +64,7 @@ public partial class ArmorFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -86,7 +86,7 @@ public partial class ArmorFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("armor");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}Armor 防弹衣耐久控制{ChatColors.Default} 已禁用，后续购买防弹衣恢复游戏默认耐久。");
+            CaotaiCupUtils.PrintToChatAll($"{ChatColors.Green}Armor 防弹衣耐久控制{ChatColors.Default} 已禁用，后续购买防弹衣恢复游戏默认耐久。");
             return;
         }
 
@@ -102,7 +102,7 @@ public partial class ArmorFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), _settings.Value, out int armorValue))
+        if (!CaotaiCupUtils.TryParseOptionalInt(info.GetArg(2), _settings.Value, out int armorValue))
         {
             PrintUsage(player);
             return;
@@ -119,7 +119,7 @@ public partial class ArmorFeature : ICaorenFeature
 
         string targetName = GetTargetDisplayName(targetArg);
 
-        CaorenCupUtils.PrintToChatAll(
+        CaotaiCupUtils.PrintToChatAll(
             $"{ChatColors.Green}Armor 防弹衣耐久控制已启用！{ChatColors.Default} " +
             $"目标:{ChatColors.Green}{targetName}{ChatColors.Default} | " +
             $"购买防弹衣后耐久:{ChatColors.Green}{clampedValue}{ChatColors.Default}"
@@ -132,7 +132,7 @@ public partial class ArmorFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/armor");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/armor");
 
     private HookResult OnItemPurchase(EventItemPurchase @event, GameEventInfo info)
     {
@@ -243,9 +243,9 @@ public partial class ArmorFeature : ICaorenFeature
     private void Reply(CCSPlayerController? player, string message)
     {
         if (player != null && player.IsValid)
-            CaorenCupUtils.PrintToChat(player, message);
+            CaotaiCupUtils.PrintToChat(player, message);
         else
-            CaorenCup.Contracts.CaorenCupChat.PrintToConsole(message);
+            CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole(message);
     }
 
     public string GetHelpEntry()

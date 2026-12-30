@@ -2,7 +2,7 @@
 
 ## 2.9 标准局
 
-[卡池索引](../../cs/game-plugin/PluginSplit/CaorenCupGamemode_Random/catalog-source.json)记录启用、停用、联动、价格和预设；[分级卡面](../../cs/game-plugin/PluginSplit/CaorenCupGamemode_Random/catalog.json)按内部键读取。编号沿用旧版，品质不再取决于编号前缀。共 71 张、141 级：蓝 18、紫 29、金 24。
+[卡池索引](../../cs/game-plugin/PluginSplit/CaotaiCupGamemode_Random/catalog-source.json)记录启用、停用、联动、价格和预设；[分级卡面](../../cs/game-plugin/PluginSplit/CaotaiCupGamemode_Random/catalog.json)按内部键读取。编号沿用旧版，品质不再取决于编号前缀。共 71 张、141 级：蓝 18、紫 29、金 24。
 
 管理员在客户端大厅选择「随机乱斗」，或在游戏内用 `/gamemode random` 选择、`/gamemode start` 启动。比赛打满 24 回合，半场换边，12 比 12 结束，无加时。
 
@@ -98,6 +98,6 @@ BUFF 总览显示当前生命上限、持刀直行移速、通用伤害倍率、
 
 ## 配套安装与验证
 
-Core、共享契约、Random、FunCommands 与菜单须配套安装。Linux x64 原生辅助库位于 Random 插件的 native 子目录，用于逐颗烟雾覆盖和移动散布查询。引擎镜像升级后需要重新验证。构建说明见[原生组件](../../cs/game-plugin/Native/CaorenCupEngine/README.md)。菜单资源通过[工坊 3810054981](https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981)独立分发。更新七类卡面时，新菜单插件与对应工坊资源须配套更新。
+Core、共享契约、Random、FunCommands 与菜单须配套安装。Linux x64 原生辅助库位于 Random 插件的 native 子目录，用于逐颗烟雾覆盖和移动散布查询。引擎镜像升级后需要重新验证。构建说明见[原生组件](../../cs/game-plugin/Native/CaotaiCupEngine/README.md)。菜单资源通过[工坊 3810054981](https://steamcommunity.com/sharedfiles/filedetails/?id=3810054981)独立分发。更新七类卡面时，新菜单插件与对应工坊资源须配套更新。
 
 已做逐卡交易、规则单测和 24 回合模拟。逐卡实机效果、多人联动及客户端完整对局待验。

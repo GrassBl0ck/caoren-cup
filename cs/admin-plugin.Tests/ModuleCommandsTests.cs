@@ -2,7 +2,7 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CS2_SimpleAdmin;
 using Xunit;
 
-namespace CaorenCup.Admin.Tests;
+namespace CaotaiCup.Admin.Tests;
 
 public sealed class ModuleCommandsTests
 {

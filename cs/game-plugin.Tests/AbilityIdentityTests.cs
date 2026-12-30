@@ -1,7 +1,7 @@
 using Caoren;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 /// <summary>异能席位身份键：真人 SteamID 与 bot 名字键的边界。</summary>
 public sealed class AbilityIdentityTests

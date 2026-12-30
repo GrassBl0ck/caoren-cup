@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 /// <summary>异能职业分配菜单的导航与命令下发测试。</summary>
 public sealed class AbilityMenuTests
@@ -11,14 +11,14 @@ public sealed class AbilityMenuTests
     private const string AdminSid = "76561198000000001";
     private const string PlayerSid = "76561198000000002";
 
-    private sealed class FakeAbilityApi : ICaorenCupAbilityApi
+    private sealed class FakeAbilityApi : ICaotaiCupAbilityApi
     {
-        public int ContractVersion => CaorenCupAbilityAccess.CurrentContractVersion;
+        public int ContractVersion => CaotaiCupAbilityAccess.CurrentContractVersion;
         public bool IsRunning => true;
         public string StatusText => "运行中 | 席位 1";
-        public IReadOnlyList<CaorenCupAbilityRoleInfo> Roles { get; init; } = [];
-        public IReadOnlyList<CaorenCupAbilitySeatInfo> OnlinePlayers { get; init; } = [];
-        public IReadOnlyList<CaorenCupAbilitySeatInfo> AssignedPlayers { get; init; } = [];
+        public IReadOnlyList<CaotaiCupAbilityRoleInfo> Roles { get; init; } = [];
+        public IReadOnlyList<CaotaiCupAbilitySeatInfo> OnlinePlayers { get; init; } = [];
+        public IReadOnlyList<CaotaiCupAbilitySeatInfo> AssignedPlayers { get; init; } = [];
     }
 
     private static MenuNavigator BuildCatalog(FakeMenuHost host)
@@ -30,8 +30,8 @@ public sealed class AbilityMenuTests
 
     private static FakeAbilityApi BuildApi() => new()
     {
-        Roles = [new CaorenCupAbilityRoleInfo("medic", "医师", true), new CaorenCupAbilityRoleInfo("tank", "坦克", false)],
-        OnlinePlayers = [new CaorenCupAbilitySeatInfo(PlayerSid, "Kano", string.Empty)],
+        Roles = [new CaotaiCupAbilityRoleInfo("medic", "医师", true), new CaotaiCupAbilityRoleInfo("tank", "坦克", false)],
+        OnlinePlayers = [new CaotaiCupAbilitySeatInfo(PlayerSid, "Kano", string.Empty)],
         AssignedPlayers = [],
     };
 
@@ -39,7 +39,7 @@ public sealed class AbilityMenuTests
     public void Ability_page_opens_for_admin()
     {
         var api = BuildApi();
-        CaorenCupAbilityAccess.Publish(api);
+        CaotaiCupAbilityAccess.Publish(api);
         try
         {
             var host = new FakeMenuHost();
@@ -50,7 +50,7 @@ public sealed class AbilityMenuTests
         }
         finally
         {
-            CaorenCupAbilityAccess.Withdraw(api);
+            CaotaiCupAbilityAccess.Withdraw(api);
         }
     }
 
@@ -58,7 +58,7 @@ public sealed class AbilityMenuTests
     public void Assigning_role_sends_ability_role_command()
     {
         var api = BuildApi();
-        CaorenCupAbilityAccess.Publish(api);
+        CaotaiCupAbilityAccess.Publish(api);
         try
         {
             var host = new FakeMenuHost();
@@ -77,7 +77,7 @@ public sealed class AbilityMenuTests
         }
         finally
         {
-            CaorenCupAbilityAccess.Withdraw(api);
+            CaotaiCupAbilityAccess.Withdraw(api);
         }
     }
 
@@ -85,7 +85,7 @@ public sealed class AbilityMenuTests
     public void Clearing_role_sends_ability_role_clear_command()
     {
         var api = BuildApi();
-        CaorenCupAbilityAccess.Publish(api);
+        CaotaiCupAbilityAccess.Publish(api);
         try
         {
             var host = new FakeMenuHost();
@@ -102,7 +102,7 @@ public sealed class AbilityMenuTests
         }
         finally
         {
-            CaorenCupAbilityAccess.Withdraw(api);
+            CaotaiCupAbilityAccess.Withdraw(api);
         }
     }
 }

@@ -17,6 +17,22 @@
 **/whitelist.json
 **/server.properties
 
+**/.local-maps/
+**/world/
+**/world_nether/
+**/world_the_end/
+**/saves/
+**/region/
+**/advancements/
+**/stats/
+**/private/
+**/exports/
+**/arena.yml
+**/*.dat
+**/*.nbt
+**/banned-*.json
+**/forwarding.secret
+
 # MC publication allowlist (scripts/mc_public.py)
 /*/
 !/bedwars/

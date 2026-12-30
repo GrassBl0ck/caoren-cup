@@ -20,7 +20,7 @@ public partial class CS2_SimpleAdmin : BasePlugin, IPluginConfig<CS2_SimpleAdmin
 {
     internal static CS2_SimpleAdmin Instance { get; private set; } = new();
 
-    public override string ModuleName => "Caotai Cup 管理员";
+    public override string ModuleName => "CaotaiCup 管理员";
     public override string ModuleDescription => "Simple admin plugin for Counter-Strike 2 :)";
     public override string ModuleAuthor => "daffyy";
     public override string ModuleVersion => "2.8.0";
@@ -91,7 +91,7 @@ public partial class CS2_SimpleAdmin : BasePlugin, IPluginConfig<CS2_SimpleAdmin
                 var manager = Menus.MenuManager.Instance;
                 if (manager.GetMenuCategories().TryGetValue("fun", out var category))
                     manager.CreateCategoryMenuPublic(category, player).OpenMenu(player);
-                else CaorenCup.Contracts.CaorenCupChat.Reply(player, "游戏效果管理还未就绪。");
+                else CaotaiCup.Contracts.CaotaiCupChat.Reply(player, "游戏效果管理还未就绪。");
                 break;
         }
     }
@@ -231,7 +231,7 @@ public partial class CS2_SimpleAdmin : BasePlugin, IPluginConfig<CS2_SimpleAdmin
 
         if (!matches.Any())
         {
-            CaorenCup.Contracts.CaorenCupChat.Reply(command.CallingPlayer, "没有找到目标，请检查在线玩家名或 #编号。");
+            CaotaiCup.Contracts.CaotaiCupChat.Reply(command.CallingPlayer, "没有找到目标，请检查在线玩家名或 #编号。");
             return null;
         }
 
@@ -241,7 +241,7 @@ public partial class CS2_SimpleAdmin : BasePlugin, IPluginConfig<CS2_SimpleAdmin
         if (matches.Count() == 1)
             return matches;
 
-        CaorenCup.Contracts.CaorenCupChat.Reply(command.CallingPlayer, "匹配到多名玩家，请用 #编号 指定一人。");
+        CaotaiCup.Contracts.CaotaiCupChat.Reply(command.CallingPlayer, "匹配到多名玩家，请用 #编号 指定一人。");
         return null;
     }
 

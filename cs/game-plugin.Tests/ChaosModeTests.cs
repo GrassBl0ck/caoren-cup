@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.Tests;
+namespace CaotaiCup.Tests;
 
 public class ChaosModeTests
 {
@@ -25,9 +25,9 @@ public class ChaosModeTests
     [Fact]
     public void Classic_override_preserves_manual_targets_and_handles_disconnects()
     {
-        var rules = new CaorenCup.Features.ClassicPresetRules();
-        var before = CaorenCup.Features.ClassicPresetRules.Find("headshot")!;
-        var decoy = CaorenCup.Features.ClassicPresetRules.Find("decoy")!;
+        var rules = new CaotaiCup.Features.ClassicPresetRules();
+        var before = CaotaiCup.Features.ClassicPresetRules.Find("headshot")!;
+        var decoy = CaotaiCup.Features.ClassicPresetRules.Find("decoy")!;
         rules.Set(before, new(2), 1);
         rules.Set(before, new(0, 77), 2);
         var restore = rules.Override(decoy, 3);
@@ -51,7 +51,7 @@ public class ChaosModeTests
         // The schema exposes a base controller handle; a CLR downcast does not create the CS2 wrapper.
         var controller = typeof(CounterStrikeSharp.API.Core.CCSPlayerPawn).GetProperty("Controller");
         Assert.Equal("CBasePlayerController", controller!.PropertyType.GetGenericArguments().Single().Name);
-        var window = new CaorenCup.Features.DamageLossWindow();
+        var window = new CaotaiCup.Features.DamageLossWindow();
         Assert.Equal(65, window.Remaining(10, 0, cap, seconds));
         window.Record(10, 0, 45);
         Assert.Equal(20, window.Remaining(10, .5f, cap, seconds));

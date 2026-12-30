@@ -6,7 +6,7 @@ const lobbyApp = fs.readFileSync(path.join(root, 'public/js/lobby-app.js'), 'utf
 const appCss = fs.readFileSync(path.join(root, 'public/css/app.css'), 'utf8');
 const pluginApi = fs.readFileSync(path.join(root, 'src/plugin-api.ts'), 'utf8')
   + fs.readFileSync(path.join(root, 'src/plugin-round-statistics.ts'), 'utf8');
-const bridgePlugin = fs.readFileSync(path.join(root, '..', 'cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs'), 'utf8');
+const bridgePlugin = fs.readFileSync(path.join(root, '..', 'cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.cs'), 'utf8');
 
 const requiredHeaders = [
   '友伤（道具）',

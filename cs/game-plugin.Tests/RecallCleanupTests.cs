@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RecallCleanupTests
 {

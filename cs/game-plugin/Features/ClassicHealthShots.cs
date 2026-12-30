@@ -2,13 +2,13 @@ using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 internal enum ClassicShotKind { Heal, Regen, Immune, Resist }
 
 internal sealed class ClassicHealthShots
 {
-    internal CaorenCupPlugin? Owner { get; set; }
+    internal CaotaiCupPlugin? Owner { get; set; }
 
     private sealed class Item(ClassicShotKind kind, CBasePlayerWeapon gun, bool temporary)
     {
@@ -125,7 +125,7 @@ internal sealed class ClassicHealthShots
                 visuals.Start("shot", p, state, dose.End, world: item.Kind == ClassicShotKind.Immune);
             }
             if (item.Temporary && item.Kind == ClassicShotKind.Immune && !p.IsBot)
-                CaorenCup.Contracts.CaorenCupChat.Reply(p, $"无敌针已生效：{Duration(item.Kind):0.00} 秒，不回血。");
+                CaotaiCup.Contracts.CaotaiCupChat.Reply(p, $"无敌针已生效：{Duration(item.Kind):0.00} 秒，不回血。");
         }
     }
 

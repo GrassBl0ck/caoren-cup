@@ -1,12 +1,12 @@
 using System.Text.Json;
 using System.Xml.Linq;
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.QOL.PlaySound;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.QOL.PlaySound;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class InGameMenuUiAudioTests
 {
@@ -56,8 +56,8 @@ public sealed class InGameMenuUiAudioTests
         var corePath = TestPath("core.json"); var core = new PlayerPreferenceStore(corePath);
         new MenuPreferences(legacyPath).EnsureImported(core);
         core.Set("a", volume: 53);
-        Assert.Equal(new CaorenCupPreference(51, 53), new PlayerPreferenceStore(corePath).Get("a"));
-        Assert.Equal(new CaorenCupPreference(99, 1), new PlayerPreferenceStore(corePath).Get("b"));
+        Assert.Equal(new CaotaiCupPreference(51, 53), new PlayerPreferenceStore(corePath).Get("a"));
+        Assert.Equal(new CaotaiCupPreference(99, 1), new PlayerPreferenceStore(corePath).Get("b"));
         Assert.True(File.Exists(legacyPath));
         Assert.NotEmpty(Directory.GetFiles(Path.GetDirectoryName(legacyPath)!, "legacy.json.bak-migration-*"));
     }
@@ -65,13 +65,13 @@ public sealed class InGameMenuUiAudioTests
     public void Completed_migration_does_not_reimport_old_values_after_core_changes_and_restart()
     {
         var path = TestPath("core.json");
-        var legacy = new Dictionary<string, CaorenCupPreference> { ["a"] = new(5, 95) };
+        var legacy = new Dictionary<string, CaotaiCupPreference> { ["a"] = new(5, 95) };
         var first = new PlayerPreferenceStore(path);
         first.ImportLegacy(legacy);
         first.Set("a", 51, 52);
         var restarted = new PlayerPreferenceStore(path);
         restarted.ImportLegacy(legacy);
-        Assert.Equal(new CaorenCupPreference(51, 52), restarted.Get("a"));
+        Assert.Equal(new CaotaiCupPreference(51, 52), restarted.Get("a"));
         restarted.Set("a", volume: 53);
         Assert.Equal(53, new PlayerPreferenceStore(path).Get("a").Volume);
     }
@@ -80,21 +80,21 @@ public sealed class InGameMenuUiAudioTests
     {
         var path = TestPath("core.json");
         var core = new PlayerPreferenceStore(path);
-        core.ImportLegacy(new Dictionary<string, CaorenCupPreference> { ["a"] = new(5, 95) });
+        core.ImportLegacy(new Dictionary<string, CaotaiCupPreference> { ["a"] = new(5, 95) });
         core.Set("a", 51, 52);
         Assert.Throws<InvalidDataException>(() => new PlayerPreferenceStore(path)
-            .ImportLegacy(new Dictionary<string, CaorenCupPreference> { ["a"] = new(10, 95) }));
-        Assert.Equal(new CaorenCupPreference(51, 52), new PlayerPreferenceStore(path).Get("a"));
+            .ImportLegacy(new Dictionary<string, CaotaiCupPreference> { ["a"] = new(10, 95) }));
+        Assert.Equal(new CaotaiCupPreference(51, 52), new PlayerPreferenceStore(path).Get("a"));
     }
     [Fact]
     public void A_single_conflict_prevents_all_imports_and_preserves_existing_file()
     {
         var path = TestPath("core.json"); var core = new PlayerPreferenceStore(path);
         core.Set("a", 51, 52); var before = File.ReadAllText(path);
-        Assert.Throws<InvalidDataException>(() => core.ImportLegacy(new Dictionary<string, CaorenCupPreference>
+        Assert.Throws<InvalidDataException>(() => core.ImportLegacy(new Dictionary<string, CaotaiCupPreference>
             { ["a"] = new(50, 52), ["b"] = new(25, 25) }));
         Assert.Equal(before, File.ReadAllText(path));
-        Assert.Equal(new CaorenCupPreference(), core.Get("b"));
+        Assert.Equal(new CaotaiCupPreference(), core.Get("b"));
     }
     [Fact]
     public void Damaged_preferences_cannot_be_overwritten_by_defaults()
@@ -103,7 +103,7 @@ public sealed class InGameMenuUiAudioTests
         File.WriteAllText(path, "{broken"); var core = new PlayerPreferenceStore(path);
         Assert.NotNull(core.ReadError);
         Assert.Throws<IOException>(() => core.Set("a", 51, 52));
-        Assert.Equal(new CaorenCupPreference(51, 52), core.Get("a"));
+        Assert.Equal(new CaotaiCupPreference(51, 52), core.Get("a"));
         Assert.Equal("{broken", File.ReadAllText(path));
     }
     [Theory]

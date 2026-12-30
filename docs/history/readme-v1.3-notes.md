@@ -8,7 +8,7 @@
 
 本版本主要是网页端维护更新，不改变游戏插件本体命令签名，也不改变桥接插件真实配置。
 
-- 网页端：未启用 CaorenCup 修改时，隐藏修改模块配置区，只保留状态提示，避免页面误导管理员。
+- 网页端：未启用 CaotaiCup 修改时，隐藏修改模块配置区，只保留状态提示，避免页面误导管理员。
 - 网页端：拆分 `match-options` 路由，减少 `web-command-center/src/server.ts` 体积，后续继续按路由模块拆分。
 - 部署注意：本版本仍需保护服务器真实 `.env`、`ecosystem.config.cjs` 和 `caoren_config.json`，不要打进公开 Release 包。
 
@@ -26,7 +26,7 @@
 
 ## v1.3.4 web Steam-code login
 
-- Web login is now game-code first. The public login area keeps only one clickable button: **连接至草人杯服务器**. The status light beside it reflects whether the bridge plugin heartbeat is currently online.
+- Web login is now game-code first. The public login area keeps only one clickable button: **连接至草台杯服务器**. The status light beside it reflects whether the bridge plugin heartbeat is currently online.
 - Configure `GAME_SERVER_CONNECT_URL` as `steam://connect/<ip>:<port>`. If only `<ip>:<port>` or `connect <ip>:<port>` is provided, the backend normalizes it to `steam://connect/...` for the browser. This Steam protocol URL lets Steam/CS2 handle the cases where the game or Steam is not already open.
 - Players join the CS2 server, type `!cclogin` or `!cccode`, then enter the returned code in the web input and press Enter. The code can be reused for web reconnects until it expires, the web process restarts, or the player requests a new code.
 - The web player name comes from the CS2 player name sent by the bridge plugin, so the lobby displays the player's Steam nickname instead of a manually typed web nickname.
@@ -37,7 +37,7 @@
 ## v1.3.5 web login usability hotfix
 
 - The game-code login input now has an explicit **加入大厅** button. Pressing Enter still works, but players no longer need to remember the keyboard shortcut.
-- The connection button remains **连接至草人杯服务器** and still uses `GAME_SERVER_CONNECT_URL`.
+- The connection button remains **连接至草台杯服务器** and still uses `GAME_SERVER_CONNECT_URL`.
 - If local PowerShell tests show Chinese names as `????`, send the JSON request body as UTF-8 bytes or use Unicode escapes. The CS2 bridge plugin sends JSON as UTF-8 through `PostAsJsonAsync`, so real Steam/CS2 nicknames should be preserved.
 
 ## v1.3.6 game login code visibility hotfix

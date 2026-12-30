@@ -113,7 +113,7 @@ test('HUD reports the running configuration, not a pending edit or a skipped key
   await f.select('rb-1', 'J');
   assert.deepEqual(await f.service.activeSkillKeys(running), ['MOUSE5', 'N', '']);
   assert.deepEqual(await f.service.activeSkillKeys({ ...running, keyFile: null }), ['', '', '']);
-  assert.deepEqual(await f.service.activeSkillKeys({ ...running, keyFile: 'caorencup_keys_76561197960265731.cfg' }), ['', '', '']);
+  assert.deepEqual(await f.service.activeSkillKeys({ ...running, keyFile: 'caotaicup_keys_76561197960265731.cfg' }), ['', '', '']);
   await f.setKeys('"J" "css_cckey rb-1" "MOUSE4" "css_rbcast 2" "F" "css_rbcast 2" "KP_2" "css_cckey rb-3"');
   const saved = path.join(f.steam.steamExe, '../userdata/1/730/local/cfg/cs2_user_keys_0_slot0.vcfg');
   await fs.utimes(saved, new Date(), new Date(running.gameStartedAt + 2000));
@@ -215,7 +215,7 @@ test('an intervening manual rebind is preserved; re-selecting it requests fresh 
 test('bad configuration or a foreign file cannot be overwritten', async t => {
   const f = await fixture(t);
   await f.select('admin', 'F8');
-  const dest = path.join(f.cfg, 'caorencup_keys_' + f.steam.steamId + '.cfg');
+  const dest = path.join(f.cfg, 'caotaicup_keys_' + f.steam.steamId + '.cfg');
   await f.write(dest, 'echo keep');
   await assert.rejects(f.cold(), /同名配置/);
   assert.equal(await fs.readFile(dest, 'utf8'), 'echo keep');
@@ -234,7 +234,7 @@ test('cold launch receives the generated config; a running game does not get new
     launchWorldwide: async (exe, file) => { launches.push(file); f.steam.running = true; }, waitForGame: async () => true };
   const shell = { openExternal: async () => {} };
   for (let i = 0; i < 2; i++) assert.deepEqual(await connectGameServer(shell, 'steam://connect/192.0.2.1', steam), { ok: true });
-  assert.deepEqual(launches, ['caorencup_keys_' + f.steam.steamId + '.cfg']);
+  assert.deepEqual(launches, ['caotaicup_keys_' + f.steam.steamId + '.cfg']);
   assert.equal((await inspectConfig(f.steam)).cfg, f.cfg);
 });
 

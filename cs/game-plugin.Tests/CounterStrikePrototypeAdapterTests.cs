@@ -2,7 +2,7 @@ using Caoren.AbilityMode;
 using CounterStrikeSharp.API.Core;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class CounterStrikePrototypeAdapterTests
 {

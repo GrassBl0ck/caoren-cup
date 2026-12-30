@@ -1,4 +1,4 @@
-﻿using CaorenCup.Contracts;
+﻿using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -22,12 +22,12 @@ public partial class CS2_SimpleAdmin
         if (_localizer == null) return;
         if (caller != null && SilentPlayers.Contains(caller.Slot))
         {
-            CaorenCupChat.Reply(caller, "请先退出隐身再发起公开投票。");
+            CaotaiCupChat.Reply(caller, "请先退出隐身再发起公开投票。");
             return;
         }
         if (VoteInProgress)
         {
-            CaorenCupChat.Reply(caller, "已有投票进行中，请在结束后重试。");
+            CaotaiCupChat.Reply(caller, "已有投票进行中，请在结束后重试。");
             return;
         }
 
@@ -35,7 +35,7 @@ public partial class CS2_SimpleAdmin
         var answers = Enumerable.Range(2, Math.Max(0, command.ArgCount - 2)).Select(command.GetArg).ToArray();
         if (string.IsNullOrWhiteSpace(question) || !AdminBallot.IsValid(answers))
         {
-            CaorenCupChat.Reply(caller, "请输入投票问题和选项，选项不能为空或重复。");
+            CaotaiCupChat.Reply(caller, "请输入投票问题和选项，选项不能为空或重复。");
             return;
         }
 
@@ -92,8 +92,8 @@ public partial class CS2_SimpleAdmin
     private static void SendVoteMessage(CCSPlayerController player, string key, params object[] args)
     {
         if (_localizer == null) return;
-        CaorenCupChat.Send(CaorenCupChat.StripChatColors(_localizer[key, args]),
-            CaorenCupChatAudience.Global, player.PrintToChat);
+        CaotaiCupChat.Send(CaotaiCupChat.StripChatColors(_localizer[key, args]),
+            CaotaiCupChatAudience.Global, player.PrintToChat);
     }
 }
 

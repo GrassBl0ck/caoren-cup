@@ -1,10 +1,10 @@
-﻿namespace CaorenCup;
+﻿namespace CaotaiCup;
 
 public interface ICaorenFeature
 {
     string FeatureName { get; }
-    void Init(CaorenCupPlugin plugin);
-    void OnConfigParsed(CaorenCupConfig config);
+    void Init(CaotaiCupPlugin plugin);
+    void OnConfigParsed(CaotaiCupConfig config);
     void OnUnload();
 
     string GetHelpEntry();

@@ -7,13 +7,13 @@
     <Split>../../game-plugin/PluginSplit</Split>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="$(Split)/CaorenCupGamemode_Deathmatch/*.cs" />
-    <Compile Include="$(Split)/CaorenCupGamemode_Warmup/WarmupPlugin.cs" />
-    <Compile Include="$(Split)/CaorenCupContracts/CaorenCupWeaponAmmo.cs" />
-    <Compile Include="$(Split)/CaorenCupContracts/CaorenCupDamageSources.cs" />
-    <Compile Include="$(Split)/CaorenCupContracts/GameModeContracts.cs" />
-    <Compile Include="$(Split)/CaorenCupCore/WaitingModeSession.cs" />
-    <Compile Include="$(Split)/CaorenCupCore/ModeCvarLayers.cs" />
+    <Compile Include="$(Split)/CaotaiCupGamemode_Deathmatch/*.cs" />
+    <Compile Include="$(Split)/CaotaiCupGamemode_Warmup/WarmupPlugin.cs" />
+    <Compile Include="$(Split)/CaotaiCupContracts/CaotaiCupWeaponAmmo.cs" />
+    <Compile Include="$(Split)/CaotaiCupContracts/CaotaiCupDamageSources.cs" />
+    <Compile Include="$(Split)/CaotaiCupContracts/GameModeContracts.cs" />
+    <Compile Include="$(Split)/CaotaiCupCore/WaitingModeSession.cs" />
+    <Compile Include="$(Split)/CaotaiCupCore/ModeCvarLayers.cs" />
     <Compile Include="$(Split)/../Features/ManagedCvarScope.cs" />
   </ItemGroup>
 </Project>

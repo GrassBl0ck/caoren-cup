@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -37,7 +37,7 @@ public partial class CS2_SimpleAdmin
     {
         var current = issuer.HasValue ? Helper.GetPlayerFromSteamid64(issuer.Value) : null;
         if (!issuer.HasValue || current != null)
-            CaorenCupChat.Reply(current, message);
+            CaotaiCupChat.Reply(current, message);
     }
 
     private void QueueMute(CCSPlayerController? caller, SteamID id, PlayerInfo? target,
@@ -47,7 +47,7 @@ public partial class CS2_SimpleAdmin
         var admin = caller != null && caller.UserId.HasValue ? PlayersInfo.GetValueOrDefault(caller.SteamID) : null;
         if (caller != null && caller.UserId.HasValue && admin == null)
         {
-            CaorenCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
             return;
         }
 
@@ -151,7 +151,7 @@ public partial class CS2_SimpleAdmin
 
                     PlayerPenaltyManager.RemovePenaltiesByType(player.Slot, type);
                     if (type != PenaltyType.Gag) RefreshVoice(player);
-                    if (announce) CaorenCupChat.PrintToChatAll($"已解除 {player.PlayerName} 的{label}。");
+                    if (announce) CaotaiCupChat.PrintToChatAll($"已解除 {player.PlayerName} 的{label}。");
                 }
                 if (!announce)
                     ReplyToIssuer(issuer, $"已解除 {affected.Length} 名玩家的{label}。");
@@ -222,7 +222,7 @@ public partial class CS2_SimpleAdmin
 
         if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
             return;
         }
 
@@ -289,7 +289,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -347,7 +347,7 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
+            CaotaiCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
@@ -417,7 +417,7 @@ public partial class CS2_SimpleAdmin
 
         if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
             return;
         }
 
@@ -452,7 +452,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -544,7 +544,7 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
+            CaotaiCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
@@ -615,7 +615,7 @@ public partial class CS2_SimpleAdmin
 
         if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
             return;
         }
 
@@ -651,7 +651,7 @@ public partial class CS2_SimpleAdmin
         // Validate and extract SteamID
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -743,7 +743,7 @@ public partial class CS2_SimpleAdmin
         
         if (pattern.Length <= 1)
         {
-            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
+            CaotaiCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
         

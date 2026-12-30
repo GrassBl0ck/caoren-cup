@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CS2_SimpleAdmin.Managers;
@@ -112,6 +112,6 @@ public partial class CS2_SimpleAdmin
     private static void ReplyToPermissionActor(CCSPlayerController? caller, ulong? identity, string message)
     {
         if (caller is null || (caller.IsValid && caller.SteamID == identity))
-            CaorenCupChat.Reply(caller, message);
+            CaotaiCupChat.Reply(caller, message);
     }
 }

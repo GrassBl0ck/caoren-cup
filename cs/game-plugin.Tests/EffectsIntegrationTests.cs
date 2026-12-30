@@ -1,11 +1,11 @@
-using CaorenCup.Contracts;
-using CaorenCup.Effects;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Effects;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Effects capability")]
 public sealed class EffectsIntegrationTests
@@ -19,35 +19,35 @@ public sealed class EffectsIntegrationTests
         float now = 10;
         var fx = new EffectsDispatcher(() => now,
             slot => slot == owner.Slot ? new(owner, 2, true) : new(opponent, 3, true),
-            world, CaorenCupVisualEffects.NotifyHudChanged);
+            world, CaotaiCupVisualEffects.NotifyHudChanged);
         var shown = new Dictionary<int, string[]>();
         void Paint(int slot)
         {
             var viewer = slot == owner.Slot ? owner : opponent;
-            shown[slot] = HudEffectsPresentation.Build(CaorenCupVisualEffects.Snapshot(viewer),
+            shown[slot] = HudEffectsPresentation.Build(CaotaiCupVisualEffects.Snapshot(viewer),
                 viewer, now, fx.CurrentRound("random"), fx.CurrentRound("chaos")).Select(i => i.Text).ToArray();
         }
 
-        CaorenCupVisualEffects.Publish(fx);
-        CaorenCupVisualEffects.HudChanged += Paint;
+        CaotaiCupVisualEffects.Publish(fx);
+        CaotaiCupVisualEffects.HudChanged += Paint;
         try
         {
-            var random = new RandomVisualSession(CaorenCupVisualEffects.Emit);
-            random.Reset(CaorenCupVisualEffects.BeginRound("random"));
+            var random = new RandomVisualSession(CaotaiCupVisualEffects.Emit);
+            random.Reset(CaotaiCupVisualEffects.BeginRound("random"));
             random.Track(owner.Pawn, "black_hole", "vortex", 50, owner, critical: true);
             random.Track(owner.Pawn, "black_hole", "vortex", 50, owner, VisualChannel.World, critical: true);
             Assert.Equal("黑洞", Assert.Single(shown[owner.Slot]));
             Assert.False(shown.ContainsKey(opponent.Slot));
             Assert.Equal("vortex", Assert.Single(world.Live.Values).Asset);
 
-            var round = CaorenCupVisualEffects.BeginRound("chaos");
+            var round = CaotaiCupVisualEffects.BeginRound("chaos");
             Assert.Empty(world.Live);
             Assert.Empty(shown[owner.Slot]);
             random.Pulse("quick_scrape", "up", now + .5f, owner, VisualAudience.Affected);
             Assert.Empty(shown[owner.Slot]);
 
             var chaos = new ChaosVisualRound(round, () => now, () => [owner, opponent],
-                e => CaorenCupVisualEffects.Emit(e));
+                e => CaotaiCupVisualEffects.Emit(e));
             var clock = new VisualEffect("chaos", round, "H18", "next_damage", "clock",
                 VisualPhase.Start, VisualAudience.Self, 18, Value: -15);
             chaos.Accept(clock);
@@ -64,8 +64,8 @@ public sealed class EffectsIntegrationTests
         }
         finally
         {
-            CaorenCupVisualEffects.HudChanged -= Paint;
-            CaorenCupVisualEffects.Withdraw(fx);
+            CaotaiCupVisualEffects.HudChanged -= Paint;
+            CaotaiCupVisualEffects.Withdraw(fx);
             fx.Reset();
         }
     }

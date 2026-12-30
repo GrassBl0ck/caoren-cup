@@ -1,7 +1,7 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class SplitChatAndRegistryTests
 {
@@ -11,10 +11,10 @@ public sealed class SplitChatAndRegistryTests
     [InlineData("  [草人杯] 提示  ")]
     public void SharedChatFormatterKeepsExistingColorsAndPrefix(string message)
     {
-        Assert.Equal(CaorenCupUtils.FormatPrivateMessage(message),
-            CaorenCupChat.FormatPrivateMessage(message));
-        Assert.Equal(CaorenCupUtils.FormatGlobalMessage(message),
-            CaorenCupChat.FormatGlobalMessage(message));
+        Assert.Equal(CaotaiCupUtils.FormatPrivateMessage(message),
+            CaotaiCupChat.FormatPrivateMessage(message));
+        Assert.Equal(CaotaiCupUtils.FormatGlobalMessage(message),
+            CaotaiCupChat.FormatGlobalMessage(message));
     }
 
     [Fact]
@@ -28,20 +28,20 @@ public sealed class SplitChatAndRegistryTests
         var two = Create(second, twoKey, "测试模块二");
         try
         {
-            CaorenCupModuleRegistry.Register(one);
-            CaorenCupModuleRegistry.Register(two);
-            Assert.Same(one, CaorenCupModuleRegistry.Find("测试模块一"));
-            CaorenCupModuleRegistry.Unregister(first);
-            Assert.DoesNotContain(one, CaorenCupModuleRegistry.Snapshot());
-            Assert.Contains(two, CaorenCupModuleRegistry.Snapshot());
+            CaotaiCupModuleRegistry.Register(one);
+            CaotaiCupModuleRegistry.Register(two);
+            Assert.Same(one, CaotaiCupModuleRegistry.Find("测试模块一"));
+            CaotaiCupModuleRegistry.Unregister(first);
+            Assert.DoesNotContain(one, CaotaiCupModuleRegistry.Snapshot());
+            Assert.Contains(two, CaotaiCupModuleRegistry.Snapshot());
         }
         finally
         {
-            CaorenCupModuleRegistry.Unregister(first);
-            CaorenCupModuleRegistry.Unregister(second);
+            CaotaiCupModuleRegistry.Unregister(first);
+            CaotaiCupModuleRegistry.Unregister(second);
         }
     }
 
-    private static CaorenCupModuleDescriptor Create(object owner, string key, string name) =>
+    private static CaotaiCupModuleDescriptor Create(object owner, string key, string name) =>
         new(owner, key, name, key, () => name, () => "已开启", () => name, () => null, null);
 }

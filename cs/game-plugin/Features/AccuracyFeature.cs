@@ -8,10 +8,10 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Memory;
 using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 /// <summary>
 /// /acc <t/ct/all/0> <移动惩罚倍数> <后坐力倍数>
@@ -29,7 +29,7 @@ public partial class AccuracyFeature : ICaorenFeature
 {
     public string FeatureName => "武器精准";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private bool _registered;
     private MemoryFunctionWithReturn<CCSWeaponBase, nint, nint, float>? _inaccuracyHook;
 
@@ -85,7 +85,7 @@ public partial class AccuracyFeature : ICaorenFeature
         public int Written { get; set; }
     }
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -100,7 +100,7 @@ public partial class AccuracyFeature : ICaorenFeature
         _registered = true;
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         // 独立运行版，不读取持久化配置。
     }
@@ -196,7 +196,7 @@ public partial class AccuracyFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -218,7 +218,7 @@ public partial class AccuracyFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("accuracy");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll(_pendingRestore.Count == 0
+            CaotaiCupUtils.PrintToChatAll(_pendingRestore.Count == 0
                 ? "武器精准模块已关闭，已恢复模块托管的武器参数。"
                 : "武器精准模块已关闭，部分武器参数恢复失败，正在重试。");
             return;
@@ -236,13 +236,13 @@ public partial class AccuracyFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(command.GetArg(2), _settings.MovePenaltyMultiplier, out float movePenaltyMultiplier) || movePenaltyMultiplier < 0)
+        if (!CaotaiCupUtils.TryParseOptionalFloat(command.GetArg(2), _settings.MovePenaltyMultiplier, out float movePenaltyMultiplier) || movePenaltyMultiplier < 0)
         {
             PrintUsage(player);
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(command.GetArg(3), _settings.RecoilMultiplier, out float recoilMultiplier) || recoilMultiplier < 0)
+        if (!CaotaiCupUtils.TryParseOptionalFloat(command.GetArg(3), _settings.RecoilMultiplier, out float recoilMultiplier) || recoilMultiplier < 0)
         {
             PrintUsage(player);
             return;
@@ -256,7 +256,7 @@ public partial class AccuracyFeature : ICaorenFeature
         _settings.MovePenaltyMultiplier = movePenaltyMultiplier;
         _settings.RecoilMultiplier = recoilMultiplier;
 
-        CaorenCupUtils.PrintToChatAll(
+        CaotaiCupUtils.PrintToChatAll(
             $"{ChatColors.Green}武器精准模块已启用！{ChatColors.Default} " +
             $"目标:{ChatColors.Green}{target}{ChatColors.Default} " +
             $"移动惩罚:{ChatColors.Green}x{movePenaltyMultiplier:0.###}{ChatColors.Default} " +
@@ -265,7 +265,7 @@ public partial class AccuracyFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/acc");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/acc");
 
     private void OnTick()
         => _plugin.MeasurePerformance("Accuracy.OnTick", OnTickCore);
@@ -301,20 +301,20 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void EnsureNativeHook()
     {
-        if (_inaccuracyHook is not null || !CaorenCupNativeEngine.Available) return;
-        _inaccuracyHook = new(CaorenCupNativeEngine.InaccuracySignature);
+        if (_inaccuracyHook is not null || !CaotaiCupNativeEngine.Available) return;
+        _inaccuracyHook = new(CaotaiCupNativeEngine.InaccuracySignature);
         _inaccuracyHook.Hook(OnNativeInaccuracy, HookMode.Post);
     }
 
     private HookResult OnNativeInaccuracy(DynamicHook hook)
     {
-        if (CaorenCupNativeEngine.InaccuracyQueryInProgress || !CaorenCupNativeEngine.OnOwnerThread) return HookResult.Continue;
+        if (CaotaiCupNativeEngine.InaccuracyQueryInProgress || !CaotaiCupNativeEngine.OnOwnerThread) return HookResult.Continue;
         var weapon = hook.GetParam<CCSWeaponBase>(0);
-        if (!weapon.IsValid || !CaorenCupDamageSources.IsGun(weapon.DesignerName) ||
+        if (!weapon.IsValid || !CaotaiCupDamageSources.IsGun(weapon.DesignerName) ||
             weapon.OwnerEntity.Value is not { IsValid: true, DesignerName: "player" } owner) return HookResult.Continue;
         var player = owner.As<CCSPlayerPawn>().Controller.Value?.As<CCSPlayerController>();
         if (player is not { IsValid: true }) return HookResult.Continue;
-        var personal = CaorenCupPlayerEffectsAccess.Get(player);
+        var personal = CaotaiCupPlayerEffectsAccess.Get(player);
         if (personal is null) return HookResult.Continue;
         if (personal.NoSpread)
         {
@@ -325,7 +325,7 @@ public partial class AccuracyFeature : ICaorenFeature
         }
         if (personal.MovePenaltyMultiplier >= 1 && personal.AirPenaltyMultiplier >= 1 &&
             personal.SniperPenaltyMultiplier >= 1) return HookResult.Continue;
-        var parts = CaorenCupNativeEngine.WeaponInaccuracy(weapon, personal.MovePenaltyMultiplier);
+        var parts = CaotaiCupNativeEngine.WeaponInaccuracy(weapon, personal.MovePenaltyMultiplier);
         var pawn = owner.As<CCSPlayerPawn>();
         float sniper = personal.SniperPenaltyMultiplier;
         float unscoped = 0, floor = 0;
@@ -370,7 +370,7 @@ public partial class AccuracyFeature : ICaorenFeature
 
     private void ApplyToPlayer(CCSPlayerController player)
     {
-        if (CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(player) is not null) return;
+        if (CaotaiCup.Contracts.CaotaiCupPlayerEffectsAccess.Get(player) is not null) return;
         if (!_settings.Enabled)
             return;
 
@@ -750,10 +750,10 @@ public partial class AccuracyFeature : ICaorenFeature
     {
         if (player != null)
         {
-            CaorenCupUtils.PrintToChat(player, message);
+            CaotaiCupUtils.PrintToChat(player, message);
             return;
         }
 
-        CaorenCup.Contracts.CaorenCupChat.PrintToConsole(message);
+        CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole(message);
     }
 }

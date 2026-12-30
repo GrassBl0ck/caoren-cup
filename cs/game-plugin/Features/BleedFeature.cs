@@ -7,13 +7,13 @@ using CounterStrikeSharp.API.Modules.Admin;
 using System;
 using System.Linq;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class BleedFeature : ICaorenFeature
 {
     public string FeatureName => "Bleed/Regen";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private BleedSettings _settings = null!;
 
     private CounterStrikeSharp.API.Modules.Timers.Timer? _healthTimer = null;
@@ -24,7 +24,7 @@ public partial class BleedFeature : ICaorenFeature
     // 保留原插件里的音效路径
     private const string PainSoundPath = "sounds/player/damage/male/pain01.vsnd";
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -38,7 +38,7 @@ public partial class BleedFeature : ICaorenFeature
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _settings = config.Bleed;
     }
@@ -63,7 +63,7 @@ public partial class BleedFeature : ICaorenFeature
         // 权限检查
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -89,12 +89,12 @@ public partial class BleedFeature : ICaorenFeature
             _plugin.TakeOverTemporary("pulseStep");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
         // 2. 参数不足：极限值已经统一移到 /hpcap，不再由 /bleed 单独传入。
-        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(4), 0, out _)))
+        if (info.ArgCount is < 4 or > 5 || (info.ArgCount == 5 && !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(4), 0, out _)))
         {
             PrintUsage(player);
             return;
@@ -108,13 +108,13 @@ public partial class BleedFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Interval, out float interval) || interval <= 0)
+        if (!CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Interval, out float interval) || interval <= 0)
         {
             PrintUsage(player);
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Amount, out int amount))
+        if (!CaotaiCupUtils.TryParseOptionalInt(info.GetArg(3), _settings.Amount, out int amount))
         {
             PrintUsage(player);
             return;
@@ -122,7 +122,7 @@ public partial class BleedFeature : ICaorenFeature
 
         if (info.ArgCount >= 5 && player != null)
         {
-            CaorenCupUtils.PrintToChat(player, "提示：/bleed 的极限值参数已移到 /hpcap，此处第4个参数会被忽略。请使用 /hpcap <min> <max> 设置全局血量上下限。");
+            CaotaiCupUtils.PrintToChat(player, "提示：/bleed 的极限值参数已移到 /hpcap，此处第4个参数会被忽略。请使用 /hpcap <min> <max> 设置全局血量上下限。");
         }
 
         // 保存配置
@@ -140,14 +140,14 @@ public partial class BleedFeature : ICaorenFeature
         StartTimer();
 
         string action = amount > 0 ? $"{ChatColors.Green}回血{ChatColors.Default}" : $"{ChatColors.Red}扣血{ChatColors.Default}";
-        string capText = CaorenCupUtils.IsHpCapEnabled(_plugin)
+        string capText = CaotaiCupUtils.IsHpCapEnabled(_plugin)
             ? $"全局范围:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}HP"
             : "未启用 /hpcap，使用默认范围:1-100HP";
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs((long)amount)}HP ({capText})");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 每{interval}s {action} {Math.Abs((long)amount)}HP ({capText})");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/bleed");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/bleed");
 
     // --- 游戏逻辑 ---
 
@@ -165,7 +165,7 @@ public partial class BleedFeature : ICaorenFeature
         if (_settings.Enabled)
         {
             StartTimer();
-            CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[Bleed]{ChatColors.Default} 自动启动生命值调整 (目标:{_settings.TargetTeam.ToUpper()})");
+            CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[Bleed]{ChatColors.Default} 自动启动生命值调整 (目标:{_settings.TargetTeam.ToUpper()})");
         }
         return HookResult.Continue;
     }
@@ -254,13 +254,13 @@ public partial class BleedFeature : ICaorenFeature
         // 未启用 /hpcap 时，为了兼容旧玩法，回血默认最高 100，扣血默认最低 1。
         if (delta > 0) // 回血逻辑
         {
-            int effectiveMax = CaorenCupUtils.GetHpCapMax(_plugin, 100);
+            int effectiveMax = CaotaiCupUtils.GetHpCapMax(_plugin, 100);
             if (currentHp >= effectiveMax) return;
             if (newHp > effectiveMax) newHp = effectiveMax;
         }
         else if (delta < 0) // 扣血逻辑
         {
-            int effectiveMin = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+            int effectiveMin = CaotaiCupUtils.GetHpCapMin(_plugin, 1);
             if (currentHp <= effectiveMin) return;
             if (newHp < effectiveMin) newHp = effectiveMin;
         }
@@ -268,13 +268,13 @@ public partial class BleedFeature : ICaorenFeature
 
         if (newHp != currentHp)
         {
-            CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
+            CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, newHp);
             newHp = pawn.Health;
 
             // 播放受伤音效
             if (_settings.PlaySound && delta < 0)
             {
-                CaorenCup.Contracts.CaorenCupAudioAccess.Play("gameplay.bleed.pain", [player]);
+                CaotaiCup.Contracts.CaotaiCupAudioAccess.Play("gameplay.bleed.pain", [player]);
             }
         }
     }
@@ -291,7 +291,7 @@ public partial class BleedFeature : ICaorenFeature
         if (!_settings.Enabled) return $"Bleed: {ChatColors.Red}已禁用{ChatColors.Default}";
         string run = _isRunning ? $"{ChatColors.Green}运行中" : $"{ChatColors.Red}休眠中";
         string action = _settings.Amount > 0 ? "回血" : "扣血";
-        string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
+        string cap = CaotaiCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
         return $"Bleed: {ChatColors.Green}启用{ChatColors.Default} | 状态:{run} | 目标:{_settings.TargetTeam.ToUpper()} | 每{_settings.Interval}s {action}{Math.Abs((long)_settings.Amount)}HP | {cap}";
     }
 
@@ -300,7 +300,7 @@ public partial class BleedFeature : ICaorenFeature
         if (!_settings.Enabled) return null;
         string action = _settings.Amount > 0 ? "恢复" : "扣除";
         string target = _settings.TargetTeam == "all" ? "全体玩家" : $"{_settings.TargetTeam.ToUpper()} 阵营";
-        string cap = CaorenCupUtils.IsHpCapEnabled(_plugin)
+        string cap = CaotaiCupUtils.IsHpCapEnabled(_plugin)
             ? $"全局范围 {_plugin.Config.HpCap.Min}~{_plugin.Config.HpCap.Max} HP"
             : "默认范围 1~100 HP";
 

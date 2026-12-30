@@ -1,7 +1,7 @@
-using CaorenCup.Core;
+using CaotaiCup.Core;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class GameModeKeyRoutingTests
 {

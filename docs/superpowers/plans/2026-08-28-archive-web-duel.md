@@ -52,10 +52,10 @@
 ### Task 3: 清理桥接插件的 WebManaged 分支并简化 stop
 
 **Files:**
-- Modify: `web-command-center/CaorenCupPlugin/CaorenCupPlugin.cs`
-- Modify: `web-command-center/CaorenCupPlugin/DuelGameSession.cs`
-- Modify: `web-command-center/CaorenCupPlugin/DuelRuntimePolicy.cs`
-- Modify: `web-command-center/CaorenCupPlugin/WebCommandGameThreadDispatcher.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/CaotaiCupPlugin.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/DuelGameSession.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/DuelRuntimePolicy.cs`
+- Modify: `web-command-center/CaotaiCupPlugin/WebCommandGameThreadDispatcher.cs`
 - Move: WebManaged 专属 C# 测试/辅助文件到 archive
 
 - [ ] 保留 GameManaged 的 `/duel` 解析、参赛者收集、暂停/恢复、状态、地图和武器指令。

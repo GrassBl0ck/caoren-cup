@@ -2,8 +2,8 @@ global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Utils;
 global using CounterStrikeSharp.API.Modules.Commands;
-global using CaorenCup;
-global using CaorenCup.Features;
+global using CaotaiCup;
+global using CaotaiCup.Features;
 
 // The linked feature handlers run with a manual clock. No native calls or persistence.
 namespace CounterStrikeSharp.API
@@ -152,18 +152,18 @@ namespace CounterStrikeSharp.API.Core
         public void PrintToCenterHtml(string message) => Notices.Add(message);
     }
 }
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
-    public static class CaorenCupPlayerEffectsAccess
+    public static class CaotaiCupPlayerEffectsAccess
     {
         public static CCSPlayerController? Get(CCSPlayerController player) => player.FireScale.HasValue ? player : null;
     }
-    public static class CaorenCupCommandHelp
+    public static class CaotaiCupCommandHelp
     {
         public static void Reply(CCSPlayerController? player, string text) { }
         public static void ReplyLine(CCSPlayerController? player, string text) { }
     }
-    public static class CaorenCupChat
+    public static class CaotaiCupChat
     {
         public static void Reply(CCSPlayerController? player, string text) { }
         public static void PrintToGroup(IEnumerable<CCSPlayerController> players, string text)
@@ -171,18 +171,18 @@ namespace CaorenCup.Contracts
             foreach (var player in players) player.Notices.Add(text);
         }
     }
-    public static class CaorenCupAudioAccess
+    public static class CaotaiCupAudioAccess
     {
         public static void Play(string cue, CCSPlayerPawn source) { }
         public static void Play(string cue, CCSPlayerController[] targets) { }
     }
-    public static class CaorenCupPlayerMovement
+    public static class CaotaiCupPlayerMovement
     {
         public static void Knockback(CCSPlayerPawn pawn, CCSPlayerPawn attacker, float horizontal, float vertical)
             => pawn.Pushes.Add(new(horizontal, 0, vertical));
     }
 }
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     public partial class KbFeature { private float _hitCooldown = .05f; } // TemporaryWorldSettings
     public static class ModifierVisualEffects
@@ -190,7 +190,7 @@ namespace CaorenCup.Features
         public static void Blade(Vector origin, Vector direction, float yaw, bool heavy) { }
     }
 }
-namespace CaorenCup
+namespace CaotaiCup
 {
     using CounterStrikeSharp.API.Modules.Timers;
     using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
@@ -226,7 +226,7 @@ namespace CaorenCup
         public int HealthChangePerSecond;
         public bool PlaySound;
     }
-    public class CaorenCupConfig
+    public class CaotaiCupConfig
     {
         public SmokeSettings Smoke = new();
         public BleedSettings Bleed = new();
@@ -246,11 +246,11 @@ namespace CaorenCup
         public void Smoke(CSmokeGrenadeProjectile smoke, float remaining) { }
         public void SmokeContact(CCSPlayerController player, int amount) { }
     }
-    public class CaorenCupPlugin
+    public class CaotaiCupPlugin
     {
-        public CaorenCupConfig Config = new();
+        public CaotaiCupConfig Config = new();
         public Visuals Visuals = new();
-        public CaorenCupPlugin ClassicPresets => this;
+        public CaotaiCupPlugin ClassicPresets => this;
         public bool Immune;
         public bool HasRoundShotImmunity(CCSPlayerPawn pawn, float now) => Immune;
         public void MeasurePerformance(string label, Action callback) => callback();
@@ -283,12 +283,12 @@ namespace CaorenCup
         public void TakeOverTemporary(string key) { }
         public void SaveConfig() { }
     }
-    public static class CaorenCupUtils
+    public static class CaotaiCupUtils
     {
         public static void PrintToChatAll(string text) { }
         public static bool TryParseFiniteFloat(string text, out float value) =>
             float.TryParse(text, out value) && float.IsFinite(value);
-        public static void ApplyModuleSetHealth(CaorenCupPlugin plugin, CCSPlayerPawn pawn, int value) =>
+        public static void ApplyModuleSetHealth(CaotaiCupPlugin plugin, CCSPlayerPawn pawn, int value) =>
             ApplyModuleHealth(plugin, pawn, value);
         public static void PrintToChat(CCSPlayerController player, string text) { }
         public static string FormatChangeMessage(string a, string b, string c) => c;
@@ -300,12 +300,12 @@ namespace CaorenCup
         public static bool TryParseOptionalFloat(string raw, float current, out float value)
             => float.TryParse(raw, out value) && float.IsFinite(value);
         public static bool TryParseOptionalInt(string raw, int current, out int value) => int.TryParse(raw, out value);
-        public static bool IsHpCapEnabled(CaorenCupPlugin plugin) => plugin.Config.HpCap.Enabled;
-        public static int GetHpCapMin(CaorenCupPlugin plugin, int fallback)
+        public static bool IsHpCapEnabled(CaotaiCupPlugin plugin) => plugin.Config.HpCap.Enabled;
+        public static int GetHpCapMin(CaotaiCupPlugin plugin, int fallback)
             => IsHpCapEnabled(plugin) ? plugin.Config.HpCap.Min : fallback;
-        public static int GetHpCapMax(CaorenCupPlugin plugin, int fallback)
+        public static int GetHpCapMax(CaotaiCupPlugin plugin, int fallback)
             => IsHpCapEnabled(plugin) ? plugin.Config.HpCap.Max : fallback;
-        public static bool ApplyModuleHealth(CaorenCupPlugin plugin, CCSPlayerPawn pawn, int desired)
+        public static bool ApplyModuleHealth(CaotaiCupPlugin plugin, CCSPlayerPawn pawn, int desired)
         {
             int before = pawn.Health;
             if (IsHpCapEnabled(plugin))

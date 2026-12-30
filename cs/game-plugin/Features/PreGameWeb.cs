@@ -4,7 +4,7 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     internal class PreGameWeb
     {

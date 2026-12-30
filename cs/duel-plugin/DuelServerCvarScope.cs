@@ -1,6 +1,6 @@
 using System.Globalization;
 using CounterStrikeSharp.API;
-using CaorenCup.Features;
+using CaotaiCup.Features;
 
 namespace CaorenDuel;
 

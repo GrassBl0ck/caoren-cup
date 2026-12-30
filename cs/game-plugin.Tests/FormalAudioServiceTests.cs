@@ -1,10 +1,10 @@
-using CaorenCup.Contracts;
-using CaorenCup.QOL.PlaySound;
+using CaotaiCup.Contracts;
+using CaotaiCup.QOL.PlaySound;
 using CounterStrikeSharp.API.Core;
 using System.Text.Json;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class FormalAudioServiceTests
 {

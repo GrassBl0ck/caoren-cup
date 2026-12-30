@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomSeasonTests
 {

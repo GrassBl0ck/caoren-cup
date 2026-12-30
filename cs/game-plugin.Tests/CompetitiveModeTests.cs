@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Competitive;
+using CaotaiCup.Gamemodes.Competitive;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class CompetitiveModeTests
 {

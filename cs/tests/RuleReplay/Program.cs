@@ -13,7 +13,7 @@ try
     var path = Path.Combine(folder.FullName, "presets.grass.json");
     var catalog = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "presets.grass.json"));
     File.WriteAllText(path, catalog);
-    var host = new CaorenCupPlugin(folder.FullName);
+    var host = new CaotaiCupPlugin(folder.FullName);
     var presets = new PresetFeature();
     presets.OnConfigParsed(new());
     presets.Init(host);
@@ -27,7 +27,7 @@ try
         var name = item.GetProperty("name").GetString()!;
         var status = item.GetProperty("status").GetString()!;
         host.Run("css_preset info " + name, viewer);
-        var found = CaorenCupUtils.Messages.Any(message => message.Contains("preset: " + name));
+        var found = CaotaiCupUtils.Messages.Any(message => message.Contains("preset: " + name));
         bool readOnly = Server.Commands.Count == 0;
         host.Run("preset " + name, viewer);
         readOnly &= Server.Commands.Count == 0;
@@ -42,7 +42,7 @@ try
 
     var rules = host.ClassicPresets.Active;
     host.Run("css_preset gravity_wave");
-    Check(Server.Commands.Count == 0 && CaorenCupUtils.Messages.Any(line => line.Contains("/preset gravity_wave")),
+    Check(Server.Commands.Count == 0 && CaotaiCupUtils.Messages.Any(line => line.Contains("/preset gravity_wave")),
         "gravity wave directs admins to the scoped rule");
 
     const string legacy = """
@@ -52,7 +52,7 @@ try
     File.WriteAllText(path, legacy);
     host.Run("preset reload");
     host.Run("preset gravity_wave");
-    Check(Server.Commands.Count == 0 && CaorenCupUtils.Messages.Any(line => line.Contains("/preset gravity_wave"))
+    Check(Server.Commands.Count == 0 && CaotaiCupUtils.Messages.Any(line => line.Contains("/preset gravity_wave"))
         && File.ReadAllText(path) == legacy, "legacy gravity placeholder migrated in memory only");
     File.WriteAllText(path, """{"presets":[{"name":"gravity_wave","commands":["sv_gravity 600"]}]}""");
     host.Run("preset reload");
@@ -80,10 +80,10 @@ try
     {
         File.WriteAllText(path, invalid);
         host.Run("preset reload");
-        bool notified = CaorenCupUtils.Messages.Any(text => text.Contains("失败"));
+        bool notified = CaotaiCupUtils.Messages.Any(text => text.Contains("失败"));
         host.Run("css_preset info headshot");
         Check(notified && rules.Active && presets.GetStatusInfo() == original &&
-            CaorenCupUtils.Messages.Any(line => line.Contains("preset: headshot")), "failed reload preserves library and active selection");
+            CaotaiCupUtils.Messages.Any(line => line.Contains("preset: headshot")), "failed reload preserves library and active selection");
     }
     File.Delete(path);
     host.Run("css_preset reload");
@@ -116,7 +116,7 @@ try
     host.Run("combat vampire not-a-number");
     Check(Server.Commands.Count == 0 && Server.Values["mp_damage_vampiric_amount"] == "0.25", "invalid value does not mutate");
     host.Run("combat reset");
-    Check(CaorenCupUtils.Messages.Any(message => message.Contains("修改前")), "reset describes the restored snapshot");
+    Check(CaotaiCupUtils.Messages.Any(message => message.Contains("修改前")), "reset describes the restored snapshot");
     Check(host.ManagedCvars.Count == 0 && Server.Values["mp_damage_scale_t_head"] == "1.25"
         && Server.Values["mp_damage_scale_ct_body"] == "0.9", "reset restores the original values");
     host.Run("css_combat reset");
@@ -152,7 +152,7 @@ try
         try { host.Run(command + " reset"); }
         catch (InvalidOperationException) { threw = true; }
         Check(!threw && module.GetPublicConfigInfo() != null
-            && CaorenCupUtils.Messages.Any(line => line.Contains("/" + command + " reset")), command + " failure stays retryable");
+            && CaotaiCupUtils.Messages.Any(line => line.Contains("/" + command + " reset")), command + " failure stays retryable");
         host.Run(command + " reset");
         Check(host.ManagedCvars.Count == 0 && module.GetPublicConfigInfo() == null, command + " retry clears owner");
         host.Run(command + " " + argument);
@@ -166,7 +166,7 @@ try
     try { host.Run("preset reset"); }
     catch (InvalidOperationException) { escaped = true; }
     Check(!escaped && modifier.GetPublicConfigInfo() != null &&
-        CaorenCupUtils.Messages.Any(line => line.Contains("/preset reset")), "failed global reset exposes a retry");
+        CaotaiCupUtils.Messages.Any(line => line.Contains("/preset reset")), "failed global reset exposes a retry");
     host.Run("css_preset reset");
     Check(host.ManagedCvars.Count == 0 && movement.GetPublicConfigInfo() == null &&
         modifier.GetPublicConfigInfo() == null, "global reset completes on retry");

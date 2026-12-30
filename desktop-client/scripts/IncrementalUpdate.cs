@@ -34,7 +34,7 @@ internal static class IncrementalUpdate
         foreach (var baseDir in new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs"),
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Apps") })
-            foreach (var name in new[] { "草台杯客户端", "caoren-cup-desktop-client" })
+            foreach (var name in new[] { "草台杯客户端", "caotai-cup-desktop-client", "caoren-cup-desktop-client" })
             {
                 string candidate = Path.Combine(baseDir, name);
                 if (File.Exists(Path.Combine(candidate, Exe))) return candidate;
@@ -225,7 +225,7 @@ internal static class IncrementalUpdate
                 }
             }
         }
-        using (var mutex = new System.Threading.Mutex(false, @"Local\CaorenCupDesktopUpdate"))
+        using (var mutex = new System.Threading.Mutex(false, @"Local\CaotaiCupDesktopUpdate"))
         {
             // An elevated helper is called synchronously while its parent holds the lock.
             if (!elevated && !mutex.WaitOne(0)) throw new IOException("另一个更新正在进行。");

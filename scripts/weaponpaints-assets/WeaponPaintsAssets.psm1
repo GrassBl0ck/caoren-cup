@@ -222,9 +222,9 @@ function New-WeaponPaintsAssetPackages {
     $outputFull = (Resolve-Path -LiteralPath $OutputRoot).Path
     $baseLabel = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('5Z+656GA5Zu+54mH'))
     $stickersLabel = [System.Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('5Y2w6Iqx5Zu+54mH'))
-    $baseZip = Join-Path $outputFull "CaorenCupWeaponPaintsImages-$baseLabel-$($config.packVersion).zip"
-    $stickersZip = Join-Path $outputFull "CaorenCupWeaponPaintsImages-$stickersLabel-$($config.packVersion).zip"
-    $reportPath = Join-Path $outputFull "CaorenCupWeaponPaintsImages-report-$($config.packVersion).json"
+    $baseZip = Join-Path $outputFull "CaotaiCupWeaponPaintsImages-$baseLabel-$($config.packVersion).zip"
+    $stickersZip = Join-Path $outputFull "CaotaiCupWeaponPaintsImages-$stickersLabel-$($config.packVersion).zip"
+    $reportPath = Join-Path $outputFull "CaotaiCupWeaponPaintsImages-report-$($config.packVersion).json"
     foreach ($target in @($baseZip, $stickersZip, $reportPath, "$baseZip.sha256", "$stickersZip.sha256")) {
         if (Test-Path -LiteralPath $target) {
             throw "OUTPUT_ALREADY_EXISTS: $target"

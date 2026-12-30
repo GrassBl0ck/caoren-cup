@@ -25,8 +25,8 @@
 - `src/socket-handlers.ts`：消费固定成员登录票据，签发管理员单次操作票据，并提供脱敏管理状态。
 - `public/index.html`、`public/js/game-code-login.js`、`public/css/app.css`：提供固定成员登录、临时玩家登录和管理员账户管理界面。
 - `src/plugin-api.ts`：通过现有插件认证接口提供当前 Session 已入场 SteamID 集合及状态时间。
-- `CaorenCupPlugin`：定期同步网页状态，每秒执行提醒判定，不修改绑定、队伍锁或比赛逻辑。
-- `CaorenCupPlugin.Tests`：测试独立的提醒判定纯逻辑，不依赖运行中的 CS2 服务器。
+- `CaotaiCupPlugin`：定期同步网页状态，每秒执行提醒判定，不修改绑定、队伍锁或比赛逻辑。
+- `CaotaiCupPlugin.Tests`：测试独立的提醒判定纯逻辑，不依赖运行中的 CS2 服务器。
 
 `desktop-client/` 不需要修改。网页变化会由现有 Electron 壳直接加载。
 
@@ -208,7 +208,7 @@ GET /api/plugin/state
 满足条件时在聊天区域显示：
 
 ```text
-[草人杯] 请先打开草人杯客户端，使用 SteamID64 + 密码或邀请码进入大厅。
+[草台杯] 请先打开草台杯客户端，使用 SteamID64 + 密码或邀请码进入大厅。
 ```
 
 玩家进入网页大厅后，下一次成功状态刷新即停止提示。同步失败时可暂时保留缓存，但缓存过期后停止所有提醒。插件卸载、换图和玩家断开时清理提醒状态。提醒逻辑不执行踢人、观察者隔离、jointeam 限制或服务器密码操作。
@@ -260,14 +260,14 @@ C# 纯逻辑测试覆盖：
 验证命令：
 
 ```powershell
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center
+cd <workspace>\caotai-cup-open-source\web-command-center
 npm run typecheck
 npm run test:lobby-identity
 
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center\CaorenCupPlugin.Tests
+cd <workspace>\caotai-cup-open-source\web-command-center\CaotaiCupPlugin.Tests
 dotnet test
 
-cd D:\OpenSourcework\caoren-cup-open-source\web-command-center\CaorenCupPlugin
+cd <workspace>\caotai-cup-open-source\web-command-center\CaotaiCupPlugin
 dotnet build
 ```
 

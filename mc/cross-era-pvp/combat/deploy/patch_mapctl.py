@@ -10,7 +10,7 @@ LAUNCHER_SHA256 = {
 }
 ANCHOR = '    exec "$JAVA_BIN" -Xms1G -Xmx3G -Dfile.encoding=UTF-8 \\\n'
 WORLD = '        --world "$WORLD_DIR_NAME"\n'
-PRELUDE = '''    # [草人杯] Only load the selected map's additional plugin directory.
+PRELUDE = '''    # [草台杯] Only load the selected map's additional plugin directory.
     local plugin_args=()
     if [ -d "$MAPS/$id/plugins" ]; then
         plugin_args=(--add-plugin-dir "$MAPS/$id/plugins")

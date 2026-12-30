@@ -1,11 +1,11 @@
 using System.Runtime.CompilerServices;
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using CaorenDuel;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class DuelPreparationTests : IDisposable
@@ -16,7 +16,7 @@ public sealed class DuelPreparationTests : IDisposable
     private readonly WaitingMode _warmup = new("warmup");
     private readonly DuelGameModeProvider _duel;
     private readonly GameModeRuntime _runtime;
-    private readonly CaorenCupCorePlugin _core;
+    private readonly CaotaiCupCorePlugin _core;
     private readonly List<Action> _timers = [];
     private readonly Queue<Action> _afterPreset = new();
     private string _map = "de_dust2";
@@ -25,7 +25,7 @@ public sealed class DuelPreparationTests : IDisposable
 
     public DuelPreparationTests()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         _duel = new DuelGameModeProvider(
             () => _session.CanStart(_players, out var error) ? GameModeResult.Ok("ready") : GameModeResult.Fail(error),
             context => { _context = context; return GameModeResult.Ok("warming"); },
@@ -40,11 +40,11 @@ public sealed class DuelPreparationTests : IDisposable
         _runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => _timers.Add(callback),
             _ => { }, () => _map, _ => { }) { AfterNativePreset = _afterPreset.Enqueue };
         // The plugin constructor registers native listeners. Exercise only its managed admin routes.
-        _core = (CaorenCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaorenCupCorePlugin));
-        typeof(CaorenCupCorePlugin).GetProperty(nameof(_core.GameModes))!.SetValue(_core, _runtime);
-        CaorenCupGameModeRegistry.Register(_deathmatch);
-        CaorenCupGameModeRegistry.Register(_warmup);
-        CaorenCupGameModeRegistry.Register(_duel);
+        _core = (CaotaiCupCorePlugin)RuntimeHelpers.GetUninitializedObject(typeof(CaotaiCupCorePlugin));
+        typeof(CaotaiCupCorePlugin).GetProperty(nameof(_core.GameModes))!.SetValue(_core, _runtime);
+        CaotaiCupGameModeRegistry.Register(_deathmatch);
+        CaotaiCupGameModeRegistry.Register(_warmup);
+        CaotaiCupGameModeRegistry.Register(_duel);
         _runtime.StartDefaultWaitingMode();
         Assert.True(_runtime.SelectMode("duel").Success);
     }
@@ -137,9 +137,9 @@ public sealed class DuelPreparationTests : IDisposable
         Assert.False(_core.StartNamedMode("duel", 2).Success);
         Assert.False(_core.StartNamedMode("chaos", 1).Success);
         var hosted = new HostedMatch();
-        CaorenCupMatchAdministration.PublishHosted(hosted);
+        CaotaiCupMatchAdministration.PublishHosted(hosted);
         try { Assert.False(_core.StartNamedMode("duel", 1).Success); }
-        finally { CaorenCupMatchAdministration.WithdrawHosted(hosted); }
+        finally { CaotaiCupMatchAdministration.WithdrawHosted(hosted); }
         Assert.True(_runtime.SelectMode("deathmatch").Success);
         Assert.False(_core.StartNamedMode("duel", 1).Success);
         Assert.Empty(_timers);
@@ -150,7 +150,7 @@ public sealed class DuelPreparationTests : IDisposable
     [InlineData(true)]
     public void Stop_in_preparation_cancels_selection_even_without_the_warmup_plugin(bool hasWarmup)
     {
-        if (!hasWarmup) CaorenCupGameModeRegistry.Unregister(_warmup);
+        if (!hasWarmup) CaotaiCupGameModeRegistry.Unregister(_warmup);
         var menu = _core.ReadMatchAdminState();
         Assert.True(menu.CanStop);
         Assert.True(_core.ApplyMatchAdminAction(new(MatchAdminAction.Stop, menu.Stamp)).Success);
@@ -180,19 +180,19 @@ public sealed class DuelPreparationTests : IDisposable
     {
         _restoreBlocked = false;
         _runtime.Dispose();
-        CaorenCupGameModeRegistry.Unregister(_duel);
-        CaorenCupGameModeRegistry.Unregister(_deathmatch);
-        CaorenCupGameModeRegistry.Unregister(_warmup);
+        CaotaiCupGameModeRegistry.Unregister(_duel);
+        CaotaiCupGameModeRegistry.Unregister(_deathmatch);
+        CaotaiCupGameModeRegistry.Unregister(_warmup);
     }
 
-    private sealed class HostedMatch : ICaorenCupHostedMatchAdministration
+    private sealed class HostedMatch : ICaotaiCupHostedMatchAdministration
     {
         public bool ControlsMatch => true;
         public MatchAdminState ReadMatchAdminState() => throw new NotSupportedException();
         public GameModeResult ApplyMatchAdminAction(MatchAdminRequest request) => throw new NotSupportedException();
     }
 
-    private sealed class WaitingMode(string id) : ICaorenCupWaitingModeProvider
+    private sealed class WaitingMode(string id) : ICaotaiCupWaitingModeProvider
     {
         public int StopCount { get; private set; }
         public GameModeDescriptor Descriptor { get; } = new(id, id, id, [], null, 0, []) { WaitingOnly = true };

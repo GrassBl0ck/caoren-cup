@@ -1,20 +1,20 @@
-using CaorenCup.Contracts;
-using CaorenCup.FunCommands;
+using CaotaiCup.Contracts;
+using CaotaiCup.FunCommands;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public sealed partial class FriendsVineFeature : ICaorenFeature
 {
     public string FeatureName => "FriendsVine";
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private FriendsVineRuntime _runtime = new();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.AddCommand("css_friends_vine", "阵营循环缩放：/friends_vine <最小倍数> <最大倍数> <周期秒数>，0 全场关闭", OnCommand);
@@ -23,7 +23,7 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         plugin.RegisterListener<Listeners.OnMapEnd>(() => _runtime.RestorePawns());
     }
 
-    public void OnConfigParsed(CaorenCupConfig config) { }
+    public void OnConfigParsed(CaotaiCupConfig config) { }
     public void OnUnload() => _runtime.StopAll();
     public void SetEnabled(bool enabled)
     {
@@ -44,7 +44,7 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         if (!stop && (info.ArgCount != 4 || !FriendsVineCycle.TryParse(
                 info.GetArg(1), info.GetArg(2), info.GetArg(3), out cycle)))
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fv");
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/fv");
             return;
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
@@ -56,13 +56,13 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         {
             _plugin.TakeOverTemporary("bodycycle");
             _runtime.StopAll();
-            CaorenCupUtils.PrintToChatAll("已停止全场循环缩放。其他玩法临时改变的体型会在对应效果结束后恢复。");
+            CaotaiCupUtils.PrintToChatAll("已停止全场循环缩放。其他玩法临时改变的体型会在对应效果结束后恢复。");
             return;
         }
         if (player == null || !player.IsValid ||
             player.TeamNum is not ((byte)CsTeam.Terrorist) and not ((byte)CsTeam.CounterTerrorist))
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fv");
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/fv");
             return;
         }
 
@@ -70,14 +70,14 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
         _runtime.Start(player.TeamNum, cycle!, Server.EngineTime);
         OnTick();
         var team = player.TeamNum == (byte)CsTeam.Terrorist ? "T" : "CT";
-        CaorenCupUtils.PrintToChatAll(FormattableString.Invariant(
+        CaotaiCupUtils.PrintToChatAll(FormattableString.Invariant(
             $"{team} 阵营循环缩放：{cycle!.Min} → {cycle.Max} → {cycle.Min}，周期 {cycle.PeriodSeconds} 秒。/fv 0 全场停止。"));
     }
 
     private static void Reply(CCSPlayerController? player, CommandInfo command, string message)
     {
         // 用法、权限与失败只回复执行者；修改成功另走全服公示。
-        CaorenCup.Contracts.CaorenCupChat.Reply(player, message);
+        CaotaiCup.Contracts.CaotaiCupChat.Reply(player, message);
     }
 
     private void OnTick()
@@ -95,17 +95,17 @@ public sealed partial class FriendsVineFeature : ICaorenFeature
     {
         public uint Id { get; } = pawn.EntityHandle.Raw;
         public bool IsValid => pawn.IsValid && pawn.EntityHandle.Raw == Id && pawn.CBodyComponent?.SceneNode != null;
-        public bool HasTemporaryScale => CaorenCupBodyScale.HasTemporaryScale(Id);
+        public bool HasTemporaryScale => CaotaiCupBodyScale.HasTemporaryScale(Id);
         public float Scale => pawn.CBodyComponent!.SceneNode!.GetSkeletonInstance().Scale;
 
         public void SetScale(float scale)
         {
-            if (IsValid) CaorenCupBodyScale.TryApplyManual(pawn, scale);
+            if (IsValid) CaotaiCupBodyScale.TryApplyManual(pawn, scale);
         }
 
         public void RestoreScale(float original)
         {
-            if (IsValid) CaorenCupBodyScale.RestoreCycle(pawn, original);
+            if (IsValid) CaotaiCupBodyScale.RestoreCycle(pawn, original);
         }
     }
 }

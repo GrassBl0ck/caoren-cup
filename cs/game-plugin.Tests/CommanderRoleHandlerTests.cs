@@ -3,7 +3,7 @@ using Caoren.AbilityMode;
 using System.Numerics;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class CommanderRoleHandlerTests
 {

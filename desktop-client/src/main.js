@@ -19,7 +19,7 @@ const { WorkshopMaps } = require('./workshop-maps');
 const { DemoDownloads } = require('./demo-downloads');
 const { MatchAttention } = require('./match-attention');
 
-const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaorenCupDesktopClient/' + app.getVersion();
+const DESKTOP_CLIENT_USER_AGENT_TOKEN = 'CaotaiCupDesktopClient/' + app.getVersion();
 const clientDir = app.isPackaged
   ? process.env.PORTABLE_EXECUTABLE_DIR || path.dirname(app.getPath('exe'))
   : path.resolve(__dirname, '..');

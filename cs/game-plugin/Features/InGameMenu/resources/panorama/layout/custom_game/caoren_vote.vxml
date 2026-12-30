@@ -128,7 +128,7 @@
                             <Label hittest="false" class="CaorenHoverHintText" text="退出菜单，返回游戏" />
                         </Panel>
                     </Panel>
-                    <Label class="CaorenBottomBrand" text="CAOTAI CUP · 玩家" />
+                    <Label class="CaorenBottomBrand" text="CaotaiCup · 玩家" />
                 </Panel>
             </Panel>
         </Panel>

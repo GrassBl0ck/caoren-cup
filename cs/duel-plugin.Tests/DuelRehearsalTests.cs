@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using Xunit;
 
 namespace CaorenDuel.Tests;

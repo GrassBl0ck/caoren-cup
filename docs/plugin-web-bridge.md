@@ -1,6 +1,6 @@
 # Plugin Web Bridge
 
-`cs/web-bridge/CaorenCupPlugin/` 是 CS2 与网页指挥台之间的桥接插件。
+`cs/web-bridge/CaotaiCupPlugin/` 是 CS2 与网页指挥台之间的桥接插件。
 
 ## 1. Purpose
 

@@ -1,9 +1,9 @@
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class KillHealTargetTests
 {
@@ -16,7 +16,7 @@ public sealed class KillHealTargetTests
         var directory = Directory.CreateTempSubdirectory("caoren-kh-");
         try
         {
-            var store = new CaorenCupConfigStore(directory.FullName);
+            var store = new CaotaiCupConfigStore(directory.FullName);
             File.WriteAllText(store.LegacyConfigPath, """{"KillHeal":{"Enabled":true,"TargetMode":0}}""");
             Directory.CreateDirectory(store.ModulesDirectory);
             var path = Path.Combine(store.ModulesDirectory, "KillHeal.json");

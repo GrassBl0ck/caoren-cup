@@ -96,7 +96,7 @@ public final class CaotaiCupProxy {
                 .append(Component.text("查看对应版本", NamedTextColor.AQUA)
                         .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl("https://caorencup.icu/source#mc")))
                 .append(Component.text("  GitHub 仓库", NamedTextColor.GREEN)
-                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl("https://github.com/GrassBl0ck/caoren-cup")));
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.openUrl("https://github.com/GrassBl0ck/CaotaiCup")));
     }
 
     static Component message(String text) {

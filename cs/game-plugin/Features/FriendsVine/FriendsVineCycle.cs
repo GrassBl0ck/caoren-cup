@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace CaorenCup.FunCommands;
+namespace CaotaiCup.FunCommands;
 
 public sealed record FriendsVineCycle(float Min, float Max, double PeriodSeconds)
 {

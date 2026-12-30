@@ -93,7 +93,7 @@ export const canEnqueueServerCommand = (
 ): CommandPolicyResult => {
   const commandClass = classifyServerCommand(command);
   const matchMode = session.matchOptions?.matchMode === 'duel' ? 'duel' : 'competitive';
-  // 所有正式模式统一由 CaorenCup Gamemode Runtime 接管。
+  // 所有正式模式统一由 CaotaiCup Gamemode Runtime 接管。
   const controller = 'caoren';
   const caorenModifiersEnabled = session.matchOptions?.caorenModifiersEnabled === true;
 

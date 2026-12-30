@@ -2,14 +2,14 @@ using System.Globalization;
 
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
 int failed = 0;
-void Replay<T>(string scenario, Action<CaorenCupPlugin, CCSPlayerController, CCSPlayerController> play)
+void Replay<T>(string scenario, Action<CaotaiCupPlugin, CCSPlayerController, CCSPlayerController> play)
     where T : ICaorenFeature, new()
 {
     Utilities.Players.Clear();
     Utilities.Smokes.Clear();
     Server.Commands.Clear();
     Server.CurrentTime = 100;
-    var plugin = new CaorenCupPlugin();
+    var plugin = new CaotaiCupPlugin();
     var feature = new T();
     feature.OnConfigParsed(plugin.Config);
     feature.Init(plugin);
@@ -160,7 +160,7 @@ Replay<KbFeature>("zero damage before real hit", (host, t, ct) =>
     host.Emit(new EventPlayerHurt(ct, t, 25));
     Equal(new Vector(400, 0, 250), ct.Pawn.Pushes.Single());
 });
-static float Burn(CaorenCupPlugin host, CCSPlayerController target, string source = "inferno")
+static float Burn(CaotaiCupPlugin host, CCSPlayerController target, string source = "inferno")
 {
     var damage = new CTakeDamageInfo(20, source);
     host.Listener<Listeners.OnEntityTakeDamagePre>()(target.Pawn, damage);

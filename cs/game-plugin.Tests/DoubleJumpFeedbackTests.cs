@@ -1,12 +1,12 @@
 using System.Collections.Generic;
-using CaorenCup.Features;
+using CaotaiCup.Features;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class DoubleJumpFeedbackTests
 {
-    private readonly CaorenCupConfig _config = new() { DoubleJump = new() };
+    private readonly CaotaiCupConfig _config = new() { DoubleJump = new() };
     private readonly DoubleJumpFeature _feature = new();
     private readonly List<string> _broadcasts = new();
     private int _saves;

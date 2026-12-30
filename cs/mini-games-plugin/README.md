@@ -26,10 +26,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File '.\scripts\Verify-Package.ps
 
 ## 安装目录
 
-使用服务器合集时保留下面的目录层级。单独构建时，将 Release 输出目录的内容完整复制到目标插件目录。首次安装不能只复制主 DLL，必须带上 SQLite 托管依赖和 Linux x64 原生依赖。合集将 `CaorenCupContracts.dll` 放在 `addons/counterstrikesharp/shared/CaorenCupContracts/`；单独安装本组件时也应按这个位置安装，不在插件目录放第二份：
+使用服务器合集时保留下面的目录层级。单独构建时，将 Release 输出目录的内容完整复制到目标插件目录。首次安装不能只复制主 DLL，必须带上 SQLite 托管依赖和 Linux x64 原生依赖。合集将 `CaotaiCupContracts.dll` 放在 `addons/counterstrikesharp/shared/CaotaiCupContracts/`；单独安装本组件时也应按这个位置安装，不在插件目录放第二份：
 
 ```text
-game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupMiniGames/CS2MiniGames/
+game/csgo/addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupMiniGames/CS2MiniGames/
 ├── CS2MiniGames.dll
 ├── CS2MiniGames.deps.json
 ├── Microsoft.Data.Sqlite.dll

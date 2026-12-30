@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -47,7 +47,7 @@ public partial class CS2_SimpleAdmin
         var admin = caller != null && caller.UserId.HasValue ? PlayersInfo.GetValueOrDefault(caller.SteamID) : null;
         if (caller != null && caller.UserId.HasValue && admin == null)
         {
-            CaorenCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "管理员资料正在加载，请稍后重试。");
             return;
         }
 
@@ -192,7 +192,7 @@ public partial class CS2_SimpleAdmin
         
         if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
             return;
         }
 
@@ -252,7 +252,7 @@ public partial class CS2_SimpleAdmin
         if (command.ArgCount < 2 || string.IsNullOrEmpty(command.GetArg(1))) return;
         if (!Helper.ValidateSteamId(command.GetArg(1), out var steamId) || steamId == null)
         {
-            CaorenCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
+            CaotaiCupChat.Reply(caller, "玩家编号无效，请输入 SteamID64。");
             return;
         }
 
@@ -302,7 +302,7 @@ public partial class CS2_SimpleAdmin
 
         if (!Helper.IsValidIp(ipAddress))
         {
-            CaorenCupChat.Reply(caller, "IP 地址无效，请检查后重试。");
+            CaotaiCupChat.Reply(caller, "IP 地址无效，请检查后重试。");
             return;
         }
 
@@ -385,7 +385,7 @@ public partial class CS2_SimpleAdmin
         var callerSteamId = caller?.SteamID.ToString() ?? _localizer?["sa_console"] ?? "Console";
         if (command.GetArg(1).Length <= 1)
         {
-            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
+            CaotaiCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 
@@ -475,7 +475,7 @@ public partial class CS2_SimpleAdmin
 
         if (!PlayersInfo.TryGetValue(player.SteamID, out var target))
         {
-            CaorenCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
+            CaotaiCupChat.Reply(caller, "玩家资料正在加载，请稍后重试。");
             return;
         }
 
@@ -535,7 +535,7 @@ public partial class CS2_SimpleAdmin
 
         if (command.GetArg(1).Length <= 1)
         {
-            CaorenCupChat.Reply(caller, "查找内容至少需要两个字符。");
+            CaotaiCupChat.Reply(caller, "查找内容至少需要两个字符。");
             return;
         }
 

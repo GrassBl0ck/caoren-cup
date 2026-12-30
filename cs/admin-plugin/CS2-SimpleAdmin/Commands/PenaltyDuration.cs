@@ -1,6 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
 
@@ -25,7 +25,7 @@ internal static class PenaltyDuration
         }
 
         if (TryParse(command.GetArg(2), out minutes)) return true;
-        CaorenCupChat.Reply(caller, "处罚时长无效，请输入分钟数或 1h30m 这样的时长；永久请输入 0。");
+        CaotaiCupChat.Reply(caller, "处罚时长无效，请输入分钟数或 1h30m 这样的时长；永久请输入 0。");
         return false;
     }
 

@@ -1,7 +1,7 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class GameModeContractsTests
@@ -9,10 +9,10 @@ public sealed class GameModeContractsTests
     [Fact]
     public void PracticeState_requires_sleep_before_formal_modes()
     {
-        CaorenCupPracticeState.EnterPractice();
-        Assert.True(CaorenCupPracticeState.IsPracticeActive);
-        CaorenCupPracticeState.EnterSleep();
-        Assert.False(CaorenCupPracticeState.IsPracticeActive);
+        CaotaiCupPracticeState.EnterPractice();
+        Assert.True(CaotaiCupPracticeState.IsPracticeActive);
+        CaotaiCupPracticeState.EnterSleep();
+        Assert.False(CaotaiCupPracticeState.IsPracticeActive);
     }
 
     [Fact]
@@ -49,19 +49,19 @@ public sealed class GameModeContractsTests
     {
         var first = new TestProvider("test-registry");
         var second = new TestProvider("test-registry");
-        CaorenCupGameModeRegistry.Register(first);
+        CaotaiCupGameModeRegistry.Register(first);
         try
         {
-            Assert.Throws<InvalidOperationException>(() => CaorenCupGameModeRegistry.Register(second));
+            Assert.Throws<InvalidOperationException>(() => CaotaiCupGameModeRegistry.Register(second));
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(first);
-            CaorenCupGameModeRegistry.Unregister(second);
+            CaotaiCupGameModeRegistry.Unregister(first);
+            CaotaiCupGameModeRegistry.Unregister(second);
         }
     }
 
-    private sealed class TestProvider(string id) : ICaorenCupGameModeProvider
+    private sealed class TestProvider(string id) : ICaotaiCupGameModeProvider
     {
         public GameModeDescriptor Descriptor { get; } = new(
             id,

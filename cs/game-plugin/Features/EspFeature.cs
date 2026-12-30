@@ -11,7 +11,7 @@
 // Permission:
 //   Used/adapted with explicit permission from the original author.
 //
-// CaorenCup sincerely thanks the original author for their work and contribution
+// CaotaiCup sincerely thanks the original author for their work and contribution
 // to the CS2 plugin community.
 // -----------------------------------------------------------------------------
 using CounterStrikeSharp.API;
@@ -24,14 +24,14 @@ using CounterStrikeSharp.API.Modules.Utils;
 using System.Drawing;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class EspFeature : ICaorenFeature
 {
     public string FeatureName => "ESP 透视模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
     private Timer? _glowTimer;
     private bool _registered;
     private bool _initialized;
@@ -46,7 +46,7 @@ public class EspFeature : ICaorenFeature
 
     private readonly Dictionary<uint, EspData> _playerData = new();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -67,7 +67,7 @@ public class EspFeature : ICaorenFeature
         _plugin.AddCommand("css_esp", "控制 ESP 模块", OnEspCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         if (config == null || config.Esp == null) return;
         _config = config;
@@ -149,7 +149,7 @@ public class EspFeature : ICaorenFeature
 
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -179,7 +179,7 @@ public class EspFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("esp");
             SetEnabled(false);
-            if (player != null) CaorenCupUtils.PrintToChatAll("已 \x02禁用\x01 ESP 透视模块。");
+            if (player != null) CaotaiCupUtils.PrintToChatAll("已 \x02禁用\x01 ESP 透视模块。");
             return;
         }
 
@@ -190,14 +190,14 @@ public class EspFeature : ICaorenFeature
         }
 
         int range = _config.Esp.MaxRange;
-        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(2), range, out range))
+        if (argCount >= 3 && !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(2), range, out range))
         {
             PrintUsage(player);
             return;
         }
 
         int mode = _config.Esp.Mode;
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalInt(info.GetArg(3), mode, out mode))
+        if (argCount >= 4 && !CaotaiCupUtils.TryParseOptionalInt(info.GetArg(3), mode, out mode))
         {
             PrintUsage(player);
             return;
@@ -214,11 +214,11 @@ public class EspFeature : ICaorenFeature
         ApplyConfigStatus();
 
         string modeStr = mode == 0 ? "持续透视" : "准星指向";
-        CaorenCupUtils.PrintToChatAll($"ESP 已开启 -> 透视阵营: {targetArg.ToUpper()} | 距离: {range} | 模式: {modeStr}");
+        CaotaiCupUtils.PrintToChatAll($"ESP 已开启 -> 透视阵营: {targetArg.ToUpper()} | 距离: {range} | 模式: {modeStr}");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/esp");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/esp");
 
     public string GetHelpEntry() => "/esp - 全局 ESP 透视管理 (多参集成指令)";
     public string GetStatusInfo() => (_config?.Esp.Enabled ?? false) ? $"已开启 (透视者:{_config.Esp.Target.ToUpper()} 距离:{_config.Esp.MaxRange} 模式:{_config.Esp.Mode})" : "已禁用";

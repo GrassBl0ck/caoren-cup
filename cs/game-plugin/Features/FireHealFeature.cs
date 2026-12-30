@@ -6,16 +6,16 @@ using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Admin;
 using System;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class FireHealFeature : ICaorenFeature
 {
     public string FeatureName => "FireHeal (火疗与伤害修改)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private FireHealSettings _settings = null!;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -26,7 +26,7 @@ public class FireHealFeature : ICaorenFeature
         plugin.RegisterListener<Listeners.OnEntityTakeDamagePre>(OnTakeDamage);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _settings = config.FireHeal;
     }
@@ -49,7 +49,7 @@ public class FireHealFeature : ICaorenFeature
         bool stop = info.ArgCount == 2 && target is "0" or "off";
         float scale = _settings.Scale;
         if (!stop && (info.ArgCount != 3 || target is not ("t" or "ct" or "all")
-            || !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Scale, out scale)
+            || !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Scale, out scale)
             || (info.GetArg(2).Trim() != "-" && !float.IsFinite(scale))))
         {
             PrintUsage(player);
@@ -57,7 +57,7 @@ public class FireHealFeature : ICaorenFeature
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
         if (stop)
@@ -65,7 +65,7 @@ public class FireHealFeature : ICaorenFeature
             _plugin.TakeOverTemporary("fire");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
@@ -86,13 +86,13 @@ public class FireHealFeature : ICaorenFeature
             _ => $"{ChatColors.Default}未知效果"
         };
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 效果:{effectDesc}{ChatColors.Default}");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 目标:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} 效果:{effectDesc}{ChatColors.Default}");
     }
 
     private void PrintUsage(CCSPlayerController? player)
     {
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/fh");
-        CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/fh");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
     }
 
     // 在引擎扣血前缩放火焰伤害，免疫与回血同样覆盖致命伤。
@@ -105,16 +105,16 @@ public class FireHealFeature : ICaorenFeature
         if (victim is not { IsValid: true } || !victim.PawnIsAlive) return HookResult.Continue;
         if (!IsFireDamage(damage.Inflictor.Value?.DesignerName)) return HookResult.Continue;
 
-        var personal = CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(victim);
+        var personal = CaotaiCup.Contracts.CaotaiCupPlayerEffectsAccess.Get(victim);
         if (personal is null && (!_settings.Enabled || !IsTarget(victim))) return HookResult.Continue;
         var scale = personal?.FireScale ?? _settings.Scale;
         if (scale < 0 && damage.Damage > 0)
         {
-            int limit = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth);
+            int limit = CaotaiCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth);
             if (pawn.Health > 0 && pawn.Health < limit)
             {
                 double healed = pawn.Health + Math.Round(damage.Damage * -scale);
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(healed, limit));
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, (int)Math.Min(healed, limit));
             }
         }
         damage.Damage = Math.Clamp(damage.Damage * scale, 0f, float.MaxValue);
@@ -144,7 +144,7 @@ public class FireHealFeature : ICaorenFeature
     {
         if (!_settings.Enabled) return $"FireHeal: {ChatColors.Red}已禁用{ChatColors.Default}";
         string effect = _settings.Scale < 0 ? $"回血 {Math.Abs(_settings.Scale)}x" : (_settings.Scale == 0 ? "免疫" : $"受伤 {_settings.Scale}x");
-        string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $" | /hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "";
+        string cap = CaotaiCupUtils.IsHpCapEnabled(_plugin) ? $" | /hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "";
         return $"FireHeal: {ChatColors.Green}启用{ChatColors.Default} | 目标:{_settings.Target.ToUpper()} | 效果:{effect}{cap}";
     }
 

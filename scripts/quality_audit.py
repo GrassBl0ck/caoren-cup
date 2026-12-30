@@ -66,14 +66,14 @@ def module(path):
                         ("cs/mini-games-", "mini"), ("cs/admin-", "admin")):
         if path.startswith(prefix):
             return key
-    mode = re.search(r"CaorenCupGamemode_(\w+)/", path)
+    mode = re.search(r"CaotaiCupGamemode_(\w+)/", path)
     if mode:
         return mode[1].lower()
     if path.startswith("cs/game-plugin/ReleaseResources/"):
         return "qol"
     if "InGameMenu/" in path:
         return "menu"
-    if "CaorenCupQOL" in path:
+    if "CaotaiCupQOL" in path:
         return "qol"
     return "core"
 
@@ -91,10 +91,10 @@ def sources():
              "web-command-center/public/assets", "web-command-center/public/fonts")
     skip = {"bin", "obj", "build", "node_modules", "ParticleMenu", "Diagnostics", "weaponpaints-plugin",
             "tests", "Properties", "third-party", ".git"}
-    required_configs = {"cs/web-bridge/CaorenCupPlugin/caoren_config.example.json",
+    required_configs = {"cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json",
                         "cs/game-plugin/module-configs/presets.grass.json",
-                        SPLIT + "CaorenCupGamemode_Random/catalog-source.json",
-                        SPLIT + "CaorenCupGamemode_Chaos/chaos-pool.json"}
+                        SPLIT + "CaotaiCupGamemode_Random/catalog-source.json",
+                        SPLIT + "CaotaiCupGamemode_Chaos/chaos-pool.json"}
     for name in roots:
         for file in source_files(ROOT / name, skip):
             path = file.relative_to(ROOT)
@@ -104,7 +104,7 @@ def sources():
                     yield rel
             elif file.suffix in BINARY_ART | {".svg"} and not rel.startswith("cs/"):
                 yield rel
-            elif rel.startswith(SPLIT + "CaorenCupGamemode_") and file.suffix == ".json":
+            elif rel.startswith(SPLIT + "CaotaiCupGamemode_") and file.suffix == ".json":
                 # A new rule table can change play without a C# or command change.
                 if (rel not in required_configs and file.name != "caoren_config.json"
                         and not {"runtime", "logs", ".cache"}.intersection(path.parts)
@@ -125,8 +125,8 @@ def sources():
     yield "web-command-center/tsconfig.json"
     yield "desktop-client/build/icon.ico"
     yield from sorted(required_configs)
-    for name in ("cs/game-plugin/ReleaseResources", SPLIT + "CaorenCupQOLs/CaorenWeaponPaints/data",
-                 SPLIT + "CaorenCupQOLs/CaorenWeaponPaints/gamedata"):
+    for name in ("cs/game-plugin/ReleaseResources", SPLIT + "CaotaiCupQOLs/CaorenWeaponPaints/data",
+                 SPLIT + "CaotaiCupQOLs/CaorenWeaponPaints/gamedata"):
         for file in sorted((ROOT / name).rglob("*.json")):
             yield file.relative_to(ROOT).as_posix()
     for file in sorted((ROOT / "desktop-client/scripts").iterdir()):
@@ -238,13 +238,13 @@ def collect():
             raise ValueError(f"空目录或重复标识: {path} {section}")
         return result
 
-    menu = "CaorenCupInGameMenu/"
+    menu = "CaotaiCupInGameMenu/"
     for key, filename, section, field in [
         ("random", "catalog.json", "cards", "key"),
         ("chaos", "chaos-rules.json", "games", "id"),
         ("chaos", "chaos-rules.json", "modifiers", "id"),
     ]:
-        data = catalog("CaorenCupGamemode_" + key.title() + "/" + filename, section, field)
+        data = catalog("CaotaiCupGamemode_" + key.title() + "/" + filename, section, field)
         shown = catalog(menu + "EntertainmentCatalog.json", section, field)
         if set(data) != set(shown) or any(row["name"] != shown[i]["name"] for i, row in data.items()):
             raise ValueError(f"游戏与菜单条目不一致: {section}")
@@ -264,7 +264,7 @@ def collect():
     role_ids = {row["id"] for row in contract}
     if len(role_ids) != len(contract) or not roles or not roles.keys() <= role_ids:
         raise ValueError("放行职业与异能契约不匹配")
-    settings = read(SPLIT + "CaorenCupGamemode_Ability/AbilityRoleSettings.cs")
+    settings = read(SPLIT + "CaotaiCupGamemode_Ability/AbilityRoleSettings.cs")
     switches = set(re.findall(r'JsonPropertyName\("([^"]+)"\)', settings))
     if len(set(roles.values())) != len(roles) or not set(roles.values()) <= switches:
         raise ValueError("职业开关未映射到游戏配置或存在重复映射")

@@ -1,5 +1,5 @@
-var plugin = new CaorenCupPlugin();
-var config = new CaorenCupConfig();
+var plugin = new CaotaiCupPlugin();
+var config = new CaotaiCupConfig();
 var ammo = new AmmoFeature();
 var armor = new ArmorFeature();
 var money = new MoneyFeature();
@@ -220,7 +220,7 @@ bool threw = false;
 try { plugin.Run("css_loadout reset"); }
 catch (InvalidOperationException) { threw = true; }
 Check("loadout.noException", !threw);
-Check("loadout.feedback", CaorenCup.Contracts.CaorenCupChat.Last.Contains("/loadout reset"));
+Check("loadout.feedback", CaotaiCup.Contracts.CaotaiCupChat.Last.Contains("/loadout reset"));
 Check("loadout.partial", plugin.ManagedCvars.Count == 1 && loadout.GetPublicConfigInfo() != null);
 Server.Fail = null;
 plugin.Run("css_loadout reset");

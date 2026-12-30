@@ -4,7 +4,7 @@ var pawn = a.PlayerPawn.Value!;
 var other = b.PlayerPawn.Value!;
 var gun = new CCSWeaponBase(31);
 var spare = new CCSWeaponBase(32);
-var plugin = new CaorenCupPlugin();
+var plugin = new CaotaiCupPlugin();
 var accuracy = new AccuracyFeature();
 var speed = new WeaponSpeedFeature();
 
@@ -102,7 +102,7 @@ foreach (var offset in new[] { 4, 12 })
         plugin.Tick();
         Marshal.FailWrite = gun.Handle + offset;
         plugin.Run("acc off");
-        Equal(false, CaorenCupPlugin.LastAnnouncement.Contains("已恢复"));
+        Equal(false, CaotaiCupPlugin.LastAnnouncement.Contains("已恢复"));
         Marshal.FailWrite = 0;
         plugin.Advance();
         Fields(gun, 8, 6, 4);

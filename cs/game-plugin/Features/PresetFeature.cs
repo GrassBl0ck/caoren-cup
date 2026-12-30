@@ -6,13 +6,13 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class PresetFeature : ICaorenFeature
 {
     public string FeatureName => "Grass Presets";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private PresetSettings _settings = new();
     private Dictionary<string, GrassPreset> _presets = new(StringComparer.OrdinalIgnoreCase);
 
@@ -133,7 +133,7 @@ public class PresetFeature : ICaorenFeature
         "host_timescale 1"
     };
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         ReloadPresets();
@@ -142,7 +142,7 @@ public class PresetFeature : ICaorenFeature
         plugin.AddCommand("preset", "Grass 经典玩法预设: preset list|info|reset|reload|<name>", OnCommandPreset);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         config.Preset ??= new PresetSettings();
         _settings = config.Preset;
@@ -244,7 +244,7 @@ public class PresetFeature : ICaorenFeature
                 }
 
                 if (RuleReset.Try(player, "/preset", () => ResetPresets(player)))
-                    CaorenCupUtils.PrintToChatAll("已下发预设恢复请求，实际结果以各模块提示为准。");
+                    CaotaiCupUtils.PrintToChatAll("已下发预设恢复请求，实际结果以各模块提示为准。");
                 return;
             case "reload":
                 if (!HasPermission(player, "@css/root"))
@@ -268,7 +268,7 @@ public class PresetFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/preset");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/preset");
 
     private void PrintList(CCSPlayerController? player, bool includeAll)
     {
@@ -395,7 +395,7 @@ public class PresetFeature : ICaorenFeature
         }
 
         ExecuteCommands(preset.Commands, preset.Name);
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[草台杯]{ChatColors.Default} 已下发预设执行请求（实际结果以各模块提示为准）: {ChatColors.Green}{preset.Name}{ChatColors.Default} ({preset.Title})");
+        CaotaiCupUtils.PrintToChatAll($"{ChatColors.Green}[草台杯]{ChatColors.Default} 已下发预设执行请求（实际结果以各模块提示为准）: {ChatColors.Green}{preset.Name}{ChatColors.Default} ({preset.Title})");
     }
 
     private void ResetPresets(CCSPlayerController? player)
@@ -567,11 +567,11 @@ public class PresetFeature : ICaorenFeature
     {
         if (player == null)
         {
-            CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"[Preset] {message}");
+            CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole($"[Preset] {message}");
         }
         else
         {
-            CaorenCupUtils.PrintToChat(player, message);
+            CaotaiCupUtils.PrintToChat(player, message);
         }
     }
 

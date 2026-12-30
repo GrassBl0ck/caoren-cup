@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.Tests;
+namespace CaotaiCup.Tests;
 
 public sealed class ChaosEffectsTests
 {

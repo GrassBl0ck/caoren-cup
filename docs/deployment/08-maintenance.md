@@ -7,7 +7,7 @@
 | 程序 | 正常停止 | 启动和日志 |
 |---|---|---|
 | 前台网站 | 对应终端 Ctrl+C | 网站目录执行已配置环境的 `npm start` |
-| PM2 网站 | `pm2 stop caoren-cup-web` | `pm2 start ecosystem.config.cjs`，`pm2 logs caoren-cup-web --lines 100` |
+| PM2 网站 | `pm2 stop caotai-cup-web` | `pm2 start ecosystem.config.cjs`，`pm2 logs caotai-cup-web --lines 100` |
 | CS2 | 服务端控制台 `quit` | 使用 CS 章节中自己保存的启动命令（同机 2.10 使用独立的 cs2_slot.py 入口），查看控制台和 CSS 日志 |
 | MC | 服务端控制台 `stop`，等待保存完成 | 2.9 用 stack.py 启停整组；独立旧版在实例目录运行 Java 启动命令，日志在 `logs/latest.log` |
 | Windows Caddy | 对应终端 Ctrl+C | 代理目录执行保存的启动命令 |
@@ -25,7 +25,7 @@ Ubuntu 的游戏前台会随终端会话结束而受影响。需要 SSH 断开�
 | 部分 | 必须保留的内容 |
 |---|---|
 | 网站 | 完整 `runtime/`、真实环境配置、额外上传资源与自己的下载内容 |
-| CS | 插件目录（含 `CaorenCupCore/data/entertainment/` 下的 `random.json`、`chaos.json` 和轮盘插件的可选 `chaos-settings.json`）、`module-configs/`、CSS configs、gamedata、数据库及旁文件、自定义 cfg、`gameinfo.gi` 与外挂资源 |
+| CS | 插件目录（含 `CaotaiCupCore/data/entertainment/` 下的 `random.json`、`chaos.json` 和轮盘插件的可选 `chaos-settings.json`）、`module-configs/`、CSS configs、gamedata、数据库及旁文件、自定义 cfg、`gameinfo.gi` 与外挂资源 |
 | MC | 整个实例的世界、玩家资料（含大厅个人最佳）、`control/preferences/`、各网络玩法独立的 `network-history.db` 及旁文件、插件数据和配置、服务端属性、白名单、权限 |
 | 外部数据库 | 对应数据库的一致性备份，使用数据库自身备份工具 |
 | 反向代理 | Nginx/Caddy 配置、证书数据及运行用户相关路径 |

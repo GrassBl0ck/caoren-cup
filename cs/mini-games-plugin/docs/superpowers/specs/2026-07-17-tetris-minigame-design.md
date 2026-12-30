@@ -4,7 +4,7 @@
 
 新建独立 CounterStrikeSharp 插件 `CS2MiniGames`，第一版提供单人标准俄罗斯方块。每名玩家独立游玩，互不影响，共享全服排行榜。插件从第一版建立轻量公共小游戏框架，为以后加入贪吃蛇、Connect4 和打砖块保留清晰接口，但本次不实现这三个游戏，也不迁移现有 CS2Snake。
 
-项目位于 `D:\OpenSourcework\CS2MiniGames`，生成 `CS2MiniGames.dll`，未来部署目录为 `addons/counterstrikesharp/plugins/CS2MiniGames/`。项目采用 GPL-3.0；第一版独立实现公共框架和俄罗斯方块，不直接复制 CS2Snake 源码。
+项目位于 `<workspace>\CS2MiniGames`，生成 `CS2MiniGames.dll`，未来部署目录为 `addons/counterstrikesharp/plugins/CS2MiniGames/`。项目采用 GPL-3.0；第一版独立实现公共框架和俄罗斯方块，不直接复制 CS2Snake 源码。
 
 ## 2. 插件架构
 
@@ -208,4 +208,4 @@ SQLite 数据库固定为插件模块目录下的 `minigames.db`。排行榜记�
 - 第一版不实现 T-Spin、Combo 或 Back-to-Back 计分。
 - 第一版不迁移或替换现有 CS2Snake。
 - 第一版不实现 Connect4、打砖块或通用网页管理界面。
-- 第一版不修改草人杯主仓库、服务器文件或现有插件配置。
+- 第一版不修改草台杯主仓库、服务器文件或现有插件配置。

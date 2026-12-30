@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class ChaosSecretTests
 {

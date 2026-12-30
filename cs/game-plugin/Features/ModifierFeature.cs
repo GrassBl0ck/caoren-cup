@@ -3,25 +3,25 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class ModifierFeature : ICaorenFeature
 {
     public string FeatureName => "Modifier (/combat 全局 CVar 规则)";
 
     private const string Owner = "Modifier";
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private bool _enabled;
     private bool Active => _enabled && _plugin.ManagedCvars.HasOwner(Owner);
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.AddCommand("css_combat", "规则 CVar: /combat hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
         plugin.AddCommand("combat", "规则 CVar: /combat hit-scale|headshot|vampire|selfdamage|he-damage|reset", OnCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config) { }
+    public void OnConfigParsed(CaotaiCupConfig config) { }
 
     public void OnUnload() => SetEnabled(false);
 
@@ -215,21 +215,21 @@ public class ModifierFeature : ICaorenFeature
     private static bool IsResetArg(string arg) => arg is "0" or "off" or "disable" or "reset";
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/combat");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/combat");
 
     private bool HasRoot(CCSPlayerController? player)
     {
         if (player == null || AdminManager.PlayerHasPermissions(player, "@css/root")) return true;
-        CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+        CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
         return false;
     }
 
     private static void Reply(CCSPlayerController? player, string message)
     {
-        if (player == null) CaorenCup.Contracts.CaorenCupChat.PrintToConsole($"[Mod] {message}");
-        else CaorenCupUtils.PrintToChat(player, message);
+        if (player == null) CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole($"[Mod] {message}");
+        else CaotaiCupUtils.PrintToChat(player, message);
     }
 
     private static void Announce(string message) =>
-        CaorenCupUtils.PrintToChatAll($"{ChatColors.Green}[Mod]{ChatColors.Default} {message}");
+        CaotaiCupUtils.PrintToChatAll($"{ChatColors.Green}[Mod]{ChatColors.Default} {message}");
 }

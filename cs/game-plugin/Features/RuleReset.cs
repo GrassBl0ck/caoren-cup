@@ -1,7 +1,7 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 internal static class RuleReset
 {
@@ -14,8 +14,8 @@ internal static class RuleReset
         }
         catch (Exception error)
         {
-            CaorenCupChat.PrintToConsole($"{command} 恢复失败：{error.Message}");
-            CaorenCupChat.Reply(player, $"规则未完全恢复，请重试 {command} reset。");
+            CaotaiCupChat.PrintToConsole($"{command} 恢复失败：{error.Message}");
+            CaotaiCupChat.Reply(player, $"规则未完全恢复，请重试 {command} reset。");
             return false;
         }
     }

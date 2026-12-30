@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CaotaiCupGamemode_Random</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\TickDispatch.cs" Link="Shared\TickDispatch.cs" />
+    <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
+    <ProjectReference Include="..\CaotaiCupContracts\CaotaiCupContracts.csproj" />
+    <Content Include="catalog-source.json" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="catalog.json" LogicalName="CaotaiCup.Random.Catalog" />
+    <Content Include="..\..\Native\CaotaiCupEngine\bin\linux-x64\libcaotaicup_engine.so"
+             Link="native\libcaotaicup_engine.so" CopyToOutputDirectory="PreserveNewest"
+             Condition="Exists('..\..\Native\CaotaiCupEngine\bin\linux-x64\libcaotaicup_engine.so')" />
+  </ItemGroup>
+  <Target Name="RequireNativeEngineForRelease" BeforeTargets="BeforeBuild" Condition="'$(Configuration)' == 'Release'">
+    <Error Condition="!Exists('..\..\Native\CaotaiCupEngine\bin\linux-x64\libcaotaicup_engine.so')"
+           Text="Build the Linux x64 native engine bridge before publishing Random. See Native/CaotaiCupEngine/README.md." />
+  </Target>
+</Project>

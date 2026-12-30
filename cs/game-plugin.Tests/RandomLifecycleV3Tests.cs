@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 // Exercises the managed boundaries. Native callbacks and real controllers are not simulated.
 public sealed class RandomLifecycleV3Tests

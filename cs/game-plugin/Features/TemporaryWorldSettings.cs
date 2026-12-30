@@ -1,9 +1,9 @@
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
-using CaorenCup.FunCommands;
+using CaotaiCup.FunCommands;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class KbFeature
 {

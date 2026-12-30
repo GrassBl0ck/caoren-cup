@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在登录前和登录后的草人杯指挥台中提供可追溯、可标记未读的版本更新公告，并让管理员通过现有“公告”模块维护草稿、已发布和隐藏公告。
+**Goal:** 在登录前和登录后的草台杯指挥台中提供可追溯、可标记未读的版本更新公告，并让管理员通过现有“公告”模块维护草稿、已发布和隐藏公告。
 
 **Architecture:** 新功能使用独立的 schemaVersion 1 JSON 存储、服务层、HTTP 路由和公开 Socket 投影，不修改身份库或比赛 Session。玩家端拆分为纯已读状态模块、右侧抽屉控制器和管理员编辑器；现有大厅公告保持原接口与数据不变。
 
@@ -1047,7 +1047,7 @@ Promise.all([
     initializeIdentityRuntime(),
     updateAnnouncementService.initialize(),
 ])
-    .then(() => httpServer.listen(PORT, () => console.log(`草人杯指挥台已启动: http://localhost:${PORT}`)))
+    .then(() => httpServer.listen(PORT, () => console.log(`草台杯指挥台已启动: http://localhost:${PORT}`)))
     .catch((error) => {
         console.error('[Startup] 核心服务初始化失败，服务未启动：', error);
         process.exitCode = 1;
@@ -1500,7 +1500,7 @@ git commit -m "feat: add update announcement workspace"
 
 **Interfaces:**
 
-- Consumes: `CaorenUpdateAnnouncementReadState`, `/api/update-announcements`, `window.__caorenCupSocket`.
+- Consumes: `CaorenUpdateAnnouncementReadState`, `/api/update-announcements`, `window.__caotaiCupSocket`.
 - Produces: live drawer rendering, red dot, “新” snapshot badges and accessible open/close behavior.
 
 - [ ] **Step 1: 备份已修改的 index 和 UI 合约测试**
@@ -1724,7 +1724,7 @@ Use the following controller structure; all player-visible title/version/time no
         if (event.key === 'Escape' && !drawer.hidden) closeDrawer();
         trapFocus(event);
     });
-    const socket = window.__caorenCupSocket;
+    const socket = window.__caotaiCupSocket;
     if (socket && typeof socket.on === 'function') {
         socket.on('UPDATE_ANNOUNCEMENTS', function (payload) {
             applyAnnouncements(payload && payload.announcements);

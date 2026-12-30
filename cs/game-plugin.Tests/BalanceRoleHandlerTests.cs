@@ -1,9 +1,9 @@
 using Caoren;
 using Caoren.AbilityMode;
-using CaorenCup.Contracts.MatchRuntime;
+using CaotaiCup.Contracts.MatchRuntime;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class BalanceRoleHandlerTests
 {

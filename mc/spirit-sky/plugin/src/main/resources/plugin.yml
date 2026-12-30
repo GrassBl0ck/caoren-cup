@@ -3,7 +3,7 @@ version: 0.1.0
 main: cn.caoren.spiritsky.SpiritSkyPlugin
 api-version: '26.3'
 description: '[草台杯] 灵空战锋完整首版（试玩待验收）'
-author: Caotai Cup
+author: CaotaiCup
 commands:
   sss:
     description: '[草台杯] 灵空战锋'

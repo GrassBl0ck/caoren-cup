@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using Xunit;
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 [Collection("Game mode state")]
 public sealed class MatchAuthorityIntegrationTests
 {
@@ -11,14 +11,14 @@ public sealed class MatchAuthorityIntegrationTests
         var commands=new List<string>();
         var runtime=new GameModeRuntime(new ManagedCvarScope(),(_,_)=>{},commands.Add,()=>"de_mirage",_=>{});
         var owner=new object();
-        Assert.True(CaorenCupMatchAuthority.TryAcquire(owner));
+        Assert.True(CaotaiCupMatchAuthority.TryAcquire(owner));
         try {
             Assert.False(runtime.Start().Success);
             Assert.False(runtime.SelectMode("competitive").Success);
             Assert.False(runtime.Stop().Success);
             Assert.Empty(commands);
             Assert.Equal(GameModeLifecycleState.Lobby,runtime.State.Lifecycle);
-        } finally { CaorenCupMatchAuthority.Release(owner); }
+        } finally { CaotaiCupMatchAuthority.Release(owner); }
         Assert.True(runtime.Stop().Success);
         Assert.Empty(commands);
     }
@@ -27,7 +27,7 @@ public sealed class MatchAuthorityIntegrationTests
     public void Local_warmup_and_live_block_bridge_until_the_match_finishes()
     {
         var provider = new Provider();
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         Action? warmup = null;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => warmup = callback,
             _ => { }, () => "de_mirage", _ => { });
@@ -38,27 +38,27 @@ public sealed class MatchAuthorityIntegrationTests
             Assert.True(runtime.Start().Success);
             var firstId = runtime.MatchId;
             Assert.NotNull(firstId);
-            Assert.True(CaorenCupMatchAuthority.IsOwned);
-            Assert.False(CaorenCupMatchAuthority.IsOwnedOutsideCore);
-            Assert.False(CaorenCupMatchAuthority.TryAcquire(bridge));
+            Assert.True(CaotaiCupMatchAuthority.IsOwned);
+            Assert.False(CaotaiCupMatchAuthority.IsOwnedOutsideCore);
+            Assert.False(CaotaiCupMatchAuthority.TryAcquire(bridge));
 
             Assert.NotNull(warmup);
             warmup();
             Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
             Assert.Equal(firstId, runtime.MatchId);
-            Assert.False(CaorenCupMatchAuthority.TryAcquire(bridge));
+            Assert.False(CaotaiCupMatchAuthority.TryAcquire(bridge));
             Assert.True(runtime.FinishLiveMatch()?.Success);
-            Assert.True(CaorenCupMatchAuthority.TryAcquire(bridge));
-            Assert.True(CaorenCupMatchAuthority.IsOwnedOutsideCore);
+            Assert.True(CaotaiCupMatchAuthority.TryAcquire(bridge));
+            Assert.True(CaotaiCupMatchAuthority.IsOwnedOutsideCore);
 
-            CaorenCupMatchAuthority.Release(bridge);
+            CaotaiCupMatchAuthority.Release(bridge);
             Assert.True(runtime.Start().Success);
             Assert.NotEqual(firstId, runtime.MatchId);
         }
         finally
         {
-            CaorenCupMatchAuthority.Release(bridge);
-            CaorenCupGameModeRegistry.Unregister(provider);
+            CaotaiCupMatchAuthority.Release(bridge);
+            CaotaiCupGameModeRegistry.Unregister(provider);
         }
     }
 
@@ -66,7 +66,7 @@ public sealed class MatchAuthorityIntegrationTests
     public void Stop_cleanup_failure_keeps_control_and_invalidates_the_warmup_callback_until_retry()
     {
         var provider = new Provider { RejectStop = true };
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         Action? warmup = null;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => warmup = callback,
             _ => { }, () => "de_mirage", _ => { });
@@ -77,7 +77,7 @@ public sealed class MatchAuthorityIntegrationTests
             Assert.True(runtime.Start().Success);
             Assert.False(runtime.Stop().Success);
             Assert.True(runtime.CleanupPending);
-            Assert.False(CaorenCupMatchAuthority.TryAcquire(bridge));
+            Assert.False(CaotaiCupMatchAuthority.TryAcquire(bridge));
             Assert.False(runtime.Start().Success);
             Assert.False(runtime.SelectMode(provider.Descriptor.Id).Success);
             Assert.NotNull(warmup);
@@ -86,16 +86,16 @@ public sealed class MatchAuthorityIntegrationTests
 
             provider.RejectStop = false;
             Assert.True(runtime.Stop().Success);
-            Assert.True(CaorenCupMatchAuthority.TryAcquire(bridge));
+            Assert.True(CaotaiCupMatchAuthority.TryAcquire(bridge));
         }
         finally
         {
-            CaorenCupMatchAuthority.Release(bridge);
-            CaorenCupGameModeRegistry.Unregister(provider);
+            CaotaiCupMatchAuthority.Release(bridge);
+            CaotaiCupGameModeRegistry.Unregister(provider);
         }
     }
 
-    private sealed class Provider : ICaorenCupGameModeProvider
+    private sealed class Provider : ICaotaiCupGameModeProvider
     {
         public bool RejectStop { get; set; }
         public GameModeDescriptor Descriptor { get; } = new("authority-test", "Authority Test", "Test", [], null, 15, []);

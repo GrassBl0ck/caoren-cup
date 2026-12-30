@@ -14,7 +14,7 @@
 
 ## 探针的边界
 
-- 源码在现有 `CaorenCupQOL_PlaySound` 中，不新增 DLL。
+- 源码在现有 `CaotaiCupQOL_PlaySound` 中，不新增 DLL。
 - 编译参数 `EnableAudioCapabilityProbe=true` 才包含 `AudioCapabilityProbe.cs` 和 `css_caudio_probe`；普通构建默认排除。
 - root 玩家才能播放和控制，服务器控制台只能做协议及状态检查。
 - 本轮测试要求个人音量 100%；0% 不播放，其他音量暂拒绝，避免未验证的增益控制影响结果。
@@ -77,7 +77,7 @@
 
 `SavedElapsedTime` 一直为 0，`SavedIsPlaying` 为 false；不能把这些字段作为进度、任意 seek 或后来加入同步的证明。此次通过的是这一测试资源、这一客户端的原生输入暂停／恢复及实体停止，不是所有声音后端统一通过。
 
-新增本地验证包的步骤和剩余验收见 [长音频与分发收尾记录](2026-09-28-audio-distribution-validation.md)。正式 `ICaorenCupAudio.Capabilities` 保持 false，完整控制界面继续等待相关关卡。
+新增本地验证包的步骤和剩余验收见 [长音频与分发收尾记录](2026-09-28-audio-distribution-validation.md)。正式 `ICaotaiCupAudio.Capabilities` 保持 false，完整控制界面继续等待相关关卡。
 
 同日 14:45 已授权部署新探针及两端 VPK，服务器正常重启、事件库可读取、两端资源校验一致。新增 loop12、replace、gain、resync 均等待真人验证；resync 只实验自己的接收端，不能视为真人迟入通过。
 

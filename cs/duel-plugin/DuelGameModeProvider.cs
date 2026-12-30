@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 
 namespace CaorenDuel;
 
@@ -7,7 +7,7 @@ public sealed class DuelGameModeProvider(
     Func<GameModeRuntimeContext, GameModeResult> startWarmup,
     Func<GameModeRuntimeContext, GameModeResult> startLive,
     Func<GameModeResult> stop,
-    Action<IReadOnlyList<string>, ActiveGameModeState, Action<string>> handleCommand) : ICaorenCupLocalGameModeProvider, IWarmupParticipant
+    Action<IReadOnlyList<string>, ActiveGameModeState, Action<string>> handleCommand) : ICaotaiCupLocalGameModeProvider, IWarmupParticipant
 {
     public WarmupPlan Preparation { get; } = new([RehearseRound],
         typeof(CaorenDuelPlugin), typeof(DuelRuntimePolicy), typeof(DuelGameSession));
@@ -32,7 +32,7 @@ public sealed class DuelGameModeProvider(
     }
 
     public GameModeDescriptor Descriptor { get; } = new(
-        "duel", "Duel（单挑）", "CaorenCupGamemode_Duel", [], null, GameModeDefaults.WarmupSeconds,
+        "duel", "Duel（单挑）", "CaotaiCupGamemode_Duel", [], null, GameModeDefaults.WarmupSeconds,
         DuelRuntimePolicy.DescribeCvars(), ConfigFileName: "default_duel.cfg");
 
     public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context)

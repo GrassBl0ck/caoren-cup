@@ -1,8 +1,8 @@
-using CaorenCup;
+using CaotaiCup;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class ChatMessageFormattingTests
 {
@@ -13,7 +13,7 @@ public sealed class ChatMessageFormattingTests
     [InlineData("已开启")]
     public void Private_message_has_one_green_leading_tag(string input)
     {
-        string result = CaorenCupUtils.FormatPrivateMessage(input);
+        string result = CaotaiCupUtils.FormatPrivateMessage(input);
 
         Assert.StartsWith($" {ChatColors.Green}[草台杯]{ChatColors.Default} ", result);
         Assert.Equal(1, result.Split("[草台杯]").Length - 1);
@@ -24,8 +24,8 @@ public sealed class ChatMessageFormattingTests
     public void Team_and_global_message_tags_match_their_recipient_scope()
     {
         Assert.StartsWith($" {ChatColors.Yellow}[草台杯]{ChatColors.Default} ",
-            CaorenCupUtils.FormatTeamMessage("队伍提示"));
+            CaotaiCupUtils.FormatTeamMessage("队伍提示"));
         Assert.StartsWith($" {ChatColors.Red}[草台杯]{ChatColors.Default} ",
-            CaorenCupUtils.FormatGlobalMessage("全员提示"));
+            CaotaiCupUtils.FormatGlobalMessage("全员提示"));
     }
 }

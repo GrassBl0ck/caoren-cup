@@ -1,8 +1,8 @@
-using CaorenCup.Contracts;
-using CaorenCup.Gamemodes.Rush;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Rush;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RushFeatureTests
 {

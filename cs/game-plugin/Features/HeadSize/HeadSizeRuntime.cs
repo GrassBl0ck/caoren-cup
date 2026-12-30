@@ -1,4 +1,4 @@
-namespace CaorenCup.FunCommands;
+namespace CaotaiCup.FunCommands;
 
 public interface IHeadSizeMutators
 {

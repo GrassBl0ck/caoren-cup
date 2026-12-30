@@ -1,16 +1,16 @@
-# 草人杯 SwiftlyS2 粒子菜单第一阶段实施计划
+# 草台杯 SwiftlyS2 粒子菜单第一阶段实施计划
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 在独立本地项目中构建 SwiftlyS2 两层可点击粒子测试菜单，并在获得单独授权后于测试服验证与现有 CounterStrikeSharp/CaorenCup 的共存。
+**Goal:** 在独立本地项目中构建 SwiftlyS2 两层可点击粒子测试菜单，并在获得单独授权后于测试服验证与现有 CounterStrikeSharp/CaotaiCup 的共存。
 
-**Architecture:** 现有 CaorenCup 继续使用 CounterStrikeSharp，绝不迁移。独立 SwiftlyS2 插件使用 ProcessUserCmd 处理输入、虚拟光标、视角锁和攻击拦截；第一阶段不跨框架调用任何草人杯业务。
+**Architecture:** 现有 CaotaiCup 继续使用 CounterStrikeSharp，绝不迁移。独立 SwiftlyS2 插件使用 ProcessUserCmd 处理输入、虚拟光标、视角锁和攻击拦截；第一阶段不跨框架调用任何草台杯业务。
 
 **Tech Stack:** 新版 SwiftlyS2（起始核查提交 2093caed6eba0a483712fb090a72b79b227d8449）、C# 托管插件、官方模板指定的 .NET 版本、CS2、MetaMod。
 
 ## Global Constraints
 
-- 私有项目固定为 D:\OpenSourcework\caoren-particle-menu-swiftlys2，绝不进入 caoren-cup-open-source。
+- 私有项目固定为 <workspace>\caoren-particle-menu-swiftlys2，绝不进入 caotai-cup-open-source。
 - 不修改或提交 bot-improver-controller；所有文本与代码使用 UTF-8。
 - 既有文件修改前先备份；备份、构建产物、日志、VPK、ZIP、密钥配置不提交。
 - 创建私有目录、下载 SwiftlyS2、安装到任何服务器、上传 Workshop 或修改服务器配置，都必须先取得用户单独明确同意。
@@ -31,7 +31,7 @@
 ## Task 1: 创建私有项目的授权门
 
 **Files:**
-- Create after authorization: D:\OpenSourcework\caoren-particle-menu-swiftlys2\
+- Create after authorization: <workspace>\caoren-particle-menu-swiftlys2\
 
 - [ ] **Step 1: 向用户说明精确影响。**
 
@@ -46,10 +46,10 @@ Expected: 用户明确同意创建目录并下载新版 SwiftlyS2。
 Run:
 
 ```powershell
-New-Item -ItemType Directory -Path 'D:\OpenSourcework\caoren-particle-menu-swiftlys2' -ErrorAction Stop
-git clone https://github.com/swiftly-solution/swiftlys2.git 'D:\OpenSourcework\caoren-particle-menu-swiftlys2\vendor\swiftlys2'
-git -C 'D:\OpenSourcework\caoren-particle-menu-swiftlys2\vendor\swiftlys2' checkout 2093caed6eba0a483712fb090a72b79b227d8449
-git -C 'D:\OpenSourcework\caoren-particle-menu-swiftlys2\vendor\swiftlys2' rev-parse HEAD
+New-Item -ItemType Directory -Path '<workspace>\caoren-particle-menu-swiftlys2' -ErrorAction Stop
+git clone https://github.com/swiftly-solution/swiftlys2.git '<workspace>\caoren-particle-menu-swiftlys2\vendor\swiftlys2'
+git -C '<workspace>\caoren-particle-menu-swiftlys2\vendor\swiftlys2' checkout 2093caed6eba0a483712fb090a72b79b227d8449
+git -C '<workspace>\caoren-particle-menu-swiftlys2\vendor\swiftlys2' rev-parse HEAD
 ```
 
 Expected: 输出固定提交号。
@@ -57,8 +57,8 @@ Expected: 输出固定提交号。
 ## Task 2: 两层菜单状态机
 
 **Files:**
-- Create: D:\OpenSourcework\caoren-particle-menu-swiftlys2\src\CaorenParticleMenu\MenuState.cs
-- Create: D:\OpenSourcework\caoren-particle-menu-swiftlys2\tests\MenuStateTests.cs
+- Create: <workspace>\caoren-particle-menu-swiftlys2\src\CaorenParticleMenu\MenuState.cs
+- Create: <workspace>\caoren-particle-menu-swiftlys2\tests\MenuStateTests.cs
 
 **Interfaces:**
 - MenuPageId：Root、Child。
@@ -156,11 +156,11 @@ Expected: 菜单、返回、关闭和所有清理路径均无粒子残留。
 
 - [ ] **Step 3: 执行完整重启矩阵。**
 
-依次测试：仅 SwiftlyS2；仅 CSS/CaorenCup；两者加载顺序 A；两者加载顺序 B。每种组合测试重启、连续换图、进出服务器、死亡、网页桥接、菜单操作和数小时运行。
+依次测试：仅 SwiftlyS2；仅 CSS/CaotaiCup；两者加载顺序 A；两者加载顺序 B。每种组合测试重启、连续换图、进出服务器、死亡、网页桥接、菜单操作和数小时运行。
 
 - [ ] **Step 4: 失败回滚。**
 
-停止加载 SwiftlyS2 菜单插件，恢复测试服备份，完整重启；确认 CSS/CaorenCup 与网页桥接正常。不得热卸载框架。
+停止加载 SwiftlyS2 菜单插件，恢复测试服备份，完整重启；确认 CSS/CaotaiCup 与网页桥接正常。不得热卸载框架。
 
 ## 覆盖自检
 

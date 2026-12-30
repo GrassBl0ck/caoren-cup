@@ -8,13 +8,13 @@ using CounterStrikeSharp.API.Modules.Admin;
 using System;
 using System.Collections.Generic;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class MoneyFeature : ICaorenFeature
 {
     public string FeatureName => "Money Multiplier (经济倍率)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private MoneySettings _settings = null!;
     private readonly Dictionary<uint, int> _moneyBeforeDeath = new();
     private readonly Dictionary<uint, Action> _pendingAwards = new();
@@ -25,7 +25,7 @@ public partial class MoneyFeature : ICaorenFeature
         _pendingAwards.Clear();
     }
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -45,7 +45,7 @@ public partial class MoneyFeature : ICaorenFeature
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd, HookMode.Pre);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         CancelAwards();
         _settings = config.Money;
@@ -65,7 +65,7 @@ public partial class MoneyFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -89,7 +89,7 @@ public partial class MoneyFeature : ICaorenFeature
             _plugin.TakeOverTemporary("cash");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用"));
             return;
         }
 
@@ -107,7 +107,7 @@ public partial class MoneyFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out float multiplier) || multiplier < 0)
+        if (!CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), _settings.Multiplier, out float multiplier) || multiplier < 0)
         {
             PrintUsage(player);
             return;
@@ -133,11 +133,11 @@ public partial class MoneyFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string roundStr = enableRoundBonus ? "包含回合奖励" : "仅击杀奖励";
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 获得金钱变为 {multiplier}倍 ({roundStr})");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用! 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 获得金钱变为 {multiplier}倍 ({roundStr})");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/cash");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/cash");
 
     // --- 游戏逻辑 1: 击杀奖励 ---
 
@@ -284,7 +284,7 @@ public partial class MoneyFeature : ICaorenFeature
         string sign = actualDelta > 0 ? "+" : "-";
         int absDelta = Math.Abs(actualDelta);
 
-        CaorenCupUtils.PrintToChat(
+        CaotaiCupUtils.PrintToChat(
             player,
             $"{ChatColors.Green}[Cash]{ChatColors.Default} {reason}倍率生效：基础 ${baseAmount}，倍率 {multiplier:0.###}x，本次修正 {sign}${absDelta}，当前金钱 ${newMoney}"
         );

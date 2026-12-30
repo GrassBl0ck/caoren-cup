@@ -1,4 +1,4 @@
-# 草人杯赛前指引与完整规则 PDF 设计
+# 草台杯赛前指引与完整规则 PDF 设计
 
 ## 目标
 
@@ -33,7 +33,7 @@
 
 ### 完整规则 PDF
 
-完整规则源文件采用 Markdown，覆盖现有 Word 文档的所有实质性内容：草人杯简介、赛前准备、玩法分类、完整网页流程、通用行为规则、插件与指令、各玩法规则、卧底详细规则和计分、Demo、娱乐玩法汇总、FAQ、最终解释和联系信息。
+完整规则源文件采用 Markdown，覆盖现有 Word 文档的所有实质性内容：草台杯简介、赛前准备、玩法分类、完整网页流程、通用行为规则、插件与指令、各玩法规则、卧底详细规则和计分、Demo、娱乐玩法汇总、FAQ、最终解释和联系信息。
 
 以下旧表述必须重写：
 
@@ -43,7 +43,7 @@
 - 平衡竞技和卧底模式流程中的“完成玩家绑定”改为“进入网页大厅并完成本场确认”。
 - PDF 保留 `connect 192.0.2.10:27015` 与 QQ `3465434029`，并在登录说明旁提醒固定成员使用独立密码：当前 HTTP 环境下密码传输不具备 HTTPS 加密保护。
 
-PDF 顶部标注“草人杯完整规则”和生成日期；内容使用真实标题层级、目录和表格，便于长文阅读和打印。
+PDF 顶部标注“草台杯完整规则”和生成日期；内容使用真实标题层级、目录和表格，便于长文阅读和打印。
 
 ## 文件边界
 
@@ -52,9 +52,9 @@ PDF 顶部标注“草人杯完整规则”和生成日期；内容使用真实�
 | `web-command-center/public/rules.html` | 无登录要求的赛前指引页面语义结构与静态文案。 |
 | `web-command-center/public/css/app.css` | 规则页的浅/深色变量适配、目录、卡片、步骤与移动端样式；复用既有主题变量。 |
 | `web-command-center/public/index.html` | 在登录前后共用的持久品牌头部增加“赛前指引”入口，不改变现有表单 ID、登录请求或大厅状态。 |
-| `docs/rules/caoren-cup-full-rules.md` | UTF-8 的完整规则唯一维护源。 |
+| `docs/rules/caotai-cup-full-rules.md` | UTF-8 的完整规则唯一维护源。 |
 | `scripts/build-rules-pdf.*` | 从 Markdown 构建公开 PDF 的可重复脚本；不得把临时目录、私有配置或系统路径写入 PDF。 |
-| `web-command-center/public/downloads/caoren-cup-full-rules.pdf` | 规则页提供的公开下载资产。 |
+| `web-command-center/public/downloads/caotai-cup-full-rules.pdf` | 规则页提供的公开下载资产。 |
 | `web-command-center/scripts/check-rules-guide.cjs` | 静态 UI/内容契约检查。 |
 
 Markdown 是完整规则的唯一内容来源；快速指引页面不从 PDF 解析，而是保留一份刻意简化的静态文案。两者均由同一变更提交更新，避免运营时出现旧登录说明。

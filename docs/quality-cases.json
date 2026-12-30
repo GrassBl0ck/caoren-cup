@@ -46,7 +46,7 @@
     "test": "scripts/test_source_deploy.py",
     "inputs": [
       "scripts/prepare-source.py",
-      "cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/CaorenCupGamemode_Ability.csproj"
+      "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/CaotaiCupGamemode_Ability.csproj"
     ]
   },
   {
@@ -253,13 +253,13 @@
     "module": "qol",
     "id": "skin.input",
     "expected": "精确匹配已注册的换肤命令，切换菜单不被上次搜索吞掉",
-    "test": "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/tests/CommandCatalogTests.cs"
+    "test": "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/tests/CommandCatalogTests.cs"
   },
   {
     "module": "qol",
     "id": "skin.lifecycle",
     "expected": "输入超时、多人取消与重新开始，相同槽位新实体不复用旧刷新",
-    "test": "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/tests/SkinCommandLifecycleTests.cs"
+    "test": "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/tests/SkinCommandLifecycleTests.cs"
   },
   {
     "module": "desktop",
@@ -289,28 +289,28 @@
     "module": "bridge",
     "id": "practice.session",
     "expected": "重复开启不抢控制权；临时无敌和机器人蹲下状态在退出时撤销。换连接、换图、同图重开后旧传送失效；存删点位串行。",
-    "test": "cs/web-bridge/CaorenCupPlugin.Tests/PracticeRuntimeTests.cs",
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/PracticeRuntimeTests.cs",
     "inputs": [
-      "cs/web-bridge/CaorenCupPlugin.Tests/MatchCleanupAuthorityTests.cs"
+      "cs/web-bridge/CaotaiCupPlugin.Tests/MatchCleanupAuthorityTests.cs"
     ]
   },
   {
     "module": "bridge",
     "id": "commands.shared",
     "expected": "比赛和练习兼容入口逐项解析；仅练习期间无参数的 /god、/last 归练习，指定目标由管理插件按原权限处理。",
-    "test": "cs/web-bridge/CaorenCupPlugin.Tests/MatchBridgeIntegrationTests.cs"
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/MatchBridgeIntegrationTests.cs"
   },
   {
     "module": "bridge",
     "id": "pause.resume",
     "expected": "从引擎确认后计时，战术暂停到期只恢复本次暂停，技术暂停不自动恢复；重复恢复不重发，回退与新桥接不补已用次数。宿主失败不扣暂停次数，重打后旧确认清空；无效恢复点不占用新实例，已结束的场次不能被迟到的重打重新开启。超时或恢复到一半不能直接继续，迟到开局和结算不推进，重打后相同回合号按新轮次重建检查点。",
-    "test": "cs/web-bridge/CaorenCupPlugin.Tests/MatchBridgeIntegrationTests.cs",
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/MatchBridgeIntegrationTests.cs",
     "inputs": [
-      "cs/web-bridge/CaorenCupPlugin.Tests/RoundPauseTests.cs",
-      "cs/web-bridge/CaorenCupPlugin.Tests/MatchPersistenceRestoreTests.cs",
-      "cs/game-plugin/PluginSplit/CaorenCupContracts/MatchRuntime/RoundBackupManager.cs",
-      "cs/web-bridge/CaorenCupPlugin/HostedMatchAdministration.cs",
-      "cs/web-bridge/CaorenCupPlugin/AbilityMatchIntegration.cs"
+      "cs/web-bridge/CaotaiCupPlugin.Tests/RoundPauseTests.cs",
+      "cs/web-bridge/CaotaiCupPlugin.Tests/MatchPersistenceRestoreTests.cs",
+      "cs/game-plugin/PluginSplit/CaotaiCupContracts/MatchRuntime/RoundBackupManager.cs",
+      "cs/web-bridge/CaotaiCupPlugin/HostedMatchAdministration.cs",
+      "cs/web-bridge/CaotaiCupPlugin/AbilityMatchIntegration.cs"
     ]
   },
   {
@@ -320,9 +320,9 @@
     "test": "cs/game-plugin.Tests/AbilityRuntimeControllerTests.cs",
     "inputs": [
       "cs/game-plugin.Tests/AbilityRuntimeStateTests.cs",
-      "cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/AbilityBpSync.cs",
-      "cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/AbilityMode/RuntimePersistence.cs",
-      "cs/game-plugin/PluginSplit/CaorenCupGamemode_Ability/AbilityMode/AbilityRuntimeController.cs"
+      "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/AbilityBpSync.cs",
+      "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/AbilityMode/RuntimePersistence.cs",
+      "cs/game-plugin/PluginSplit/CaotaiCupGamemode_Ability/AbilityMode/AbilityRuntimeController.cs"
     ]
   },
   {
@@ -375,7 +375,7 @@
     "inputs": [
       "cs/tests/WaitingModeReplay/Host.cs",
       "cs/tests/WaitingModeReplay/WaitingModeReplay.csproj",
-      "cs/game-plugin/PluginSplit/CaorenCupCore/WaitingModeSession.cs"
+      "cs/game-plugin/PluginSplit/CaotaiCupCore/WaitingModeSession.cs"
     ]
   },
   {
@@ -386,7 +386,7 @@
     "inputs": [
       "cs/tests/WaitingModeReplay/Host.cs",
       "cs/tests/WaitingModeReplay/WaitingModeReplay.csproj",
-      "cs/game-plugin/PluginSplit/CaorenCupCore/WaitingModeSession.cs"
+      "cs/game-plugin/PluginSplit/CaotaiCupCore/WaitingModeSession.cs"
     ]
   },
   {
@@ -430,8 +430,8 @@
     "test": "web-command-center/src/match-runtime-statistics.test.ts",
     "inputs": [
       "web-command-center/src/fixtures/authoritative-round-telemetry.json",
-      "cs/web-bridge/CaorenCupPlugin.Tests/Fixtures/authoritative-round-telemetry.json",
-      "cs/web-bridge/CaorenCupPlugin.Tests/AuthoritativeRoundTelemetryTests.cs",
+      "cs/web-bridge/CaotaiCupPlugin.Tests/Fixtures/authoritative-round-telemetry.json",
+      "cs/web-bridge/CaotaiCupPlugin.Tests/AuthoritativeRoundTelemetryTests.cs",
       "web-command-center/src/plugin-api.ts",
       "web-command-center/src/match-runtime-projection.ts"
     ]
@@ -674,7 +674,7 @@
     "module": "bridge",
     "id": "ability.delivery",
     "expected": "同场重派、迟到回执、切局、陈旧心跳和清空互不串用，桥接只接受当前交付的有效回执。",
-    "test": "cs/web-bridge/CaorenCupPlugin.Tests/AbilityDeliveryTests.cs"
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/AbilityDeliveryTests.cs"
   },
   {
     "module": "desktop",
@@ -755,8 +755,8 @@
     "inputs": [
       "web-command-center/scripts/check-rules-content.cjs",
       "scripts/build-rules-pdf.py",
-      "docs/rules/caoren-cup-full-rules.md",
-      "web-command-center/public/downloads/caoren-cup-full-rules.pdf",
+      "docs/rules/caotai-cup-full-rules.md",
+      "web-command-center/public/downloads/caotai-cup-full-rules.pdf",
       "cs/README.md"
     ]
   },
@@ -819,10 +819,10 @@
     "module": "bridge",
     "id": "records.outbox",
     "expected": "临时写失败按序重试，重启不为已经结算的对局补发中断；无效包留存，未确认和同路径换包不能误删。",
-    "test": "cs/web-bridge/CaorenCupPlugin.Tests/RecordOutboxTests.cs",
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/RecordOutboxTests.cs",
     "inputs": [
-      "cs/web-bridge/CaorenCupPlugin/RecordOutbox.cs",
-      "cs/web-bridge/CaorenCupPlugin/MatchHistory.cs"
+      "cs/web-bridge/CaotaiCupPlugin/RecordOutbox.cs",
+      "cs/web-bridge/CaotaiCupPlugin/MatchHistory.cs"
     ]
   },
   {

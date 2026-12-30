@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -7,16 +7,16 @@ using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Events;
 using System;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class KillHealFeature : ICaorenFeature
 {
     public string FeatureName => "击杀状态变更 (KillHeal)";
 
     private KillHealSettings _settings = null!;
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         _plugin.RegisterEventHandler<EventPlayerDeath>(OnPlayerDeath);
@@ -25,7 +25,7 @@ public class KillHealFeature : ICaorenFeature
         _plugin.AddCommand("css_kh", "击杀状态变更控制", OnCommandKh);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _settings = config.KillHeal;
     }
@@ -44,24 +44,24 @@ public class KillHealFeature : ICaorenFeature
         string[] args = Enumerable.Range(1, Math.Max(0, info.ArgCount - 1)).Select(info.GetArg).ToArray();
         if (!TryParseSettings(args, _settings.HealAmount, out int mode, out int amount))
         {
-            CaorenCupCommandHelp.Reply(player, "/kh");
-            CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+            CaotaiCupCommandHelp.Reply(player, "/kh");
+            CaotaiCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
             return;
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
         if (mode == -1)
         {
             _plugin.TakeOverTemporary("kill");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll("\u0002已禁用\u0001 击杀状态变更模块。");
+            CaotaiCupUtils.PrintToChatAll("\u0002已禁用\u0001 击杀状态变更模块。");
             return;
         }
         if (args.Length == 3)
-            CaorenCupCommandHelp.ReplyLine(player, "旧的区间参数已忽略；请用 /hpcap <下限> <上限> 设置血量上下限。");
+            CaotaiCupCommandHelp.ReplyLine(player, "旧的区间参数已忽略；请用 /hpcap <下限> <上限> 设置血量上下限。");
 
         // 持久化保存
         _plugin.TakeOverTemporary("kill");
@@ -71,8 +71,8 @@ public class KillHealFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string actionType = amount >= 0 ? "回血" : "扣血";
-        string capText = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
-        CaorenCupUtils.PrintToChatAll($"击杀状态已更新 -> 目标: {GetModeString(mode)} | 击杀{actionType}: {amount}HP | {capText}");
+        string capText = CaotaiCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
+        CaotaiCupUtils.PrintToChatAll($"击杀状态已更新 -> 目标: {GetModeString(mode)} | 击杀{actionType}: {amount}HP | {capText}");
     }
 
     internal static bool TryParseSettings(IReadOnlyList<string> args, int currentAmount, out int mode, out int amount)
@@ -83,7 +83,7 @@ public class KillHealFeature : ICaorenFeature
         string target = args[0].ToLowerInvariant();
         if (target is "0" or "off" or "false") return args.Count == 1;
         mode = target switch { "all" => 0, "t" => 1, "ct" => 2, _ => -1 };
-        if (mode == -1 || (args.Count >= 2 && !CaorenCupUtils.TryParseOptionalInt(args[1], currentAmount, out amount)))
+        if (mode == -1 || (args.Count >= 2 && !CaotaiCupUtils.TryParseOptionalInt(args[1], currentAmount, out amount)))
             return false;
         if (args.Count != 3) return true;
         // The old third argument was a numeric limit/range, ignored in favor of /hpcap.
@@ -139,28 +139,28 @@ public class KillHealFeature : ICaorenFeature
         if (_settings.HealAmount > 0)
         {
             // 回血逻辑：/hpcap 开启后由全局上限接管；未开启时默认 100。
-            int effectiveMax = CaorenCupUtils.GetHpCapMax(_plugin, 100);
+            int effectiveMax = CaotaiCupUtils.GetHpCapMax(_plugin, 100);
             if (currentHp >= effectiveMax) return; // 已经满血或超血，不回
             newHp = (int)Math.Min((long)currentHp + _settings.HealAmount, effectiveMax);
         }
         else if (_settings.HealAmount < 0)
         {
             // 扣血逻辑：/hpcap 开启后由全局下限接管；未开启时默认 1。
-            int effectiveMin = CaorenCupUtils.GetHpCapMin(_plugin, 1);
+            int effectiveMin = CaotaiCupUtils.GetHpCapMin(_plugin, 1);
             if (currentHp <= effectiveMin) return; // 已经跌破或等于下限，不扣
             newHp = Math.Max(currentHp + _settings.HealAmount, effectiveMin);
         }
 
         if (newHp != currentHp)
         {
-            if (!CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, newHp)) return;
+            if (!CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, newHp)) return;
             newHp = pawn.Health;
 
             if (_settings.ShowMessage)
             {
                 string sign = _settings.HealAmount > 0 ? "+" : "";
                 string color = _settings.HealAmount > 0 ? "\u0004" : "\u0002"; // 回血绿，扣血红
-                CaorenCupUtils.PrintToChat(player, $"击杀结算: {color}{sign}{newHp - currentHp} HP \u0001(当前: {newHp})");
+                CaotaiCupUtils.PrintToChat(player, $"击杀结算: {color}{sign}{newHp - currentHp} HP \u0001(当前: {newHp})");
             }
         }
     }
@@ -175,7 +175,7 @@ public class KillHealFeature : ICaorenFeature
         if (!_settings.Enabled) return "已禁用";
         if (!IsSupportedTarget(_settings.TargetMode)) return "未生效（目标已不受支持）";
         string action = _settings.HealAmount >= 0 ? "回血" : "扣血";
-        string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
+        string cap = CaotaiCupUtils.IsHpCapEnabled(_plugin) ? $"/hpcap:{_plugin.Config.HpCap.Min}-{_plugin.Config.HpCap.Max}" : "默认范围:1-100";
         return $"已开启 (对象:{GetModeString(_settings.TargetMode)}, {action}:{_settings.HealAmount}, {cap})";
     }
 
@@ -184,7 +184,7 @@ public class KillHealFeature : ICaorenFeature
         if (!_settings.Enabled || !IsSupportedTarget(_settings.TargetMode) || _settings.HealAmount == 0) return null;
         string t = GetModeString(_settings.TargetMode);
         string action = _settings.HealAmount > 0 ? "恢复" : "损失";
-        string cap = CaorenCupUtils.IsHpCapEnabled(_plugin) ? $"血量控制在 {_plugin.Config.HpCap.Min}~{_plugin.Config.HpCap.Max} 之间" : "默认控制在 1~100 之间";
+        string cap = CaotaiCupUtils.IsHpCapEnabled(_plugin) ? $"血量控制在 {_plugin.Config.HpCap.Min}~{_plugin.Config.HpCap.Max} 之间" : "默认控制在 1~100 之间";
         return $"[击杀变更] {t}击杀敌人后将{action} {Math.Abs((long)_settings.HealAmount)}HP ({cap})";
     }
 

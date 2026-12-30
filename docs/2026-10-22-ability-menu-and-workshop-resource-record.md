@@ -2,7 +2,7 @@
 
 记录本次会话（2026-10-21 深夜至 10-22 凌晨）的处理过程、结论与待办。
 
-- 工作树：`D:\OpenSourcework\02-worktrees\caoren-cup\feat-v1.12-ability`
+- 工作树：`<workspace>\02-worktrees\caotai-cup\feat-v1.12-ability`
 - 分支：`feat/v1.12-ability`
 - 基线提交：`6c00a62` `fix(ability): remove ability_hud_root id from ability hud layout`
 - 服务器：`历史部署主机`（`/opt/cs2/...`），运维凭据取自本机密码文件，未写入本仓库
@@ -51,13 +51,13 @@
 发现的两个隐患：
 
 1. 仓库 `resources/panorama` 与工坊 addon 内的 6 个菜单布局/样式**哈希全部不同**（版本已分叉）
-2. `sounds\caorencup\probe_*` 共 9 个测试音频（每个约 5.7 MB）会一并打进包，属残留
+2. `sounds\caotaicup\probe_*` 共 9 个测试音频（每个约 5.7 MB）会一并打进包，属残留
 
 ---
 
 ## 3. 游戏内没有异能菜单的根因
 
-1. `CaorenCupInGameMenuPlugin.Load()` 只调用 `AdminMenuCatalog.RegisterMinimalAdminPage()`，登记的 root 页仅「广播 1」一项
+1. `CaotaiCupInGameMenuPlugin.Load()` 只调用 `AdminMenuCatalog.RegisterMinimalAdminPage()`，登记的 root 页仅「广播 1」一项
 2. `AdminMenuCatalog.RegisterAll()`（含 Gamemode 模式 / Ability（异能）/ 异能职业分配）在全仓库**没有任何调用点**，是死代码
 3. `caoren_admin_menu.vxml` 是手写静态布局，广播/投票/音频等行均为固定写死，即使打开 `RegisterAll()` 也没有对应行可以显示
 4. `CommandHelpCatalog.json`（53 条）中没有 `/gamemode`，也没有任何 `ability` 命令
@@ -73,10 +73,10 @@
 | 文件 | 内容 |
 |---|---|
 | `game-plugin/Features/InGameMenu/resources/panorama/layout/custom_game/caoren_admin_menu.vxml` | 快捷指令首页新增「异能模式 / 管理异能」入口行；新增 `admin_ability` 区块 |
-| `PluginSplit/CaorenCupInGameMenu/AbilityMenuFeature.cs`（新增） | 渲染、点击处理、定时刷新 |
-| `PluginSplit/CaorenCupInGameMenu/VotingFeature.cs` | 枚举加 `Ability`、区块显隐与二级标题、返回键回退、断线清理、OnTick 注册 |
-| `PluginSplit/CaorenCupInGameMenu/InGameMenuFeature.cs` | 点击分发链接入异能页；关闭菜单时清理状态 |
-| `PluginSplit/CaorenCupInGameMenu/CustomHudMenuSurface.cs` | 新按钮纳入业务按钮（点击音效 + 占位容器联动） |
+| `PluginSplit/CaotaiCupInGameMenu/AbilityMenuFeature.cs`（新增） | 渲染、点击处理、定时刷新 |
+| `PluginSplit/CaotaiCupInGameMenu/VotingFeature.cs` | 枚举加 `Ability`、区块显隐与二级标题、返回键回退、断线清理、OnTick 注册 |
+| `PluginSplit/CaotaiCupInGameMenu/InGameMenuFeature.cs` | 点击分发链接入异能页；关闭菜单时清理状态 |
+| `PluginSplit/CaotaiCupInGameMenu/CustomHudMenuSurface.cs` | 新按钮纳入业务按钮（点击音效 + 占位容器联动） |
 
 ### 4.2 交互
 
@@ -96,8 +96,8 @@
 
 ### 4.4 验证
 
-- `dotnet build CaorenCup.sln -c Debug`：0 警告 0 错误
-- `dotnet test CaorenCup.sln`：249 项全部通过
+- `dotnet build CaotaiCup.sln -c Debug`：0 警告 0 错误
+- `dotnet test CaotaiCup.sln`：249 项全部通过
 - 布局 XML 解析通过
 - 未做游戏内验证
 
@@ -130,22 +130,22 @@
 
 ## 6. 服务器部署（v1.12.1 局部更新）
 
-- 打包：`scripts/package-caoren-server.ps1 -Version v1.12.1 -Modules CaorenCupInGameMenu,CaorenCupGamemode_Ability`
-- 产物：`release-output\CaorenCupUpdate-CaorenCupInGameMenu+CaorenCupGamemode_Ability-局部更新-v1.12.1.zip`
+- 打包：`scripts/package-caoren-server.ps1 -Version v1.12.1 -Modules CaotaiCupInGameMenu,CaotaiCupGamemode_Ability`
+- 产物：`release-output\CaotaiCupUpdate-CaotaiCupInGameMenu+CaotaiCupGamemode_Ability-局部更新-v1.12.1.zip`
   - 大小 2,305,793 B，93 个条目
   - SHA256 `18EEC737F19CDF2EDA1B5B5D70998E7EF2B981683EFFD13CF15622415AC3300A`
 - 流程：上传 `/tmp` → 服务器 SHA256 比对一致 → `unzip -t` 无错误 → 备份 → 解压覆盖 `addons/` → 校验
 
 | 文件 | 部署前 | 部署后 | SHA256（与本地 publish 一致） |
 |---|---|---|---|
-| `plugins/CaorenCup/CaorenCupInGameMenu/CaorenCupInGameMenu.dll` | 298,496 B | 304,640 B | `9cd38030…9f54` |
-| `plugins/CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_Ability/CaorenCupGamemode_Ability.dll` | 243,712 B | 243,712 B | `5fa1f8de…a9e9` |
-| `shared/CaorenCupContracts/CaorenCupContracts.dll` | 84,992 B | 84,992 B | — |
+| `plugins/CaotaiCup/CaotaiCupInGameMenu/CaotaiCupInGameMenu.dll` | 298,496 B | 304,640 B | `9cd38030…9f54` |
+| `plugins/CaotaiCup/CaotaiCupGamemodes/CaotaiCupGamemode_Ability/CaotaiCupGamemode_Ability.dll` | 243,712 B | 243,712 B | `5fa1f8de…a9e9` |
+| `shared/CaotaiCupContracts/CaotaiCupContracts.dll` | 84,992 B | 84,992 B | — |
 
 - 备份：`/opt/cs2/backups/caoren-predeploy-abilitymenu-20261021.tgz`（2.1 MB）
 - 重启：用户授权后按既有脚本 quit → 等待退出 → `cs2.sh -dedicated … +map de_ancient` 重启
   - 结果：旧进程 `2210301` 退出，新屏幕会话 `2222642.CS`（00:55:28），`STARTED_OK`
-  - 日志：`00:55:32 [INFO] Loading plugin CaorenCupInGameMenu`，无加载异常
+  - 日志：`00:55:32 [INFO] Loading plugin CaotaiCupInGameMenu`，无加载异常
   - 日志中的 `TaskCanceledException / HttpClient.Timeout` 为其他组件访问外部服务的既有噪声
 
 ---
@@ -161,7 +161,7 @@
 
 - `3810054981_dir.vpk` 1,041 B、`3810054981_000.vpk` 63,997,380 B
 - `--verify-checksums files` 全部匹配
-- 原 3 个文件备份至 `05-backups/caoren-cup/workshop-cache-20261022/`
+- 原 3 个文件备份至 `05-backups/caotai-cup/workshop-cache-20261022/`
 - `publish_data.txt` 未改动（仅标题/来源目录/发布时间元数据，非哈希清单）
 
 **风险**：Steam 可能在启动时校验并重新下载，届时缓存会退回 9/29 版本；此方式只对本机生效，不能替代工坊发布、也不构成验收依据。
@@ -174,11 +174,11 @@
 
 | 位置 | 内容 |
 |---|---|
-| `05-backups/caoren-cup/workshop-hud-20261022/source-dir-listing-before.txt` / `-after.txt` | 复制 HUD 前的 addon 目录清单 |
-| `05-backups/caoren-cup/workshop-hud-20261022/before-sync/` | 被覆盖的 8 个源文件 |
-| `05-backups/caoren-cup/workshop-hud-20261022/before-sync/compiled/` | 被覆盖的 6 个旧 `_c` 产物 |
-| `05-backups/caoren-cup/ability-menu-20261022/` | 改动前的 vxml、VotingFeature、CustomHudMenuSurface、InGameMenuFeature |
-| `05-backups/caoren-cup/workshop-cache-20261022/` | 原工坊缓存 3 个文件 |
+| `05-backups/caotai-cup/workshop-hud-20261022/source-dir-listing-before.txt` / `-after.txt` | 复制 HUD 前的 addon 目录清单 |
+| `05-backups/caotai-cup/workshop-hud-20261022/before-sync/` | 被覆盖的 8 个源文件 |
+| `05-backups/caotai-cup/workshop-hud-20261022/before-sync/compiled/` | 被覆盖的 6 个旧 `_c` 产物 |
+| `05-backups/caotai-cup/ability-menu-20261022/` | 改动前的 vxml、VotingFeature、CustomHudMenuSurface、InGameMenuFeature |
+| `05-backups/caotai-cup/workshop-cache-20261022/` | 原工坊缓存 3 个文件 |
 | `/opt/cs2/backups/caoren-predeploy-abilitymenu-20261021.tgz` | 服务器部署前插件目录 |
 
 ---
@@ -189,7 +189,7 @@
 2. **游戏内验收**：进入服务器 → `/crcmenu_admin` → 快捷指令页应出现「异能模式」行；依次验证列表、分页、职业选择、清空
 3. **代码提交**：5 个文件（4 改 1 新增）仍未提交，用户要求验收后再提交
 4. **工坊指南补充**：`docs/workshop-resource-update-guide.md` 尚未提及 HUD 与异能菜单，该工坊项目现已包含异能 HUD 资源
-5. **probe 测试音频**：`sounds\caorencup\probe_*` 9 个文件约 50 MB，是否清理待定（需授权，删除前备份）
+5. **probe 测试音频**：`sounds\caotaicup\probe_*` 9 个文件约 50 MB，是否清理待定（需授权，删除前备份）
 6. **未验证**：异能职业分配的实机点击链路、异能 HUD 在实际对局中的显示、玩家页分页在 6 人以上时的翻页行为
 
 ---

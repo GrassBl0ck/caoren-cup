@@ -101,7 +101,7 @@ async function skins(t, confirm) {
             cosmetics: [{ team: 3, kind: 'MusicKit', itemKey: '1' }], weapons: []
         } })
     };
-    window.__caorenCupLobbySocket = { emit(event, payload, cb) {
+    window.__caotaiCupLobbySocket = { emit(event, payload, cb) {
         if (event === 'WEAPONPAINTS_STATUS') return api.status(payload);
         actions.push(payload);
         api.action(payload, cb);

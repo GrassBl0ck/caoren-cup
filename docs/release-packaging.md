@@ -11,29 +11,29 @@ CS、MC 公开组件与网站的程序包通过 [源码随部署上传流程](so
 统一版本使用三个主包：
 
 ```text
-CaorenCupServer-服务器插件合集-vX.X.X.zip
-CaorenCupWeb-网页端-vX.X.X.zip
-CaorenCupMC-服务器内容-vX.X.X.zip
+CaotaiCupServer-服务器插件合集-vX.X.X.zip
+CaotaiCupWeb-网页端-vX.X.X.zip
+CaotaiCupMC-服务器内容-vX.X.X.zip
 ```
 
-服务器包按安装对象组装，各 DLL 保持独立。局部更新按需生成 `CaorenCupUpdate-<模块>-局部更新-vX.X.X.zip`；Windows 客户端另按[正式打包](../desktop-client/README.md#正式打包)构建。MC 网络版、独立版和实验分别收录，按[MC 打包说明](../mc/README.md#本机打包)准备依赖。
+服务器包按安装对象组装，各 DLL 保持独立。局部更新按需生成 `CaotaiCupUpdate-<模块>-局部更新-vX.X.X.zip`；Windows 客户端另按[正式打包](../desktop-client/README.md#正式打包)构建。MC 网络版、独立版和实验分别收录，按[MC 打包说明](../mc/README.md#本机打包)准备依赖。
 
 ### 服务器插件合集
 
 ```text
 addons/counterstrikesharp/
-├─ plugins/CaorenCup/
-│  ├─ CaorenCupAdmin/
-│  ├─ CaorenCupCore/
-│  ├─ CaorenCupEffects/
-│  ├─ CaorenCupFunCommands/
-│  ├─ CaorenCupInGameMenu/
-│  ├─ CaorenCupGamemodes/
-│  ├─ CaorenCupMiniGames/
-│  ├─ CaorenCupQOLs/
-│  └─ CaorenCupWebBridge/
+├─ plugins/CaotaiCup/
+│  ├─ CaotaiCupAdmin/
+│  ├─ CaotaiCupCore/
+│  ├─ CaotaiCupEffects/
+│  ├─ CaotaiCupFunCommands/
+│  ├─ CaotaiCupInGameMenu/
+│  ├─ CaotaiCupGamemodes/
+│  ├─ CaotaiCupMiniGames/
+│  ├─ CaotaiCupQOLs/
+│  └─ CaotaiCupWebBridge/
 ├─ shared/CS2-SimpleAdminApi/
-├─ shared/CaorenCupContracts/
+├─ shared/CaotaiCupContracts/
 └─ gamedata/weaponpaints.json
 ```
 
@@ -62,7 +62,7 @@ addons/counterstrikesharp/
 .\scripts\package-caoren-web.ps1 -Version v2.10.0 -ValidateOnly
 ```
 
-v2.10.0 保留 CaorenCupFunCommands 的既有性能统计调用。使用同一次已核对资源构建产生的两个完整音频清单：
+v2.10.0 保留 CaotaiCupFunCommands 的既有性能统计调用。使用同一次已核对资源构建产生的两个完整音频清单：
 
 ```powershell
 .\scripts\package-caoren-server.ps1 -Version v2.10.0 -RetainPerformanceCalls -AudioEventsPath '填写audio-events.json路径' -AudioAssetsPath '填写audio-assets.json路径'
@@ -76,7 +76,7 @@ v2.10.0 保留 CaorenCupFunCommands 的既有性能统计调用。使用同一�
 ## 局部更新
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version v2.10.0 -Modules CaorenCupGamemode_Duel
+.\scripts\package-caoren-server.ps1 -Version v2.10.0 -Modules CaotaiCupGamemode_Duel
 .\scripts\package-caoren-minigames.ps1 -Version v2.10.0 -ValidateOnly
 ```
 
@@ -103,3 +103,7 @@ v2.10.0 保留 CaorenCupFunCommands 的既有性能统计调用。使用同一�
 加载成功、自动测试通过、资源分发及真人游玩验收要分别确认。生成 ZIP 不等于完成提交、发布、部署或游戏内验收；标签、Release、部署和工坊提交按各自授权执行。
 
 返回[项目首页](../README.md)。
+
+## GitHub 发布边界
+
+只上传本次构建并核验的程序包、客户端及对应校验表。MC 世界、地图模板、单独扩展地图和玩家存档均不上传，改名、压缩或拆成独立附件也一样。地图生成工具与菜单数据包可保留。发布前执行 python -B scripts/mc_public.py，并用python -B scripts/mc_public.py --bundle <MC主包路径> 对最终 MC 压缩包复查。

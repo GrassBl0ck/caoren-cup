@@ -1,8 +1,8 @@
-using CaorenCup.Core;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Core;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RetiredModulesTests
 {
@@ -13,7 +13,7 @@ public sealed class RetiredModulesTests
         Directory.CreateDirectory(directory);
         try
         {
-            var store = new CaorenCupConfigStore(directory);
+            var store = new CaotaiCupConfigStore(directory);
             string[] retired = ["EcoGuess", "TaggingControl", "Magic", "FOV", "Alias"];
             store.Load();
             store.Save();

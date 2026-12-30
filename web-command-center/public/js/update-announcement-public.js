@@ -263,7 +263,7 @@
         trapFocus(event);
     });
 
-    const socket = window.__caorenCupSocket;
+    const socket = window.__caotaiCupSocket;
     if (socket && typeof socket.on === 'function') {
         socket.on('UPDATE_ANNOUNCEMENTS', function (payload) {
             if (!readApi.isAuthoritativeAnnouncementList(payload && payload.announcements)) return;

@@ -1,8 +1,8 @@
-using CaorenCup.FunCommands;
+using CaotaiCup.FunCommands;
 using System.Runtime.CompilerServices;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class FriendsVineTests
 {
@@ -18,8 +18,8 @@ public sealed class FriendsVineTests
         Assert.DoesNotContain("ReplyToCommand(", commandBody);
         Assert.DoesNotContain(".PrintToChat(", commandBody);
         Assert.DoesNotContain("[FV]", source);
-        Assert.Contains("CaorenCup.Contracts.CaorenCupChat.Reply(player, message)", source);
-        Assert.Contains("CaorenCupUtils.PrintToChatAll", source);
+        Assert.Contains("CaotaiCup.Contracts.CaotaiCupChat.Reply(player, message)", source);
+        Assert.Contains("CaotaiCupUtils.PrintToChatAll", source);
     }
 
     private static string TestSourcePath([CallerFilePath] string path = "") => path;

@@ -1,8 +1,8 @@
-using CaorenCup.Gamemodes.Infection;
+using CaotaiCup.Gamemodes.Infection;
 using Xunit;
-using State = CaorenCup.Gamemodes.Infection.InfectionEquipmentAkRetirement.State;
+using State = CaotaiCup.Gamemodes.Infection.InfectionEquipmentAkRetirement.State;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class InfectionEquipmentAkRetirementTests
 {

@@ -29,7 +29,7 @@ const standardCvars = (overrides: Partial<Record<GameModeId, GameModeCvarDefinit
 
 export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   chaos: {
-    id: 'chaos', displayName: '规则轮盘', pluginKey: 'CaorenCupGamemode_Chaos',
+    id: 'chaos', displayName: '规则轮盘', pluginKey: 'CaotaiCupGamemode_Chaos',
     availability: 'available', defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [
       { name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 15, max: 15, webEditable: false },
@@ -41,11 +41,11 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
     ],
   },
   infection: {
-    id: 'infection', displayName: '生化模式', pluginKey: 'CaorenCupGamemode_Infection',
+    id: 'infection', displayName: '生化模式', pluginKey: 'CaotaiCupGamemode_Infection',
     availability: 'available', defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS, cvars: [],
   },
   random: {
-    id: 'random', displayName: '随机乱斗', pluginKey: 'CaorenCupGamemode_Random',
+    id: 'random', displayName: '随机乱斗', pluginKey: 'CaotaiCupGamemode_Random',
     availability: 'available', defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [
       { name: 'mp_maxrounds', type: 'integer', defaultValue: '24', min: 24, max: 24, webEditable: false },
@@ -68,7 +68,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   competitive: {
     id: 'competitive',
     displayName: 'Competitive',
-    pluginKey: 'CaorenCupGamemode_Competitive',
+    pluginKey: 'CaotaiCupGamemode_Competitive',
     availability: 'available',
     defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [
@@ -87,7 +87,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   rush: {
     id: 'rush',
     displayName: 'RUSH',
-    pluginKey: 'CaorenCupGamemode_RUSH',
+    pluginKey: 'CaotaiCupGamemode_RUSH',
     availability: 'available',
     requiredMap: 'rush_001',
     defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
@@ -113,7 +113,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   ability: {
     id: 'ability',
     displayName: 'Ability（异能）',
-    pluginKey: 'CaorenCupGamemode_Ability',
+    pluginKey: 'CaotaiCupGamemode_Ability',
     availability: 'available',
     defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [
@@ -132,7 +132,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   undercover: {
     id: 'undercover',
     displayName: 'Undercover（卧底）',
-    pluginKey: 'CaorenCupGamemode_Undercover',
+    pluginKey: 'CaotaiCupGamemode_Undercover',
     availability: 'planned',
     defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [],
@@ -140,7 +140,7 @@ export const GAME_MODE_MANIFESTS: Record<GameModeId, GameModeManifest> = {
   unbalanced: {
     id: 'unbalanced',
     displayName: 'Unbalanced（非对称竞技）',
-    pluginKey: 'CaorenCupGamemode_Unbalanced',
+    pluginKey: 'CaotaiCupGamemode_Unbalanced',
     availability: 'available',
     defaultWarmupSeconds: DEFAULT_GAME_MODE_WARMUP_SECONDS,
     cvars: [{ name: 'mp_freezetime', type: 'integer', defaultValue: '15', min: 15, max: 15, webEditable: false }],

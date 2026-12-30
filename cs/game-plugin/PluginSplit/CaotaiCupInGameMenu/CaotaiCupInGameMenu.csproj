@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageLicenseExpression>AGPL-3.0-only</PackageLicenseExpression>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>CaotaiCupInGameMenu</AssemblyName>
+    <!-- 开发控件必须显式开启；普通 Debug/Release 构建都默认关闭。 -->
+    <EnableMenuDevelopmentControls Condition="'$(EnableMenuDevelopmentControls)' == ''">false</EnableMenuDevelopmentControls>
+    <DefineConstants Condition="'$(EnableMenuDevelopmentControls)' == 'true'">$(DefineConstants);CRC_MENU_DEVELOPMENT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableMenuDevelopmentControls)' != 'true'">
+    <Compile Remove="DevelopmentMenuTransparency.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="CaotaiCup.GamePlugin.Tests" />
+    <EmbeddedResource Include="EntertainmentCatalog.json" LogicalName="CaotaiCup.InGameMenu.EntertainmentCatalog.json" />
+    <EmbeddedResource Include="PlayerCommandHelpCatalog.json" LogicalName="CaotaiCup.InGameMenu.PlayerCommandHelpCatalog.json" />
+    <Compile Include="..\TickDispatch.cs" Link="Shared\TickDispatch.cs" />
+    <PackageReference Include="CounterStrikeSharp.API" Version="$(CounterStrikeSharpApiVersion)" />
+    <ProjectReference Include="..\CaotaiCupContracts\CaotaiCupContracts.csproj" />
+    <Content Include="..\..\Features\InGameMenu\resources\**\*" Exclude="..\..\Features\InGameMenu\resources\development\**\*">
+      <Link>resources\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

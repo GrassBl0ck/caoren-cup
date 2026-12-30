@@ -1,10 +1,10 @@
 using Caoren;
 using Caoren.AbilityMode;
-using CaorenCup;
-using CaorenCup.Gamemodes.Ability;
+using CaotaiCup;
+using CaotaiCup.Gamemodes.Ability;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilityRolePersistenceTests
 {

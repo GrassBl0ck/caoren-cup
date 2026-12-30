@@ -62,7 +62,7 @@ async function fixture(t: TestContext) {
         const response = await fetch(url + route, {
             method: body ? 'POST' : 'GET', redirect: 'manual',
             headers: { 'content-type': 'application/json', 'x-forwarded-proto': 'https', origin: requestOrigin,
-                'user-agent': 'Electron/36 CaorenCupDesktopClient/2.8.8', 'x-caoren-desktop-version': '2.8.8', cookie },
+                'user-agent': 'Electron/36 CaotaiCupDesktopClient/2.8.8', 'x-caoren-desktop-version': '2.8.8', cookie },
             body: body && JSON.stringify(body),
         });
         const data = response.headers.get('content-type')?.includes('application/json') ? await response.json() : {};

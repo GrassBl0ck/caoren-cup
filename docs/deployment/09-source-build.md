@@ -9,8 +9,8 @@
 安装 Git 后在自己的开发目录执行，标签改为目标 Release。
 
 ```text
-git clone --branch v2.10.0 https://github.com/GrassBl0ck/caoren-cup.git
-cd caoren-cup
+git clone --branch v2.10.0 https://github.com/GrassBl0ck/CaotaiCup.git
+cd caotai-cup
 git rev-parse HEAD
 ```
 
@@ -35,10 +35,10 @@ npm run check
 
 ```text
 dotnet --list-sdks
-dotnet restore cs/game-plugin/CaorenCup.sln
-dotnet test cs/game-plugin/CaorenCup.sln -c Release --no-restore
-dotnet restore cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.csproj
-dotnet test cs/web-bridge/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj -c Release
+dotnet restore cs/game-plugin/CaotaiCup.sln
+dotnet test cs/game-plugin/CaotaiCup.sln -c Release --no-restore
+dotnet restore cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.csproj
+dotnet test cs/web-bridge/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj -c Release
 dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
 dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 ```
@@ -48,7 +48,7 @@ CS 插件和测试统一使用 `net10.0`，包括小游戏与换肤。下载 SDK
 仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.10.0 使用 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
 
 ```text
-dotnet list cs/game-plugin/CaorenCup.csproj package --no-restore
+dotnet list cs/game-plugin/CaotaiCup.csproj package --no-restore
 ```
 
 服务器实际加载的框架以[目标服控制台](04-cs.md)为准，不能从 NuGet 版本推断。
@@ -56,10 +56,10 @@ dotnet list cs/game-plugin/CaorenCup.csproj package --no-restore
 构建一个娱乐插件时，在仓库根目录执行。
 
 ```text
-dotnet publish cs/game-plugin/CaorenCup.csproj -c Release -o release-build/funcommands-publish
+dotnet publish cs/game-plugin/CaotaiCup.csproj -c Release -o release-build/funcommands-publish
 ```
 
-该工程生成 `CaorenCupFunCommands`。完整服务器包中的其他 DLL 按发布清单分别构建，`CaorenCupContracts` 放共享目录。制作完整包还需匹配的完整音频清单、资源及依赖还原，按[打包说明](../release-packaging.md)操作。旧文档版本标识与当前工程路径有出入时，核对本版本脚本和清单后再运行。
+该工程生成 `CaotaiCupFunCommands`。完整服务器包中的其他 DLL 按发布清单分别构建，`CaotaiCupContracts` 放共享目录。制作完整包还需匹配的完整音频清单、资源及依赖还原，按[打包说明](../release-packaging.md)操作。旧文档版本标识与当前工程路径有出入时，核对本版本脚本和清单后再运行。
 
 ## 4. MC 构建与当前缺口
 

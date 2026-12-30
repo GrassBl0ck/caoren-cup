@@ -11,7 +11,7 @@ test('only exact site requests and its WebSocket receive desktop headers, includ
     'https://cup.example.org:8000', '2.8.11');
   function headers(url) {
     const requestHeaders = {
-      'User-Agent': 'Electron CaorenCupDesktopClient/2.8.11',
+      'User-Agent': 'Electron CaotaiCupDesktopClient/2.8.11',
       'x-caoren-desktop-version': 'old',
     };
     let sent;
@@ -22,7 +22,7 @@ test('only exact site requests and its WebSocket receive desktop headers, includ
     const sent = headers(url);
     assert.equal(sent['X-Caoren-Desktop-Version'], '2.8.11');
     assert.equal(sent['x-caoren-desktop-version'], undefined);
-    assert.match(sent['User-Agent'], /CaorenCupDesktopClient/);
+    assert.match(sent['User-Agent'], /CaotaiCupDesktopClient/);
   }
   for (const url of ['https://cup.example.org/', 'https://other.example.org:8000/',
     'http://cup.example.org:8000/', 'ws://cup.example.org:8000/']) {

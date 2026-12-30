@@ -10,13 +10,13 @@
 
 ## Global Constraints
 
-- Work only in `D:\OpenSourcework\CS2MiniGames`; do not modify `caoren-cup-open-source`, `CS2Snake`, server files, or applications.
+- Work only in `<workspace>\CS2MiniGames`; do not modify `caotai-cup-open-source`, `CS2Snake`, server files, or applications.
 - Use branch `feat/tetris-mvp`; never implement directly on `main`.
 - Before modifying an existing file, copy it into `backup_before_tetris_mvp_20260717/<task-name>/`; exclude `/backup_before_*/` through `.git/info/exclude`; never stage backups.
 - Use UTF-8 for all source, project, JSON, Markdown, and PowerShell files.
 - Runtime output must be `CS2MiniGames.dll`; namespace root is `CS2MiniGames`.
 - License is GPL-3.0. Copy the canonical `LICENSE` text from the local GPL-3.0 CS2Snake repository; do not invent or abbreviate it.
-- Pin `CounterStrikeSharp.API` to 1.0.367 to match the current Caoren Cup server plugins; pin `Microsoft.Data.Sqlite` to 8.0.29.
+- Pin `CounterStrikeSharp.API` to 1.0.367 to match the current CaotaiCup server plugins; pin `Microsoft.Data.Sqlite` to 8.0.29.
 - Visible board is 10×20 with 2 hidden spawn rows; board size, hidden rows, 24px cell class, colors, and score table are not configurable.
 - Commands are `css_tetris`, `css_toptetris`, `css_tetrishelp`, and `css_minigames`.
 - All real players may start; Tab, player spawn, round start, disconnect, map end, and plugin unload close the session; closing is idempotent.
@@ -114,7 +114,7 @@ Expected: branch is `feat/tetris-mvp`; `.git/info/exclude` has a byte-for-byte b
 Copy the unmodified GPL text:
 
 ```powershell
-Copy-Item -LiteralPath 'D:\OpenSourcework\CS2Snake\LICENSE' -Destination '.\LICENSE'
+Copy-Item -LiteralPath '<workspace>\CS2Snake\LICENSE' -Destination '.\LICENSE'
 ```
 
 Create `.gitignore` with:

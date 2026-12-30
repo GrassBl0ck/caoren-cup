@@ -1,11 +1,11 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Chaos;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class EntertainmentSettingsTests : IDisposable
@@ -19,12 +19,12 @@ public sealed class EntertainmentSettingsTests : IDisposable
 
     public EntertainmentSettingsTests()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         // BasePlugin registers native listeners in its constructor; exercise just the real options provider offline.
         _chaos = (ChaosPlugin)System.Runtime.CompilerServices.RuntimeHelpers.GetUninitializedObject(typeof(ChaosPlugin));
         _chaos.ModulePath = Path.Combine(_root, "Chaos.dll");
-        CaorenCupGameModeRegistry.Register(_random);
-        CaorenCupGameModeRegistry.Register(_chaos);
+        CaotaiCupGameModeRegistry.Register(_random);
+        CaotaiCupGameModeRegistry.Register(_chaos);
     }
 
     private GameModeRuntime Open(string server = "first", Action<Action>? dispatch = null,
@@ -78,15 +78,15 @@ public sealed class EntertainmentSettingsTests : IDisposable
         Assert.Equal(8, _random.Configuration.Economy.RoundCoupons);
         Assert.Equal(55, _random.Configuration.Economy.FreezeSeconds);
         Assert.Equal(68, _random.Configuration.Disabled.Count);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(restarted, "random", 1, true).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(restarted, "random", 1, true).Success);
         Assert.False(restarted.SetOverride("css_random_income", "1", false).Success);
         Assert.True(restarted.Stop().Success);
         Assert.True(restarted.SelectMode("random").Success);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(restarted, "chaos", 1, true).Success);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(restarted, "random", 1, false).Success);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(restarted, "random", 2, true).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(restarted, "chaos", 1, true).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(restarted, "random", 1, false).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(restarted, "random", 2, true).Success);
         Assert.Equal("8", restarted.State.CvarOverrides!["css_random_income"]);
-        Assert.True((await Done(CaorenCupCorePlugin.ResetModeSettings(restarted, "random", 1, true))).Success);
+        Assert.True((await Done(CaotaiCupCorePlugin.ResetModeSettings(restarted, "random", 1, true))).Success);
         Assert.Contains("恢复服主配置", _notices.Last());
         using var reset = Open();
         var snapshot = reset.ReadEntertainment();
@@ -113,8 +113,8 @@ public sealed class EntertainmentSettingsTests : IDisposable
         Assert.Equal("15.25.35.20.5", runtime.State.CvarOverrides!["css_chaos_weights"]);
         Assert.Equal("none", runtime.State.CvarOverrides["css_chaos_mods"]);
         Assert.True((await Done(runtime.SetPreparation(new Dictionary<string, string> { ["css_chaos_mods"] = "all" }, null))).Success);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(runtime, "chaos", 1, false).Success);
-        Assert.True((await Done(CaorenCupCorePlugin.ResetModeSettings(runtime, "chaos", 1, true))).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(runtime, "chaos", 1, false).Success);
+        Assert.True((await Done(CaotaiCupCorePlugin.ResetModeSettings(runtime, "chaos", 1, true))).Success);
         Assert.Equal(original.OrderBy(x => x.Key), runtime.State.CvarOverrides.OrderBy(x => x.Key));
         Assert.Equal(owner, File.ReadAllText(OwnerPath));
         File.WriteAllText(OwnerPath, """{"games":["F01"]}""");
@@ -164,12 +164,12 @@ public sealed class EntertainmentSettingsTests : IDisposable
         for (var i = 0; i < 80; i++) Assert.Contains("random", runtime.ReadEntertainment().RecoveryModes);
         Assert.Contains("/random reset", runtime.SelectMode("random").Message);
         Assert.Single(_logs);
-        Assert.False(CaorenCupCorePlugin.ResetModeSettings(runtime, "random", 1, false).Success);
+        Assert.False(CaotaiCupCorePlugin.ResetModeSettings(runtime, "random", 1, false).Success);
         Assert.True(runtime.SelectMode("chaos").Success);
         Assert.False(runtime.ResetEntertainment("random").Success);
         Assert.True(runtime.Stop().Success);
         Assert.Equal(bad, File.ReadAllText(path));
-        var result = await Done(CaorenCupCorePlugin.ResetModeSettings(runtime, "random", 1, true));
+        var result = await Done(CaotaiCupCorePlugin.ResetModeSettings(runtime, "random", 1, true));
         Assert.True(result.Success, result.Message);
         Assert.Equal(bad, File.ReadAllText(Assert.Single(Directory.GetFiles(folder.FullName, "*.bak"))));
         Assert.Empty(runtime.ReadEntertainment().RecoveryModes);
@@ -371,8 +371,8 @@ public sealed class EntertainmentSettingsTests : IDisposable
 
     public void Dispose()
     {
-        CaorenCupGameModeRegistry.Unregister(_random);
-        CaorenCupGameModeRegistry.Unregister(_chaos);
+        CaotaiCupGameModeRegistry.Unregister(_random);
+        CaotaiCupGameModeRegistry.Unregister(_chaos);
         Directory.Delete(_root, recursive: true);
     }
 }

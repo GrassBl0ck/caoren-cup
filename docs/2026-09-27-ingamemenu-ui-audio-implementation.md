@@ -4,7 +4,7 @@
 
 ## 1. 本次确认及备份
 
-- 音频 DLL 保留 `CaorenCupQOL_PlaySound.dll`。
+- 音频 DLL 保留 `CaotaiCupQOL_PlaySound.dll`。
 - 网页桥接和测试项目升级到 .NET 10／CounterStrikeSharp 1.0.374，并引用已有 Contracts。
 - `/dj` 保留玩法，帮助写明 2 是总跳跃段数，最多 1 次额外空中跳跃。
 - 修改前备份：工作树下 `backup_before_ingamemenu_audio_20260927-174400/`，包含原始文件、SHA256 清单和修改前 Git 状态。该目录已经核对为 Git 忽略。
@@ -27,11 +27,11 @@
 
 ### 文件分工
 
-- Core：`CaorenCupCoreCommands.cs`、`ResetCommandPolicy.cs`、`PlayerPreferenceStore.cs`、`CaorenCupCorePlugin.cs`。
-- Contracts：新增 `ICaorenCupPreferences.cs`、`ICaorenCupAudio.cs`；保留 Core v1 原接口，避免无关接口破坏。
+- Core：`CaotaiCupCoreCommands.cs`、`ResetCommandPolicy.cs`、`PlayerPreferenceStore.cs`、`CaotaiCupCorePlugin.cs`。
+- Contracts：新增 `ICaotaiCupPreferences.cs`、`ICaotaiCupAudio.cs`；保留 Core v1 原接口，避免无关接口破坏。
 - 菜单：`PersonalMenuFeature.cs`、`VotingFeature.cs`、`CommandHelpFeature.cs`、`CommandHelpCatalog.cs`、两份帮助 JSON、三份生产布局及管理员共用样式。
 - 音频：现有 `PlaySoundFeature.cs` 扩充；新增 `CaorenAudioService.cs`。
-- 玩法：仅替换 Bleed／Smoke／BladeAura／Magic 的草人杯追加声音入口。
+- 玩法：仅替换 Bleed／Smoke／BladeAura／Magic 的草台杯追加声音入口。
 - 桥接：替换提醒播放入口，并修改项目及测试项目的目标框架／依赖。
 - 构建：新增 `scripts/scan-caoren-audio.py`、`scripts/build-caoren-menu-audio.ps1`、扫描器测试。
 
@@ -48,7 +48,7 @@
 | 旧 `/ps` | 服务内的兼容入口 | 保留启停、别名和路径补全，按各玩家音量一次性播放 |
 | 原生悬停／点击样式 | **未接入** | 原生 CSS 的 `sound` 自动发声不经过服务器音频服务 |
 
-原生事件通过 `EmitSound`＋单人 RecipientFilter 发送；文件播放通过单人的 `playvol` 请求。0% 不发送已接入入口的播放请求。**原生按钮声音仍不受总音量控制，故“0% 全部草人杯声音静音”尚未满足。**
+原生事件通过 `EmitSound`＋单人 RecipientFilter 发送；文件播放通过单人的 `playvol` 请求。0% 不发送已接入入口的播放请求。**原生按钮声音仍不受总音量控制，故“0% 全部草台杯声音静音”尚未满足。**
 
 `/caudio` 是管理员入口，检查 root；状态和用法说明影响全服，普通玩家只能调自己的设置。`play` 使用登记的事件 ID。音乐、广播、循环控制当前明确返回未验证，不伪造成功状态。
 
@@ -83,8 +83,8 @@
 相关测试运行命令：
 
 ```powershell
-dotnet test game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj --no-restore --filter 'FullyQualifiedName~InGameMenuUiAudioTests|FullyQualifiedName~MenuPreferencesTests|FullyQualifiedName~InGameMenuTests|FullyQualifiedName~CommandHelpCatalogTests|FullyQualifiedName~VoteSystemTests|FullyQualifiedName~PluginSplitCompatibilityTests'
-dotnet test web-command-center/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
+dotnet test game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj --no-restore --filter 'FullyQualifiedName~InGameMenuUiAudioTests|FullyQualifiedName~MenuPreferencesTests|FullyQualifiedName~InGameMenuTests|FullyQualifiedName~CommandHelpCatalogTests|FullyQualifiedName~VoteSystemTests|FullyQualifiedName~PluginSplitCompatibilityTests'
+dotnet test web-command-center/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
 python -B scripts/test-scan-caoren-audio.py
 ```
 
@@ -102,14 +102,14 @@ python -B scripts/test-scan-caoren-audio.py
 
 ```powershell
 python scripts/scan-caoren-audio.py `
-  --ffprobe 'C:\Users\grassbl0ck\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffprobe.exe' `
-  --ffmpeg 'C:\Users\grassbl0ck\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffmpeg.exe'
+  --ffprobe '%USERPROFILE%\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffprobe.exe' `
+  --ffmpeg '%USERPROFILE%\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffmpeg.exe'
 
 ./scripts/build-caoren-menu-audio.ps1 `
   -Cs2Root 'D:\Steam\steamapps\common\Counter-Strike Global Offensive' `
   -VpkEditCli 'C:\Program Files\VPKEdit\vpkeditcli.exe' `
-  -Ffprobe 'C:\Users\grassbl0ck\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffprobe.exe' `
-  -Ffmpeg 'C:\Users\grassbl0ck\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffmpeg.exe' `
+  -Ffprobe '%USERPROFILE%\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffprobe.exe' `
+  -Ffmpeg '%USERPROFILE%\AppData\Local\Programs\Memo\resources\addon\ffmpeg\ffmpeg.exe' `
   -Catalog '<确认后的audio-events.draft.json绝对路径>'
 ```
 
@@ -147,7 +147,7 @@ python scripts/scan-caoren-audio.py `
 
 首次发布依次核对：Workshop Tools／发布工具可用 → 本次独立 Addon 内容树及 VPK 检查通过 → 发布工具是否接受非地图资源 Addon → 标题、说明、预览图和更新说明 → 用户确认并手动发布 → 从实际链接记录 ID。更新同一个物品，避免新建多个菜单／音频资源包。发布按钮与选项尚未实机核对，属于未完成交付。
 
-可用的标题草稿：**草人杯 CS2 菜单与音频资源**。说明草稿：**供草人杯配套服务器使用的菜单和自定义音频资源。需要服务器端草人杯插件及匹配版本；本物品只提供资源。** 预览图尚未制作。
+可用的标题草稿：**草台杯 CS2 菜单与音频资源**。说明草稿：**供草台杯配套服务器使用的菜单和自定义音频资源。需要服务器端草台杯插件及匹配版本；本物品只提供资源。** 预览图尚未制作。
 
 取得真实 ID 后，再核对服务器 MAM 版本及现有配置。官方说明的 `mm_extra_addons` 会在下载后重新加载地图，不能未经授权直接写入运行服务器；`mm_client_extra_addons` 只给客户端加载，不能证明服务器有音频事件资源。[MAM 官方说明](https://github.com/Source2ZE/MultiAddonManager/blob/main/README.md)
 

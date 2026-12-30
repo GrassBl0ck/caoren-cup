@@ -3,13 +3,13 @@ const { createHash } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
-const pdfPath = path.resolve(__dirname, '..', 'public', 'downloads', 'caoren-cup-full-rules.pdf');
+const pdfPath = path.resolve(__dirname, '..', 'public', 'downloads', 'caotai-cup-full-rules.pdf');
 assert.ok(fs.existsSync(pdfPath), '完整规则 PDF 不存在');
 const pdf = fs.readFileSync(pdfPath);
 assert.ok(pdf.length > 50_000, '完整规则 PDF 体积异常');
 assert.equal(pdf.subarray(0, 5).toString('ascii'), '%PDF-', '下载资产不是 PDF');
 
-const sourcePath = path.resolve(__dirname, '..', '..', 'docs', 'rules', 'caoren-cup-full-rules.md');
+const sourcePath = path.resolve(__dirname, '..', '..', 'docs', 'rules', 'caotai-cup-full-rules.md');
 const source = fs.readFileSync(sourcePath, 'utf8').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 const fingerprint = createHash('sha256').update(source).digest('hex');
 assert.ok(pdf.includes('/Keywords (caotai-rules-' + fingerprint + ')'),

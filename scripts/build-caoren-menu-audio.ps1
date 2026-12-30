@@ -117,7 +117,7 @@ try {
             $inputAudio = Assert-InDirectory (Join-Path $SourceDirectory $entry.SourceFile) $SourceDirectory
             if (-not (Test-Path -LiteralPath $inputAudio -PathType Leaf)) { throw "音频源文件缺失：$inputAudio" }
             $compiledRelative = "sounds/caorencup/$($entry.Id.Replace('.','_')).vsnd_c"
-            $wavRelative = "sounds\caorencup\$($entry.Id.Replace('.','_')).wav"
+            $wavRelative = "sounds\caotaicup\$($entry.Id.Replace('.','_')).wav"
             $wav = Join-Path $content $wavRelative
             New-Item -ItemType Directory -Force -Path (Split-Path -Parent $wav) | Out-Null
             $decodedWav = if ($entry.Loop) { $wav + '.decoded.wav' } else { $wav }
@@ -137,7 +137,7 @@ try {
                 if ($LASTEXITCODE -ne 0) { throw "循环副本生成失败：$($entry.Id)" }
             }
             $compilerArgs += @('-i',$alternateWav)
-            $expected += ("sounds\caorencup\" + [IO.Path]::GetFileNameWithoutExtension($alternateWav) + '.vsnd_c')
+            $expected += ("sounds\caotaicup\" + [IO.Path]::GetFileNameWithoutExtension($alternateWav) + '.vsnd_c')
             $runtime += [ordered]@{ Id=$entry.Id; DisplayName=$entry.DisplayName; Source=$compiledRelative; NativeEvent=$false; DefaultVolume=$entry.DefaultVolume; Channel=$entry.Channel; Loop=$entry.Loop }
         }
         else { $runtime += $entry }

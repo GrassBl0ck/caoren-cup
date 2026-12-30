@@ -334,7 +334,7 @@ public static class PlayerExtensions
         using (new WithTemporaryCulture(controller.GetLanguage()))
         {
             foreach (var line in localizer[messageKey, messageArgs].Value.Split('\n'))
-                CaorenCup.Contracts.CaorenCupChat.Reply(controller, CaorenCup.Contracts.CaorenCupChat.StripChatColors(line));
+                CaotaiCup.Contracts.CaotaiCupChat.Reply(controller, CaotaiCup.Contracts.CaotaiCupChat.StripChatColors(line));
         }
     }
 

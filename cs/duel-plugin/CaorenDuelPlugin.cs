@@ -7,17 +7,17 @@ using CounterStrikeSharp.API.Modules.Timers;
 using CounterStrikeSharp.API.Modules.Utils;
 using Microsoft.Extensions.Logging;
 using static CaorenDuel.DuelPluginUtils;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 
 namespace CaorenDuel;
 
 [MinimumApiVersion(374)]
 public sealed class CaorenDuelPlugin : BasePlugin
 {
-    public override string ModuleName => "Caotai Cup Duel";
+    public override string ModuleName => "CaotaiCup Duel";
     public override string ModuleVersion => "2.10.0";
-    public override string ModuleAuthor => "Caotai Cup";
-    public override string ModuleDescription => "Standalone game-managed duel mode for the Caotai Cup community servers.";
+    public override string ModuleAuthor => "CaotaiCup";
+    public override string ModuleDescription => "Standalone game-managed duel mode for the CaotaiCup community servers.";
 
     private readonly DuelGameSession _duelSession = new();
     private DuelGameModeProvider _gameModeProvider = null!;
@@ -109,7 +109,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         AddCommand("css_agree_awp", "同意对方在步枪阶段使用 AWP。用法：/agree_awp", OnDuelAgreeAwpCommand);
         RegisterDuelWeaponCommands();
         _gameModeProvider = new(ValidateDuelRoster, StartDuelWarmup, StartGameManagedDuel, StopGameManagedDuel, OnDuelAdminCommand);
-        CaorenCupGameModeRegistry.Register(_gameModeProvider);
+        CaotaiCupGameModeRegistry.Register(_gameModeProvider);
         // This listener receives damage even when another mode owns the match.
         new WarmupPlan([], typeof(CaorenDuelPlugin))
             .LimitTo(typeof(CaorenDuelPlugin), nameof(OnPlayerTakeDamagePre)).PrepareImmediately();
@@ -124,7 +124,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
     public override void Unload(bool hotReload)
     {
         _isUnloading = true;
-        CaorenCupGameModeRegistry.Unregister(_gameModeProvider);
+        CaotaiCupGameModeRegistry.Unregister(_gameModeProvider);
         CleanupDuelImmediately();
         _modeContext?.RequestStop?.Invoke();
         StopTimers();
@@ -261,7 +261,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
         {
             if (!isSelected) { reply("请先用 /gm duel 选择单挑模式。"); return; }
             if (state.Lifecycle is GameModeLifecycleState.Warmup or GameModeLifecycleState.Stopping ||
-                CaorenCupMatchAuthority.IsOwnedOutsideCore || CaorenCupPracticeState.IsPracticeActive)
+                CaotaiCupMatchAuthority.IsOwnedOutsideCore || CaotaiCupPracticeState.IsPracticeActive)
             {
                 reply("模式正在热身、清理或由其他玩法控制，暂不能执行此操作。");
                 return;
@@ -367,7 +367,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
     private GameModeResult StartGameManagedDuel(GameModeRuntimeContext context)
     {
-        if (_isUnloading || CaorenCupPracticeState.IsPracticeActive ||
+        if (_isUnloading || CaotaiCupPracticeState.IsPracticeActive ||
             !string.Equals(_activationMap, context.GetCurrentMap(), StringComparison.OrdinalIgnoreCase))
             return GameModeResult.Fail("单挑启动条件已变化，请在当前地图重新开始。");
 
@@ -691,7 +691,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
     private void FinishGameManagedDuel(DuelRoundResult result)
     {
-        CaorenCup.Contracts.MatchJournal.Finish("duel");
+        CaotaiCup.Contracts.MatchJournal.Finish("duel");
         var outcome = result.ScoreT > result.ScoreCt
             ? "T 获胜"
             : result.ScoreCt > result.ScoreT
@@ -933,7 +933,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
                 var message = isParticipant
                     ? $"已恢复到本局固定队伍 {TeamLabel(targetTeam)}。"
                     : "本局参赛名单已经锁定，你只能在观察者席观看。";
-                CaorenCup.Contracts.CaorenCupChat.PrintToChat(player, StripChatTag(message));
+                CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(player, StripChatTag(message));
             }
             catch (Exception ex)
             {
@@ -960,14 +960,14 @@ public sealed class CaorenDuelPlugin : BasePlugin
             var requestedOriginalTeam = requestedTeam == ((int)gameManagedTeam).ToString();
             if (requestedOriginalTeam) return HookResult.Continue;
 
-            CaorenCup.Contracts.CaorenCupChat.PrintToChat(player,
+            CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(player,
                 $"本局参赛队伍已锁定，不能自行换队。你的固定队伍是 {TeamLabel(gameManagedTeam)}。");
             Server.NextFrame(EnforceTeamAssignments);
             return HookResult.Handled;
         }
 
         if (requestedTeam is not ("0" or "2" or "3")) return HookResult.Continue;
-        CaorenCup.Contracts.CaorenCupChat.PrintToChat(player, "本局参赛名单已经锁定，非参赛者只能在观察者席观看。");
+        CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(player, "本局参赛名单已经锁定，非参赛者只能在观察者席观看。");
         return HookResult.Handled;
     }
 
@@ -979,7 +979,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
             return HookResult.Continue;
         }
 
-        CaorenCup.Contracts.CaorenCupChat.PrintToChat(player!, "单挑期间不能丢弃枪械。");
+        CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(player!, "单挑期间不能丢弃枪械。");
         return HookResult.Handled;
     }
 
@@ -1071,7 +1071,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
 
         var message = "开局保护中，本次命中不造成伤害";
         try { attacker.PrintToCenter($"[草台杯] {message}"); } catch { }
-        try { CaorenCup.Contracts.CaorenCupChat.PrintToChat(attacker, StripChatTag(message)); } catch { }
+        try { CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(attacker, StripChatTag(message)); } catch { }
     }
 
     private void RequestDuelWeapon(CCSPlayerController player, string alias, string weapon)
@@ -1436,7 +1436,7 @@ public sealed class CaorenDuelPlugin : BasePlugin
             if (!ShouldProcessPluginContinuation(_isUnloading)) return;
             try
             {
-                if (player.IsValid) CaorenCup.Contracts.CaorenCupChat.PrintToChat(player, StripChatTag(message));
+                if (player.IsValid) CaotaiCup.Contracts.CaotaiCupChat.PrintToChat(player, StripChatTag(message));
             }
             catch (Exception ex)
             {

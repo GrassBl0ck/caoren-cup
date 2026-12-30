@@ -33,7 +33,7 @@ public static class PlayersMenu
             target.UserId == userId && target.SteamID == account && (filter == null || filter(target)))
             return true;
 
-        CaorenCup.Contracts.CaorenCupChat.Reply(caller, "目标已离开或状态已变化，请重新打开玩家列表。");
+        CaotaiCup.Contracts.CaotaiCupChat.Reply(caller, "目标已离开或状态已变化，请重新打开玩家列表。");
         return false;
     }
 

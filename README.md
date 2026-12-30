@@ -1,4 +1,4 @@
-# Caotai Cup / 草台杯
+# CaotaiCup / 草台杯
 
 [![默认许可：GPL-3.0-only](https://img.shields.io/badge/Default-GPL--3.0--only-blue)](LICENSE) [![自研服务端：AGPL-3.0-only](https://img.shields.io/badge/Server-AGPL--3.0--only-blue)](LICENSES/AGPL-3.0-only.txt) [![MC 平台：MPL-2.0](https://img.shields.io/badge/MC%20Platform-MPL--2.0-green)](mc/platform/LICENSE)
 
@@ -6,7 +6,7 @@
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供经典与复古起床战争、坐垫战争等自研玩法。官网提供 Windows 客户端下载、更新、使用指引和隐私说明。仅授权管理员可从客户端主持，普通玩家也可通过已开放网页参赛的同一大厅加入。CS 大厅支持竞技、异能和 RUSH；规则轮盘、随机乱斗、生化模式和非对称竞技在服务器确认插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[草台杯 v2.10.0 更新说明](docs/releases/v2.10.0.md) · [自建服 Windows 客户端与发行包](https://github.com/GrassBl0ck/caoren-cup/releases) · [官网客户端与增量更新](https://caorencup.icu/desktop-update)
+[草台杯 v2.10.0 更新说明](docs/releases/v2.10.0.md) · [自建服 Windows 客户端与发行包](https://github.com/GrassBl0ck/CaotaiCup/releases) · [官网客户端与增量更新](https://caorencup.icu/desktop-update)
 
 **本版重点**：[异能 13 职业与战绩](cs/README.md#210-异能与战绩) · [娱乐图鉴进度](desktop-client/README.md#图鉴进度和战绩) · [九款 MC 竞技玩法](mc/README.md#2100-游玩入口)
 
@@ -28,7 +28,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 只有采用卧底规则的对局才进行身份分配和赛后指认。身份玩法包含士兵、卧底和侦探。卧底通过九宫格任务板完成任务、获取连线得分，并在赛后面对其他玩家的指认；桥接插件同步比分、回合事件和个人战绩。
 
-具体判定和分值见 [CS 完整规则](docs/rules/caoren-cup-full-rules.md)。
+具体判定和分值见 [CS 完整规则](docs/rules/caotai-cup-full-rules.md)。
 
 ### 游戏模式与娱乐功能
 
@@ -41,11 +41,11 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | 内容 | 简介 |
 |---|---|
 | 竞技模式 | 切回默认竞技规则，统一管理模式状态与比赛配置。 |
-| 规则轮盘 | 42 套完整玩法决定胜负目标，每组再搭配 0～3 条小修改。冻结时揭晓，输入 `/chaosinfo` 回看。管理员可在开赛前选预设，或用 `/ccmenu_admin` 指定下一组。[轮盘说明](cs/game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md) |
+| 规则轮盘 | 42 套完整玩法决定胜负目标，每组再搭配 0～3 条小修改。冻结时揭晓，输入 `/chaosinfo` 回看。管理员可在开赛前选预设，或用 `/ccmenu_admin` 指定下一组。[轮盘说明](cs/game-plugin/PluginSplit/CaotaiCupGamemode_Chaos/README.md) |
 | 非对称竞技 | 双方可以人数不同；技能点只在此模式启用时使用。 |
 | 单挑 | 管理员用 `/gm duel` 选择一次，换图、改回合后用 `/duel start` 或 `/gm start` 开始。玩家用 `/gm duel help` 查规则。客户端可查看历史单挑。[单挑说明](docs/duel-mode-test-flow.md) |
 | RUSH | 独立 RUSH 模式，包含需要配套地图资源补丁的决胜局规则。 |
-| 异能模式 | 默认开放 13 个职业。选边后可在禁选期间进服，按提示选职业并确认。用 `/ability_me` 查职业，`/ult` 发动主动技能，`/charge buy` 买充能。[职业与规则](docs/rules/caoren-cup-full-rules.md#77-异能模式) |
+| 异能模式 | 默认开放 13 个职业。选边后可在禁选期间进服，按提示选职业并确认。用 `/ability_me` 查职业，`/ult` 发动主动技能，`/charge buy` 买充能。[职业与规则](docs/rules/caotai-cup-full-rules.md#77-异能模式) |
 | 生化模式（待验收） | 独立模式，开放 10 张原版地图首测，至少 3 名真人选队后开打。少数守卫对抗会复活的感染者；不等同于娱乐规则中的同名示例。 |
 | 随机乱斗 | 在 24 回合爆破中积累强化券，冻结时从 71 张强化中抽取候选，买牌或升级。每 4 回合可定向升级，换边保留构筑。[标准局与预设](docs/random-brawl/README.md) |
 | 娱乐规则修改 | 血量、伤害、友伤、经济、弹药、FOV、多段跳、击退、火疗、烟雾、射速、头部缩放和体型循环缩放等，可按需组合。 |
@@ -96,13 +96,13 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ## 部署与下载
 
-第一次开服请从[完整部署指南](docs/deployment/README.md)开始，按需要选择 CS、MC 和网站组件。已发布的版本包在 [GitHub Releases](https://github.com/GrassBl0ck/caoren-cup/releases) 下载；主线源码可能包含尚未进入发行包的改动。
+第一次开服请从[完整部署指南](docs/deployment/README.md)开始，按需要选择 CS、MC 和网站组件。已发布的版本包在 [GitHub Releases](https://github.com/GrassBl0ck/CaotaiCup/releases) 下载；主线源码可能包含尚未进入发行包的改动。
 
 | 组件 | 发行包 | 安装说明 |
 |---|---|---|
-| CS 服务器插件 | `CaorenCupServer-服务器插件合集-vX.Y.Z.zip` | [CS 开服与组件安装](docs/deployment/04-cs.md) |
-| 共用网站 | `CaorenCupWeb-网页端-vX.Y.Z.zip` | [网站部署](docs/deployment/03-web.md) |
-| MC 服务器内容 | `CaorenCupMC-服务器内容-vX.Y.Z.zip` | [MC 开服](docs/deployment/05-mc.md) · [组件安装范围](mc/INSTALL.md) |
+| CS 服务器插件 | `CaotaiCupServer-服务器插件合集-vX.Y.Z.zip` | [CS 开服与组件安装](docs/deployment/04-cs.md) |
+| 共用网站 | `CaotaiCupWeb-网页端-vX.Y.Z.zip` | [网站部署](docs/deployment/03-web.md) |
+| MC 服务器内容 | `CaotaiCupMC-服务器内容-vX.Y.Z.zip` | [MC 开服](docs/deployment/05-mc.md) · [组件安装范围](mc/INSTALL.md) |
 | Windows 客户端 | 自建服 MSI，另行安装 | [站点设置](desktop-client/SERVER-SETUP.md) · [玩家使用](desktop-client/README.md#玩家使用) |
 
 CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端本体按指南单独准备。2.8 的管理员功能和贪吃蛇随仓库构建，不必单独安装 SimpleAdmin、其配套菜单组件或 CS2Snake。选择同版配套组件，升级前备份配置、数据库和玩家存档。
@@ -126,7 +126,7 @@ CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端
 |---|---|
 | [fidarit/cs2-DoubleJump](https://github.com/fidarit/cs2-DoubleJump) | 二段跳模块参考、改写了 fidarit 的相关逻辑；保留 MIT 版权与许可声明。 |
 | [oqyh/cs2-ESP-Players-GoldKingZ](https://github.com/oqyh/cs2-ESP-Players-GoldKingZ) | 透视发光模块参考、改写了 oqyh / GoldKingZ 的实现思路和相关逻辑，已取得原作者明确许可。 |
-| [Nereziel/cs2-WeaponPaints](https://github.com/Nereziel/cs2-WeaponPaints) | 换肤组件基于 Nereziel、daffyy 的上游项目改造；固定版本与修改说明见 [UPSTREAM.md](cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/UPSTREAM.md)。 |
+| [Nereziel/cs2-WeaponPaints](https://github.com/Nereziel/cs2-WeaponPaints) | 换肤组件基于 Nereziel、daffyy 的上游项目改造；固定版本与修改说明见 [UPSTREAM.md](cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/UPSTREAM.md)。 |
 | [kernitus/BukkitOldCombatMechanics](https://github.com/kernitus/BukkitOldCombatMechanics) | 跨时代 PvP 使用的战斗组件与参考源码，保留上游作者及 MPL-2.0 许可。 |
 
 ### 运行依赖与配套项目
@@ -149,7 +149,7 @@ Copyright (c) 2026 Caoren Cup Contributors
 | 模块 | 适用许可 |
 |---|---|
 | [CS2](cs/README.md#许可证) 自研服务端插件（含 Core、玩法、菜单、QOL、对决和桥接）及原生服务端组件 | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
-| CS2 共享契约 `CaorenCupContracts` 和共享配置 `ModeConfigs/` | [GPL-3.0-only](LICENSE) |
+| CS2 共享契约 `CaotaiCupContracts` 和共享配置 `ModeConfigs/` | [GPL-3.0-only](LICENSE) |
 | [网站](web-command-center/LICENSING.md)后端（`src/`） | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
 | 网站前端（`pages/`、`public/` 中的自研代码）、桌面客户端和通用工具 | [GPL-3.0-only](LICENSE) |
 | [MC 公开玩法](mc/publication.json)的自研代码 | [AGPL-3.0-only](LICENSES/AGPL-3.0-only.txt) |
@@ -163,7 +163,7 @@ MC 玩法的授权按[逐项清单](mc/publication.json)确认，仅标为 `publ
 
 - CS2MiniGames（含 CS2Snake 派生功能）使用 [GPL-3.0](cs/mini-games-plugin/LICENSE)，见[贪吃蛇来源](cs/mini-games-plugin/UPSTREAM-CS2SNAKE.md)。
 - SimpleAdmin 与 FunCommands 派生组件使用 [GPL-3.0](cs/admin-plugin/LICENSE)，见[管理员组件来源](cs/admin-plugin/UPSTREAM.md)。
-- CaorenWeaponPaints 及本项目对它的修改使用 [GPL-3.0](cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/LICENSE)。
+- CaorenWeaponPaints 及本项目对它的修改使用 [GPL-3.0](cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/LICENSE)。
 - OldCombatMechanics 使用 [MPL-2.0](mc/third-party/old-combat-mechanics/LICENCE)。
 
 其他第三方文件以随附版权与许可声明为准。再分发相关组件时，请一并保留署名、许可证及相应源码获取方式。

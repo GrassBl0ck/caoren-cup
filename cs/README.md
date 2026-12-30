@@ -11,9 +11,9 @@
 | `game-plugin/`、`game-plugin.Tests/` | 娱乐插件与已拆分模块、相关测试 |
 | `mini-games-plugin/` | 俄罗斯方块、贪吃蛇和相关测试，见[贪吃蛇来源与迁移](mini-games-plugin/UPSTREAM-CS2SNAKE.md) |
 | `admin-plugin/` | SimpleAdmin、FunCommands 及共享 API 的固定版本派生源码，见[来源与兼容说明](admin-plugin/UPSTREAM.md) |
-| `duel-plugin/`、`duel-plugin.Tests/` | 单挑模式 `CaorenCupGamemode_Duel` 及测试；保留原工程名，由 `/gm duel` 选择 |
-| `web-bridge/CaorenCupPlugin/`、对应 `.Tests/` | CS2 与网站的可信桥接、游戏身份码、比赛状态 |
-| `weaponpaints-plugin/` | 保留的既有文件；当前换肤实现仍在 `game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints/` |
+| `duel-plugin/`、`duel-plugin.Tests/` | 单挑模式 `CaotaiCupGamemode_Duel` 及测试；保留原工程名，由 `/gm duel` 选择 |
+| `web-bridge/CaotaiCupPlugin/`、对应 `.Tests/` | CS2 与网站的可信桥接、游戏身份码、比赛状态 |
+| `weaponpaints-plugin/` | 保留的既有文件；当前换肤实现仍在 `game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/` |
 
 2.7 将单挑纳入游戏内模式管理。升级时不要同时加载旧 `CaorenDuel` 和新模式插件。服务器插件的构建项目与安装目录以[发行清单](../scripts/server-package-manifest.json)为准。
 
@@ -27,15 +27,15 @@
 
 ### 2.10 异能与战绩
 
-异能按竞技流程开赛，默认开放全部 13 个职业，5v5 默认每队禁用 1 个。选边后可在禁选期间进服，两队轮流选职业，同队不重复，伊斯塔露全场限一人。用 `/ccmenu` 查看禁选并确认，`/ability_me` 核对职业，`/ult` 释放主动技能。购买时间内在购买区用 `/charge buy` 买充能。重连按本人原座位恢复，赛后可逐回合查看职业、技能和充能购买记录。[完整规则](../docs/rules/caoren-cup-full-rules.md#77-异能模式)
+异能按竞技流程开赛，默认开放全部 13 个职业，5v5 默认每队禁用 1 个。选边后可在禁选期间进服，两队轮流选职业，同队不重复，伊斯塔露全场限一人。用 `/ccmenu` 查看禁选并确认，`/ability_me` 核对职业，`/ult` 释放主动技能。购买时间内在购买区用 `/charge buy` 买充能。重连按本人原座位恢复，赛后可逐回合查看职业、技能和充能购买记录。[完整规则](../docs/rules/caotai-cup-full-rules.md#77-异能模式)
 
 桌面端娱乐图鉴可按个人战绩查看体验进度、筛出没玩过的强化或轮盘规则、定位历史回合。轮盘详情增加各玩法单独采集的表现。旧记录没有的数据标作待确认。
 
-v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaorenCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
+v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至少 3 名真人选队后开打，完整多人对局待验收。参见[地图与指令](game-plugin/PluginSplit/CaotaiCupGamemode_Infection/README.md)和[版本安装说明](../docs/release-installation.md)。
 
-随机乱斗与规则轮盘共用 `CaorenCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
+随机乱斗与规则轮盘共用 `CaotaiCupEffects`，个人状态由 InGameMenu 显示。构建统一使用 .NET 10 和仓库根目录 `Directory.Build.props` 中指定的 CounterStrikeSharp.API。环境组合与验收范围见[版本记录](../docs/deployment/10-reference.md)。
 
-2.9 规则轮盘每组从 42 套完整玩法中抽一套，按五档概率搭配 0～3 条小修改。默认每回合换组，「注意脚底」连续两回合交换身份。可选预设、分别编辑玩法池与 56 条小修改池；局内调整从下一组生效。见[抽取与管理说明](game-plugin/PluginSplit/CaorenCupGamemode_Chaos/README.md)。
+2.9 规则轮盘每组从 42 套完整玩法中抽一套，按五档概率搭配 0～3 条小修改。默认每回合换组，「注意脚底」连续两回合交换身份。可选预设、分别编辑玩法池与 56 条小修改池；局内调整从下一组生效。见[抽取与管理说明](game-plugin/PluginSplit/CaotaiCupGamemode_Chaos/README.md)。
 
 两模式各自记住玩家的阅读状态。首次指引最多 30 秒，之后保留正常冻结时间。用 `/cchelp` 重看、`/cchelp reset` 重置当前模式、`/atlas` 查图鉴、`/results` 看本场结算。管理员成功修改比赛时，全服红字说明实际改变和生效时机。
 
@@ -50,8 +50,8 @@ v2.8.4 的生化模式（`infection`）在 10 张原版地图开放首测。至�
 从仓库根目录构建和测试：
 
 ```powershell
-dotnet test cs/game-plugin.Tests/CaorenCup.GamePlugin.Tests.csproj -c Release
-dotnet test cs/web-bridge/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj -c Release
+dotnet test cs/game-plugin.Tests/CaotaiCup.GamePlugin.Tests.csproj -c Release
+dotnet test cs/web-bridge/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj -c Release
 dotnet test cs/duel-plugin.Tests/CaorenDuel.Tests.csproj -c Release
 dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 ```
@@ -62,6 +62,6 @@ dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 
 游戏中输入 `/ccsource` 查看源码与许可。
 
-2.10 起，[CaorenCupCore](game-plugin/PluginSplit/CaorenCupCore/README.md)、自研玩法和 QOL、菜单、对决、桥接插件、其他自研服务端插件及原生组件采用 [AGPL-3.0-only](../LICENSES/AGPL-3.0-only.txt)。运行修改版时，须向通过网络与其交互的所有用户显著提供免费获取实际运行版本对应源码的入口，包含所需构建和安装脚本。
+2.10 起，[CaotaiCupCore](game-plugin/PluginSplit/CaotaiCupCore/README.md)、自研玩法和 QOL、菜单、对决、桥接插件、其他自研服务端插件及原生组件采用 [AGPL-3.0-only](../LICENSES/AGPL-3.0-only.txt)。运行修改版时，须向通过网络与其交互的所有用户显著提供免费获取实际运行版本对应源码的入口，包含所需构建和安装脚本。
 
-共享契约 `CaorenCupContracts`、共享配置 `ModeConfigs/` 和独立工具采用 [GPL-3.0-only](../LICENSE)。管理员插件（SimpleAdmin、FunCommands）、CS2MiniGames 和 CaorenWeaponPaints 派生组件保留 GPLv3。第三方代码和素材保留原许可及署名，见[仓库许可说明](../README.md#许可证)。
+共享契约 `CaotaiCupContracts`、共享配置 `ModeConfigs/` 和独立工具采用 [GPL-3.0-only](../LICENSE)。管理员插件（SimpleAdmin、FunCommands）、CS2MiniGames 和 CaorenWeaponPaints 派生组件保留 GPLv3。第三方代码和素材保留原许可及署名，见[仓库许可说明](../README.md#许可证)。

@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Effects;
+using CaotaiCup.Contracts;
+using CaotaiCup.Effects;
 using Xunit;
 using Xunit.Abstractions;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [CollectionDefinition("Effects capability", DisableParallelization = true)]
 public class EffectsCapabilityCollection;
@@ -83,29 +83,29 @@ public sealed class EffectsDispatcherTests
     [Fact]
     public void Missing_plugin_and_subscriber_failures_never_block_settlement()
     {
-        Assert.Null(CaorenCupVisualEffects.TryGet());
-        Assert.False(CaorenCupVisualEffects.Emit(_hud));
-        Assert.Empty(CaorenCupVisualEffects.Snapshot(Owner));
-        Assert.Equal(0, CaorenCupVisualEffects.BeginRound("random"));
+        Assert.Null(CaotaiCupVisualEffects.TryGet());
+        Assert.False(CaotaiCupVisualEffects.Emit(_hud));
+        Assert.Empty(CaotaiCupVisualEffects.Snapshot(Owner));
+        Assert.Equal(0, CaotaiCupVisualEffects.BeginRound("random"));
         var events = new List<int>();
         static void Broken(int slot) => throw new InvalidOperationException();
-        CaorenCupVisualEffects.HudChanged += Broken;
-        CaorenCupVisualEffects.HudChanged += events.Add;
+        CaotaiCupVisualEffects.HudChanged += Broken;
+        CaotaiCupVisualEffects.HudChanged += events.Add;
         try
         {
-            CaorenCupVisualEffects.Publish(_service);
-            Assert.True(CaorenCupVisualEffects.Emit(_hud));
-            Assert.Equal(_hud, Assert.Single(CaorenCupVisualEffects.Snapshot(Owner)));
-            CaorenCupVisualEffects.NotifyHudChanged(1);
+            CaotaiCupVisualEffects.Publish(_service);
+            Assert.True(CaotaiCupVisualEffects.Emit(_hud));
+            Assert.Equal(_hud, Assert.Single(CaotaiCupVisualEffects.Snapshot(Owner)));
+            CaotaiCupVisualEffects.NotifyHudChanged(1);
             Assert.Equal(1, Assert.Single(events));
         }
         finally
         {
-            CaorenCupVisualEffects.HudChanged -= Broken;
-            CaorenCupVisualEffects.HudChanged -= events.Add;
-            CaorenCupVisualEffects.Withdraw(_service);
+            CaotaiCupVisualEffects.HudChanged -= Broken;
+            CaotaiCupVisualEffects.HudChanged -= events.Add;
+            CaotaiCupVisualEffects.Withdraw(_service);
         }
-        Assert.Empty(CaorenCupVisualEffects.Snapshot(Owner));
+        Assert.Empty(CaotaiCupVisualEffects.Snapshot(Owner));
     }
 
     [Fact]

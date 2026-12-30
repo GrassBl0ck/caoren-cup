@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Admin;
@@ -10,13 +10,13 @@ using System.Collections.Generic;
 using System.Linq;
 using Timer = CounterStrikeSharp.API.Modules.Timers.Timer;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class LhImmFeature : ICaorenFeature
 {
     public string FeatureName => "名刀无敌 (LhImm)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
 
     private LhImmRuntimeSettings _settings = new();
 
@@ -53,8 +53,8 @@ public partial class LhImmFeature : ICaorenFeature
     private sealed class ImmuneState
     {
         public float ExpireAt { get; set; }
-        public CaorenCup.Contracts.VisualEffect? Shield;
-        public CaorenCup.Contracts.VisualEffect? Boost;
+        public CaotaiCup.Contracts.VisualEffect? Shield;
+        public CaotaiCup.Contracts.VisualEffect? Boost;
         public float SpeedMultiplier { get; set; }
         public float RestoreVelocityModifier { get; set; }
     }
@@ -66,7 +66,7 @@ public partial class LhImmFeature : ICaorenFeature
         public int TeamNum { get; set; }
     }
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
 
@@ -91,9 +91,9 @@ public partial class LhImmFeature : ICaorenFeature
         plugin.RegisterEventHandler<EventRoundEnd>(OnRoundEnd, HookMode.Post);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
-        // 独立运行版，不写入 CaorenCup.json。
+        // 独立运行版，不写入 CaotaiCup.json。
     }
 
     public void OnUnload()
@@ -119,7 +119,7 @@ public partial class LhImmFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -141,7 +141,7 @@ public partial class LhImmFeature : ICaorenFeature
 
             _plugin.TakeOverTemporary("lastlife");
             SetEnabled(false);
-            CaorenCupUtils.PrintToChatAll($"{ChatColors.Red}名刀无敌已禁用。");
+            CaotaiCupUtils.PrintToChatAll($"{ChatColors.Red}名刀无敌已禁用。");
             return;
         }
 
@@ -157,13 +157,13 @@ public partial class LhImmFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float immuneTime))
+        if (!CaotaiCupUtils.TryParseFiniteFloat(info.GetArg(2), out float immuneTime))
         {
             PrintUsage(player);
             return;
         }
 
-        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(3), out float extraSpeed))
+        if (!CaotaiCupUtils.TryParseFiniteFloat(info.GetArg(3), out float extraSpeed))
         {
             PrintUsage(player);
             return;
@@ -189,7 +189,7 @@ public partial class LhImmFeature : ICaorenFeature
         }
         EnsureTickTimer();
 
-        CaorenCupUtils.PrintToChatAll(
+        CaotaiCupUtils.PrintToChatAll(
             $"{ChatColors.Green}名刀无敌已启用！{ChatColors.Default} " +
             $"目标:{ChatColors.Green}{GetTargetDisplayName(targetArg)}{ChatColors.Default} | " +
             $"无敌:{ChatColors.Green}{immuneTime:F1}秒{ChatColors.Default} | " +
@@ -198,7 +198,7 @@ public partial class LhImmFeature : ICaorenFeature
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/lhimm");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/lhimm");
 
     /*
      * 核心伤害拦截。
@@ -444,7 +444,7 @@ public partial class LhImmFeature : ICaorenFeature
 
         if (immuneTime <= 0.0f)
         {
-            CaorenCupUtils.PrintToChat(player, $"{ChatColors.Green}[名刀]{ChatColors.Default} 已触发，致命伤害被抵消，保留 1 HP。");
+            CaotaiCupUtils.PrintToChat(player, $"{ChatColors.Green}[名刀]{ChatColors.Default} 已触发，致命伤害被抵消，保留 1 HP。");
             return;
         }
 
@@ -466,14 +466,14 @@ public partial class LhImmFeature : ICaorenFeature
 
         if (fromDeathFallback)
         {
-            CaorenCupUtils.PrintToChat(
+            CaotaiCupUtils.PrintToChat(
                 player,
                 $"{ChatColors.Green}[名刀]{ChatColors.Default} 已通过兜底复活触发：保留 1 HP，并获得 {ChatColors.Green}{immuneTime:F1}{ChatColors.Default} 秒无敌。"
             );
         }
         else
         {
-            CaorenCupUtils.PrintToChat(
+            CaotaiCupUtils.PrintToChat(
                 player,
                 $"{ChatColors.Green}[名刀]{ChatColors.Default} 已触发！你保留了 1 HP，并获得 {ChatColors.Green}{immuneTime:F1}{ChatColors.Default} 秒无敌。" +
                 (_settings.ExtraSpeedPercent > 0.0f ? $" 移速提升 {ChatColors.Green}+{_settings.ExtraSpeedPercent:F0}%{ChatColors.Default}。" : "")
@@ -575,7 +575,7 @@ public partial class LhImmFeature : ICaorenFeature
 
             if (notify)
             {
-                CaorenCupUtils.PrintToChat(player, $"{ChatColors.Red}[名刀]{ChatColors.Default} 无敌时间结束。");
+                CaotaiCupUtils.PrintToChat(player, $"{ChatColors.Red}[名刀]{ChatColors.Default} 无敌时间结束。");
             }
         }
     }
@@ -689,7 +689,7 @@ public partial class LhImmFeature : ICaorenFeature
 
         try
         {
-            CaorenCup.Contracts.CaorenCupPlayerMovement.SetMultiplier(pawn, speedMultiplier);
+            CaotaiCup.Contracts.CaotaiCupPlayerMovement.SetMultiplier(pawn, speedMultiplier);
         }
         catch
         {
@@ -711,9 +711,9 @@ public partial class LhImmFeature : ICaorenFeature
     private void Reply(CCSPlayerController? player, string message)
     {
         if (player != null && player.IsValid)
-            CaorenCupUtils.PrintToChat(player, message);
+            CaotaiCupUtils.PrintToChat(player, message);
         else
-            CaorenCup.Contracts.CaorenCupChat.PrintToConsole(message);
+            CaotaiCup.Contracts.CaotaiCupChat.PrintToConsole(message);
     }
 
     public string GetHelpEntry()

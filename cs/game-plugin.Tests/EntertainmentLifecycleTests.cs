@@ -1,10 +1,10 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features.InGameMenu;
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features.InGameMenu;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class EntertainmentLifecycleTests
 {

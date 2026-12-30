@@ -6,19 +6,19 @@ using CounterStrikeSharp.API.Modules.Utils;
 using System;
 using System.Collections.Generic;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public partial class KbFeature : ICaorenFeature
 {
     public string FeatureName => "动能打击(物理击退)模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
 
     // 记录玩家上次受击飞的时间，防止霰弹枪一枪8个弹丸把人推到外太空
     private readonly Dictionary<uint, float> _lastKbTime = new Dictionary<uint, float>();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         _plugin.RegisterEventHandler<EventPlayerHurt>(OnPlayerHurt, HookMode.Post);
@@ -35,7 +35,7 @@ public partial class KbFeature : ICaorenFeature
         _plugin.AddCommand("css_kb", "控制动能击退效果", OnKbCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _lastKbTime.Clear();
         _config = config;
@@ -58,7 +58,7 @@ public partial class KbFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
 
@@ -90,7 +90,7 @@ public partial class KbFeature : ICaorenFeature
             _plugin.TakeOverTemporary("pop");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 动能打击模块。";
-            CaorenCupUtils.PrintToChatAll(msg);
+            CaotaiCupUtils.PrintToChatAll(msg);
             return;
         }
 
@@ -106,14 +106,14 @@ public partial class KbFeature : ICaorenFeature
         bool friendly = _config.Kb.Friendly;
         float mult = _config.Kb.Multiplier;
 
-        if (argCount >= 3 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(2), horiz, out horiz)) { PrintUsage(player); return; }
-        if (argCount >= 4 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(3), vert, out vert)) { PrintUsage(player); return; }
-        if (argCount >= 5 && !CaorenCupUtils.TryParseOptionalSwitch(info.GetArg(4), friendly, out friendly))
+        if (argCount >= 3 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(2), horiz, out horiz)) { PrintUsage(player); return; }
+        if (argCount >= 4 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(3), vert, out vert)) { PrintUsage(player); return; }
+        if (argCount >= 5 && !CaotaiCupUtils.TryParseOptionalSwitch(info.GetArg(4), friendly, out friendly))
         {
             PrintUsage(player);
             return;
         }
-        if (argCount >= 6 && !CaorenCupUtils.TryParseOptionalFloat(info.GetArg(5), mult, out mult)) { PrintUsage(player); return; }
+        if (argCount >= 6 && !CaotaiCupUtils.TryParseOptionalFloat(info.GetArg(5), mult, out mult)) { PrintUsage(player); return; }
 
         _plugin.TakeOverTemporary("push");
         _plugin.TakeOverTemporary("pop");
@@ -126,11 +126,11 @@ public partial class KbFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string frStr = friendly ? "开启" : "关闭";
-        CaorenCupUtils.PrintToChatAll($"动能打击已更新 -> 发起方: \u0004{targetArg.ToUpper()}\u0001 | 水平:\u0004{horiz}\u0001 垂直:\u0004{vert}\u0001 | 友伤:\u0004{frStr}\u0001 | 伤害系数:\u0004{mult}\u0001");
+        CaotaiCupUtils.PrintToChatAll($"动能打击已更新 -> 发起方: \u0004{targetArg.ToUpper()}\u0001 | 水平:\u0004{horiz}\u0001 垂直:\u0004{vert}\u0001 | 友伤:\u0004{frStr}\u0001 | 伤害系数:\u0004{mult}\u0001");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/kb");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/kb");
 
     // --- 核心：三维击退矢量计算 ---
     internal static bool MatchesAttacker(string target, CCSPlayerController attacker) =>

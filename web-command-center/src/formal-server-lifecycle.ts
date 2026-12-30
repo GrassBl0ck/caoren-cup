@@ -567,7 +567,7 @@ export const readFormalArchive = async (matchId: unknown, steamIds: string | rea
 // the full match UUID from an explicitly configured, already managed demo root.
 export const recordDemoDirectory=()=>existingArchiveRoot(process.env.CAOREN_RECORDS_DEMO_ROOT);
 export const localDemoName=(name:string,matchId:string)=>fileNamePattern.test(name) &&
-    name.includes('_'+matchId+'_') && name.startsWith('caorencup_');
+    name.includes('_'+matchId+'_') && /^cao(?:tai|ren)cup_/.test(name);
 export async function readRecordDemo(matchId:string,keys:readonly ArchiveKey[]) {
     const store=records();
     if(!store || !isFormalMatchId(matchId))return;

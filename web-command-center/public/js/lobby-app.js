@@ -3,7 +3,7 @@ const caorenConfirm = window.caorenConfirm;
 const caorenPrompt = window.caorenPrompt;
 const caorenAlert = window.caorenAlert;
 const ws = io();
-window.__caorenCupLobbySocket = ws;
+window.__caotaiCupLobbySocket = ws;
 // 管理员连接断开后，服务器会为重连创建全新 Socket 身份。
 // 清除旧 playerId，避免页面继续用失效身份发送推进/管理操作。
 ws.on('disconnect', (reason) => {

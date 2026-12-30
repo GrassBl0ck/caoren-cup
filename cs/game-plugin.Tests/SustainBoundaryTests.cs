@@ -1,8 +1,8 @@
-using CaorenCup.Features;
+using CaotaiCup.Features;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class SustainBoundaryTests
 {

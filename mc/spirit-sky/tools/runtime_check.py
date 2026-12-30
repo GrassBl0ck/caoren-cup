@@ -45,7 +45,7 @@ def prepare(source,dest,reference=None,world_name='Caoren-SpiritSky-v0.1'):
         'enable-rcon':'false','enable-query':'false','enable-status':'false','spawn-protection':0,
         'pause-when-empty-seconds':0,'max-tick-time':60000,'sync-chunk-writes':'true','management-server-enabled':'false'}
     (dest/'server.properties').write_text(''.join(f'{k}={v}\n' for k,v in properties.items()),encoding='utf-8')
-    request=urllib.request.Request(SERVER_URL,headers={'User-Agent':'CaorenCup-MapValidation/0.1'})
+    request=urllib.request.Request(SERVER_URL,headers={'User-Agent':'CaotaiCup-MapValidation/0.1'})
     data=urllib.request.urlopen(request,timeout=60).read()
     if len(data)!=SERVER_BYTES or hashlib.sha1(data).hexdigest()!=SERVER_SHA1:raise ValueError('Mojang server checksum mismatch')
     (dest/'server.jar').write_bytes(data)

@@ -67,7 +67,7 @@ WEB_BIND_HOST=127.0.0.1
 复制示例配置：
 
 ```bash
-cp cs/web-bridge/CaorenCupPlugin/caoren_config.example.json cs/web-bridge/CaorenCupPlugin/caoren_config.json
+cp cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json cs/web-bridge/CaotaiCupPlugin/caoren_config.json
 ```
 
 修改：
@@ -92,7 +92,7 @@ dotnet build -c Release
 ## 6. Build Web Bridge Plugin
 
 ```bash
-cd cs/web-bridge/CaorenCupPlugin
+cd cs/web-bridge/CaotaiCupPlugin
 dotnet restore
 dotnet build -c Release
 ```
@@ -115,7 +115,7 @@ Create the Release asset from the repository root:
 Deploy the ZIP contents to:
 
 ```text
-<CS2>/game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupMiniGames/CS2MiniGames/
+<CS2>/game/csgo/addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupMiniGames/CS2MiniGames/
 ```
 
 Before overwriting, back up the existing plugin directory. Preserve `minigames.db`, SQLite sidecar files, and CounterStrikeSharp runtime configuration. Do not deploy the other three components when only the mini games plugin changed.
@@ -126,5 +126,5 @@ Before overwriting, back up the existing plugin directory. Preserve `minigames.d
 
 ```text
 web-command-center/ecosystem.config.cjs
-cs/web-bridge/CaorenCupPlugin/caoren_config.json
+cs/web-bridge/CaotaiCupPlugin/caoren_config.json
 ```

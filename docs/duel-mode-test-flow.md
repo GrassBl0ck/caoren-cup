@@ -58,15 +58,15 @@ npm run test:duel-runtime
 node --check public\js\lobby-app.js
 
 cd ..
-dotnet test cs/web-bridge/CaorenCupPlugin.Tests/CaorenCupPlugin.Tests.csproj
-dotnet build cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.csproj -c Release
+dotnet test cs/web-bridge/CaotaiCupPlugin.Tests/CaotaiCupPlugin.Tests.csproj
+dotnet build cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.csproj -c Release
 ```
 
 如果包含娱乐插件本体，还会执行：
 
 ```powershell
 # 从当前仓库根目录运行
-dotnet build cs/game-plugin/CaorenCup.csproj
+dotnet build cs/game-plugin/CaotaiCup.csproj
 ```
 
 通过后再打测试包，不使用旧的 `release-output` 包。

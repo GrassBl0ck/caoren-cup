@@ -1,5 +1,5 @@
 using System.Globalization;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
@@ -215,9 +215,9 @@ public partial class CS2_SimpleAdmin_FunCommands
         var callerName = caller?.PlayerName ?? "Console";
 
         if (player.PlayerPawn.Value is not { IsValid: true } pawn ||
-            !CaorenCupBodyScale.TryApplyManual(pawn, size))
+            !CaotaiCupBodyScale.TryApplyManual(pawn, size))
         {
-            CaorenCupChat.Reply(caller, "未修改体型：玩家当前无法调整，或本局玩法正在管理体型。");
+            CaotaiCupChat.Reply(caller, "未修改体型：玩家当前无法调整，或本局玩法正在管理体型。");
             return;
         }
 

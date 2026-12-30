@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features.InGameMenu;
 using CounterStrikeSharp.API.Modules.Entities.Constants;
 using Xunit;
 
-namespace CaorenCup.Tests;
+namespace CaotaiCup.Tests;
 
 public sealed class AdminShortcutMenuTests
 {

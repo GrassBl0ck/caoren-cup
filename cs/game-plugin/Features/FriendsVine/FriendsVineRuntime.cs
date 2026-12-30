@@ -1,4 +1,4 @@
-namespace CaorenCup.FunCommands;
+namespace CaotaiCup.FunCommands;
 
 // 将实体读写隔离，便于在没有 CS2 服务器时验证原体型快照和恢复。
 public interface IFriendsVinePawn

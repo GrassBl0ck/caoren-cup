@@ -3,16 +3,16 @@ global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Utils;
 global using CounterStrikeSharp.API.Modules.Memory.DynamicFunctions;
-global using CaorenCup.Contracts;
+global using CaotaiCup.Contracts;
 
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
     public record EntertainmentSnapshot;
     public record WarmupPlan(Action[] Actions, params Type[] Types)
     {
         public void PrepareImmediately() => Array.ForEach(Actions, action => action());
     }
-    public static class CaorenCupChat
+    public static class CaotaiCupChat
     {
         public static void PrintToChat(CCSPlayerController player, string message) => player.Messages.Add(message);
     }

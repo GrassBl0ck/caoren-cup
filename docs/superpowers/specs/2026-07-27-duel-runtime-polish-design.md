@@ -48,7 +48,7 @@
 
 - `DuelGameSession` 继续负责游戏内独立单挑的参赛者、阶段、比分和生命周期。
 - 新的纯逻辑武器策略负责计算当前阶段的合法枪械和默认手持槽位。
-- `CaorenCupPlugin` 负责 CounterStrikeSharp 事件、服务器参数、丢枪拦截、实际发枪和重启。
+- `CaotaiCupPlugin` 负责 CounterStrikeSharp 事件、服务器参数、丢枪拦截、实际发枪和重启。
 - 网页端游戏流程只负责将网页单挑配置发送给桥接插件。
 - 网页单挑继续上报最后一回合；游戏内独立单挑继续隔离全部比赛遥测。
 
@@ -196,8 +196,8 @@
 
 预计修改：
 
-- `web-command-center/CaorenCupPlugin/`：统一单挑运行规则、武器约束、切枪和两阶段清理。
-- `web-command-center/CaorenCupPlugin.Tests/`：纯策略和集成边界测试。
+- `web-command-center/CaotaiCupPlugin/`：统一单挑运行规则、武器约束、切枪和两阶段清理。
+- `web-command-center/CaotaiCupPlugin.Tests/`：纯策略和集成边界测试。
 - `web-command-center/src/game-flow-manager.ts` 及相关测试：网页单挑只传配置，不重复管理服务器参数。
 - `docs/duel-mode-test-flow.md`：补充真人回归清单。
 
@@ -207,4 +207,4 @@
 - `desktop-client/`；
 - 玩家可见网页界面。
 
-未来部署时只部署网页端和 `CaorenCupPlugin`，只重启 `caoren-cup-web` 与 CS2 服务。设计、实施和测试完成不等于获得部署或 Release 授权。
+未来部署时只部署网页端和 `CaotaiCupPlugin`，只重启 `caotai-cup-web` 与 CS2 服务。设计、实施和测试完成不等于获得部署或 Release 授权。

@@ -1,13 +1,13 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
-using CaorenCup.Gamemodes.Deathmatch;
-using CaorenCup.Gamemodes.Random;
-using CaorenCup.Gamemodes.Rush;
-using CaorenCup.Gamemodes.Warmup;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
+using CaotaiCup.Gamemodes.Deathmatch;
+using CaotaiCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Rush;
+using CaotaiCup.Gamemodes.Warmup;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class ModeCvarLayerTests
@@ -201,7 +201,7 @@ public sealed class ModeCvarLayerTests
         Assert.Null(ChaosWarmupBaseline.ShippedCommands(legacy.Append("mp_team_intro_time 4")));
     }
 
-    private sealed class Waiting(GameModeDescriptor descriptor) : ICaorenCupWaitingModeProvider
+    private sealed class Waiting(GameModeDescriptor descriptor) : ICaotaiCupWaitingModeProvider
     {
         public GameModeDescriptor Descriptor => descriptor;
         public GameModeResult ValidateStart(GameModeStartRequest request, GameModeRuntimeContext context) => GameModeResult.Ok("ready");
@@ -217,11 +217,11 @@ public sealed class ModeCvarLayerTests
     [Fact]
     public void Waiting_map_change_replays_manual_values_last_but_switching_modes_does_not()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var deathmatch = new Waiting(DeathmatchPlugin.Mode);
         var warmup = new Waiting(WarmupPlugin.Mode);
-        CaorenCupGameModeRegistry.Register(deathmatch);
-        CaorenCupGameModeRegistry.Register(warmup);
+        CaotaiCupGameModeRegistry.Register(deathmatch);
+        CaotaiCupGameModeRegistry.Register(warmup);
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, Execute, () => "de_nuke", _ => { });
@@ -248,20 +248,20 @@ public sealed class ModeCvarLayerTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(warmup);
-            CaorenCupGameModeRegistry.Unregister(deathmatch);
+            CaotaiCupGameModeRegistry.Unregister(warmup);
+            CaotaiCupGameModeRegistry.Unregister(deathmatch);
         }
     }
 
     [Fact]
     public void Selecting_random_does_not_mute_waiting_and_stopping_it_restores_voice()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var waiting = new Waiting(WarmupPlugin.Mode);
         var random = new RandomGameModeProvider(() => GameModeResult.Ok("ready"), () => { }, () => { });
         var timers = new PriorityQueue<Action, float>();
-        CaorenCupGameModeRegistry.Register(waiting);
-        CaorenCupGameModeRegistry.Register(random);
+        CaotaiCupGameModeRegistry.Register(waiting);
+        CaotaiCupGameModeRegistry.Register(random);
         try
         {
             using var runtime = new GameModeRuntime(new ManagedCvarScope(), (delay, callback) => timers.Enqueue(callback, delay),
@@ -282,8 +282,8 @@ public sealed class ModeCvarLayerTests
         }
         finally
         {
-            CaorenCupGameModeRegistry.Unregister(random);
-            CaorenCupGameModeRegistry.Unregister(waiting);
+            CaotaiCupGameModeRegistry.Unregister(random);
+            CaotaiCupGameModeRegistry.Unregister(waiting);
         }
     }
 
@@ -291,7 +291,7 @@ public sealed class ModeCvarLayerTests
     public void Rush_required_map_reapplies_common_then_mode_then_explicit_overrides()
     {
         var rush = new RushGameModeProvider();
-        CaorenCupGameModeRegistry.Register(rush);
+        CaotaiCupGameModeRegistry.Register(rush);
         var map = "de_nuke";
         try
         {
@@ -318,7 +318,7 @@ public sealed class ModeCvarLayerTests
             Assert.True(_commands.IndexOf("mp_freezetime 8") < _commands.IndexOf("mp_freezetime 5"));
             Assert.DoesNotContain("exec gamemode_rush.cfg", _commands);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(rush); }
+        finally { CaotaiCupGameModeRegistry.Unregister(rush); }
     }
 
     [Theory]
@@ -369,7 +369,7 @@ public sealed class ModeCvarLayerTests
         Connect(runtime.Layers);
         _values["sv_showimpacts"] = "0";
         Assert.False(runtime.ApplyHostedPreset("practice"));
-        Assert.True(CaorenCupMatchAuthority.TryAcquire(owner));
+        Assert.True(CaotaiCupMatchAuthority.TryAcquire(owner));
         try
         {
             Assert.False(runtime.ApplyHostedPreset("../unknown"));
@@ -377,7 +377,7 @@ public sealed class ModeCvarLayerTests
             Assert.Equal("1", _values["sv_showimpacts"]);
             Assert.Equal("true", _values["sv_cheats"]);
         }
-        finally { CaorenCupMatchAuthority.Release(owner); }
+        finally { CaotaiCupMatchAuthority.Release(owner); }
         runtime.ResumeWaitingAfterHostedMatch(null);
         Assert.Equal("0", _values["sv_showimpacts"]);
     }

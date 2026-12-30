@@ -1,7 +1,7 @@
 using CounterStrikeSharp.API.Core;
 using Microsoft.Extensions.Logging;
 
-namespace CaorenCup;
+namespace CaotaiCup;
 
 // Only group listeners that share the whole plugin lifetime.
 // Keep registration order and isolate failures as separate CSS listeners do.

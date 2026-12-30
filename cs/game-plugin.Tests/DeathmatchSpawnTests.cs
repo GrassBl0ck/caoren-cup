@@ -1,10 +1,10 @@
-using CaorenCup.Gamemodes.Deathmatch;
+using CaotaiCup.Gamemodes.Deathmatch;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 using Xunit;
 using Vector3 = System.Numerics.Vector3;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class DeathmatchSpawnTests
 {

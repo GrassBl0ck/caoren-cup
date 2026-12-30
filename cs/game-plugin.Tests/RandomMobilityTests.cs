@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class RandomMobilityTests
 {
@@ -75,7 +75,7 @@ public sealed class RandomMobilityTests
     {
         Assert.Equal(seconds, RandomReferenceRules.ActiveUse(ReferenceBuffs.EarthWall, level).Cooldown);
         Assert.Equal(1, RandomReferenceRules.ActiveUse(ReferenceBuffs.Insight, level).Limit);
-        var scan = CaorenCupRandomPlugin.Scan.Begin(3, level, 10);
+        var scan = CaotaiCupRandomPlugin.Scan.Begin(3, level, 10);
         for (int step = 0; step <= level; step++)
         {
             Assert.NotNull(scan);

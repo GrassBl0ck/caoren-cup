@@ -1,18 +1,18 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Cvars;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 internal sealed partial class ClassicScopedPresets
 {
     private readonly ClassicPresetRules _rules = new();
     private readonly Dictionary<uint, PlayerState> _players = [];
     private readonly ClassicHealthShots _shots = new();
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
 
     private sealed class PlayerState(CCSPlayerPawn pawn, ClassicSelection selection)
     {
@@ -34,7 +34,7 @@ internal sealed partial class ClassicScopedPresets
         public int LastBounceTick;
     }
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         _shots.Owner = plugin;
@@ -151,20 +151,20 @@ internal sealed partial class ClassicScopedPresets
         {
             bool activeCard = _rules.Overrides(rule);
             if (activeCard) _plugin.TakeOverTemporary("classic");
-            if (!_rules.Remove(rule) && !activeCard) { CaorenCupCommandHelp.ReplyLine(caller, $"{rule.Title}未开启。"); return; }
+            if (!_rules.Remove(rule) && !activeCard) { CaotaiCupCommandHelp.ReplyLine(caller, $"{rule.Title}未开启。"); return; }
             Tick();
-            CaorenCupChat.PrintToChatAll($"已关闭「{rule.Title}」的目标规则。");
+            CaotaiCupChat.PrintToChatAll($"已关闭「{rule.Title}」的目标规则。");
             return;
         }
         if (!TryTarget(raw, out var target, out string name))
         {
-            CaorenCupCommandHelp.ReplyLine(caller, "目标应为 t、ct、all 或唯一匹配的在线玩家；0 关闭该项。");
+            CaotaiCupCommandHelp.ReplyLine(caller, "目标应为 t、ct、all 或唯一匹配的在线玩家；0 关闭该项。");
             return;
         }
         _plugin.TakeOverTemporary("classic");
         _rules.Set(rule, target, Server.TickCount);
         Tick();
-        CaorenCupChat.PrintToChatAll($"「{rule.Title}」已应用于{name}；阵营规则随换队和重生生效。");
+        CaotaiCupChat.PrintToChatAll($"「{rule.Title}」已应用于{name}；阵营规则随换队和重生生效。");
     }
 
     public void GiveShots(CCSPlayerController? caller, CommandInfo info)
@@ -173,7 +173,7 @@ internal sealed partial class ClassicScopedPresets
         if (info.ArgCount != 3 || !ClassicHealthShots.TryKind(info.GetArg(2), out var kind)
             || !TryTarget(info.GetArg(1), out var target, out var name))
         {
-            CaorenCupCommandHelp.ReplyLine(caller, usage);
+            CaotaiCupCommandHelp.ReplyLine(caller, usage);
             return;
         }
         GiveShots(caller, kind, target, name);
@@ -183,8 +183,8 @@ internal sealed partial class ClassicScopedPresets
     {
         var recipients = Utilities.GetPlayers().Where(p => p.IsValid && p.PawnIsAlive && target.Matches(p.TeamNum, p.EntityHandle.Raw)).ToList();
         int count = recipients.Count(p => _shots.Give(p, kind));
-        if (count == 0) CaorenCupCommandHelp.ReplyLine(caller, "未发放：没有可接收的存活玩家，或玩家已携带医疗针。");
-        else CaorenCupChat.PrintToChatAll($"{name}：已发放{ClassicHealthShots.Label(kind)}（{count}/{recipients.Count} 人）。");
+        if (count == 0) CaotaiCupCommandHelp.ReplyLine(caller, "未发放：没有可接收的存活玩家，或玩家已携带医疗针。");
+        else CaotaiCupChat.PrintToChatAll($"{name}：已发放{ClassicHealthShots.Label(kind)}（{count}/{recipients.Count} 人）。");
     }
 
     private void Forget(uint controller)

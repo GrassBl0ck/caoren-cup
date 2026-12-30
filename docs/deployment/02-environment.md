@@ -57,10 +57,10 @@ New-Item -ItemType Directory -Force -Path 'C:\Caoren\downloads','C:\Caoren\web',
 向远程 Linux 上传时，在 Windows 操作端自己的下载目录打开 PowerShell，替换文件名和服务器地址。目标 Linux 目录须已创建。
 
 ```powershell
-scp '.\CaorenCupWeb-网页端-v2.10.0.zip' operator@SERVER_IP:~/caoren/downloads/
+scp '.\CaotaiCupWeb-网页端-v2.10.0.zip' operator@SERVER_IP:~/caoren/downloads/
 ```
 
-上传结束后，在 Ubuntu 执行 `sha256sum "$HOME/caoren/downloads/CaorenCupWeb-网页端-v2.10.0.zip"`，与本地摘要比较。CS、MC 包同样处理。也可通过支持 SFTP 的工具上传到同一目录。Windows 远程服务器可通过远程桌面复制文件，再在该机器上执行 Windows 步骤。
+上传结束后，在 Ubuntu 执行 `sha256sum "$HOME/caoren/downloads/CaotaiCupWeb-网页端-v2.10.0.zip"`，与本地摘要比较。CS、MC 包同样处理。也可通过支持 SFTP 的工具上传到同一目录。Windows 远程服务器可通过远程桌面复制文件，再在该机器上执行 Windows 步骤。
 
 ## 4. 安装网站的 Node.js
 

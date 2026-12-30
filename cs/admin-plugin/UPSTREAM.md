@@ -21,4 +21,4 @@
 
 以现服配置为准，升级时不要用示例覆盖。已核对为 `false` 的 `ReloadAdminsEveryMapChange` 和 `UserMessageGagChatType` 仍保持关闭，对应代码保留。指标、更新检查、Discord 日志、自定义服务器命令和跨服选项均保留原配置项，测试实例不接入生产端点。
 
-权限配置可用 `dotnet test cs/admin-plugin.Tests/CaorenCup.Admin.Tests.csproj -c Release` 回归。本地测试仅构造合成账号和内存 SQLite。Linux 隔离服亦验证：同名账号不混权，临时授权在线到期，删组与删除本服授权时不会清掉其他来源的权限。独立 MySQL 8.4 测试库用合成旧记录从迁移 014 升至 016；旧封禁、禁言、警告和管理员授权仍在，并通过实际游戏服的封禁、解封、禁言、解禁指令。仓库的 MySQL 和 SQLite 迁移脚本逐份对照了固定上游源码。
+权限配置可用 `dotnet test cs/admin-plugin.Tests/CaotaiCup.Admin.Tests.csproj -c Release` 回归。本地测试仅构造合成账号和内存 SQLite。Linux 隔离服亦验证：同名账号不混权，临时授权在线到期，删组与删除本服授权时不会清掉其他来源的权限。独立 MySQL 8.4 测试库用合成旧记录从迁移 014 升至 016；旧封禁、禁言、警告和管理员授权仍在，并通过实际游戏服的封禁、解封、禁言、解禁指令。仓库的 MySQL 和 SQLite 迁移脚本逐份对照了固定上游源码。

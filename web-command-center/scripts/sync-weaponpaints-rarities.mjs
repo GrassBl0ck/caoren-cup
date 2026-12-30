@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const SOURCE_COMMIT = '0501ac099994f3df291e67730b2acb0a494d77b8';
 const SOURCE_URL = `https://raw.githubusercontent.com/ByMykel/CSGO-API/${SOURCE_COMMIT}/public/api/en/skins.json`;
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const dataRoot = path.join(repoRoot, 'cs', 'game-plugin', 'PluginSplit', 'CaorenCupQOLs', 'CaorenWeaponPaints', 'data');
+const dataRoot = path.join(repoRoot, 'cs', 'game-plugin', 'PluginSplit', 'CaotaiCupQOLs', 'CaorenWeaponPaints', 'data');
 const catalogPath = path.join(dataRoot, 'en', 'skins.json');
 const outputPath = path.join(dataRoot, 'skin-rarities.json');
 
@@ -13,7 +13,7 @@ const sourceFileIndex = process.argv.indexOf('--source-file');
 const sourceFile = sourceFileIndex >= 0 ? process.argv[sourceFileIndex + 1] : '';
 const upstreamPromise = sourceFile
     ? readFile(path.resolve(sourceFile), 'utf8').then(JSON.parse)
-    : fetch(SOURCE_URL, { headers: { 'User-Agent': 'CaorenCup-Rarity-Sync' } }).then(async (response) => {
+    : fetch(SOURCE_URL, { headers: { 'User-Agent': 'CaotaiCup-Rarity-Sync' } }).then(async (response) => {
         if (!response.ok) throw new Error(`稀有度数据下载失败：HTTP ${response.status}`);
         return response.json();
     });

@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Translations;
@@ -531,8 +531,8 @@ internal static class Helper
     private static void SendAdminNotice(CCSPlayerController recipient, string text)
     {
         foreach (var line in text.Split('\n'))
-            CaorenCup.Contracts.CaorenCupChat.Send(CaorenCup.Contracts.CaorenCupChat.StripChatColors(line),
-                CaorenCup.Contracts.CaorenCupChatAudience.Global, recipient.PrintToChat);
+            CaotaiCup.Contracts.CaotaiCupChat.Send(CaotaiCup.Contracts.CaotaiCupChat.StripChatColors(line),
+                CaotaiCup.Contracts.CaotaiCupChatAudience.Global, recipient.PrintToChat);
     }
 
     public static void DisplayCenterMessage(
@@ -860,7 +860,7 @@ internal static class Helper
 
     internal static void CloseAdminMenu(CCSPlayerController player)
     {
-        if (CaorenCup.Contracts.CaorenCupAdminToolMenuAccess.TryGet()?.TryClose(player) != true)
+        if (CaotaiCup.Contracts.CaotaiCupAdminToolMenuAccess.TryGet()?.TryClose(player) != true)
             CounterStrikeSharp.API.Modules.Menu.MenuManager.CloseActiveMenu(player);
     }
     #pragma warning restore CS8604

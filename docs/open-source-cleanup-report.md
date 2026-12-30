@@ -2,8 +2,8 @@
 
 本项目由两个原始压缩包整理而来：
 
-- `CaorenCup (2).zip`
-- `CaorenCupPluginweb.zip`
+- `CaotaiCup (2).zip`
+- `CaotaiCupPluginweb.zip`
 
 ## 已保留
 
@@ -11,15 +11,15 @@
 
 保留 CS2 娱乐玩法插件源码：
 
-- `CaorenCupPlugin.cs`
-- `CaorenCupConfig.cs`
-- `CaorenCupUtils.cs`
+- `CaotaiCupPlugin.cs`
+- `CaotaiCupConfig.cs`
+- `CaotaiCupUtils.cs`
 - `ICaorenFeature.cs`
 - `Features/`
-- `CaorenCup.csproj`
-- `CaorenCup.sln`
+- `CaotaiCup.csproj`
+- `CaotaiCup.sln`
 
-并将 `CaorenCup.csproj` 中的本地 DLL 路径引用改为 NuGet 引用：
+并将 `CaotaiCup.csproj` 中的本地 DLL 路径引用改为 NuGet 引用：
 
 ```xml
 <PackageReference Include="CounterStrikeSharp.API" Version="1.0.367" />
@@ -36,12 +36,12 @@
 - `public/`
 - `ecosystem.config.cjs.example`
 
-### `web-command-center/CaorenCupPlugin/`
+### `web-command-center/CaotaiCupPlugin/`
 
 保留网页桥接插件源码：
 
-- `CaorenCupPlugin.cs`
-- `CaorenCupPlugin.csproj`
+- `CaotaiCupPlugin.cs`
+- `CaotaiCupPlugin.csproj`
 - `caoren_config.example.json`
 
 ## 已删除 / 未纳入
@@ -93,7 +93,7 @@ dotnet build -c Release
 ```
 
 ```bash
-cd web-command-center/CaorenCupPlugin
+cd web-command-center/CaotaiCupPlugin
 dotnet restore
 dotnet build -c Release
 ```

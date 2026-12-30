@@ -1,21 +1,21 @@
-using CaorenCup.Features;
-using CaorenCup.Contracts;
-using BindVisuals = System.Func<long, System.Collections.Generic.IReadOnlyDictionary<string, string>, System.Action<CaorenCup.Contracts.VisualEffect>, System.Action>;
+using CaotaiCup.Features;
+using CaotaiCup.Contracts;
+using BindVisuals = System.Func<long, System.Collections.Generic.IReadOnlyDictionary<string, string>, System.Action<CaotaiCup.Contracts.VisualEffect>, System.Action>;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 
-namespace CaorenCup;
+namespace CaotaiCup;
 
 // Discovered through the EXISTING module registry (module.Owner as IServiceProvider).
 // A successful non-probe returns an idempotent undo. No settings file is used as a scratch pad.
-public sealed partial class CaorenCupPlugin
+public sealed partial class CaotaiCupPlugin
 {
     internal delegate Action? TempApply(IReadOnlyDictionary<string, decimal> values, bool probe);
     private readonly Dictionary<string, Action> _temporary = [];
     private bool _changingTemporaryEffect;
     // Probe-only values are never attached to a feature. Avoid constructing the
     // entire plugin configuration for each of the hundred cards on every draw.
-    private readonly CaorenCupConfig _probeSettings = new();
+    private readonly CaotaiCupConfig _probeSettings = new();
     private static readonly Action Available = () => { };
     internal TemporaryVisuals? Visuals { get; private set; }
     internal FriendlyFireSettings? RoundMedic { get; private set; }
@@ -50,7 +50,7 @@ public sealed partial class CaorenCupPlugin
         bool managedDecoy = kind == "classic:G13";
         if (managedDecoy) kind = "classic";
         if (_temporary.ContainsKey(kind)) return probe ? Available : null;
-        var temp = probe ? _probeSettings : new CaorenCupConfig();
+        var temp = probe ? _probeSettings : new CaotaiCupConfig();
         float F(string k) => (float)v[k];
         int I(string k) => (int)v[k];
         Action? Bind<T>(bool baselineEnabled) where T : ICaorenFeature
@@ -193,7 +193,7 @@ public sealed partial class CaorenCupPlugin
     internal void TakeOverTemporary(string kind)
     {
         if (_temporary.TryGetValue(kind, out var release)) release();
-        if (CaorenCupGameModeRegistry.Find("chaos") is IServiceProvider chaos &&
+        if (CaotaiCupGameModeRegistry.Find("chaos") is IServiceProvider chaos &&
             chaos.GetService(typeof(Action<string>)) is Action<string> notify) notify(kind);
     }
 

@@ -18,14 +18,14 @@
 
 ## 实际改动
 
-- 现有 CaorenCupQOL_PlaySound.dll 增加正式 NativeManagedAudioBackend。
+- 现有 CaotaiCupQOL_PlaySound.dll 增加正式 NativeManagedAudioBackend。
 - 音乐与广播独立会话；新音频替换同通道，短提示可叠加，首版没有自动压低音乐。
 - 每位听众独立原生实例；菜单音量在启动和更新消息中应用；0% 定向停止本人，调高后从当前音段接入。
 - 普通玩家自然连接／重连即可接入当前音乐或广播，正式服务不要求 join。
 - pause/resume 对已有实例使用 PauseSound/UnPauseSound，逻辑时钟冻结／恢复。暂停期间的新听众保持静音，恢复时从当前位置接入。
 - LoopOn 切到带 WAV 循环标记的资源并保留位置；LoopOff 切到非循环副本的当前音段，本轮播放完结束；暂停不消耗剩余时间。
 - 会话不绑定发起管理员；管理员离线继续，其他 root 管理员可控制。地图结束／插件卸载清理实例。
-- 原 ICaorenCupAudio v1 和 CaorenAudioEvent 构造函数不改；新增独立 ICaorenCupAudioStatus 扩展用于菜单展示。需要一次共享 Contracts 更新和服务器重启。
+- 原 ICaotaiCupAudio v1 和 CaorenAudioEvent 构造函数不改；新增独立 ICaotaiCupAudioStatus 扩展用于菜单展示。需要一次共享 Contracts 更新和服务器重启。
 - 管理员首页新增“音乐与音频广播”入口，显示两通道状态、进度、听众数、循环状态；提供素材列表与控制按钮。返回、关闭、个人设置、玩家正常对局指令及投票结果逻辑保留。
 - OGG 自动生成普通／循环副本、原生声音事件和 audio-assets.json 时长索引；源 OGG 不改。AdditionalSoundEvents 可以保留旧探针定义，不需要手写每份新导入素材的事件。
 - 菜单点击用用户此前同意的游戏主点击素材，原生启动参数控制比例；悬停生成 1～100% 分档事件，0% 不播放，继续引用游戏自带素材。
@@ -108,7 +108,7 @@
 
 ### 8. 停止与生命周期
 
-停止两个通道后继续移动、开枪，正常声音应保留。换地图或卸载时草人杯管理的声音清理，不残留旧循环。
+停止两个通道后继续移动、开枪，正常声音应保留。换地图或卸载时草台杯管理的声音清理，不残留旧循环。
 
 ## 素材导入
 
@@ -165,7 +165,7 @@
 
 脚本已正常退出服务器，恢复旧 MAM 二进制、移除仅此次新增的加载清单与配置文件，并沿用原参数恢复服务器。只读复查确认 19 个 CSS 插件全部加载，437 个静态保留文件哈希一致，手工 VPK 与 gameinfo 未变；服务器新 PID 为 2996584，MetaMod 仍为接口 17。备份：`/var/backups/caoren-mam-3810054981-20260929-1342`；本地结果：`release-build/ingamemenu-audio/mam-distribution-20260929/installation-failure-and-rollback.json`。没有停用手工挂载、没有修改客户端；MAM 未启用，工坊下载和自动分发均未验收。
 
-下一步需要支持接口 18 的 MetaMod 官方 2.0 构建。当前服务器实际使用的 CS2 基础库为 `addons/metamod/bin/linuxsteamrt64/libserver.so` 和 `metamod.2.cs2.so`；拟只更新这两个基础文件，保留其他游戏模块、插件清单、CounterStrikeSharp、草人杯 DLL、配置与数据。升级将影响所有插件的加载环境，超出仅安装 MAM 的授权，需用户额外确认；成功后核对原 19 个插件再继续已授权的 MAM 分发流程，失败恢复基础库和旧手工方案。官方快照页面显示 2.0 build 1467，但本机 HTTPS 下载遇到超时，尚未得到完整可校验的升级包，不宣称已经准备好或验证兼容。
+下一步需要支持接口 18 的 MetaMod 官方 2.0 构建。当前服务器实际使用的 CS2 基础库为 `addons/metamod/bin/linuxsteamrt64/libserver.so` 和 `metamod.2.cs2.so`；拟只更新这两个基础文件，保留其他游戏模块、插件清单、CounterStrikeSharp、草台杯 DLL、配置与数据。升级将影响所有插件的加载环境，超出仅安装 MAM 的授权，需用户额外确认；成功后核对原 19 个插件再继续已授权的 MAM 分发流程，失败恢复基础库和旧手工方案。官方快照页面显示 2.0 build 1467，但本机 HTTPS 下载遇到超时，尚未得到完整可校验的升级包，不宣称已经准备好或验证兼容。
 
 ## 最终服务器切换结果（2026-09-29）
 
@@ -185,7 +185,7 @@
 
 已经手工安装过的玩家需完全退出 CS2，备份当前 game/csgo/gameinfo.gi；仅移除 SearchPaths 中 Game csgo/overrides/caoren_admin_menu.vpk 那一行，保留其他内容；将 overrides/caoren_admin_menu.vpk 改名为 caoren_admin_menu.vpk.manual-backup（不删除），再重开连接。此处提供人工步骤，未修改客户端、未继续开发一键脚本。不要在有手工挂载的客户端上把菜单成功显示当作自动下载成功。
 
-玩家端通过后仍需安排同一工坊项目的下一次资源更新验收。未来导入 OGG 时使用既有扫描草稿、登记、编译和同项目 Re-Upload 流程，保留 ID；观察服务器获取新内容并在去除手工挂载影响的客户端确认实际新版本。换地图清理需在确实播放着草人杯声音时听音验证，本次仅观察 MAM 自动换图和正常重启，不能补记为真人听音通过。
+玩家端通过后仍需安排同一工坊项目的下一次资源更新验收。未来导入 OGG 时使用既有扫描草稿、登记、编译和同项目 Re-Upload 流程，保留 ID；观察服务器获取新内容并在去除手工挂载影响的客户端确认实际新版本。换地图清理需在确实播放着草台杯声音时听音验证，本次仅观察 MAM 自动换图和正常重启，不能补记为真人听音通过。
 
 ### 本机手工资源已停用（2026-09-29）
 

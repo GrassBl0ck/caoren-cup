@@ -1,7 +1,7 @@
-using CaorenCup.Gamemodes.Chaos;
+using CaotaiCup.Gamemodes.Chaos;
 using Xunit;
 
-namespace CaorenCup.Tests;
+namespace CaotaiCup.Tests;
 
 public class ChaosRevealTests
 {

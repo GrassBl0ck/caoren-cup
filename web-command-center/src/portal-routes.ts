@@ -117,12 +117,12 @@ export function registerBoardPages(app: express.Express, options: {
         }
     };
     const showRequiredUpdate = (res: express.Response) => sendUpdatePage(res, 426);
-    const isDesktopView = (req: express.Request) => /(?:^|\s)CaorenCupDesktopClient\/\d+\.\d+\.\d+(?:\s|$)/.test(req.get('User-Agent') || '');
+    const isDesktopView = (req: express.Request) => /(?:^|\s)Cao(?:tai|ren)CupDesktopClient\/\d+\.\d+\.\d+(?:\s|$)/.test(req.get('User-Agent') || '');
     const clientVersion = (req: express.Request) => {
         const header = req.get('X-Caoren-Desktop-Version');
         const agent = req.get('User-Agent') || '';
         return header && versionPattern.test(header) ? header
-            : /(?:^|\s)(?:CaorenCupDesktopClient|caoren-cup-desktop-client)\/(\d{1,5}\.\d{1,5}\.\d{1,5})(?:\s|$)/i.exec(agent)?.[1];
+            : /(?:^|\s)(?:Cao(?:tai|ren)CupDesktopClient|cao(?:tai|ren)-cup-desktop-client)\/(\d{1,5}\.\d{1,5}\.\d{1,5})(?:\s|$)/i.exec(agent)?.[1];
     };
     if (minimumVersion) app.use((req, res, next) => {
         const version = clientVersion(req);
@@ -167,7 +167,7 @@ export function registerBoardPages(app: express.Express, options: {
             ...(minimumVersion && { minimumVersion }),
             ...((updatePath || updateMirror) && { incrementalAvailable: !!update || !!updateMirror }) });
     });
-    app.get(installerRoute, async (_req, res) => {
+    app.get([installerRoute, '/downloads/caoren-cup-setup.msi'], async (_req, res) => {
         if (installerMirror) return res.set('Cache-Control', 'no-store').redirect(302, installerMirror);
         if (!await downloadInfo(installer)) return res.set('Cache-Control', 'no-store').sendStatus(404);
         res.set('Cache-Control', 'no-cache');
@@ -175,7 +175,7 @@ export function registerBoardPages(app: express.Express, options: {
     });
 
     app.get('/desktop-update', (_req, res) => sendUpdatePage(res, 200));
-    app.get(updateRoute, async (_req, res) => {
+    app.get([updateRoute, '/downloads/caoren-cup-update.exe'], async (_req, res) => {
         if (signedPatch) {
             try { await signedPatch(installerVersion, minimumVersion); }
             catch { return unavailable(res); }

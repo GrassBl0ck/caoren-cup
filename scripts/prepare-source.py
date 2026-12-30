@@ -27,8 +27,8 @@ def archive_area(area, commit, archive):
         # The stats check reads the bridge producer; the gallery uses the weapon paint data.
         paths += [
             "desktop-client",
-            "cs/game-plugin/PluginSplit/CaorenCupQOLs/CaorenWeaponPaints",
-            "cs/web-bridge/CaorenCupPlugin/CaorenCupPlugin.cs",
+            "cs/game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints",
+            "cs/web-bridge/CaotaiCupPlugin/CaotaiCupPlugin.cs",
         ]
     git("archive", "--format=zip", "--output=" + str(archive), commit, "--", *paths)
 
@@ -48,7 +48,7 @@ def prepare(areas, output, github=False, expected_commit=None):
     if github:
         # A local commit or unpublished tag alone is not evidence of public availability.
         if git("remote", "get-url", "origin").decode().strip().removesuffix(".git") not in (
-                "https://github.com/GrassBl0ck/caoren-cup", "git@github.com:GrassBl0ck/caoren-cup"):
+                "https://github.com/GrassBl0ck/CaotaiCup", "git@github.com:GrassBl0ck/CaotaiCup"):
             raise ValueError("请确认公开仓库来源")
         subprocess.run(["git", "merge-base", "--is-ancestor", commit, "origin/main"], cwd=ROOT, check=True)
     output.mkdir(parents=True)

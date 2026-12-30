@@ -1,8 +1,8 @@
 module.exports = {
   apps: [
     {
-      name: "caoren-cup-web",
-      cwd: "/opt/caoren-cup/web-command-center",
+      name: "caotai-cup-web",
+      cwd: "/opt/caotai-cup/web-command-center",
       script: "npm",
       args: "run start",
       env: {
@@ -11,9 +11,9 @@ module.exports = {
         GAME_SERVER_CONNECT_URL: "",
         WEB_BIND_HOST: "127.0.0.1",
         TRUST_PROXY: "loopback",
-        CAOREN_ROOM_ADMIN_CONFIG: "/etc/caoren-cup/room-admins.json",
+        CAOREN_ROOM_ADMIN_CONFIG: "/etc/caotai-cup/room-admins.json",
         PLUGIN_TOKEN: "CHANGE_ME_TO_A_LONG_RANDOM_SECRET",
-        WEAPONPAINTS_DATA_ROOT: "/opt/cs2/game/csgo/addons/counterstrikesharp/plugins/CaorenCup/CaorenCupQOLs/CaorenWeaponPaints/data",
+        WEAPONPAINTS_DATA_ROOT: "/opt/cs2/game/csgo/addons/counterstrikesharp/plugins/CaotaiCup/CaotaiCupQOLs/CaorenWeaponPaints/data",
         WEAPONPAINTS_DB_HOST: "127.0.0.1",
         WEAPONPAINTS_DB_PORT: "3306",
         WEAPONPAINTS_DB_USER: "CHANGE_ME_WEAPONPAINTS_USER",

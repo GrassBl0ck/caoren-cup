@@ -4,7 +4,7 @@ using Caoren;
 using Caoren.AbilityMode;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 /// <summary>中途分配：运行中的席位需要能增、删、改职业，且只在回合开始由适配器触发。</summary>
 public sealed class AbilitySeatSyncTests

@@ -1,9 +1,9 @@
 using System.Collections.Generic;
 using System.Linq;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Features.InGameMenu;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 /// <summary>IMenuHostActions 假实现:记录命令与聊天接力,便于断言。</summary>
 internal sealed class FakeMenuHost : IMenuHostActions

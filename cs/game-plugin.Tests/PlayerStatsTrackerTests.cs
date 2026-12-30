@@ -1,7 +1,7 @@
 using Xunit;
-using CaorenCup.Features.InGameMenu;
+using CaotaiCup.Features.InGameMenu;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class PlayerStatsTrackerTests
 {

@@ -17,7 +17,7 @@ $gameStartedAt = $null
 $keyFile = $null
 if ($game.CreationDate) {
   $gameStartedAt = ([DateTimeOffset]$game.CreationDate).ToUnixTimeMilliseconds()
-  if ($game.CommandLine -match '(?i)(?:^|\s|")\+exec"?\s+"?(caorencup_keys_\d{17}\.cfg)(?=\s|"|$)') {
+  if ($game.CommandLine -match '(?i)(?:^|\s|")\+exec"?\s+"?(caotaicup_keys_\d{17}\.cfg)(?=\s|"|$)') {
     $keyFile = $Matches[1]
   }
 }
@@ -73,7 +73,7 @@ async function inspectWindowsSteam() {
 function launchWorldwide(steamExe, keyFile) {
   const args = ['-applaunch', '730', '-worldwide'];
   if (keyFile) {
-    if (!/^caorencup_keys_\d{17}\.cfg$/.test(keyFile)) throw Error('无效的键位配置名。');
+    if (!/^caotaicup_keys_\d{17}\.cfg$/.test(keyFile)) throw Error('无效的键位配置名。');
     args.push('+exec', keyFile);
   }
   return new Promise((resolve, reject) => {

@@ -1,7 +1,7 @@
 using Caoren.AbilityMode;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class IstaruRewindTransactionTests
 {

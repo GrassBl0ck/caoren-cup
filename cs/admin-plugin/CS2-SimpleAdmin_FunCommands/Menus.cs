@@ -128,7 +128,7 @@ public partial class CS2_SimpleAdmin_FunCommands
             bool StillAvailable()
             {
                 if (Eligible() && player.UserId == userId && player.SteamID == account) return true;
-                CaorenCup.Contracts.CaorenCupChat.Reply(admin, "目标已离开或状态已变化，请重新打开玩家列表。");
+                CaotaiCup.Contracts.CaotaiCupChat.Reply(admin, "目标已离开或状态已变化，请重新打开玩家列表。");
                 return false;
             }
 

@@ -2,7 +2,7 @@ global using CounterStrikeSharp.API;
 global using CounterStrikeSharp.API.Core;
 global using CounterStrikeSharp.API.Modules.Commands;
 global using CounterStrikeSharp.API.Modules.Utils;
-global using CaorenCup.Features;
+global using CaotaiCup.Features;
 
 namespace CounterStrikeSharp.API
 {
@@ -53,7 +53,7 @@ namespace CounterStrikeSharp.API.Core
         public byte TeamNum = 2;
         public PlayerConnectedState Connected = PlayerConnectedState.Connected;
         public Ref<CCSPlayerPawn> PlayerPawn = new() { Value = new(id + 10) };
-        public CaorenCup.Contracts.Effect? Effect = null;
+        public CaotaiCup.Contracts.Effect? Effect = null;
     }
     class CCSPlayerPawn(uint id) : CEntityInstance(id)
     {
@@ -129,16 +129,16 @@ namespace CounterStrikeSharp.API.Modules.Memory.DynamicFunctions
         public void Unhook(Func<DynamicHook, HookResult> callback, HookMode mode) { }
     }
 }
-namespace CaorenCup.Contracts
+namespace CaotaiCup.Contracts
 {
     record Effect(float SwitchSpeedPercent = 100, float FireSpeedPercent = 100, float RecoilMultiplier = 1,
         string Identity = "test", int Round = 1, bool NoSpread = false, float MovePenaltyMultiplier = 1,
         float AirPenaltyMultiplier = 1, float SniperPenaltyMultiplier = 1);
-    static class CaorenCupPlayerEffectsAccess { public static Effect? Get(CCSPlayerController player) => player.Effect; }
-    static class CaorenCupCommandHelp { public static void Reply(CCSPlayerController? player, string help) { } }
-    static class CaorenCupChat { public static void PrintToConsole(string message) { } }
-    static class CaorenCupDamageSources { public static bool IsGun(string name) => false; }
-    static class CaorenCupNativeEngine
+    static class CaotaiCupPlayerEffectsAccess { public static Effect? Get(CCSPlayerController player) => player.Effect; }
+    static class CaotaiCupCommandHelp { public static void Reply(CCSPlayerController? player, string help) { } }
+    static class CaotaiCupChat { public static void PrintToConsole(string message) { } }
+    static class CaotaiCupDamageSources { public static bool IsGun(string name) => false; }
+    static class CaotaiCupNativeEngine
     {
         public static bool Available => false;
         public static bool OnOwnerThread => false;
@@ -148,7 +148,7 @@ namespace CaorenCup.Contracts
             => throw new NotSupportedException();
     }
 }
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     // Shadow Marshal in the linked production source. Handles are just keys, never pointers.
     static class Marshal
@@ -165,15 +165,15 @@ namespace CaorenCup.Features
         public static void WriteInt32(nint key, int value) => StructureToPtr(value, key, false);
     }
     public interface ICaorenFeature;
-    public class CaorenCupConfig;
-    static class CaorenCupUtils
+    public class CaotaiCupConfig;
+    static class CaotaiCupUtils
     {
         public static bool TryParseOptionalFloat(string arg, float fallback, out float result)
             => float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture, out result);
         public static void PrintToChat(CCSPlayerController player, string text) { }
-        public static void PrintToChatAll(string text) => CaorenCupPlugin.LastAnnouncement = text;
+        public static void PrintToChatAll(string text) => CaotaiCupPlugin.LastAnnouncement = text;
     }
-    public class CaorenCupPlugin
+    public class CaotaiCupPlugin
     {
         internal static string LastAnnouncement = "";
         internal static bool MayHavePersonalEffects => Utilities.Players.Any(p => p.Effect != null);

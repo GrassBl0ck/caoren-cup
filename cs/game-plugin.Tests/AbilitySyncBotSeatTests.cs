@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using Caoren;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 /// <summary>同步校验需要接受 bot 席位键，否则带 bot 的阵容无法启动异能模式。</summary>
 public sealed class AbilitySyncBotSeatTests

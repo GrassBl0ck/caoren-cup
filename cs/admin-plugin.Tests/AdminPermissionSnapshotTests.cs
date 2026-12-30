@@ -7,7 +7,7 @@ using Dapper;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
-namespace CaorenCup.Admin.Tests;
+namespace CaotaiCup.Admin.Tests;
 
 public sealed class AdminPermissionSnapshotTests
 {

@@ -2,7 +2,7 @@ using Dapper;
 using Microsoft.Data.Sqlite;
 using Xunit;
 
-namespace CaorenCup.Admin.Tests;
+namespace CaotaiCup.Admin.Tests;
 
 public sealed class PenaltyHistoryTests
 {

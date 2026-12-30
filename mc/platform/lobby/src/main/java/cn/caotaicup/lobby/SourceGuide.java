@@ -17,7 +17,7 @@ final class SourceGuide {
                 .append(Component.text("获取对应源码\n\n", NamedTextColor.BLUE)
                         .clickEvent(ClickEvent.openUrl("https://caorencup.icu/source#mc")))
                 .append(Component.text("GitHub 仓库\n\n", NamedTextColor.BLUE)
-                        .clickEvent(ClickEvent.openUrl("https://github.com/GrassBl0ck/caoren-cup")))
+                        .clickEvent(ClickEvent.openUrl("https://github.com/GrassBl0ck/CaotaiCup")))
                 .append(Component.text("随时输入\n/ccsource\n\n翻页查看各项许可", NamedTextColor.BLACK)));
         pages.add(Component.text("基础组件\n\n平台、代理、大厅\n和公共接口\nMPL-2.0\n\n通用工具与模板\nGPL-3.0-only\n\n地图、音乐等素材\n按各自来源授权。"));
         pages.add(Component.text("公开玩法 1 / 2\nAGPL-3.0-only\n\n起床战争（经典、复古）\n坐垫战争（回合、即时）\n灵空战锋\n跨时代 PvP 自研部分\n地形武器\n爆破球\n连锁爆破"));

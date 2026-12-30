@@ -5,19 +5,19 @@ using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using System;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class AmmoFeature : ICaorenFeature
 {
     public string FeatureName => "无中生有(弹药/道具概率保留)模块";
 
-    private CaorenCupPlugin _plugin = null!;
-    private CaorenCupConfig _config = null!;
+    private CaotaiCupPlugin _plugin = null!;
+    private CaotaiCupConfig _config = null!;
     private readonly Random _rnd = new Random();
 
     private int _revision;
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.RegisterListener<Listeners.OnMapEnd>(() => _revision++);
@@ -36,7 +36,7 @@ public class AmmoFeature : ICaorenFeature
         _plugin.AddCommand("css_ammo", "控制弹药与道具的消耗概率", OnAmmoCommand);
     }
 
-    public void OnConfigParsed(CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCupConfig config)
     {
         _revision++;
         _config = config;
@@ -63,13 +63,13 @@ public class AmmoFeature : ICaorenFeature
             || (argCount >= 3 && (!float.TryParse(info.GetArg(2), out bulletProb) || !float.IsFinite(bulletProb)))
             || (argCount >= 4 && (!float.TryParse(info.GetArg(3), out nadeProb) || !float.IsFinite(nadeProb)))))
         {
-            CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/ammo");
-            CaorenCup.Contracts.CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/ammo");
+            CaotaiCup.Contracts.CaotaiCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
             return;
         }
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "无权限执行此指令。");
+            CaotaiCupUtils.PrintToChat(player, "无权限执行此指令。");
             return;
         }
         if (stop)
@@ -77,7 +77,7 @@ public class AmmoFeature : ICaorenFeature
             _plugin.TakeOverTemporary("ammo");
             SetEnabled(false);
             string msg = "已 \u0002禁用\u0001 无中生有(弹药)模块。";
-            CaorenCupUtils.PrintToChatAll(msg);
+            CaotaiCupUtils.PrintToChatAll(msg);
             return;
         }
 
@@ -94,7 +94,7 @@ public class AmmoFeature : ICaorenFeature
         _plugin.SaveConfig();
 
         string msgAll = $"弹药规则已改变 -> 阵营: \u0004{targetArg.ToUpper()}\u0001 | 不耗弹: \u0004{bulletProb}%\u0001 | 不耗雷: \u0004{nadeProb}%\u0001";
-        CaorenCupUtils.PrintToChatAll(msgAll);
+        CaotaiCupUtils.PrintToChatAll(msgAll);
     }
 
     // --- 核心逻辑 1：枪械子弹返还与 UI 同步 ---
@@ -104,7 +104,7 @@ public class AmmoFeature : ICaorenFeature
 
         var player = @event.Userid;
         if (player == null || !player.IsValid || !player.PawnIsAlive) return HookResult.Continue;
-        if (CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(player) is not null) return HookResult.Continue;
+        if (CaotaiCup.Contracts.CaotaiCupPlayerEffectsAccess.Get(player) is not null) return HookResult.Continue;
 
         // 检查阵营
         bool isMatch = _config.Ammo.Target == "all" ||
@@ -131,7 +131,7 @@ public class AmmoFeature : ICaorenFeature
             if (activeWeapon != null && activeWeapon.IsValid)
             {
                 // CS2 引擎已经在开火时扣除了 1 发子弹，我们在此刻给它加回来
-                CaorenCup.Contracts.CaorenCupWeaponAmmo.AddClip(activeWeapon, 1);
+                CaotaiCup.Contracts.CaotaiCupWeaponAmmo.AddClip(activeWeapon, 1);
             }
         }
 
@@ -145,7 +145,7 @@ public class AmmoFeature : ICaorenFeature
 
         var player = @event.Userid;
         if (player == null || !player.IsValid || !player.PawnIsAlive) return HookResult.Continue;
-        if (CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(player) is not null) return HookResult.Continue;
+        if (CaotaiCup.Contracts.CaotaiCupPlayerEffectsAccess.Get(player) is not null) return HookResult.Continue;
 
         bool isMatch = _config.Ammo.Target == "all" ||
                       (_config.Ammo.Target == "t" && player.TeamNum == (byte)CsTeam.Terrorist) ||
@@ -175,9 +175,9 @@ public class AmmoFeature : ICaorenFeature
                 if (revision == _revision && _config.Ammo.Enabled && player.IsValid &&
                     player.EntityHandle.Raw == controller && player.TeamNum == team &&
                     player.PawnIsAlive && player.PlayerPawn.Raw == life &&
-                    CaorenCup.Contracts.CaorenCupPlayerEffectsAccess.Get(player) is null)
+                    CaotaiCup.Contracts.CaotaiCupPlayerEffectsAccess.Get(player) is null)
                 {
-                    CaorenCup.Contracts.CaorenCupGrenadeSupply.TryGive(player, thrownWeapon);
+                    CaotaiCup.Contracts.CaotaiCupGrenadeSupply.TryGive(player, thrownWeapon);
                 }
             });
         }

@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Menu;
 
@@ -11,7 +11,7 @@ internal sealed class CaorenAdminMenu(string title) : BaseMenu(title)
     {
         var options = MenuOptions.Select(option =>
             new AdminToolOption(option.Text, option.Disabled, caller => option.OnSelect(caller, option))).ToArray();
-        if (CaorenCupAdminToolMenuAccess.TryGet()?.TryOpen(player, Title, options) == true) return;
+        if (CaotaiCupAdminToolMenuAccess.TryGet()?.TryOpen(player, Title, options) == true) return;
 
         BaseMenu native = CS2_SimpleAdmin.Instance.Config.MenuConfigs.MenuType.ToLowerInvariant() switch
         {

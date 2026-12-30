@@ -1,8 +1,8 @@
 using Caoren;
-using CaorenCup.Gamemodes.Ability;
+using CaotaiCup.Gamemodes.Ability;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilitySyncInboxTests
 {
@@ -12,7 +12,7 @@ public sealed class AbilitySyncInboxTests
     [Fact]
     public void New_begin_discards_uncommitted_seats_and_late_commit_cannot_consume_new_delivery()
     {
-        var inbox = new CaorenCupAbilityPlugin.AbilitySyncInbox();
+        var inbox = new CaotaiCupAbilityPlugin.AbilitySyncInbox();
         inbox.Begin(Begin("old", "A"));
         inbox.Begin(Begin("new", "B"));
         Assert.Null(inbox.Find("old"));
@@ -24,7 +24,7 @@ public sealed class AbilitySyncInboxTests
     [Fact]
     public void Only_latest_success_can_replay_a_commit_for_the_active_content()
     {
-        var inbox = new CaorenCupAbilityPlugin.AbilitySyncInbox();
+        var inbox = new CaotaiCupAbilityPlugin.AbilitySyncInbox();
         var active = new AbilitySyncConfig
         {
             MatchId = "B", Revision = 1, SyncId = "first", ContentDigest = new string('a', 64),

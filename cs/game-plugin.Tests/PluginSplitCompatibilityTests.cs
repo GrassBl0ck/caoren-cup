@@ -1,6 +1,6 @@
 using System.Reflection;
-using CaorenCup.Contracts;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Features;
 using CounterStrikeSharp.API.Core.Hosting;
 using CounterStrikeSharp.API.Core.Plugin.Host;
 using CounterStrikeSharp.API.Core;
@@ -8,65 +8,65 @@ using CounterStrikeSharp.API.Core.Capabilities;
 using McMaster.NETCore.Plugins;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class PluginSplitCompatibilityTests
 {
     [Fact]
     public void CoreLoadedInSeparateAssemblyContextSharesTheContractType()
     {
-        string path = Path.Combine(AppContext.BaseDirectory, "CaorenCupCore.dll");
+        string path = Path.Combine(AppContext.BaseDirectory, "CaotaiCupCore.dll");
         Assert.True(File.Exists(path));
         using var loader = PluginLoader.CreateFromAssemblyFile(
             path,
-            [typeof(IPlugin), typeof(ICaorenCupCoreApi), typeof(CaorenCupCoreAccess),
+            [typeof(IPlugin), typeof(ICaotaiCupCoreApi), typeof(CaotaiCupCoreAccess),
                 typeof(PluginCapability<>)],
             options => options.PreferSharedTypes = true);
         var assembly = loader.LoadDefaultAssembly();
-        var pluginType = assembly.GetType("CaorenCup.Core.CaorenCupCorePlugin", throwOnError: true)!;
-        Assert.True(typeof(ICaorenCupCoreApi).IsAssignableFrom(pluginType));
+        var pluginType = assembly.GetType("CaotaiCup.Core.CaotaiCupCorePlugin", throwOnError: true)!;
+        Assert.True(typeof(ICaotaiCupCoreApi).IsAssignableFrom(pluginType));
 
         // BasePlugin 的构造函数需要游戏宿主；这里只检验跨加载上下文的类型身份。
-        var core = (ICaorenCupCoreApi)System.Runtime.CompilerServices.RuntimeHelpers
+        var core = (ICaotaiCupCoreApi)System.Runtime.CompilerServices.RuntimeHelpers
             .GetUninitializedObject(pluginType);
         try
         {
-            CaorenCupCoreAccess.Publish(core);
-            Assert.Same(core, CaorenCupCoreAccess.TryGet());
+            CaotaiCupCoreAccess.Publish(core);
+            Assert.Same(core, CaotaiCupCoreAccess.TryGet());
         }
         finally
         {
-            CaorenCupCoreAccess.Withdraw(core);
+            CaotaiCupCoreAccess.Withdraw(core);
         }
     }
 
     [Fact]
     public void CapabilityCanBeAbsentPublishedWithdrawnAndReplaced()
     {
-        Assert.Null(CaorenCupCoreAccess.TryGet());
+        Assert.Null(CaotaiCupCoreAccess.TryGet());
 
         var first = new FakeCore();
-        CaorenCupCoreAccess.Publish(first);
-        Assert.Same(first, CaorenCupCoreAccess.TryGet());
+        CaotaiCupCoreAccess.Publish(first);
+        Assert.Same(first, CaotaiCupCoreAccess.TryGet());
 
-        CaorenCupCoreAccess.Withdraw(first);
-        Assert.Null(CaorenCupCoreAccess.TryGet());
+        CaotaiCupCoreAccess.Withdraw(first);
+        Assert.Null(CaotaiCupCoreAccess.TryGet());
 
         var next = new FakeCore();
-        CaorenCupCoreAccess.Publish(next);
-        Assert.Same(next, CaorenCupCoreAccess.TryGet());
-        CaorenCupCoreAccess.Withdraw(next);
-        Assert.Null(CaorenCupCoreAccess.TryGet());
+        CaotaiCupCoreAccess.Publish(next);
+        Assert.Same(next, CaotaiCupCoreAccess.TryGet());
+        CaotaiCupCoreAccess.Withdraw(next);
+        Assert.Null(CaotaiCupCoreAccess.TryGet());
     }
 
     [Fact]
     public void CounterStrikeSharpDiscoversOnlyMatchingDllsAndStopsBelowPlugins()
     {
         using var fixture = new PluginTreeFixture();
-        fixture.Create("CaorenCup/CaorenCupCore/CaorenCupCore.dll");
-        fixture.Create("CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/CaorenCupQOL_PlaySound.dll");
-        fixture.Create("CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_RUSH/CaorenCupGamemode_RUSH.dll");
-        fixture.Create("CaorenCup/Loose.dll");
+        fixture.Create("CaotaiCup/CaotaiCupCore/CaotaiCupCore.dll");
+        fixture.Create("CaotaiCup/CaotaiCupQOLs/CaotaiCupQOL_PlaySound/CaotaiCupQOL_PlaySound.dll");
+        fixture.Create("CaotaiCup/CaotaiCupGamemodes/CaotaiCupGamemode_RUSH/CaotaiCupGamemode_RUSH.dll");
+        fixture.Create("CaotaiCup/Loose.dll");
         fixture.Create("Parent/Parent.dll");
         fixture.Create("Parent/Hidden/Hidden.dll");
 
@@ -78,22 +78,22 @@ public sealed class PluginSplitCompatibilityTests
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         Assert.Equal(4, discovered.Count);
-        Assert.Contains("CaorenCup/CaorenCupCore/CaorenCupCore.dll", discovered);
-        Assert.Contains("CaorenCup/CaorenCupQOLs/CaorenCupQOL_PlaySound/CaorenCupQOL_PlaySound.dll", discovered);
-        Assert.Contains("CaorenCup/CaorenCupGamemodes/CaorenCupGamemode_RUSH/CaorenCupGamemode_RUSH.dll", discovered);
+        Assert.Contains("CaotaiCup/CaotaiCupCore/CaotaiCupCore.dll", discovered);
+        Assert.Contains("CaotaiCup/CaotaiCupQOLs/CaotaiCupQOL_PlaySound/CaotaiCupQOL_PlaySound.dll", discovered);
+        Assert.Contains("CaotaiCup/CaotaiCupGamemodes/CaotaiCupGamemode_RUSH/CaotaiCupGamemode_RUSH.dll", discovered);
         Assert.Contains("Parent/Parent.dll", discovered);
-        Assert.DoesNotContain("CaorenCup/Loose.dll", discovered);
+        Assert.DoesNotContain("CaotaiCup/Loose.dll", discovered);
         Assert.DoesNotContain("Parent/Hidden/Hidden.dll", discovered);
     }
 
-    private sealed class FakeCore : ICaorenCupCoreApi
+    private sealed class FakeCore : ICaotaiCupCoreApi
     {
-        public int ContractVersion => CaorenCupCoreAccess.CurrentContractVersion;
-        public CaorenCupConfig Config { get; } = new();
+        public int ContractVersion => CaotaiCupCoreAccess.CurrentContractVersion;
+        public CaotaiCupConfig Config { get; } = new();
         public ManagedCvarScope ManagedCvars { get; } = new();
         public string LegacyConfigPath => string.Empty;
         public string ModulesDirectory => string.Empty;
-        public ICaorenCupGameModeRuntime GameModes => throw new NotSupportedException();
+        public ICaotaiCupGameModeRuntime GameModes => throw new NotSupportedException();
         public void SaveConfig() { }
     }
 
@@ -110,7 +110,7 @@ public sealed class PluginSplitCompatibilityTests
     private sealed class PluginTreeFixture : IDisposable
     {
         public string Path { get; } = System.IO.Path.Combine(
-            AppContext.BaseDirectory, "caorencup-plugin-fixture-" + Guid.NewGuid().ToString("N"));
+            AppContext.BaseDirectory, "caotaicup-plugin-fixture-" + Guid.NewGuid().ToString("N"));
 
         public PluginTreeFixture() => Directory.CreateDirectory(Path);
 
@@ -126,7 +126,7 @@ public sealed class PluginSplitCompatibilityTests
             var basePath = System.IO.Path.GetFullPath(AppContext.BaseDirectory);
             var target = System.IO.Path.GetFullPath(Path);
             if (!target.StartsWith(basePath, StringComparison.OrdinalIgnoreCase) ||
-                !System.IO.Path.GetFileName(target).StartsWith("caorencup-plugin-fixture-", StringComparison.Ordinal))
+                !System.IO.Path.GetFileName(target).StartsWith("caotaicup-plugin-fixture-", StringComparison.Ordinal))
                 throw new InvalidOperationException("Unsafe plugin fixture cleanup path.");
             Directory.Delete(target, recursive: true);
         }

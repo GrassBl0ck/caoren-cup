@@ -12,7 +12,7 @@
 //   MIT License
 //
 // The original copyright and license notice are preserved according to the
-// MIT License. CaorenCup sincerely thanks the original author for their work.
+// MIT License. CaotaiCup sincerely thanks the original author for their work.
 // -----------------------------------------------------------------------------
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
@@ -20,10 +20,10 @@ using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
 using CounterStrikeSharp.API.Modules.Utils;
 using CounterStrikeSharp.API.Modules.Cvars;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using System;
 
-namespace CaorenCup.Features
+namespace CaotaiCup.Features
 {
     // 用于记录每个玩家状态的内部类（替代原 UserInfo）
     internal class PlayerJumpState
@@ -64,8 +64,8 @@ namespace CaorenCup.Features
     {
         public string FeatureName => "DoubleJump";
 
-        private CaorenCupPlugin _plugin = null!;
-        private CaorenCupConfig _config = null!;
+        private CaotaiCupPlugin _plugin = null!;
+        private CaotaiCupConfig _config = null!;
         private DoubleJumpSettings _settings => _config.DoubleJump;
 
         // 使用 Slot 数组代替 Dictionary 极大提升 OnTick 性能
@@ -73,7 +73,7 @@ namespace CaorenCup.Features
 
         private long _frame;
 
-        public void Init(CaorenCupPlugin plugin)
+        public void Init(CaotaiCupPlugin plugin)
         {
             _plugin = plugin;
 
@@ -109,7 +109,7 @@ namespace CaorenCup.Features
             return HookResult.Continue;
         }
 
-        public void OnConfigParsed(CaorenCupConfig config)
+        public void OnConfigParsed(CaotaiCupConfig config)
         {
             _config = config;
         }
@@ -164,17 +164,17 @@ namespace CaorenCup.Features
             }
             if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
             {
-                CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+                CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
                 return;
             }
             _plugin.TakeOverTemporary("jump");
-            ExecuteCommand(args, () => ShowCommandHelp(player), _plugin.SaveConfig, CaorenCupUtils.PrintToChatAll);
+            ExecuteCommand(args, () => ShowCommandHelp(player), _plugin.SaveConfig, CaotaiCupUtils.PrintToChatAll);
         }
 
         private void ShowCommandHelp(CCSPlayerController? player)
         {
-            CaorenCupCommandHelp.Reply(player, "/dj");
-            CaorenCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
+            CaotaiCupCommandHelp.Reply(player, "/dj");
+            CaotaiCupCommandHelp.ReplyLine(player, $"当前状态：{GetStatusInfo()}");
         }
 
         private static bool TryParseCommand(IReadOnlyList<string> args, out string target, out int jumps,
@@ -225,14 +225,14 @@ namespace CaorenCup.Features
         private void OnTickCore()
         {
             _frame++;
-            if (!_settings.Enabled && !CaorenCupPlugin.MayHavePersonalEffects) return;
+            if (!_settings.Enabled && !CaotaiCupPlugin.MayHavePersonalEffects) return;
             foreach (var player in Utilities.GetPlayers())
             {
                 // 校验玩家有效性 (替代 PlayerControllerEx.IsValid)
                 if (player == null || !player.IsValid || player.IsHLTV || !player.PawnIsAlive)
                     continue;
 
-                var personal = CaorenCupPlayerEffectsAccess.Get(player);
+                var personal = CaotaiCupPlayerEffectsAccess.Get(player);
                 if (personal is not null)
                 {
                     if (personal.ExtraJumps == 0) continue;
@@ -254,7 +254,7 @@ namespace CaorenCup.Features
         }
 
         private void ProcessPlayerJump(CCSPlayerController player, int maxJumps, float impulse,
-            bool allowInstant, CaorenCupPlayerEffects? personal)
+            bool allowInstant, CaotaiCupPlayerEffects? personal)
         {
             var playerPawn = player.PlayerPawn.Value;
             if (playerPawn is not { IsValid: true } || (uint)player.Slot >= _playerStates.Length) return;
@@ -289,7 +289,7 @@ namespace CaorenCup.Features
             }
 
             if (personal is not null)
-                CaorenCupPlayerEffectsAccess.TryGet()?.ReportExtraJumpsUsed(player, Math.Max(0, state.JumpsCount - 1));
+                CaotaiCupPlayerEffectsAccess.TryGet()?.ReportExtraJumpsUsed(player, Math.Max(0, state.JumpsCount - 1));
         }
     }
 }

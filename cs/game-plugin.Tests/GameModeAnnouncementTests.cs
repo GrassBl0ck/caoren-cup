@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
-using CaorenCup.Core;
-using CaorenCup.Features;
+using CaotaiCup.Contracts;
+using CaotaiCup.Core;
+using CaotaiCup.Features;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 [Collection("Game mode state")]
 public sealed class GameModeAnnouncementTests
@@ -11,7 +11,7 @@ public sealed class GameModeAnnouncementTests
     [Fact]
     public void Late_warmup_callbacks_cannot_start_a_different_mode_or_a_new_match()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var random = new Provider("random");
         var chaos = new Provider("chaos");
         var competitive = new Provider("competitive");
@@ -26,7 +26,7 @@ public sealed class GameModeAnnouncementTests
             _ => { }, () => "de_ancient", _ => { }) { LoadChaosBaseline = () => null };
         var matches = new HashSet<string>();
         var providers = new[] { random, chaos, competitive };
-        foreach (var provider in providers) CaorenCupGameModeRegistry.Register(provider);
+        foreach (var provider in providers) CaotaiCupGameModeRegistry.Register(provider);
         try
         {
             Action? previous = null;
@@ -53,16 +53,16 @@ public sealed class GameModeAnnouncementTests
         }
         finally
         {
-            foreach (var provider in providers) CaorenCupGameModeRegistry.Unregister(provider);
+            foreach (var provider in providers) CaotaiCupGameModeRegistry.Unregister(provider);
         }
     }
 
     [Fact]
     public void Mode_selection_warmup_live_and_stop_publish_once_from_the_real_runtime()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("message-lifecycle");
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var messages = new List<string>();
         Action? timer = null;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timer = callback,
@@ -84,15 +84,15 @@ public sealed class GameModeAnnouncementTests
             Assert.Equal(4, messages.Count);
             Assert.Contains("已停止", messages[^1]);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Round_backups_use_engine_numbers_and_are_scoped_to_the_live_match()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("round-backup", []) { EndWarmupOnLive = true };
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var commands = new List<string>();
         var map = "de_ancient";
         Action? timer = null;
@@ -122,14 +122,14 @@ public sealed class GameModeAnnouncementTests
             timer();
             Assert.NotEqual(first, runtime.GetRoundBackupFileName(1));
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Round_restore_waits_for_the_requested_engine_round_and_ignores_expired_timers()
     {
         var provider = new Provider("round-restore");
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var commands = new List<string>();
         var messages = new List<string>();
         var timers = new List<Action>();
@@ -161,15 +161,15 @@ public sealed class GameModeAnnouncementTests
             Assert.False(runtime.ConfirmRoundRestore(3));
             Assert.Contains("已恢复", messages[^1]);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Rejected_requests_do_not_publish_success_and_overrides_describe_deferred_application()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("message-cvar", [new("mp_freezetime", GameModeCvarType.Integer, "15", "0", "60")]);
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var messages = new List<string>();
         var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, _ => { }, () => "de_ancient", messages.Add);
         try
@@ -187,7 +187,7 @@ public sealed class GameModeAnnouncementTests
             Assert.Contains("mp_freezetime = 20", messages[0]);
             Assert.Contains("模式启动时应用", messages[0]);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Theory]
@@ -196,7 +196,7 @@ public sealed class GameModeAnnouncementTests
     [InlineData("competitive")]
     public void Queued_warmup_failure_does_not_announce_a_successful_start(string mode)
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider(mode) { RejectWarmup = true };
         var messages = new List<string>();
         var pending = new Queue<Action>();
@@ -213,7 +213,7 @@ public sealed class GameModeAnnouncementTests
             LoadChaosBaseline = () => null,
             AfterNativePreset = pending.Enqueue
         };
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         try
         {
             Assert.True(runtime.SelectMode(mode).Success);
@@ -227,15 +227,15 @@ public sealed class GameModeAnnouncementTests
             Assert.Single(messages, m => m.Contains("资源未就绪"));
             Assert.NotEqual(GameModeLifecycleState.Live, runtime.State.Lifecycle);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Warmup_failure_never_announces_success()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("message-failure") { RejectWarmup = true };
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var messages = new List<string>();
         var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, _ => { }, () => "de_ancient", messages.Add);
         try
@@ -246,15 +246,15 @@ public sealed class GameModeAnnouncementTests
             Assert.Empty(messages);
             Assert.Equal(GameModeLifecycleState.Error, runtime.State.Lifecycle);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void A_failed_feature_reset_prevents_the_match_from_arming_its_live_timer()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var mode = new Provider("reset-failure") { ResetWarmup = true };
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(mode);
         var timers = new List<Action>();
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timers.Add(callback),
             _ => { }, () => "de_mirage", _ => { }, () => throw new InvalidOperationException("模块尚未恢复"));
@@ -267,15 +267,15 @@ public sealed class GameModeAnnouncementTests
             Assert.Empty(timers);
             Assert.Equal(GameModeLifecycleState.Error, runtime.State.Lifecycle);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+        finally { CaotaiCupGameModeRegistry.Unregister(mode); }
     }
 
     [Fact]
     public void Old_warmup_timer_cannot_start_a_replacement_match_early()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("timer-generation");
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var timers = new List<Action>();
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, callback) => timers.Add(callback), _ => { }, () => "de_ancient", _ => { });
         try
@@ -284,15 +284,15 @@ public sealed class GameModeAnnouncementTests
             timers[0](); Assert.Equal(GameModeLifecycleState.Warmup, runtime.State.Lifecycle);
             timers[1](); Assert.Equal(GameModeLifecycleState.Live, runtime.State.Lifecycle);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Warmup_feature_reset_finishes_before_mode_scope_is_created_and_never_runs_late_from_console_queue()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var provider = new Provider("reset-order") { ResetWarmup = true };
-        CaorenCupGameModeRegistry.Register(provider);
+        CaotaiCupGameModeRegistry.Register(provider);
         var queuedCommands = new List<string>();
         var resetCalls = 0;
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, queuedCommands.Add,
@@ -314,17 +314,17 @@ public sealed class GameModeAnnouncementTests
             Assert.True(runtime.Start().Success);
             Assert.Equal(2, resetCalls);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(provider); }
+        finally { CaotaiCupGameModeRegistry.Unregister(provider); }
     }
 
     [Fact]
     public void Mode_options_are_validated_as_one_batch_and_only_change_the_selected_mode()
     {
-        CaorenCupPracticeState.EnterSleep();
+        CaotaiCupPracticeState.EnterSleep();
         var mode = new Provider("options-test",
             [new("budget", GameModeCvarType.Integer, "7", "1"), new("count", GameModeCvarType.Integer, "2", "1")]);
         using var runtime = new GameModeRuntime(new ManagedCvarScope(), (_, _) => { }, _ => { }, () => "de_mirage", _ => { });
-        CaorenCupGameModeRegistry.Register(mode);
+        CaotaiCupGameModeRegistry.Register(mode);
         try
         {
             Assert.True(runtime.SelectMode(mode.Descriptor.Id).Success);
@@ -337,10 +337,10 @@ public sealed class GameModeAnnouncementTests
             Assert.Equal("9", mode.LastStart!.Overrides["budget"]);
             Assert.Equal("3", mode.LastStart.Overrides["count"]);
         }
-        finally { CaorenCupGameModeRegistry.Unregister(mode); }
+        finally { CaotaiCupGameModeRegistry.Unregister(mode); }
     }
 
-    private sealed class Provider(string id, IReadOnlyList<GameModeCvarDefinition>? cvars = null) : ICaorenCupGameModeProvider
+    private sealed class Provider(string id, IReadOnlyList<GameModeCvarDefinition>? cvars = null) : ICaotaiCupGameModeProvider
     {
         public bool RejectWarmup { get; init; }
         public bool ResetWarmup { get; init; }

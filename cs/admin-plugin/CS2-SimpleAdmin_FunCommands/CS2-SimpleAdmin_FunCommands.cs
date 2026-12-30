@@ -1,6 +1,6 @@
 ﻿using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API.Core.Capabilities;
 using CounterStrikeSharp.API.Modules.Admin;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -268,7 +268,7 @@ public partial class CS2_SimpleAdmin_FunCommands : BasePlugin, IPluginConfig<Con
     {
         if (caller is not null && !AdminManager.PlayerHasPermissions(caller, "@css/cheats"))
         {
-            CaorenCupChat.Reply(caller, "你没有权限更改玩家飞行状态。");
+            CaotaiCupChat.Reply(caller, "你没有权限更改玩家飞行状态。");
             return;
         }
         OnNoclipCommand(caller, command);

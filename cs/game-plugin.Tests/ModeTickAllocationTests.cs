@@ -1,8 +1,8 @@
-using CaorenCup.Gamemodes.Infection;
-using CaorenCup.Gamemodes.Random;
+using CaotaiCup.Gamemodes.Infection;
+using CaotaiCup.Gamemodes.Random;
 using Xunit;
 
-namespace CaorenCup.GamePlugin.Tests;
+namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class ModeTickAllocationTests
 {
@@ -10,20 +10,20 @@ public sealed class ModeTickAllocationTests
     public void Actor_id_reuse_checks_full_identifier_and_actor_kind()
     {
         const ulong human = 76561198000000001;
-        var original = CaorenCupRandomPlugin.ActorId(human, false);
+        var original = CaotaiCupRandomPlugin.ActorId(human, false);
         Assert.Equal(human.ToString(), original);
-        Assert.Same(original, CaorenCupRandomPlugin.ActorId(human, false));
-        Assert.Equal((human + 256).ToString(), CaorenCupRandomPlugin.ActorId(human + 256, false));
-        Assert.Equal(original, CaorenCupRandomPlugin.ActorId(human, false));
-        Assert.Equal("bot:257", CaorenCupRandomPlugin.ActorId(257, true));
-        Assert.Equal("257", CaorenCupRandomPlugin.ActorId(257, false));
-        Assert.Equal("bot:65793", CaorenCupRandomPlugin.ActorId(65793, true));
+        Assert.Same(original, CaotaiCupRandomPlugin.ActorId(human, false));
+        Assert.Equal((human + 256).ToString(), CaotaiCupRandomPlugin.ActorId(human + 256, false));
+        Assert.Equal(original, CaotaiCupRandomPlugin.ActorId(human, false));
+        Assert.Equal("bot:257", CaotaiCupRandomPlugin.ActorId(257, true));
+        Assert.Equal("257", CaotaiCupRandomPlugin.ActorId(257, false));
+        Assert.Equal("bot:65793", CaotaiCupRandomPlugin.ActorId(65793, true));
     }
 
     [Fact]
     public void Scan_warning_uses_the_first_matching_enemy_in_the_next_second_without_allocating()
     {
-        List<CaorenCupRandomPlugin.Scan> scans =
+        List<CaotaiCupRandomPlugin.Scan> scans =
         [
             new(2, 1, 10.5f, 1),
             new(3, 1, 10, 1),
@@ -31,15 +31,15 @@ public sealed class ModeTickAllocationTests
             new(3, 1, 11, 1),
             new(3, 1, 10.75f, 1)
         ];
-        Assert.Equal(0f, CaorenCupRandomPlugin.ScanWarningUntil([], 2, 10));
-        Assert.Equal(11f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 10));
-        Assert.Equal(10.5f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 3, 10));
-        Assert.Equal(0f, CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 12));
+        Assert.Equal(0f, CaotaiCupRandomPlugin.ScanWarningUntil([], 2, 10));
+        Assert.Equal(11f, CaotaiCupRandomPlugin.ScanWarningUntil(scans, 2, 10));
+        Assert.Equal(10.5f, CaotaiCupRandomPlugin.ScanWarningUntil(scans, 3, 10));
+        Assert.Equal(0f, CaotaiCupRandomPlugin.ScanWarningUntil(scans, 2, 12));
 
         long before = GC.GetAllocatedBytesForCurrentThread();
         float total = 0;
         for (int i = 0; i < 1000; i++)
-            total += CaorenCupRandomPlugin.ScanWarningUntil(scans, 2, 10);
+            total += CaotaiCupRandomPlugin.ScanWarningUntil(scans, 2, 10);
         long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.Equal(11000f, total);
         Assert.Equal(0, allocated);

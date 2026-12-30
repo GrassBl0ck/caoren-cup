@@ -44,7 +44,7 @@ function resolveServer(directory, override, distribution) {
 // Check the full origin again on redirects; never forward the desktop marker off-site.
 function installSiteHeaders(session, origin, version) {
   const socketOrigin = origin.replace(/^http/, 'ws');
-  const marker = 'CaorenCupDesktopClient/' + version;
+  const marker = 'CaotaiCupDesktopClient/' + version;
   const header = 'X-Caoren-Desktop-Version';
   session.webRequest.onBeforeSendHeaders((details, done) => {
     const target = new URL(details.url).origin;

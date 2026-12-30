@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Commands;
@@ -7,18 +7,18 @@ using CounterStrikeSharp.API.Modules.Admin;
 using System;
 using System.Collections.Generic;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 public class FriendlyFireFeature : ICaorenFeature
 {
     public string FeatureName => "Friendly Fire (友伤控制)";
 
-    private CaorenCupPlugin _plugin = null!;
+    private CaotaiCupPlugin _plugin = null!;
     private FriendlyFireSettings _settings = null!;
     private int _round;
     private readonly Dictionary<uint, int> _spawns = new();
 
-    public void Init(CaorenCupPlugin plugin)
+    public void Init(CaotaiCupPlugin plugin)
     {
         _plugin = plugin;
         plugin.RegisterEventHandler<EventRoundStart>((_, _) =>
@@ -49,7 +49,7 @@ public class FriendlyFireFeature : ICaorenFeature
         plugin.RegisterListener<Listeners.OnPlayerTakeDamagePre>(OnTakeDamagePre);
     }
 
-    public void OnConfigParsed(CaorenCup.CaorenCupConfig config)
+    public void OnConfigParsed(CaotaiCup.CaotaiCupConfig config)
     {
         _round++;
         _settings = config.FriendlyFire;
@@ -72,7 +72,7 @@ public class FriendlyFireFeature : ICaorenFeature
     {
         if (player != null && !AdminManager.PlayerHasPermissions(player, "@css/root"))
         {
-            CaorenCupUtils.PrintToChat(player, "你没有权限使用此指令。");
+            CaotaiCupUtils.PrintToChat(player, "你没有权限使用此指令。");
             return;
         }
 
@@ -96,7 +96,7 @@ public class FriendlyFireFeature : ICaorenFeature
             _plugin.TakeOverTemporary("friendly");
             SetEnabled(false);
             _plugin.SaveConfig();
-            CaorenCupUtils.PrintToChatAll(CaorenCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用 (恢复官方默认友伤规则)"));
+            CaotaiCupUtils.PrintToChatAll(CaotaiCupUtils.FormatChangeMessage("模块控制", FeatureName, $"{ChatColors.Red}已禁用 (恢复官方默认友伤规则)"));
             return;
         }
 
@@ -114,7 +114,7 @@ public class FriendlyFireFeature : ICaorenFeature
             return;
         }
 
-        if (!CaorenCupUtils.TryParseFiniteFloat(info.GetArg(2), out float multiplier))
+        if (!CaotaiCupUtils.TryParseFiniteFloat(info.GetArg(2), out float multiplier))
         {
             PrintUsage(player);
             return;
@@ -142,12 +142,12 @@ public class FriendlyFireFeature : ICaorenFeature
         string effectStr = multiplier > 0 ? $"{ChatColors.Red}{multiplier}x 伤害" : (multiplier < 0 ? $"{ChatColors.Green}{Math.Abs(multiplier)}x 回血" : $"{ChatColors.Blue}无伤害");
         string killStr = allowKill ? $"{ChatColors.Red}可以致死" : $"{ChatColors.Green}丝血保护";
 
-        CaorenCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
-        CaorenCupUtils.PrintToChatAll($" 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 效果:{effectStr}{ChatColors.Default} | 保护:{killStr}{ChatColors.Default}");
+        CaotaiCupUtils.PrintToChatAll($" {ChatColors.Green}[草台杯]{ChatColors.Default} {FeatureName} 启用!");
+        CaotaiCupUtils.PrintToChatAll($" 阵营:{ChatColors.Green}{target.ToUpper()}{ChatColors.Default} | 效果:{effectStr}{ChatColors.Default} | 保护:{killStr}{ChatColors.Default}");
     }
 
     private static void PrintUsage(CCSPlayerController? player) =>
-        CaorenCup.Contracts.CaorenCupCommandHelp.Reply(player, "/ffire");
+        CaotaiCup.Contracts.CaotaiCupCommandHelp.Reply(player, "/ffire");
 
     // --- 游戏核心拦截逻辑 ---
 
@@ -204,11 +204,11 @@ public class FriendlyFireFeature : ICaorenFeature
                 MedicPlayer(pawn) is not { } recipient) return;
 
             int before = pawn.Health;
-            int limit = CaorenCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
+            int limit = CaotaiCupUtils.GetHpCapMax(_plugin, pawn.MaxHealth > 0 ? pawn.MaxHealth : 100);
             var active = roundMedic ? _plugin.RoundMedic : _settings;
             int after = heal.HealthAfter(MedicTarget.From(recipient), active, _round, before, limit);
             if (after > before)
-                CaorenCupUtils.ApplyModuleHealth(_plugin, pawn, after);
+                CaotaiCupUtils.ApplyModuleHealth(_plugin, pawn, after);
         });
     }
 
@@ -257,9 +257,9 @@ public class FriendlyFireFeature : ICaorenFeature
         if (_settings.Multiplier > 0)
         {
             // /hpcap 开启时，友伤模块造成的扣血不能低于全局下限。未开启时保留原来的 AllowKill 行为。
-            if (CaorenCupUtils.IsHpCapEnabled(_plugin))
+            if (CaotaiCupUtils.IsHpCapEnabled(_plugin))
             {
-                realDmg = CaorenCupUtils.ClampModuleDamageByHpCap(_plugin, victimPawn, realDmg);
+                realDmg = CaotaiCupUtils.ClampModuleDamageByHpCap(_plugin, victimPawn, realDmg);
             }
             else if (!_settings.AllowKill)
             {

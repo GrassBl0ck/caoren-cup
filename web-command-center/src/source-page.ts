@@ -2,7 +2,7 @@ import type { Express } from 'express';
 import path from 'node:path';
 import { readFileSync, lstatSync } from 'node:fs';
 
-const repo = 'https://github.com/GrassBl0ck/caoren-cup';
+const repo = 'https://github.com/GrassBl0ck/CaotaiCup';
 const areas = ['cs', 'mc', 'web'] as const;
 type Area = typeof areas[number];
 

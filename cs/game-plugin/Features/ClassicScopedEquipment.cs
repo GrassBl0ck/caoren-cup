@@ -1,9 +1,9 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Modules.Utils;
 
-namespace CaorenCup.Features;
+namespace CaotaiCup.Features;
 
 internal sealed partial class ClassicScopedPresets
 {
@@ -32,8 +32,8 @@ internal sealed partial class ClassicScopedPresets
         int id = s.Selection.Rule.Id;
         if (id == 8 && !_managedDecoy && !s.SupplyGiven && now >= s.NextDrain)
         {
-            s.SupplyGiven = CaorenCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType > 0
-                || CaorenCupGrenadeSupply.TryGive(p, "weapon_decoy");
+            s.SupplyGiven = CaotaiCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType > 0
+                || CaotaiCupGrenadeSupply.TryGive(p, "weapon_decoy");
         }
         if (id != 8 && !s.SupplyGiven)
         {
@@ -43,8 +43,8 @@ internal sealed partial class ClassicScopedPresets
                 case 6: GiveMissing(p, pawn, "weapon_taser"); break;
                 case 11:
                     EquipGun(p, pawn, "weapon_mp5sd");
-                    CaorenCupGrenadeSupply.TryGive(p, "weapon_smokegrenade");
-                    CaorenCupGrenadeSupply.TryGive(p, "weapon_hegrenade");
+                    CaotaiCupGrenadeSupply.TryGive(p, "weapon_smokegrenade");
+                    CaotaiCupGrenadeSupply.TryGive(p, "weapon_hegrenade");
                     break;
                 case 28: EquipGun(p, pawn, "weapon_ssg08"); break;
             }
@@ -128,8 +128,8 @@ internal sealed partial class ClassicScopedPresets
         Server.NextFrame(() =>
         {
             if (!_managedDecoy && controller.Value is { IsValid: true, PawnIsAlive: true } current && current.PlayerPawn.Raw == life && Id(current) == 8
-                && current.PlayerPawn.Value is { } pawn && CaorenCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType == 0)
-                CaorenCupGrenadeSupply.TryGive(current, "weapon_decoy");
+                && current.PlayerPawn.Value is { } pawn && CaotaiCupGrenadeSupply.CarryCounts(pawn, "weapon_decoy").PerType == 0)
+                CaotaiCupGrenadeSupply.TryGive(current, "weapon_decoy");
         });
         return HookResult.Continue;
     }

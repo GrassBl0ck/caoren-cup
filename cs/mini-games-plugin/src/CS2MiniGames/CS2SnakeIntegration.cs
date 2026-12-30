@@ -1,4 +1,4 @@
-using CaorenCup.Contracts;
+using CaotaiCup.Contracts;
 using CounterStrikeSharp.API;
 using CounterStrikeSharp.API.Core;
 using CounterStrikeSharp.API.Core.Attributes.Registration;
@@ -51,19 +51,19 @@ public sealed partial class CS2MiniGamesPlugin
         if (!CanStartGame(player, command) || player is null || _manager is null) return;
         if (_snakeScores is not { } scores || _snakeSettings is not { } settings)
         {
-            CaorenCupChat.Reply(player, "贪吃蛇暂不可用，请联系管理员检查配置或榜单数据。");
+            CaotaiCupChat.Reply(player, "贪吃蛇暂不可用，请联系管理员检查配置或榜单数据。");
             return;
         }
         var steamId = SteamIdentityResolver.ResolveStableSteamId(player.AuthorizedSteamID?.SteamId64, player.SteamID);
         if (!steamId.HasValue)
         {
-            CaorenCupChat.Reply(player, "Steam 身份尚未验证，请稍后重试。");
+            CaotaiCupChat.Reply(player, "Steam 身份尚未验证，请稍后重试。");
             return;
         }
         var slot = player.Slot;
         if (_manager.TryGet(slot, out _))
         {
-            CaorenCupChat.Reply(player, "你已打开一个小游戏，请先按 Tab 退出。");
+            CaotaiCupChat.Reply(player, "你已打开一个小游戏，请先按 Tab 退出。");
             return;
         }
         var id = steamId.Value;
@@ -71,10 +71,10 @@ public sealed partial class CS2MiniGamesPlugin
             () => scores.Best(id), score =>
             {
                 scores.Save(new(id, player.PlayerName, score));
-                CaorenCupChat.PrintToChatAll($"贪吃蛇：{player.PlayerName} 获得 {score} 分。");
+                CaotaiCupChat.PrintToChatAll($"贪吃蛇：{player.PlayerName} 获得 {score} 分。");
             },
             () => ClosePlayerBinding(slot));
-        StartMiniGame(player, session, "贪吃蛇", () => CaorenCupChat.PrintToChat(player,
+        StartMiniGame(player, session, "贪吃蛇", () => CaotaiCupChat.PrintToChat(player,
             "贪吃蛇：WASD 转向，R 重开，Tab 退出。输入 /topsnake 看榜。"));
     }
 
@@ -85,11 +85,11 @@ public sealed partial class CS2MiniGamesPlugin
     {
         if (_snakeScores is not { } scores || _snakeSettings is not { } settings)
         {
-            CaorenCupChat.Reply(player, "贪吃蛇榜单暂不可用。");
+            CaotaiCupChat.Reply(player, "贪吃蛇榜单暂不可用。");
             return;
         }
         scores.Reset(settings.ShowHighscorePlaceholders, DateTimeOffset.UtcNow);
-        CaorenCupChat.PrintToChatAll("贪吃蛇排行榜已重置，即刻生效。");
+        CaotaiCupChat.PrintToChatAll("贪吃蛇排行榜已重置，即刻生效。");
     }
 
     [ConsoleCommand("css_nextsnakereset", "查看贪吃蛇排行榜下次重置时间")]
@@ -98,17 +98,17 @@ public sealed partial class CS2MiniGamesPlugin
     {
         if (_snakeScores is not { } scores || _snakeSettings is not { } settings)
         {
-            CaorenCupChat.Reply(player, "贪吃蛇榜单暂不可用。");
+            CaotaiCupChat.Reply(player, "贪吃蛇榜单暂不可用。");
             return;
         }
         if (settings.NextReset(scores.LastReset()) is not { } reset)
         {
-            CaorenCupChat.Reply(player, "贪吃蛇排行榜未启用定期重置。");
+            CaotaiCupChat.Reply(player, "贪吃蛇排行榜未启用定期重置。");
             return;
         }
         var remaining = reset - DateTimeOffset.UtcNow;
         var left = remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
-        CaorenCupChat.Reply(player, $"距离下次贪吃蛇清榜还有 {left.Days} 天 {left.Hours} 小时 {left.Minutes} 分钟。");
+        CaotaiCupChat.Reply(player, $"距离下次贪吃蛇清榜还有 {left.Days} 天 {left.Hours} 小时 {left.Minutes} 分钟。");
     }
 
     private void ResetSnakeIfDue()
@@ -117,6 +117,6 @@ public sealed partial class CS2MiniGamesPlugin
         var now = DateTimeOffset.UtcNow;
         if (settings.NextReset(scores.LastReset()) is not { } next || next > now) return;
         scores.Reset(settings.ShowHighscorePlaceholders, now);
-        CaorenCupChat.PrintToChatAll("贪吃蛇排行榜已按计划重置，即刻生效。");
+        CaotaiCupChat.PrintToChatAll("贪吃蛇排行榜已按计划重置，即刻生效。");
     }
 }

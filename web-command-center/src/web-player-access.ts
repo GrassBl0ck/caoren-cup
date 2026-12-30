@@ -11,7 +11,7 @@ export function webPlayersEnabled(): boolean {
 export function desktopVersion(headers: IncomingHttpHeaders): string | undefined {
     const version = headers['x-caoren-desktop-version'];
     if (typeof version === 'string' && /^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(version)) return version;
-    return /(?:^|\s)CaorenCupDesktopClient\/(\d{1,5}\.\d{1,5}\.\d{1,5})(?:\s|$)/.exec(headers['user-agent'] || '')?.[1];
+    return /(?:^|\s)Cao(?:tai|ren)CupDesktopClient\/(\d{1,5}\.\d{1,5}\.\d{1,5})(?:\s|$)/.exec(headers['user-agent'] || '')?.[1];
 }
 
 export const webPlayerGate: RequestHandler = (req, res, next) => {

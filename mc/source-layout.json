@@ -20,11 +20,11 @@
     },
     "cushion-wars-a/deploy/server/cw-maps-menu/pack.mcmeta": {
       "sha256": "d4d5abb86677dd09a4d0e7214ddd8fdcd97e0cc15225662869316704c964ef78",
-      "reason": "2026-11-12 owner requested generic map switching examples, no bundled third-party play map. 2.10: Use the current Caotai Cup display name."
+      "reason": "2026-11-12 owner requested generic map switching examples, no bundled third-party play map. 2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/deploy/server/cw-maps-menu/data/cw_menu/dialog/menu.json": {
       "sha256": "14e5cd90af57e77515f399e0099c4fb65720f640abb2c3e39dbb7f45fd95ac2b",
-      "reason": "2026-11-12 owner requested generic map switching examples, no bundled third-party play map. 2.10: Use the current Caotai Cup display name."
+      "reason": "2026-11-12 owner requested generic map switching examples, no bundled third-party play map. 2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/deploy/server/maps/cushion-wars/map.conf": {
       "sha256": "a1fb3589f9751277668b98ab0b855ec864bf155602858fabefc80fda995678ba",
@@ -52,7 +52,7 @@
     },
     "cushion-wars-a/docs/07-分杯服部署记录.md": {
       "sha256": "324b878e96cb8f8fbc62f00f046823cf826160f219b2dade99a396f47671e7bb",
-      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. 2.10: Use the current Caotai Cup display name."
+      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. 2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/docs/08-人数缩放数值表.md": {
       "sha256": "1de1a098d6e46cb677b27cf8603f3baadd0e9dec61ef17bfcf9330bab968f449",
@@ -60,7 +60,7 @@
     },
     "cushion-wars-a/docs/12-拉人测试流程.md": {
       "sha256": "64652545effa763b4fa1bf7aab111c3e50a403b054101d595561a00d6da794c9",
-      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. v2.9.0 public docs: omit local build paths and personal account details. 2.10: Use the current Caotai Cup display name."
+      "reason": "v2.5.3 uses a reserved example host in public deployment and playtest documents. v2.9.0 public docs: omit local build paths and personal account details. 2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/docs/15-Linux隔离验收方案.md": {
       "sha256": "6bf795d69ae55e34063c5428f7535e06370bda621cac9c745165b7aa86d3f232",
@@ -108,7 +108,7 @@
     },
     "cushion-wars-a/docs/11-Esc菜单与跨地图传送.md": {
       "sha256": "b5e9e308bb55e885675c3c25cc305efeb2ac952f2fef7c9b40cbd751281ad249",
-      "reason": "v2.9.0 public docs: omit local build paths and personal account details. 2.10: Use the current Caotai Cup display name."
+      "reason": "v2.9.0 public docs: omit local build paths and personal account details. 2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/game/GameHud.java": {
       "sha256": "aaf70db481960a19336219ae7eda6d5f04d23c5b9355f9e60b4bb6e7b1c6688c",
@@ -124,15 +124,15 @@
     },
     "cushion-wars-a/plugin/src/main/java/com/caoren/cushionwars/maps/MapsCommand.java": {
       "sha256": "c0c4f7cd831ef82b74c523cdc098225a147f052acb8563b2c7af0b301c329149",
-      "reason": "2.10: Use the current Caotai Cup display name."
+      "reason": "2.10: Use the current CaotaiCup display name."
     },
     "cross-era-pvp/stage03/src/main/java/com/caoren/crossera/probe/CrossEraProbe.java": {
       "sha256": "1ee7dca565deffa826335db2325f41c1daa6000adf9d38cc8344c26c8ef07686",
-      "reason": "2.10: Use the current Caotai Cup display name."
+      "reason": "2.10: Use the current CaotaiCup display name."
     },
     "cushion-wars-a/deploy/server/mapctl": {
       "sha256": "2c4372f9ea84235c76292eb198e89a0aac08679a71dbd6f137228860a8251b91",
-      "reason": "2.10: Use the current Caotai Cup display name."
+      "reason": "2.10: Use the current CaotaiCup display name."
     }
   },
   "excludedPrefixes": {

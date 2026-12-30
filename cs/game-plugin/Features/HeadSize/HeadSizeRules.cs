@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace CaorenCup.FunCommands;
+namespace CaotaiCup.FunCommands;
 
 public enum HeadSizeMode { Off, Automatic, Manual }
 

@@ -3,7 +3,7 @@ using CS2_SimpleAdmin.Managers;
 using Dapper;
 using Xunit;
 
-namespace CaorenCup.Admin.Tests;
+namespace CaotaiCup.Admin.Tests;
 
 public class PenaltyPersistenceTests
 {
