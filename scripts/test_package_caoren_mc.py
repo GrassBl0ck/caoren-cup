@@ -36,6 +36,34 @@ class McPackageTests(unittest.TestCase):
         check_archive("menu.zip", packed("data/menu/dialog/main.json", b"{}"))
         self.assertTrue(package.POLICY.allows("bedwars/examples/world.yml"))
 
+    def test_network_menu_is_the_only_public_world_payload(self):
+        from mc_public import check_archive
+        stage = self.root / "stage"
+        for base in ("network/lobby", "network/game", "optional/modes/terrain"):
+            menu = stage / base / "world/datapacks/caotaicup-menu.zip"
+            menu.parent.mkdir(parents=True)
+            package.pack_datapack(ROOT / "mc/platform/menu/pack", menu)
+        target = self.root / "public.zip"
+        package.write_bundle(stage, target, "v2.10.1", {})
+        check_archive(target.name, target.read_bytes())
+        path = menu.relative_to(stage).as_posix()
+        with self.assertRaises(ValueError):
+            check_archive("unrelated/world/datapacks/caotaicup-menu.zip", menu.read_bytes())
+        with self.assertRaises(ValueError):
+            check_archive(path, b"not a menu")
+        with zipfile.ZipFile(menu, "a") as archive:
+            archive.writestr("region/r.0.0.mca", b"world")
+        with self.assertRaises(ValueError):
+            package.write_bundle(stage, self.root / "private.zip", "v2.10.1", {})
+        with self.assertRaises(ValueError):
+            check_archive(path, menu.read_bytes())
+        with zipfile.ZipFile(menu, "w") as archive:
+            for name in ("pack.mcmeta", "data/caotaicup/dialog/menu.json",
+                         "data/minecraft/tags/dialog/pause_screen_additions.json"):
+                archive.writestr(name, b"{}")
+        with self.assertRaises(ValueError):
+            check_archive(path, menu.read_bytes())
+
     def test_private_addon_stays_out_of_public_source(self):
         for name in ('adapter/GooseMenus.java', 'client/client-lock.json', 'build_private.py',
                      'bridge/CupRules.java', 'README.md', 'maps/oak_court.yml'):

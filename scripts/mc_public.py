@@ -34,7 +34,31 @@ def private_asset(name):
             or path.name.startswith("level.dat") or path.suffix in WORLD_SUFFIXES)
 
 
+# Only the public Esc menu belongs under a server's world directory. Verify
+# the payload, not just the ZIP's name; never whitelist a whole datapacks tree.
+MENU_PATH = re.compile(r"(?:network/(?:game|lobby)|optional/modes/[a-z0-9_]+)/world/datapacks/caotaicup-menu\.zip")
+MENU_FILES = ("pack.mcmeta", "data/caotaicup/dialog/menu.json",
+              "data/minecraft/tags/dialog/pause_screen_additions.json")
+
+
+def verify_menu(raw):
+    source = ROOT / "mc/platform/menu/pack"
+    try:
+        with zipfile.ZipFile(io.BytesIO(raw)) as menu:
+            if sorted(menu.namelist()) != sorted(MENU_FILES) or menu.comment:
+                raise ValueError("Unexpected Minecraft menu entries")
+            for name in MENU_FILES:
+                expected = (source / name).read_text(encoding="utf-8-sig").encode("utf-8")
+                if menu.getinfo(name).file_size != len(expected) or menu.read(name) != expected:
+                    raise ValueError(f"Minecraft menu differs from published source: {name}")
+    except zipfile.BadZipFile as error:
+        raise ValueError("Invalid Minecraft menu archive") from error
+
+
 def check_archive(name, raw, depth=0):
+    if depth <= 1 and MENU_PATH.fullmatch(str(name)):
+        verify_menu(raw)
+        return
     if private_asset(name):
         raise ValueError(f"Private Minecraft asset: {name}")
     if not raw.startswith((b"PK\x03\x04", b"PK\x05\x06")) and not name.lower().endswith((".zip", ".jar")):
@@ -98,11 +122,15 @@ class Policy:
         lines.extend(f"!/platform/pack/chat/{key}.png" for key in sorted(self.allowed_ids | {"cup", "partyhub"}))
         return "\n".join(lines) + "\n"
 
-    def check_bundle(self, name):
+    def check_bundle(self, name, raw=None):
         p = PurePosixPath(name)
         if p.parts[:2] == ("optional", "modes") and len(p.parts) > 2 and p.parts[2] not in self.allowed_ids:
             raise ValueError(f"Unapproved optional mode: {name}")
-        if private_asset(p) or self.restricted(p) or (p.parts[0] == "source" and not self.allows(p.relative_to("source"))):
+        if raw is not None:
+            check_archive(name, raw)
+        elif private_asset(p):
+            raise ValueError(f"Unapproved MC package path: {name}")
+        if self.restricted(p) or (p.parts[0] == "source" and not self.allows(p.relative_to("source"))):
             raise ValueError(f"Unapproved MC package path: {name}")
         match = re.fullmatch(r"CaotaiCupGamemode_(.+)\.jar", p.name, re.I)
         if match and match[1].lower() not in self.allowed_ids:

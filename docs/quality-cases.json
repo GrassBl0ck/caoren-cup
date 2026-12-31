@@ -218,7 +218,7 @@
   {
     "module": "mc",
     "id": "release.public",
-    "expected": "核对公开玩法与可选后端一一对应、默认只开起床，旧版独立包和网络包分开；私有内容、未经授权的组合依赖和错版构建不进入公开包。",
+    "expected": "核对公开玩法与可选后端一一对应、默认只开起床，旧版独立包和网络包分开；仅在指定安装路径收录与公开源码一致的 Esc 菜单，不收录世界存档、私有内容、未经授权的组合依赖和错版构建。",
     "test": "scripts/test_package_caoren_mc.py",
     "inputs": [
       "scripts/package-caoren-mc.py",

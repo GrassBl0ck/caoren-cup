@@ -2,7 +2,7 @@
 """Build one MC release bundle with separate game and experimental directories."""
 from pathlib import Path, PurePosixPath
 import argparse,hashlib,json,os,re,shutil,subprocess,sys,tempfile,uuid,zipfile
-from mc_public import Policy, check_index, check_archive
+from mc_public import Policy, check_index
 from package_mc_network import (LEGACY_HASH, check_ocm_api, file_hash, legacy_plugins,
                                 rebuild_combat, rebuild_standalone, stage_network)
 from deployment_guide import copy_deployment_guide, documentation_outputs
@@ -99,8 +99,7 @@ def write_bundle(stage,output,version,provenance):
         if not path.is_file() or path.name=='package-manifest.json': continue
         if path.is_symlink() or not path.resolve().is_relative_to(stage.resolve()): raise ValueError('Bundle file escapes staging root')
         name=safe_relative(path.relative_to(stage).as_posix());raw=path.read_bytes()
-        POLICY.check_bundle(name)
-        check_archive(name, raw)
+        POLICY.check_bundle(name, raw)
         rows.append({'path':name,'size':len(raw),'sha256':digest(raw)})
         executable=name.endswith('.sh') or path.name in {'mapctl','mcctl','gradlew'}
         files.append((name,raw,executable))
