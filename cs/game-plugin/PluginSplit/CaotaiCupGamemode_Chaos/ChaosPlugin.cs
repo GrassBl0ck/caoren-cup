@@ -10,7 +10,7 @@ namespace CaotaiCup.Gamemodes.Chaos;
 public sealed partial class ChaosPlugin : BasePlugin, ICaotaiCupGameModeProvider, ICaotaiCupGameModeOptionsProvider, IWarmupParticipant
 {
     public override string ModuleName => "CaotaiCup 规则轮盘";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public GameModeDescriptor Descriptor => Mode;
     private static readonly GameModeDescriptor Mode = new("chaos", "规则轮盘", "CaotaiCupGamemode_Chaos", [], null, GameModeDefaults.WarmupSeconds, [
         new("mp_freezetime", GameModeCvarType.Integer, "15", "15", "15", WebEditable: false, GameEditable: false),

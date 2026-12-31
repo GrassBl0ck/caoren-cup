@@ -85,6 +85,7 @@
 
     function setMutationState(next) {
         mutationState = next;
+        form.inert = next.pending;
         syncMutationButtons();
     }
 
@@ -163,6 +164,16 @@
         return requestId === latestRequestId;
     }
 
+    async function refreshAfterChange(message, generation) {
+        const refreshed = await refreshAdminAnnouncements();
+        if (refreshed === undefined || !mutationStateApi.isCurrent(mutationState, generation)) return;
+        if (!refreshed) {
+            records = [];
+            adminList.replaceChildren();
+        }
+        adminStatus.textContent = message + (refreshed ? '。' : '，但列表更新失败。请点「刷新」，无需重复提交。');
+    }
+
     async function refreshAdminAnnouncements() {
         const requestId = ++latestAdminAnnouncementRequestId;
         adminStatus.textContent = '正在读取更新公告……';
@@ -172,9 +183,11 @@
             records = Array.isArray(data.announcements) ? data.announcements : [];
             renderAdminList();
             adminStatus.textContent = '已读取 ' + records.length + ' 条更新公告。';
+            return true;
         } catch (error) {
             if (!isAdminAnnouncementRequestCurrent(requestId, latestAdminAnnouncementRequestId)) return;
             adminStatus.textContent = error.message || '更新公告读取失败。';
+            return false;
         }
     }
 
@@ -208,9 +221,7 @@
             });
             if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
             closeEditor();
-            await refreshAdminAnnouncements();
-            if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
-            adminStatus.textContent = '更新公告已保存。';
+            await refreshAfterChange('更新公告已保存', mutation.generation);
         } catch (error) {
             if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
             adminStatus.textContent = error.message || '更新公告保存失败。';
@@ -236,9 +247,7 @@
                 remindAgain: remindAgain,
             });
             if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
-            await refreshAdminAnnouncements();
-            if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
-            adminStatus.textContent = '更新公告已' + action + '。';
+            await refreshAfterChange('更新公告已' + action, mutation.generation);
         } catch (error) {
             if (!mutationStateApi.isCurrent(mutationState, mutation.generation)) return;
             adminStatus.textContent = error.message || '更新公告状态修改失败。';

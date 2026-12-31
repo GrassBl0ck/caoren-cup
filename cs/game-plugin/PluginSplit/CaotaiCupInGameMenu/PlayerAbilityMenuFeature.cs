@@ -7,9 +7,9 @@ namespace CaotaiCup.Features.InGameMenu;
 public sealed partial class CaotaiCupInGameMenuPlugin
 {
     private const int PlayerAbilityRows = 5;
-    private enum PlayerAbilityTab { Draft, Catalog, Mine }
+    internal enum PlayerAbilityTab { Draft, Catalog, Mine }
 
-    private sealed class PlayerAbilityMenuState
+    internal sealed class PlayerAbilityMenuState
     {
         public PlayerAbilityTab Tab { get; set; }
         public int Page { get; set; }
@@ -19,6 +19,14 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         public (string Match, string Round, int Price)? PendingPurchase { get; set; }
         public Dictionary<string, string> Text { get; } = new(StringComparer.Ordinal);
         public Dictionary<(string Id, string Class), bool> Classes { get; } = new();
+
+        public void InvalidateSurface()
+        {
+            Rows = [];
+            LastView = null;
+            Text.Clear();
+            Classes.Clear();
+        }
     }
 
     private readonly Dictionary<string, PlayerAbilityMenuState> _playerAbilityMenus = new(StringComparer.Ordinal);
@@ -145,10 +153,10 @@ public sealed partial class CaotaiCupInGameMenuPlugin
             var visible = i < rows.Length;
             Class("player_ability_row_" + i, "Hidden", !visible);
             Text("pability_row" + i, visible ? rows[i].Name : "");
-            Text("pability_tag" + i, visible ? RoleLabel(rows[i], view, seat, menu.Tab) : "");
-            Text("pability_tip" + i, visible
-                ? menu.Tab == PlayerAbilityTab.Catalog ? "查看技能说明" : "查看或调整当前选择"
-                : "");
+            Text("pability_tag" + i, visible ? RoleLabel(rows[i], view, menu.Tab == PlayerAbilityTab.Catalog) : "");
+            var canSelect = visible && menu.Tab == PlayerAbilityTab.Draft && seat is { CanAct: true }
+                && !seat.Blocked.Contains(rows[i].Id);
+            Text("pability_tip" + i, !visible ? "" : canSelect ? "查看或调整当前选择" : "查看技能说明");
         }
         var detail = catalog.FirstOrDefault(role => role.Id == menu.FocusedRole);
         var buying = menu.PendingPurchase is not null;
@@ -170,7 +178,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         Text("pability_detail", detailText);
         Text("pability_team", menu.Tab == PlayerAbilityTab.Draft && seat is not null
             ? string.Join(" · ", seat.Teammates.Select(mate => $"{mate.Name}：{(mate.Choices.Length == 0 ? "无选择" : string.Join("、", mate.Choices.Select(id => catalog.FirstOrDefault(role => role.Id == id)?.Name ?? id)))}{(mate.Confirmed ? " ✓" : "")}"))
-            : "");
+            : buying ? "" : personalStatus?.Prompt ?? "");
         foreach (var (id, hidden) in new (string, bool)[]
         {
             ("prev", menu.Page == 0), ("next", menu.Page >= pageCount - 1),
@@ -182,12 +190,13 @@ public sealed partial class CaotaiCupInGameMenuPlugin
             Class("player_ability_" + id, "Hidden", hidden);
     }
 
-    private static string RoleLabel(GameAbilityRole role, GameAbilityMenuView? view, GameAbilitySeat? seat, PlayerAbilityTab tab)
+    internal static string RoleLabel(GameAbilityRole role, GameAbilityMenuView? view, bool catalog)
     {
+        var seat = view?.Seat;
         if (!role.Available) return "未开放";
-        if (tab == PlayerAbilityTab.Catalog) return role.GlobalUnique ? "可用 · 全场唯一" : "本局可用";
         if (view?.Banned.Contains(role.Id) == true) return "已禁用";
         if (seat?.Blocked.Contains(role.Id) == true) return "已被选定";
+        if (catalog) return role.GlobalUnique ? "可用 · 全场唯一" : "本局可用";
         return seat?.Selected.Contains(role.Id) == true ? (seat.Confirmed ? "已锁定" : "已选") : "";
     }
 

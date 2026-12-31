@@ -30,7 +30,7 @@
 - 图库打包：安装项目所需 Pillow 后执行 `python -B desktop-client/scripts/test_pack_images.py`，文件占用场景在 Windows 运行。
 
 - 游戏：按现有构建要求准备 Linux 原生组件，在 cs 下分别对 game-plugin.Tests、duel-plugin.Tests、admin-plugin.Tests、web-bridge/CaotaiCupPlugin.Tests、mini-games-plugin/tests/CS2MiniGames.Tests、game-plugin/PluginSplit/CaotaiCupQOLs/CaorenWeaponPaints/tests 执行 `dotnet test -c Release`。主插件的 CatalogReplayTests、AbilityReplayTests、InfectionReplayTests 覆盖跨轮抽选、商店及生命状态模拟，不能替代引擎和多人检查。
-- 网站：web-command-center 下 `npm run check`；桌面：desktop-client 下 `npm run check` 和 `npm test`。改联动时另走实际房间与桌面流程。页面变化时，另用装有 jsdom 25 的测试环境，在网站目录运行 `node scripts/test-surface-dom.cjs` 核对首页、动效、换肤保存和旧响应；在桌面目录运行 `node scripts/test-records.cjs` 核对战绩取消、重开、切档和迟到通知。两组均使用模拟宿主。
+- 网站：web-command-center 下 `npm run check`；桌面：desktop-client 下 `npm run check` 和 `npm test`。改联动时另走实际房间与桌面流程。页面变化时，另用装有 jsdom 25 的测试环境，在网站目录运行 `node --test scripts/test-surface-dom.cjs scripts/room-recovery.test.cjs` 核对首页直连、公告保存、房间换号、动效、换肤保存和旧响应；在桌面目录运行 `node scripts/test-records.cjs` 核对战绩取消、重开、切档和迟到通知。两组均使用模拟宿主。
 - 规则：完整规则原稿变化后，用 `scripts/build-rules-pdf.py` 重新生成下载版。网站检查会核对下载件记录的原稿指纹；仍须渲染复核变更页，并从页面实际下载，核对文件与新版本一致。
 - MC：复用本地合集历史包时执行 `python -B scripts/audit_mc_history.py 历史目录 当前候选根目录 --verify 原索引.json`。无 --verify 时输出新索引，需另存。只支持注明版本的证据格式；检查来源、批次、辅助和差异，不启动游戏。只复测实际变化的相关流程，分别记录选项点选与实战结果。私有玩法另存本地表。
 

@@ -233,10 +233,20 @@ public sealed class AbilityRuntimeController
     public async Task<DeathSettlementResult> OnDeathAsync(string lifeKey, string victimSeatId, string? attackerSeatId)
     {
         var result = Runtime.RecordDeath(lifeKey, victimSeatId, attackerSeatId);
-        if (result.Counted && Runtime.State is not null) _persistence.Schedule(Runtime.State);
+        if (result.Counted && Runtime.State is { } state)
+        {
+            _persistence.Schedule(state);
+            var now = DateTimeOffset.UtcNow;
+            Hud.SetPrompt(victimSeatId, ChargeMessage("死亡", result.VictimGain), now);
+            if (attackerSeatId is not null && result.AttackerGain is { } gained)
+                Hud.SetPrompt(attackerSeatId, ChargeMessage("击杀敌人", gained), now);
+        }
         await Task.CompletedTask;
         return result;
     }
+
+    private static string ChargeMessage(string action, int gained) =>
+        gained > 0 ? $"{action}，充能 +{gained}" : $"{action}，充能已满";
 
     public Task FlushNowAsync() => SaveCurrentNowAsync();
 

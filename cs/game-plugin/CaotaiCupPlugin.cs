@@ -8,7 +8,7 @@ namespace CaotaiCup;
 public sealed partial class CaotaiCupPlugin : BasePlugin, IServiceProvider
 {
     public override string ModuleName => "CaotaiCup Fun Commands";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     private ICaotaiCupCoreApi Core => CaotaiCupCoreAccess.TryGet()

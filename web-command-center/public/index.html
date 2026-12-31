@@ -21,6 +21,7 @@
     .quick-play button { font: inherit; color: inherit; cursor: pointer; padding: 8px 12px; border-radius: var(--cc-radius); background: transparent; border: 1px solid var(--cc-muted); }
     .quick-play button:disabled { opacity: .55; cursor: default; }
     .quick-play code { display: block; margin-top: 10px; user-select: all; overflow-wrap: anywhere; }
+    .quick-play code:empty { display: none; }
     .quick-play p { margin: 0 0 12px; }
     #server-connect-message:not(:empty) { display: block; margin-top: 10px; }
     .notice a, .web-entry { color: var(--cc-focus); text-underline-offset: .2em; }
@@ -49,7 +50,7 @@
     <p class="details">客户端{{installerVersion}} · Windows x64 · MSI · {{installerSize}}</p>
     <!-- incremental-update-link -->
     <section class="quick-play" aria-label="直接游玩">
-      <p>只想玩一局？无需注册，直接进服。</p>
+      <p role="status">正在确认直连状态…</p>
       <button id="v1333-connect-server-btn" type="button" disabled>用 Steam 连接</button>
       <button id="copy-server-command" type="button" disabled>复制连接指令</button>
       <code id="server-connect-command"></code>

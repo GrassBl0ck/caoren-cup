@@ -1,4 +1,4 @@
-# MC 2.10.0 · 代理、大厅与按需玩法
+# MC 2.10.1 · 代理、大厅与按需玩法
 
 拓扑为正版 Velocity → 常驻大厅 → 单个按需游戏后端。默认仅安装经典起床战争。旧玩法保留原入口和存档。另有九款竞技玩法、灵空战锋、两款坐垫战争和跨时代 PvP 实验可选。每个后端单独配置世界。
 
@@ -20,7 +20,7 @@
 - 跑酷：从金块出发，按顺序落到 17 座岛即可。失足回上一座岛，计时继续。打靶：站在蓝色区域，左键点亮靶，首击开始 30 秒倒计时。离开靶区取消。挑战中点门或输入 /l 可以返回主大厅。
 - 只保留个人最佳，不发奖励。大厅插件按匹配的 Dempedius 地形启用活动。自建地图可设 entertainment: false。
 - 单大厅中可用 main-guide 指定向导位置和朝向（x、y、z、yaw）。未配置分类目录时仍可选择旧的 games-hall 二级大厅。
-- 分类大厅：指南针、出生点向导或 Esc 打开分类。左键查看游戏，右键去对应主题厅。原创页是同一玩法的另一入口，战绩共用。可用列表取决于服主安装和启用的内容。
+- 分类大厅：指南针、出生点向导或 Esc 打开分类。左键查看服主已启用的游戏，有主题厅的分类还可以右键传送。原创页是同一玩法的另一入口，战绩共用。
 - 合集开放时，分类里会显示实际有人候场或游玩的游戏和人数。只有一款有人时，可从总览直接进入。游戏列表里的人数门槛和现场人数是两回事。
 - 局中用 Esc 打开玩家菜单。选木门或输入 `/leave`、`/l` 返回大厅；确认框里先看清是否退赛、是否计负。要切换玩法先回大厅。个人等待进服时可用回厅入口取消自己的请求。
 
@@ -44,12 +44,13 @@ python -B mc/platform/host/stack.py <工作目录>
 ```
 
 - --checker-qual 只用于编译模拟代理事件测试；正常编译插件可以省略。构建同时执行起床规则、SQLite 结算回归。
+- 可选的[离线菜单回放](menu/tests/replay.py)：在源码根目录运行 `python -B mc/platform/menu/tests/replay.py <游戏服libraries目录>`，可用 `--repository <本地Maven库>` 指定测试依赖目录。需要 Mockito Core 5.17.0、Byte Buddy 和 Byte Buddy Agent 1.17.8、Objenesis 3.3。测试运行实际菜单代码，用模拟玩家和事件代替游戏服，不读取玩家资料。
 - proxy/plugins 放 CaotaiCupProxy.jar。velocity.toml 绑定 127.0.0.1:32900，正版验证开启，MODERN 转发，禁用 BungeeCord 通道；lobby 和 bedwars 分别到 127.0.0.1:32901、127.0.0.1:32902，默认只进 lobby。每套独立生成 forwarding.secret，不提交。配置参考 [Velocity 身份转发](https://docs.papermc.io/velocity/player-information-forwarding/) 和 [后端访问控制](https://docs.papermc.io/velocity/security/)。
 - lobby 和 game 都使用 purpur-26.4.1-2668.jar。server.properties 限定本机回环、仅由代理验证账号；在 config/paper-global.yml 启用代理现代转发、代理正版模式及相同的私有密钥。两个主世界都将 menu/pack 目录作为数据包安装；两个 plugins 均放 CaotaiCupCore、CaotaiCupPlayers、CaotaiCupMenu，另分别放 CaotaiCupLobby 或 CaotaiCupGamemode_BedWars。
 - **核对两层名单**：代理读取 control/whitelist.txt。若大厅、起床或任一可选后端的 server.properties 开启 white-list=true，还需在对应后端 whitelist.json 中登记同一个正版 UUID 和玩家名。请在停服后备份原件，逐台核对。代理验证通过但大厅提示“不在白名单中”时，检查目标后端，而非关闭正版验证。
 - 两个后端都设置 require-resource-pack=true、resource-pack=http://127.0.0.1:32903/caotaicup.zip 和实际 resource-pack-sha1。仅限同机客户端。控制进程只提供这一份资源包。可用 stack.py 的 --pack-port 指定其他回环端口，所有实例的 resource-pack 地址必须同步。
 - lobby/plugins/CaotaiCupLobby/config.yml 填 world、x、y、z、yaw、floor。原始大厅实测主世界 world 的 563、136、-294，地面 BIRCH_PLANKS；修改地形后复核点位。等待区出生区块由插件持有加载票。
-- control/whitelist.txt 每行一个正版 UUID。代理在每次正版登录时读取最新名单，空、缺失或格式错误时拒绝新登录，不断开已在线玩家。新增时先同步各后端的 whitelist.json，并让正在运行的后端重载白名单，最后原子替换入口名单。可选 roles.properties 每行 UUID=MANAGER 或 UUID=SUPER，未列者为 PLAYER。角色在后端初始化时读取。权限和白名单由服主管理配置，OP 操作走控制台，游戏菜单不授予权限。偏好按 UUID 存入 control/preferences，本人可在大厅、起床战争、灵空战锋及两款坐垫战争中打开「个人设置」，调整音效音量、视觉和庆祝。2.10.0 只开放音效，音乐不播放，设置入口隐藏并保留旧值。不要发布 control、日志、真实配置、玩家档及调试探针。
+- control/whitelist.txt 每行一个正版 UUID。代理在每次正版登录时读取最新名单，空、缺失或格式错误时拒绝新登录，不断开已在线玩家。新增时先同步各后端的 whitelist.json，并让正在运行的后端重载白名单，最后原子替换入口名单。可选 roles.properties 每行 UUID=MANAGER 或 UUID=SUPER，未列者为 PLAYER。角色在后端初始化时读取。权限和白名单由服主管理配置，OP 操作走控制台，游戏菜单不授予权限。偏好按 UUID 存入 control/preferences，本人可在大厅、起床战争、灵空战锋及两款坐垫战争中打开「个人设置」，调整音效音量、视觉和庆祝。2.10.1 只开放音效，音乐不播放，设置入口隐藏并保留旧值。不要发布 control、日志、真实配置、玩家档及调试探针。
 - Windows 本机测试后端单独选用 Parallel GC。初测 Microsoft JDK 25.0.3 的 G1 在 JVM 定时线程出现内部断言，未修改系统默认参数。
 - Ctrl+C 正常停服。启动器在全部 MC 进程退出后释放 `control/active.lock`。同机 CS2 使用独立的 `control/cs2.lock`，双方可同时运行、分别重启。MC 仍只允许一个代理、一个大厅和至多一个游戏后端。
 
@@ -130,7 +131,7 @@ CS2 入口仅需要自己的锁文件访问权限及运行目录检查权限，�
 - 灵空驾驶：驾驶员离线后，合资格队友可从「职业与载具菜单」自愿接任。原驾驶员临时断线回来后按交接流程归还；原驾驶员和代理都已退赛时，其他合资格队友仍能接任。
 - 暂停：仅回合制坐垫可点「申请回合间暂停」。在场参赛者每局一次。双方行动及投射物结算完、缩圈和补给前生效。多人共用最多 60 秒，后来申请不延长。取消或离线撤销自己的申请，次数不退；无人申请就继续。管理员可立即清除全部暂停。
 - 回厅与管理：计分局中主动确认退出会失去本局资格并记负；被管理员移出不计个人胜负。候场回厅会撤销准备，若传送失败需重新准备。「已发起回厅请求」表示正在转移，仍在原服时可重试。
-- 「本玩法战绩与排行榜」：分玩法看累计战绩、最近 50 局、胜场榜和娱乐榜。少人数测试、强制停止、切换玩法中止和异常作废的对局整局不计。
+- 「战绩与排行榜」：分玩法看累计战绩、最近 50 局、胜场榜和娱乐榜。从榜单返回时保留原页，读取失败可点时钟重试。少人数测试、强制停止、切换玩法中止和异常作废的对局整局不计。
 
 ## 本机旧玩法适配
 

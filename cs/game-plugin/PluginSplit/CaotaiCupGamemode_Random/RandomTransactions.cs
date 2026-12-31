@@ -81,8 +81,10 @@ public sealed partial class RandomMatch
                 LevelCard(key) is not { Scope: "个人" } card || Level(p, card) != receipt.Level)
                 return GameModeResult.Fail("这张牌没有可撤销的购买记录。");
             long refund = (long)receipt.Paid - (receipt.Replaced?.Refund ?? 0);
-            if (p.Coupons + refund is < 0 or > int.MaxValue)
-                return GameModeResult.Fail("无法收回替换时的返券或余额超过上限。");
+            if (p.Coupons + refund < 0)
+                return GameModeResult.Fail($"撤销需归还 {-refund} 张强化券，目前有 {p.Coupons} 张。");
+            if (p.Coupons + refund > int.MaxValue)
+                return GameModeResult.Fail("撤销后强化券余额会超过上限。");
             int slot = Array.IndexOf(p.ActiveSlots, key);
             if (receipt.Replaced is { } previous && (slot < 0 || Level(p, previous.Card) != 0 ||
                 BlackHoleUnavailable(p, previous.Card))) return Stale();
@@ -123,17 +125,19 @@ public sealed partial class RandomMatch
                 p.Refunded -= old.Refund;
             }
             // A refresh supersedes the original page, but never the refund or purchase allowance.
-            if (p.Rerolls == receipt.Page && receipt.FromPage && !p.Skipped)
+            if (p.Rerolls == receipt.Page && receipt.FromPage)
             {
                 // Replay the remaining purchases against the original page. Slot indices alone
                 // are insufficient if a second purchase consumed the first one's refill.
-                p.Offers = p.PageStart;
+                if (!p.Skipped) p.Offers = p.PageStart;
                 if (receipt.WasLocked && p.Locked.Length == 0) p.Locked = key;
             }
             ReconcileOffers(p);
-            if (!p.Offers.Contains(p.Locked)) p.Locked = "";
+            // 跳过会清空可见候选，但仍合法的锁牌要保留到下一轮。
+            if (!p.Skipped && !p.Offers.Contains(p.Locked)) p.Locked = "";
             p.Revision = ++_revision;
-            return GameModeResult.Ok($"已撤销{card.Name}，当前剩余 {p.Coupons} 券。");
+            var status = p.Skipped ? "本回合已跳过，不再选牌。" : "";
+            return GameModeResult.Ok($"已撤销{card.Name}，当前剩余 {p.Coupons} 券。{status}");
         }
     }
 

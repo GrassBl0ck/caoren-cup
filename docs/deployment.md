@@ -76,7 +76,7 @@ cp cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json cs/web-bridge/Caotai
 {
   "CommandCenterBaseUrl": "http://你的网页端地址:3000",
   "PluginToken": "和后端 PLUGIN_TOKEN 保持一致",
-  "HeartbeatSeconds": 30,
+  "HeartbeatSeconds": 5,
   "EnableDebugLog": false
 }
 ```

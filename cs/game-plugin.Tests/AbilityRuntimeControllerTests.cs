@@ -9,6 +9,27 @@ public sealed class AbilityRuntimeControllerTests
 {
     private const string Digest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
+    [Theory]
+    [InlineData(0, "充能 +2")]
+    [InlineData(11, "充能 +1")]
+    [InlineData(12, "充能已满")]
+    public async Task Death_prompts_match_the_charge_actually_added(int charge, string message)
+    {
+        var catalog = Catalog();
+        await using var persistence = new RuntimePersistence(RuntimePath(), catalog);
+        var controller = new AbilityRuntimeController(catalog, persistence);
+        await controller.InitializeFromConfirmedAsync(Config());
+        Assert.True((await controller.HandleAsync(Envelope("start"))).Ok);
+        var seats = controller.Runtime.State!.Seats;
+        foreach (var seat in seats.Values) controller.Runtime.Charges.Add(seat, charge, ChargeReason.Test);
+        var key = seats["A1"].BeginLife("round-1");
+        Assert.True((await controller.OnDeathAsync(key, "A1", "B1")).Counted);
+        Assert.False((await controller.OnDeathAsync(key, "A1", "B1")).Counted);
+        var now = DateTimeOffset.UtcNow;
+        Assert.Equal($"死亡，{message}", controller.Hud.BuildSnapshot(seats["A1"], now, true).Prompt);
+        Assert.Equal($"击杀敌人，{message}", controller.Hud.BuildSnapshot(seats["B1"], now, true).Prompt);
+    }
+
     [Fact]
     public async Task Only_an_accepted_round_change_ends_active_skills()
     {

@@ -1,6 +1,5 @@
 package cn.caotaicup.bedwars;
 
-import cn.caotaicup.core.CaotaiCupCore;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -69,6 +68,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
         final MatchHistory.Scope scope;
         final int offset;
         final int rank;
+        boolean retry;
 
         Page(MatchHistory.Scope scope, int offset, int rank) {
             this.scope = scope;
@@ -94,6 +94,7 @@ final class HistoryMenu implements Listener, AutoCloseable {
     private void load(Player player, MatchHistory.Scope scope, int offset, int rank) {
         Page page = new Page(scope, offset, rank);
         page.icon(22, Material.CLOCK, "正在读取战绩");
+        page.icon(49, Material.ARROW, "返回玩家菜单");
         player.openInventory(page.inventory);
         UUID id = player.getUniqueId();
         CompletableFuture.supplyAsync(() -> {
@@ -109,8 +110,8 @@ final class HistoryMenu implements Listener, AutoCloseable {
                 if (!player.isOnline() || player.getOpenInventory().getTopInventory() != page.inventory) return;
                 if (error != null) {
                     plugin.getLogger().log(Level.SEVERE, "[草台杯] 读取战绩失败", error);
-                    player.closeInventory();
-                    CaotaiCupCore.commonReply(player, "战绩暂时无法读取");
+                    page.retry = true;
+                    page.icon(22, Material.CLOCK, "战绩读取失败，点击重试");
                 } else render(page, data);
             });
         });
@@ -172,11 +173,13 @@ final class HistoryMenu implements Listener, AutoCloseable {
         if (!(event.getWhoClicked() instanceof Player player) || event.getCurrentItem() == null) return;
         int slot = event.getRawSlot();
         boolean filter = slot >= 0 && slot < MatchHistory.Scope.values().length;
-        if (!filter && slot != 45 && slot != 47 && slot != 49 && slot != 53) return;
+        boolean retry = page.retry && slot == 22;
+        if (!filter && !retry && slot != 45 && slot != 47 && slot != 49 && slot != 53) return;
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory() != page.inventory) return;
             int direction = slot == 45 ? -1 : 1;
             if (slot == 49) plugin.menu().show(player);
+            else if (retry) load(player, page.scope, page.offset, page.rank);
             else if (filter) load(player, MatchHistory.Scope.values()[slot], 0, page.rank);
             else if (slot == 47) load(player, page.scope, page.offset, page.rank < 0 ? 0 : -1);
             else if (page.rank < 0) load(player, page.scope, Math.max(0, page.offset + 36 * direction), -1);

@@ -214,7 +214,7 @@ test('self-hosted binding stays available, while pending web players are not ask
       '/api/player-center/me': { status: 200, data: { success: true, profile } },
     } });
     assert.equal(p.elements.get('bind-steam-form').hidden, desktopPlayEnabled);
-    if (desktopPlayEnabled) assert.match(p.elements.get('steam-status').textContent, /从客户端进服/);
+    if (desktopPlayEnabled) assert.match(p.elements.get('steam-status').textContent, /已登记.*开放直连.*进入游戏.*从客户端进服/);
   }
 });
 
@@ -226,4 +226,25 @@ test('a conflicting web game login directs the player back to the account, not a
   const text = p.elements.get('auth-message').textContent;
   assert.match(text, /原邮箱登录.*客户端连接/);
   assert.doesNotMatch(text, /ccbind|绑定码/);
+});
+
+test('profile read failure offers a retry without resubmitting account changes', async () => {
+  const responses = { '/api/player-center/me': { status: 503, data: { success: false } } };
+  const p = await page({ profilePage: true, signedIn: true, responses });
+  const retry = p.elements.get('retry-profile');
+  assert.equal(p.elements.get('board-picker').hidden, true);
+  assert.equal(retry?.hidden, false);
+  assert.match(p.elements.get('auth-message').textContent, /资料/);
+  await retry.handlers.click();
+  assert.equal(retry.hidden, false);
+  assert.equal(retry.disabled, false);
+  delete responses['/api/player-center/me'];
+  await retry.handlers.click();
+  assert.equal(p.elements.get('board-picker').hidden, false);
+  assert.equal(p.elements.get('account-name').textContent, 'Player');
+  assert.equal(p.elements.get('login-name-status').textContent, 'test@example.com');
+  assert.equal(p.elements.get('auth-message').textContent, '');
+  assert.equal(retry.hidden, true);
+  assert.equal(p.requests.filter(r => r.url === '/api/player-center/me').length, 3);
+  assert.ok(p.requests.every(r => r.method === 'GET'));
 });

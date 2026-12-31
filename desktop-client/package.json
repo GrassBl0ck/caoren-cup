@@ -1,6 +1,6 @@
 {
   "name": "caotai-cup-desktop-client",
-  "version": "2.10.0",
+  "version": "2.10.1",
   "private": true,
   "description": "CaotaiCup player-center Windows desktop client.",
   "main": "src/main.js",

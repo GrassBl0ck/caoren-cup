@@ -65,7 +65,7 @@ public sealed class DeathmatchPlugin : BasePlugin, ICaotaiCupWaitingModeProvider
     }
 
     public override string ModuleName => "CaotaiCup 死斗";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;

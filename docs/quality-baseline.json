@@ -2,7 +2,7 @@
   "random": {
     "title": "随机乱斗",
     "scenario": "获取、刷新、交易、成长、死亡、换边、重开",
-    "fingerprint": "6cd501b197a65220f72adee570a922429c56079a7601ec7fbc769a03c8b7ddf5",
+    "fingerprint": "f018d1f0d13dced52f93bdf923a121a6d8c995bede457144c77b0d9ad3495f3c",
     "entries": [
       "cards:ammo_coupon 弹药优惠券",
       "cards:ant 蚂蚁",
@@ -79,6 +79,7 @@
       "case:commands.cycle",
       "case:random.catalog",
       "case:shop.undo-global",
+      "case:shop.undo-lock",
       "case:team.slot",
       "command:css_rbcast",
       "command:css_rbdebug",
@@ -88,6 +89,7 @@
     ],
     "expectations": {
       "case:shop.undo-global": "撤销全局唯一卡后，其他玩家缺位补齐，旧购买请求失效",
+      "case:shop.undo-lock": "跳过本轮再撤销购卡保留合法锁牌到下一轮，不重新开放选牌；撤销购卡获券时券不足须说明所需数量并保持原交易。",
       "case:random.catalog": "逐卡正反序购买与撤销，拒绝过期请求",
       "case:commands.cycle": "逐卡查名称、授予、移除和跨局重放；主动槽交换、预留失败和撤销",
       "case:team.slot": "换队再回、换卡与撤销恢复团队槽位；雷达只交接给合格队友，合用消耗不重复。",
@@ -97,7 +99,7 @@
   "chaos": {
     "title": "规则轮盘",
     "scenario": "抽选与冲突、重抽、叠加、回合恢复",
-    "fingerprint": "8961359a6abfc977577c7111ae371bc4f63d08eb4a17c087b40f408eb0e13ec0",
+    "fingerprint": "d955b39923d34e7ff7a1a34ca10f3dc359fde2fa0f7db406679c74ad599adf0a",
     "entries": [
       "case:chaos.draw",
       "case:chaos.pairs",
@@ -219,14 +221,16 @@
   "ability": {
     "title": "异能",
     "scenario": "禁选、分配、技能、断线补位、职业开关、清除",
-    "fingerprint": "df59c3904fb164caeee21556f8ce924dd4d4b21406445c77a8ebf41a87525c88",
+    "fingerprint": "f94947f66025e82395754b994e2f84f493b0f1d2540d3ea55b99b093c34508ff",
     "entries": [
       "case:ability.gate",
       "case:ability.multi-round",
       "case:assignment.save",
+      "case:charge.offer",
       "case:delivery.latest",
       "case:life.reset",
       "case:round.replay",
+      "case:scoring.boundary",
       "case:spawn.poison",
       "command:ability_hud_toggle",
       "command:ability_me",
@@ -272,6 +276,8 @@
       "role:witch"
     ],
     "expectations": {
+      "case:scoring.boundary": "热身击杀和开赛重置信号不结算首回合；死亡、击杀提示按实际到账充能显示。另用回调模拟核查收尾不回写旧余额和血量。",
+      "case:charge.offer": "菜单与实际购买共用存活、购买时间、区域、次数、余额、充能上限判断；条件变化撤销旧确认，恢复后可重新购买。个人技能描述与公共职业目录一致。",
       "case:assignment.save": "分配、撤销、清空失败后内存与原件不变，重试重启一致",
       "case:spawn.poison": "新生命只清旧毒及其减速，其他移速来源保留",
       "case:ability.multi-round": "混合职业多轮重生、伤害和移速恢复",
@@ -284,7 +290,7 @@
   "unbalanced": {
     "title": "非对称竞技",
     "scenario": "购点限额、固定随机互斥、换边和回合恢复",
-    "fingerprint": "05180239da66b8020ab43ecfa701afad87bb2d9ead993a72110b9d45ecc7b46a",
+    "fingerprint": "b7c55befc249483eb41cd7f82ae5b3988019fb9ad3fbf65e678acb39f2b44d78",
     "entries": [
       "case:points.adjust",
       "case:points.cap",
@@ -299,7 +305,7 @@
   "duel": {
     "title": "单挑",
     "scenario": "准备、配置、掉线、续赛、结算和重开",
-    "fingerprint": "912b7a2b07511e36e8b057798e574796778acde5f556b948a00a21d149ee4837",
+    "fingerprint": "db28bc41060c88e229f4c7274707f55fac8021e5c4981f809af9baeced238f52",
     "entries": [
       "case:config.retry",
       "case:reset.active",
@@ -344,7 +350,7 @@
   "infection": {
     "title": "生化",
     "scenario": "感染、装备归还、重生、胜负与重开",
-    "fingerprint": "13d78e7926b3a6d36bd536fd123ba6ed1cad7ad7c620a61c87042640ff8b4b6f",
+    "fingerprint": "17a2c7937b99156f35cc3351efa673d3b0c6e535d8e37e9d8752dc77ca1864b2",
     "entries": [
       "case:infection.restart",
       "case:spawn.interrupt",
@@ -376,7 +382,7 @@
   "competitive": {
     "title": "竞技",
     "scenario": "开赛、半场、加时、暂停、回滚、结算",
-    "fingerprint": "3cb4eebf1336140bfdb3e0cc6745502ac8fc074de14f2fad0bed7203fa7e2333",
+    "fingerprint": "d2085a5499c0f9bc4bec1111a5241fc6ca41e2179d63a4867a4ecce9c988c4da",
     "entries": [
       "project:CaotaiCupGamemode_Competitive"
     ],
@@ -385,7 +391,7 @@
   "rush": {
     "title": "RUSH",
     "scenario": "出生、攻防、换边及停局恢复",
-    "fingerprint": "c6ef189e31905293b352bd6bed2de76a6d116cdca7804ca4f7e8773835a30e37",
+    "fingerprint": "0e359615580468a56109858d06433632d06c93810b650e762337af28a437c653",
     "entries": [
       "case:begin.signal",
       "project:CaotaiCupGamemode_RUSH",
@@ -398,7 +404,7 @@
   "deathmatch": {
     "title": "自由死斗",
     "scenario": "出生、选枪、击杀补给、重生与退出",
-    "fingerprint": "92c6fbb291763474d15eb529e70859ad34005196297fd6c92b3042a46742df47",
+    "fingerprint": "ab6476145c3752b904a6e7a889c3d90632bc7e6545afed851d2f58552265b14a",
     "entries": [
       "case:map.resume",
       "project:CaotaiCupGamemode_Deathmatch"
@@ -410,7 +416,7 @@
   "warmup": {
     "title": "无限热身",
     "scenario": "进入、预热、跳过、切图及取消",
-    "fingerprint": "5812223ae1e742fabe24542f13fe455cae51481eaf0501060286480f4fc2b2ea",
+    "fingerprint": "9e3fcd71a45d6843fcfab1808e1812b6d612c2781b5606b17229b96a8be11e5f",
     "entries": [
       "case:waiting.restart",
       "project:CaotaiCupGamemode_Warmup"
@@ -422,7 +428,7 @@
   "core": {
     "title": "公共底层",
     "scenario": "配置恢复、玩家生命周期、模式互切、连局与首次耗时",
-    "fingerprint": "d55f3a48f27612f08e824660f90e56db9e602b2301685fa279ef89255c77bc99",
+    "fingerprint": "a4c79d9d1b0d62f203d36523ab7911e0948c300f3b4b28b162980cc773c044e6",
     "entries": [
       "case:accuracy.restore",
       "case:audit.mode-config",
@@ -701,7 +707,7 @@
   "menu": {
     "title": "菜单与界面",
     "scenario": "普通玩家和管理员、浏览取消、投票、关闭恢复输入",
-    "fingerprint": "8370380a3f954c357bcc2ef8770834ebe22fd088e15d23e8e684de95571314d2",
+    "fingerprint": "94a51977500d57cae46b4c89b02eb57666c28b5c2b8c9c3a10e2db8cec3ab162",
     "entries": [
       "Admin:css_1hp",
       "Admin:css_acc",
@@ -752,8 +758,10 @@
       "Player:css_tac",
       "Player:css_tech",
       "Player:css_unpause",
+      "case:ability.navigation",
       "case:guide.exit",
       "case:hold.capture",
+      "case:stats.pages",
       "case:vote.cancel",
       "case:workshop.contract",
       "command:css_atlas",
@@ -825,6 +833,8 @@
       "project:CaotaiCupInGameMenu"
     ],
     "expectations": {
+      "case:ability.navigation": "图鉴不把已禁用或占用的职业标为可选。快捷分配绑定已显示玩家和连接，换序、离服、双击不误派；清空需确认。投票返回重绘原页，另用模拟界面检查未保存的 HUD 草稿可继续编辑。",
+      "case:stats.pages": "有主持和观战者时仍能翻到所有玩家的各项数据，空表不能空翻；带消音器枪械拆下消音器后仍计数。交接回合只刷新一次，停局时刷新不得重复导出。",
       "case:vote.cancel": "投票截止时按票数结算，不再接受管理员取消",
       "case:hold.capture": "按住比赛页切换玩家、管理、投票或退出，新旧命令均只允许一个布局捕获输入",
       "case:guide.exit": "从随机商店重看指引，返回时重开商店，通用退出时不再占用输入。",
@@ -834,7 +844,7 @@
   "qol": {
     "title": "辅助功能",
     "scenario": "个人设置、换肤、伤害查询、可见范围与重连",
-    "fingerprint": "06df791704ebf90e40789a3f9f57502ce38962c8e55fa75447c6b25bf9dfeeea",
+    "fingerprint": "4e6c50798ee98324a1f3f4dc9efc82810f955963d6086697262090022fc4e64b",
     "entries": [
       "case:skin.input",
       "case:skin.lifecycle",
@@ -999,13 +1009,15 @@
   "bridge": {
     "title": "网站桥接",
     "scenario": "绑定、准入、重连、乱序重放、结束上报",
-    "fingerprint": "47539981955e1ad619de2409b0e337386822f3f122b8a8890b8c8980755623dc",
+    "fingerprint": "b2f4d3625222362eb720bf21467d4f4aaf5a03e21f5a96993e3f917d86711627",
     "entries": [
       "case:ability.delivery",
       "case:commands.shared",
+      "case:heartbeat.example",
       "case:pause.resume",
       "case:practice.session",
       "case:records.outbox",
+      "case:telemetry.boundary",
       "command:css_ability_runtime_ready",
       "command:css_ability_sync_ack",
       "command:css_bot",
@@ -1052,22 +1064,25 @@
       "project:CaotaiCupPlugin"
     ],
     "expectations": {
+      "case:telemetry.boundary": "切换网站比赛时按原比赛发送缓冲事件，不串用旧输入或无归属批次；另查跨图每秒采样和批量发送不中断。",
       "case:practice.session": "重复开启不抢控制权；临时无敌和机器人蹲下状态在退出时撤销。换连接、换图、同图重开后旧传送失效；存删点位串行。",
       "case:commands.shared": "比赛和练习兼容入口逐项解析；仅练习期间无参数的 /god、/last 归练习，指定目标由管理插件按原权限处理。",
       "case:pause.resume": "从引擎确认后计时，战术暂停到期只恢复本次暂停，技术暂停不自动恢复；重复恢复不重发，回退与新桥接不补已用次数。宿主失败不扣暂停次数，重打后旧确认清空；无效恢复点不占用新实例，已结束的场次不能被迟到的重打重新开启。超时或恢复到一半不能直接继续，迟到开局和结算不推进，重打后相同回合号按新轮次重建检查点。",
       "case:ability.delivery": "同场重派、迟到回执、切局、陈旧心跳和清空互不串用，桥接只接受当前交付的有效回执。",
-      "case:records.outbox": "临时写失败按序重试，重启不为已经结算的对局补发中断；无效包留存，未确认和同路径换包不能误删。"
+      "case:records.outbox": "临时写失败按序重试，重启不为已经结算的对局补发中断；无效包留存，未确认和同路径换包不能误删。",
+      "case:heartbeat.example": "桥接示例的心跳间隔短于网站默认在线时限，公开配置示例一致。"
     }
   },
   "web": {
     "title": "网站",
     "scenario": "登录、建房、报名、选项回退、开赛、断线、结算再开",
-    "fingerprint": "74af8a57b3c59821b3eed63bc6b0beaca5c61c3afe4894ae25eb62dcf8677c99",
+    "fingerprint": "1927309b7e8941b4f2a5d3fc5c0bcc5820b8e7d1bac52fc96c511bb0b46b23d6",
     "entries": [
       "case:ability.delivery",
       "case:ability.parallel",
       "case:account.case",
       "case:announcement.recovery",
+      "case:announcement.refresh",
       "case:download.recovery",
       "case:draft.task",
       "case:formal-server.lifecycle",
@@ -1076,6 +1091,7 @@
       "case:mode.compat",
       "case:ready.repeat",
       "case:release.contents",
+      "case:room.account-switch",
       "case:room.phase",
       "case:room.recovery",
       "case:room.undo",
@@ -1351,19 +1367,21 @@
       "case:download.recovery": "空包不提供下载，镜像与首页、元数据一致；缺包时更新页可重试，签名校验失败不展示无效增量入口，文件恢复可立即使用。",
       "case:account.case": "大小写登录反例使用与随机账号确实不同的名称；区分准确匹配、账号不存在和口令输错。",
       "case:inventory.incremental": "动态命令及路由、事件、两向桌面消息、配置和资源变化须复核；截断、无证据或过期的记录不能当作已复测，局部登记保留其他差异。",
-      "case:room.windows": "连点、迟到的确认及延迟推进不能跳阶段或操作新房；退出保存失败允许重试，关闭房间撤回过期命令并保留停止请求。",
+      "case:room.windows": "连点、迟到的确认及延迟推进不能跳阶段或操作新房；退出保存失败允许重试，关闭房间撤回过期命令并保留停止请求。最后一轮手选或超时补齐后，广播、队长和管理员视图均进入分队确认，不显示旧轮次或倒计时。",
       "case:room.undo": "完成选边和异能禁选后回退保留结果、暂停计时；可再推进，不重抽、不恢复已退役实例或复用已失效的同步。",
       "case:room.recovery": "坏快照不替换房间，先留原件再自动保存；备份失败暂停覆盖，修复可重试，旧顺序与未完成禁选的原截止时间可恢复。读错误不覆盖原档；启动失败不推进阶段；连续操作期间持续落盘，失败重试保存最新状态，恢复时清除旧在线标志。旧版模板保留原格子与进度，损坏的连线不替换当前房间。",
       "case:ability.parallel": "跨入口改选后旧确认失效；同队占用和全场唯一不可选，普通职业可跨队复用，冲突后能改选。",
       "case:ability.delivery": "阵容不变的重试只更新交付编号，旧回执不覆盖新状态；过期进度不能把失败改回验证中。",
       "case:runtime.confirm": "放弃的回退、终止确认到期后释放，其他仍有效的一次性确认可以继续使用。",
-      "case:rules.download": "完整规则原稿、指引和下载件同步；原稿变化必须重新生成并校验 PDF，再复核下载内容及版式。",
-      "case:home.poll": "首页进服状态仅使用最新轮询；失败后允许恢复。禁图动效只对新增项播放，尊重减少动效偏好。",
+      "case:rules.download": "完整规则原稿、指引和下载件同步；原稿变化必须重新生成并校验 PDF，再复核下载内容及版式。核对职业目录与规则表、绑定与候场、超时补选、撤销条件。",
+      "case:home.poll": "首页进服状态仅使用最新轮询；失败后允许恢复。禁图动效只对新增项播放，尊重减少动效偏好。官网首页普通服入口跟随直连开关，连接与复制时复查占服、地址、离线和失败恢复，比赛入口独立。",
       "case:skin.window": "跨目标、换身份和过期搜索不串页；默认项、翻页、放弃、保存失败和重试后仍保留正确的草稿与选中项。",
       "case:skin.commit": "一次保存刀型与涂装必须一起成功或回滚；组版本、计数和型号不匹配不得写入，失败不刷新；旧请求仍能只修改涂装。",
       "case:task.editor": "可视化、JSON、预设和本地备份使用当前草稿。错误输入、备份损坏、写失败及过期确认不丢草稿或误清进度；系统预设受保护。",
       "case:announcement.recovery": "公告保存失败保留原件，不给出成功提示或广播；迟到的读取和另一个窗口的更新不覆盖本地草稿，刷新可取消。",
-      "case:formal-server.lifecycle": "只收尾当前已结算的比赛。开关、重启、重打或回传变化后复核归属；既有归档核对本场比分与录像，失败保留原件，临时写失败后可重试。"
+      "case:formal-server.lifecycle": "只收尾当前已结算的比赛。开关、重启、重打或回传变化后复核归属；既有归档核对本场比分与录像，失败保留原件，临时写失败后可重试。",
+      "case:room.account-switch": "同账号保留草稿，换号清空旧资料、录像、操作确认与迟到的结果；仅登记旧档案不提示已绑定，个人资料读取失败可重试。",
+      "case:announcement.refresh": "公告写入失败保留草稿，写入成功但列表读取失败时不再提供过期操作，刷新不重复写入。"
     }
   },
   "records": {
@@ -1399,7 +1417,7 @@
   "desktop": {
     "title": "桌面",
     "scenario": "安装更新、身份、连接取消、下载、设置还原",
-    "fingerprint": "925bec42cf20556988e443e3848fe1014e7a24abc3eb2bb3ef6a83b141187196",
+    "fingerprint": "f2ca7229e4f80b575adeca529fb188b9e7283d28cd55632a5cc5243904da39ad",
     "entries": [
       "case:connect.abort",
       "case:download.close",
@@ -1492,11 +1510,11 @@
     ],
     "expectations": {
       "case:connect.abort": "退房取消等待，允许再次连接",
-      "case:room.epoch": "同一场次重进，旧响应不干预新请求。换房或窗口重载时取消旧连接准备，不执行迟到的自动申请，首页断线可恢复，确认名册不跨房间。",
+      "case:room.epoch": "同一场次重进，旧响应不干预新请求。换房或窗口重载时取消旧连接准备，不执行迟到的自动申请，首页断线可恢复，确认名册不跨房间。退出本场或更换席位后不自动进服；取消和退出失败保留预约。首页和房间都能看到资料保存结果。",
       "case:download.close": "原窗口销毁、过期事件、失败重试均隔离；录像截断或长度不符不能登记，重启后定位仍核对已知长度。",
       "case:menu.retry": "进服前核对菜单文件与分卷；空目录不算完整，账号或清单变化不沿用旧任务，重开资源页不接收旧失败。",
       "case:gallery.rebuild": "图库图片损坏、输出占用时保留原件，空或残缺索引触发重建，解锁后重试。",
-      "case:records.view": "切换游戏档案、取消、关闭重开、请求失败重试与通知乱序时，只更新当前档案和窗口。",
+      "case:records.view": "切换游戏档案、取消、关闭重开、请求失败重试与通知乱序时，只更新当前档案和窗口。统计时间与历史筛选独立，查看共同比赛保留可见的时间范围。录像移动后仅在仍可下载时提供重试。",
       "case:gallery.entry": "图库单条索引损坏时继续使用网站图片，不影响其他有效条目；分段读取及失败重试保持正确。",
       "case:update.retry": "写补丁失败只清理本次独占创建的残件；并发同名、已有文件及重试成功的文件不受影响。"
     }
@@ -1504,10 +1522,13 @@
   "mc": {
     "title": "MC 目录",
     "scenario": "对照历史证据；候场、选图、实战、回厅、再开",
-    "fingerprint": "e9816271de0d81a7169a94e572504d09862d8890a215853e074795760eff61fe",
+    "fingerprint": "99975b06b5b48ba3282cc35491b32a2187e9a895360f21bad988df68dbf82f82",
     "entries": [
       "case:audit.outputs",
       "case:mc.history",
+      "case:mc.lobby.selection",
+      "case:mc.records.navigation",
+      "case:mc.waiting.reuse",
       "case:release.public",
       "entry:auction",
       "entry:ballgame",
@@ -1616,7 +1637,10 @@
     "expectations": {
       "case:audit.outputs": "运行数据包校验后复核清单不受生成报告、缓存和本地存档影响；仍应跟踪公开玩法中的规则源码。",
       "case:release.public": "核对公开玩法与可选后端一一对应、默认只开起床，旧版独立包和网络包分开；私有内容、未经授权的组合依赖和错版构建不进入公开包。",
-      "case:mc.history": "分开验收入口、结局、地图出生、选项；保留辅助和差异"
+      "case:mc.history": "分开验收入口、结局、地图出生、选项；保留辅助和差异",
+      "case:mc.lobby.selection": "普通玩家预览锁定玩法后仍能直接进入当前玩法；管理入口只展示已配置的玩法与主题厅，空分类可返回。",
+      "case:mc.waiting.reuse": "倒计时开始后首次取消生效，中止后可再次准备；回厅未到时按钮、热栏与候场名单一致；地形武器人数变化后区分普通和分类大厅开局。",
+      "case:mc.records.navigation": "战绩读取失败保留原地重试与返回；关闭后不再收到过期失败通知；从排行榜返回保留原页及筛选。"
     }
   }
 }

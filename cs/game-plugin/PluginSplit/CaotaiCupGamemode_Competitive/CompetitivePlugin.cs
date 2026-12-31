@@ -9,7 +9,7 @@ public sealed class CaotaiCupCompetitivePlugin : BasePlugin
     private readonly CompetitiveGameModeProvider _provider = new();
 
     public override string ModuleName => "CaotaiCup Competitive";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)

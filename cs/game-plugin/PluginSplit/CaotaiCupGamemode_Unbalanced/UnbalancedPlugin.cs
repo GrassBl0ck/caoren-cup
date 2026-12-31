@@ -9,7 +9,7 @@ public sealed class UnbalancedPlugin : BasePlugin
     private UnbalancedModeProvider _provider = null!;
 
     public override string ModuleName => "CaotaiCup Unbalanced";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
 
     public override void Load(bool hotReload)
     {

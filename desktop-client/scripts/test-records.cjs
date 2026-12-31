@@ -145,3 +145,101 @@ test('a late lobby poll cannot replace a newer match notification', async t => {
   await reply(2, { items: [match('new-map')] });
   assert.ok(get('#records-toast').hidden);
 });
+
+test('statistics and history keep separate date ranges, even after resetting shared matches', async t => {
+  const { open, click, get, change, reply, requests } = setup(t);
+  const stats = '#records-tabs button:nth-child(2)';
+  const range = '#records-page select:nth-child(2)';
+  const overview = { modes: [], maps: [], seconds: 3600 };
+  const totals = { data: { mates: [], total: { matches: 0 } } };
+  open();
+  await reply(0);
+  click(stats);
+  await reply(1, overview);
+  await reply(2, totals);
+  change(range, '7');
+  assert.equal(requests[3].params.days, 7);
+  await reply(3, overview);
+  assert.equal(requests[4].params.days, 7);
+  await reply(4, totals);
+
+  click('#records-tabs button');
+  assert.ok(!requests[5].params.days, 'changing statistics must not hide older matches');
+  await reply(5);
+  click(stats);
+  assert.equal(requests[6].params.days, 7);
+  await reply(6, overview);
+  await reply(7, totals);
+  change('#records-page select:nth-child(3)', 'b');
+  await reply(8, overview);
+  await reply(9, totals);
+  click('#records-page button');
+  assert.equal(requests[10].params.player, 'b');
+  assert.equal(requests[10].params.days, 7);
+  await reply(10);
+  const historyRange = '#records-page select[aria-label="时间范围"]';
+  assert.equal(get(historyRange).value, '7');
+  change(historyRange, '30');
+  assert.equal(requests[11].params.days, 30);
+  assert.equal(requests[11].params.page, 0);
+  await reply(11);
+  click('#records-page button');
+  assert.ok(!requests[12].params.days);
+  await reply(12);
+  assert.equal(get(historyRange).value, '0');
+  click(stats);
+  assert.equal(requests[13].params.days, 7);
+  await reply(13, overview);
+  await reply(14, totals);
+  assert.equal(get(range).value, '7');
+  assert.match(get('#records-page').textContent, /1\.0 小时/);
+});
+
+test('a moved demo allows a fresh download only while the recording is still available', async t => {
+  const { window, open, reply, get, click } = setup(t);
+  const room = read('room.js');
+  const transfers = new Map();
+  window.demoRow = window.Function('desktop', 'demoTransfers',
+    room.slice(room.indexOf('function textElement('), room.indexOf('// Rebuild the bulletin')) +
+    room.slice(room.indexOf('function demoRow('), room.indexOf('async function showArchive(')) +
+    'return demoRow;')(window.caorenDesktop, transfers);
+  const file = 'round.dem';
+  const saved = { id: 'old', filename: 'local.dem', file };
+  const recording = { state: 'ready', files: [file], local: [saved] };
+  const downloads = [];
+  const reveals = [];
+  transfers.set('match/' + file, Promise.resolve({ status: 'completed', ...saved }));
+  window.caorenDesktop.revealDemo = async id => {
+    reveals.push(id);
+    return id === 'new';
+  };
+  window.caorenDesktop.downloadDemo = async (matchId, name) => {
+    downloads.push([matchId, name]);
+    return downloads.length === 1 ? { status: 'cancelled' } : { status: 'completed', id: 'new', filename: file };
+  };
+  const button = '#records-page .rc-video button';
+  const entry = { id: 'match', end: 1, mode: 'rush', video: recording };
+  open();
+  await reply(0, { items: [entry] });
+  click(button);
+  await tick();
+  assert.match(get(button).textContent, /下载录像/);
+  assert.ok(!get(button).disabled);
+  assert.equal(downloads.length, 0);
+  click(button);
+  await tick();
+  assert.match(get('#records-page').textContent, /已取消下载/);
+  click(button);
+  await tick();
+  assert.deepEqual(downloads, [['match', file], ['match', file]]);
+  click(button);
+  await tick();
+  assert.deepEqual(reveals, ['old', 'new']);
+  click('#records-close');
+  open();
+  await reply(1, { items: [{ ...entry, video: { state: 'expired', files: [], local: [saved] } }] });
+  click(button);
+  await tick();
+  assert.match(get('.rc-video').textContent, /已过期/);
+  assert.equal(get(button), null);
+});

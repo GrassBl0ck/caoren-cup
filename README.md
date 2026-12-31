@@ -6,7 +6,7 @@
 
 CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提供经典与复古起床战争、坐垫战争等自研玩法。官网提供 Windows 客户端下载、更新、使用指引和隐私说明。仅授权管理员可从客户端主持，普通玩家也可通过已开放网页参赛的同一大厅加入。CS 大厅支持竞技、异能和 RUSH；规则轮盘、随机乱斗、生化模式和非对称竞技在服务器确认插件可用后开放。单挑、自由死斗和无限热身有独立的游戏内入口。MC 服务器内容独立安装。
 
-[草台杯 v2.10.0 更新说明](docs/releases/v2.10.0.md) · [自建服 Windows 客户端与发行包](https://github.com/GrassBl0ck/CaotaiCup/releases) · [官网客户端与增量更新](https://caorencup.icu/desktop-update)
+[草台杯 v2.10.1 更新说明](docs/releases/v2.10.1.md) · [自建服 Windows 客户端与发行包](https://github.com/GrassBl0ck/CaotaiCup/releases) · [官网客户端与增量更新](https://caorencup.icu/desktop-update)
 
 **本版重点**：[异能 13 职业与战绩](cs/README.md#210-异能与战绩) · [娱乐图鉴进度](desktop-client/README.md#图鉴进度和战绩) · [九款 MC 竞技玩法](mc/README.md#2100-游玩入口)
 
@@ -18,7 +18,9 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 
 ### 比赛与身份玩法
 
-普通游玩：管理员开放直连后，先登录 Steam，再打开客户端点「进入游戏」，无需注册草台杯账号。参赛时，用邮箱登录客户端，在首页右上角「账户中心」点「绑定此账号」，就能参赛、设置头像和键位。第一次从客户端进服，系统核对成功后会自动关联旧战绩、录像和换肤。
+普通游玩：管理员开放直连后，先登录 Steam，再打开客户端点「进入游戏」，无需注册草台杯账号。若官网首页提供直接游玩入口，连接和复制指令也跟随同一个开关。
+
+参赛：用邮箱登录客户端，在首页右上角「账户中心」核对 Steam 账号并点「绑定此账号」。显示「已登记」时，先等管理员开放直连，用同一 Steam 账号点首页「进入游戏」，进服一次关联旧档案。绑定完成后点「进入房间」→「加入比赛」，竞技和异能还要点「准备」。
 
 自建站可按需启用浏览器参赛，见[网站部署](docs/deployment/03-web.md)。
 
@@ -105,7 +107,7 @@ CS 提供赛事组织、身份玩法、娱乐模式和服务器工具；MC 提�
 | MC 服务器内容 | `CaotaiCupMC-服务器内容-vX.Y.Z.zip` | [MC 开服](docs/deployment/05-mc.md) · [组件安装范围](mc/INSTALL.md) |
 | Windows 客户端 | 自建服 MSI，另行安装 | [站点设置](desktop-client/SERVER-SETUP.md) · [玩家使用](desktop-client/README.md#玩家使用) |
 
-CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端本体按指南单独准备。2.8 的管理员功能和贪吃蛇随仓库构建，不必单独安装 SimpleAdmin、其配套菜单组件或 CS2Snake。选择同版配套组件，升级前备份配置、数据库和玩家存档。
+CS 服务器、MetaMod、CounterStrikeSharp、MultiAddonManager 与 MC 服务端本体按指南单独准备。2.8 的管理员功能和贪吃蛇随仓库构建，不必单独安装 SimpleAdmin、其配套菜单组件或 CS2Snake。选择同版配套组件，升级前备份配置、数据库和玩家存档。**从 2.10.0 及更早版本升级 CS2 请先移出旧插件组，避免两套程序并存。** 见 [升级说明](docs/deployment/04-cs.md)。
 
 - [准备环境](docs/deployment/02-environment.md)：运行依赖与操作系统准备。
 - [账户与邮箱](web-command-center/ACCOUNT-SETUP.md)：网站注册、账号恢复和 SMTP 配置。

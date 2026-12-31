@@ -32,7 +32,8 @@ async function desktopBindingPending(next, accounts) {
   if (pendingFor && pendingFor.identityId === next.identityId) return pendingFor.pending;
   const { profile } = await request('/api/player-center/me').catch(() => ({}));
   if (!profile) return false;
-  const pending = profile.desktopPlayEnabled === true && profile.hasPendingDesktopBinding === true;
+  const pending = profile.desktopPlayEnabled === true && profile.hasPendingDesktopBinding === true
+    ? (profile.hasSteamBinding ? 'bound' : 'registered') : false;
   pendingFor = { identityId: next.identityId, pending };
   return pending;
 }
@@ -72,6 +73,23 @@ function renderAccountMark(profile, self) {
   avatar.src = src;
 }
 
+let accountVersion = 0;
+let historyRequest = 0;
+function clearAccountView() {
+  accountVersion++;
+  historyRequest++;
+  archiveRequest++;
+  byId('history').open = false;
+  byId('matches').replaceChildren();
+  byId('archive').replaceChildren();
+  byId('history-status').textContent = '';
+  byId('profile-editor').open = false;
+  byId('edit-profile').reset();
+  byId('edit-profile').querySelector('button').disabled = false;
+  byId('avatar-file').hidden = true;
+  byId('profile-result').textContent = '';
+  byId('steam').value = '';
+}
 function render() {
   if (!room) return;
   if (!byId('profile-editor').open) byId('nickname').value = room.profile.name;
@@ -83,7 +101,8 @@ function render() {
   const warmup = mode?.formal === false;
   const ids = bindings.steamIds;
   const select = byId('steam');
-  const placeholder = ids.length ? '请选择本场账号' : bindings.pendingDesktop ? '已在客户端绑定' : '尚未绑定 Steam 账号';
+  const placeholder = ids.length ? '请选择本场账号' : bindings.pendingDesktop === 'registered'
+    ? '已登记，待关联' : bindings.pendingDesktop ? '已在客户端绑定' : '尚未绑定 Steam 账号';
   const choice = room.selectedSteamId || (ids.includes(select.value) && select.value) || (ids.length === 1 ? ids[0] : '');
   if ([...select.options].map(o => o.value).join(',') !== ['', ...ids].join(',') || select.options[0]?.text !== placeholder) {
     select.replaceChildren(new Option(placeholder, ''), ...ids.map(id => new Option(id, id)));
@@ -107,6 +126,7 @@ function render() {
   let hint = '';
   if (state.phase === 'Scoreboard') hint = '本场已结束，请等待下一场。已归档的比赛可在下方「我的战绩和录像」查看。';
   else if (!self && !lobby) hint = '本场已经开始，请等待下一场。';
+  else if (bindings.pendingDesktop === 'registered') hint = '已登记。等管理员开放直连，用同一 Steam 账号在客户端首页点「进入游戏」，进服一次后再参赛。';
   else if (bindings.pendingDesktop) hint = '已可在客户端参赛。要用网页参赛，请先从客户端进服一次。';
   else if (!ids.length) hint = bindings.available ? '请通过 Steam 官方验证选择参赛账号。' : '请到账户资料绑定参赛账号。';
   else if (self && lobby && warmup) hint = '等待管理员开始热身。';
@@ -164,8 +184,20 @@ function refresh() {
   refreshing = Promise.all([request(roomApi), request(bindApi), request('/api/public/server-status').catch(() => null)])
     .then(async ([next, accounts, status]) => {
       accounts.pendingDesktop = await desktopBindingPending(next, accounts);
-      if (room?.state.matchId !== next.state.matchId || room?.identityId !== next.identityId) requested = false;
-      const leavingLobby = room?.state.sessionId === next.state.sessionId && room.state.phase === 'Lobby' && next.state.phase !== 'Lobby';
+      const changedAccount = room && room.identityId !== next.identityId;
+      const sameSession = room && !changedAccount && room.state.sessionId === next.state.sessionId;
+      const sameMatch = sameSession && room.state.matchId === next.state.matchId;
+      if (changedAccount) clearAccountView();
+      if (room && (!sameMatch || room.playerId !== next.playerId)) {
+        requested = false;
+        leavingSeat = undefined;
+        if (leaveDialog.open) leaveDialog.close();
+        if (!sameMatch || next.playerId || byId('feedback').dataset.pending !== 'left') {
+          byId('feedback').textContent = '';
+          delete byId('feedback').dataset.pending;
+        }
+      }
+      const leavingLobby = sameSession && room.state.phase === 'Lobby' && next.state.phase !== 'Lobby';
       room = next; bindings = accounts; server = status;
       if (leavingLobby && room.playerId && !document.hidden) location.assign('/phase');
       byId('sync').textContent = '';
@@ -203,6 +235,8 @@ byId('confirm-leave').onclick = () => {
   leaveDialog.close();
   if (seat) void act(async () => {
     await request(roomApi + '/leave', seat);
+    if (seat.sessionId !== room.state.sessionId || seat.matchId !== room.state.matchId || seat.playerId !== room.playerId) return;
+    byId('feedback').dataset.pending = 'left';
     byId('feedback').textContent = '已退出本场。';
   });
 };
@@ -231,6 +265,7 @@ byId('edit-profile').onsubmit = async event => {
   const button = event.currentTarget.querySelector('button');
   if (button.disabled || !room) return;
   button.disabled = true;
+  const version = accountVersion;
   try {
     const data = { name: byId('nickname').value };
     const mode = byId('avatar-mode').value;
@@ -250,15 +285,20 @@ byId('edit-profile').onsubmit = async event => {
         data.avatarJpeg = canvas.toDataURL('image/jpeg', .74).split(',')[1];
       } finally { bitmap.close(); }
     }
+    if (version !== accountVersion) return;
     const saved = await request(roomApi + '/profile', data);
+    if (version !== accountVersion) return;
     const sync = saved.gameProfileSync;
     byId('profile-result').textContent = '资料已保存。'
       + (sync?.nickname ? '昵称在候场更新，正式对局中等本局结束。' : '')
       + (sync?.avatarSyncPending ? '服内头像暂未同步。' : sync?.avatar ? '头像在下次进服时生效。' : '');
     byId('avatar-mode').value = ''; byId('avatar-file').value = ''; byId('avatar-file').hidden = true;
     await refresh();
-  } catch (error) { byId('profile-result').textContent = error.message; }
-  finally { button.disabled = false; }
+  } catch (error) {
+    if (version === accountVersion) byId('profile-result').textContent = error.message;
+  } finally {
+    if (version === accountVersion) button.disabled = false;
+  }
 };
 function score(match) { return (match.mapName || '未记录地图') + ' · ' + (match.scoreA ?? '—') + ' 比 ' + (match.scoreB ?? '—'); }
 async function showArchive(match) {
@@ -279,16 +319,20 @@ async function showArchive(match) {
   } catch (error) { if (sequence === archiveRequest) box.textContent = error.message; }
 }
 byId('history').ontoggle = async () => {
+  const sequence = ++historyRequest;
   if (!byId('history').open) return;
   try {
     const data = await request(historyApi);
+    if (sequence !== historyRequest) return;
     byId('history-status').textContent = data.matches.length ? '' : '暂无比赛记录';
     byId('matches').replaceChildren(...data.matches.map(match => {
       const item = document.createElement('li');
       const button = element('button', new Date(match.archivedAt).toLocaleDateString('zh-CN') + ' · ' + score(match));
       button.onclick = () => showArchive(match); item.append(button); return item;
     }));
-  } catch (error) { byId('history-status').textContent = error.message; }
+  } catch (error) {
+    if (sequence === historyRequest) byId('history-status').textContent = error.message;
+  }
 };
 async function start() {
   const flowId = sessionStorage.getItem('cup-room-steam-flow');

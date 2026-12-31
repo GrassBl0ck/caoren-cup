@@ -183,7 +183,19 @@ public final class TerrainPlugin extends JavaPlugin implements Listener {
         if (!member(player)) return;
         if (match != null) match.leave(player.getUniqueId(), false);
         restore(player);
-        if (match == null) controls.refreshPlayers();
+        if (match != null || failed || !isEnabled() || Bukkit.isStopping() || route.switching()) return;
+        try {
+            checkReadyRoster();
+        } catch (RuntimeException error) {
+            fail(error);
+        }
+    }
+
+    private void checkReadyRoster() {
+        // The last unready player can leave without anyone pressing the ready button again.
+        if (!route.arcadeEnabled() && members.size() >= 2 && members.size() <= 12
+                && ready.containsAll(members.keySet())) begin(false);
+        else controls.refreshPlayers();
     }
 
     private void restore(Player player) {
@@ -278,6 +290,7 @@ public final class TerrainPlugin extends JavaPlugin implements Listener {
         if (match == null) {
             maps.leave(id);
             controls.equipWaiting(player);
+            controls.refreshPlayers();
         } else if (match.eligible(id)) {
             if (match.training) {
                 finish("练习结束");
@@ -525,14 +538,13 @@ public final class TerrainPlugin extends JavaPlugin implements Listener {
                     }
                     case "ready", "准备" -> {
                         if (match != null) CaotaiCupCore.commonReply(player, "请等待本局结束");
-                        else if (members.size() > 12) CaotaiCupCore.commonReply(player, "房间超过 12 人，暂不能开局");
+                        else if (members.size() > 12 && !ready.contains(id)) CaotaiCupCore.commonReply(player, "房间超过 12 人，暂不能开局");
                         else {
                             if (!ready.add(id)) ready.remove(id);
                             controls.readyItem(player);
-                            controls.refreshPlayers();
                             announceCommon(player.getName() + (ready.contains(id) ? " 已准备 " : " 已取消准备 ")
                                     + ready.size() + "/" + members.size());
-                            if (!route.arcadeEnabled() && members.size() >= 2 && ready.size() == members.size()) begin(false);
+                            checkReadyRoster();
                         }
                     }
                     default -> usage(player);

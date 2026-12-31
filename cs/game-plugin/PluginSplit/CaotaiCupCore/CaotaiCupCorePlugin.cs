@@ -12,7 +12,7 @@ namespace CaotaiCup.Core;
 public sealed partial class CaotaiCupCorePlugin : BasePlugin, ICaotaiCupCoreApi, ICaotaiCupMatchAdministration, ICaotaiCupFormalMatch, ICaotaiCupFirstRoundGuide
 {
     public override string ModuleName => "CaotaiCup Core";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
     public int ContractVersion => CaotaiCupCoreAccess.CurrentContractVersion;
     private CaotaiCupConfigStore _configStore = null!;

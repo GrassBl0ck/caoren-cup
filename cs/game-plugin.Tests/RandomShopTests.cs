@@ -187,6 +187,35 @@ public sealed class RandomShopTests
         Assert.Equal(initial.Coupons, View(match).Coupons);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Undo_after_skipping_keeps_a_reserved_card_for_next_round_without_reopening_shop(bool boughtLockedCard)
+    {
+        var match = Start();
+        var first = View(match);
+        var bought = first.Offers[0].Key;
+        var locked = boughtLockedCard ? bought : first.Offers[1].Key;
+        Assert.True(match.SetLock(Buyer, locked, first.Revision, true).Success);
+        Buy(match, bought);
+        Assert.True(match.SkipDraft(Buyer, View(match).Revision, true).Success);
+        var undo = match.UndoPurchase(Buyer, bought, View(match).Revision, true);
+        Assert.True(undo.Success);
+        Assert.Contains("不再选牌", undo.Message);
+
+        var skipped = View(match);
+        Assert.Equal(first.Coupons, skipped.Coupons);
+        Assert.Empty(skipped.Offers);
+        Assert.Equal(0, skipped.PurchasesRemaining);
+        Assert.Equal(locked, skipped.LockedKey);
+        Assert.True(match.EndRound(1));
+        Assert.True(match.BeginRound(2, [Buyer]));
+        Assert.Equal(locked, View(match).LockedKey);
+        Assert.Contains(View(match).Offers, card => card.Key == locked);
+        Assert.True(match.SetLock(Buyer, "", View(match).Revision, true).Success);
+        Assert.Empty(View(match).LockedKey);
+    }
+
     [Fact]
     public void Paid_refresh_survives_undo_and_does_not_reset_the_price_or_history()
     {

@@ -395,3 +395,128 @@ test('清空阵营前切换目标会取消旧确认，旧操作结束也不能�
     assert.equal(id('reset-team-confirm').disabled, false);
     assert.doesNotMatch(id('notice').textContent, /已全部恢复/);
 });
+
+test('公告：失败保留草稿，写入成功后列表刷新失败不能重复提交旧操作', async t => {
+    const { window, query, load } = page(t);
+    const el = suffix => query('#update-announcement-' + suffix);
+    const calls = [];
+    const pending = [];
+    window.__caotaiCupLobbySocket = {
+        connected: true,
+        emit(event, payload, callback) {
+            calls.push(event.replace('UPDATE_ANNOUNCEMENT_ADMIN_', ''));
+            pending.push(callback);
+        },
+    };
+    let confirmed = false;
+    window.caorenConfirm = async () => confirmed;
+    load('update-announcement-admin-mutation-state');
+    load('update-announcement-admin');
+    async function reply(data) {
+        pending.shift()(data);
+        await tick();
+    }
+    const draft = { id: '1', status: 'draft', version: 'v1', title: '练习局', updatedAt: 1, sections: {} };
+    el('new-btn').click();
+    el('title-input').value = draft.title;
+    el('version-input').value = draft.version;
+    el('save-btn').click();
+    el('save-btn').click();
+    assert.deepEqual(calls, ['SAVE']);
+    await reply({ success: false, error: '模拟保存失败' });
+    assert.equal(el('editor-form').hidden, false);
+    assert.equal(el('title-input').value, draft.title);
+    assert.equal(el('save-btn').disabled, false);
+    el('save-btn').click();
+    await reply({ success: true });
+    await reply({ success: false, error: '模拟读取失败' });
+    assert.equal(el('editor-form').hidden, true);
+    assert.match(el('admin-status').textContent, /已保存.*刷新/);
+    el('refresh-btn').click();
+    await reply({ success: true, announcements: [draft] });
+    assert.match(el('admin-list').textContent, /练习局/);
+    const publish = el('admin-list').querySelector('button:last-child');
+    publish.click();
+    await tick();
+    assert.deepEqual(calls, ['SAVE', 'SAVE', 'LIST', 'LIST']);
+    confirmed = true;
+    publish.click();
+    await tick();
+    await reply({ success: true });
+    await reply({ success: false, error: '模拟读取失败' });
+    assert.match(el('admin-status').textContent, /已发布.*刷新/);
+    assert.equal(el('admin-list').querySelector('button'), null);
+    el('refresh-btn').click();
+    await reply({ success: true, announcements: [{ ...draft, status: 'published' }] });
+    assert.match(el('admin-list').textContent, /已发布/);
+    assert.deepEqual(calls, ['SAVE', 'SAVE', 'LIST', 'LIST', 'SET_STATUS', 'LIST', 'LIST']);
+});
+
+test('官网直连：点击前重查开关、占服和地址，迟到轮询与双击不能恢复旧操作', async t => {
+    const { window, query, load } = page(t, true);
+    let poll;
+    window.setInterval = fn => { poll = fn; };
+    const open = {
+        quickPlayOpen: true, pluginReady: true, online: true, joinAllowed: true,
+        casualJoinAllowed: true, connectUrl: 'steam://connect/play.invalid:27015',
+    };
+    const connect = query('#v1333-connect-server-btn');
+    const copy = query('#copy-server-command');
+    const command = query('#server-connect-command');
+    const launches = [];
+    const clipboard = [];
+    window.caorenDesktop = { connectGameServer: async url => { launches.push(url); return { ok: true }; } };
+    window.navigator.clipboard = { writeText: async text => clipboard.push(text) };
+    window.fetch = async () => response(open);
+    load('access-admin');
+    await tick();
+    for (const state of [
+        { quickPlayOpen: false, casualJoinAllowed: false },
+        { casualJoinAllowed: false },
+        { online: false, pluginReady: false },
+        { joinAllowed: false },
+        { success: false },
+    ]) {
+        for (const button of [copy, connect]) {
+            window.fetch = async () => response(open);
+            await poll();
+            assert.ok(!button.disabled);
+            window.fetch = async () => response({ ...open, ...state });
+            button.click();
+            await tick();
+            assert.ok(connect.disabled && copy.disabled);
+            assert.doesNotMatch(command.textContent, /play\.invalid/);
+        }
+    }
+    assert.deepEqual([launches, clipboard], [[], []]);
+    const next = { ...open, connectUrl: 'steam://connect/other.invalid:27015' };
+    window.fetch = async () => response(open);
+    await poll();
+    window.fetch = async () => response(next);
+    connect.click();
+    await tick();
+    assert.deepEqual(launches, []);
+    assert.match(query('#server-connect-message').textContent, /地址.*变化|地址.*变更/);
+    const slow = Promise.withResolvers();
+    window.fetch = () => slow.promise;
+    const old = poll();
+    window.fetch = async () => response(next);
+    connect.click();
+    connect.click();
+    copy.click();
+    await tick();
+    slow.resolve(response(open));
+    await old;
+    assert.deepEqual(launches, [next.connectUrl]);
+    assert.deepEqual(clipboard, []);
+    copy.click();
+    await tick();
+    assert.deepEqual(clipboard, ['connect other.invalid:27015']);
+    window.fetch = async () => { throw new Error('offline'); };
+    await poll();
+    assert.ok(connect.disabled && copy.disabled);
+    assert.doesNotMatch(query('.quick-play').textContent, /other\.invalid/);
+    window.fetch = async () => response(next);
+    await poll();
+    assert.ok(!connect.disabled && !copy.disabled);
+});

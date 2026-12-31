@@ -367,7 +367,7 @@ public final class NetworkGame implements Listener {
             leave(player, null, false);
             return;
         }
-        Page page = new Page("确认退出本局？", false, state.get());
+        Page page = new Page("确认退出本局？", PageKind.CONFIRM, state.get());
         String consequence = smallMode != null && smallMode.getAsBoolean() ? "测试局不计战绩" : "本局计负";
         page.action(21, Material.OAK_DOOR, "确认退赛并返回大厅，" + consequence, () -> {
             if (session.playing(player.getUniqueId())) leave(player, player, false);
@@ -421,7 +421,7 @@ public final class NetworkGame implements Listener {
     private void manage(Player actor, int index) {
         var targets = Bukkit.getOnlinePlayers().stream().filter(p -> mayManage(actor, p))
                 .sorted(java.util.Comparator.comparing(Player::getName)).toList();
-        Page page = new Page("管理玩家", true, state.get());
+        Page page = new Page("管理玩家", PageKind.ADMIN, state.get());
         for (int i = index; i < Math.min(index + 45, targets.size()); i++) {
             Player target = targets.get(i);
             page.action(i - index, Material.PLAYER_HEAD, target.getName(), () -> playerActions(actor, target, index));
@@ -439,7 +439,7 @@ public final class NetworkGame implements Listener {
             manage(actor, index);
             return;
         }
-        Page page = new Page("管理 " + target.getName(), true, state.get());
+        Page page = new Page("管理 " + target.getName(), PageKind.ADMIN, state.get());
         if (actor.hasPermission("caotaicup.manage.move")) {
             page.action(20, Material.OAK_DOOR, "移回大厅", () -> confirmRemoval(actor, target, false, index));
         }
@@ -451,7 +451,7 @@ public final class NetworkGame implements Listener {
     }
 
     private void confirmRemoval(Player actor, Player target, boolean disconnect, int index) {
-        Page page = new Page("确认操作", true, state.get());
+        Page page = new Page("确认操作", PageKind.ADMIN, state.get());
         String name = target.getName();
         page.action(21, disconnect ? Material.BARRIER : Material.OAK_DOOR,
                 disconnect ? "断开 " + name + " 的连接" : "将 " + name + " 移回大厅",
@@ -473,15 +473,16 @@ public final class NetworkGame implements Listener {
         UUID id = player.getUniqueId();
         UUID request = UUID.randomUUID();
         requests.put(id, request);
-        Page loading = new Page("读取本玩法战绩", false, state.get());
+        Page loading = new Page("本玩法战绩", PageKind.RECORDS, null);
+        loading.button(22, Material.CLOCK, "正在读取战绩", null);
+        loading.action(49, Material.ARROW, "返回玩家菜单", () -> open(player));
         player.openInventory(loading.inventory);
         worker.execute(() -> {
             try {
                 var report = history.read(id);
                 if (closing) return;
                 Bukkit.getScheduler().runTask(owner, () -> {
-                    if (requests.remove(id, request) && player.isOnline() && !switching()
-                            && player.getOpenInventory().getTopInventory() == loading.inventory) {
+                    if (finishRead(player, request, loading)) {
                         report(player, report, 0);
                     }
                 });
@@ -489,17 +490,24 @@ public final class NetworkGame implements Listener {
                 owner.getLogger().log(java.util.logging.Level.WARNING, "读取战绩失败", error);
                 if (closing) return;
                 Bukkit.getScheduler().runTask(owner, () -> {
-                    if (requests.remove(id, request) && player.isOnline()) {
-                        if (player.getOpenInventory().getTopInventory() == loading.inventory) player.closeInventory();
-                        CaotaiCupCore.commonReply(player, "战绩暂时无法读取。");
+                    if (finishRead(player, request, loading)) {
+                        loading.action(22, Material.CLOCK, "战绩读取失败，点击重试", () -> history(player));
                     }
                 });
             }
         });
     }
 
+    private boolean finishRead(Player player, UUID request, Page loading) {
+        if (!requests.remove(player.getUniqueId(), request) || !player.isOnline() || switching()
+                || player.getOpenInventory().getTopInventory() != loading.inventory) return false;
+        if (generation == loading.version) return true;
+        open(player);
+        return false;
+    }
+
     private void report(Player player, NetworkHistory.Report data, int index) {
-        Page page = new Page("本玩法战绩，最近 50 局", false, state.get());
+        Page page = new Page("本玩法战绩，最近 50 局", PageKind.RECORDS, null);
         page.button(4, Material.BOOK, data.wins() + " 胜 " + data.losses() + " 负 " + data.draws()
                 + " 平，" + metric + " " + data.actions(), null);
         for (int i = index; i < Math.min(index + 27, data.recent().size()); i++) {
@@ -515,21 +523,22 @@ public final class NetworkGame implements Listener {
         }
         if (index > 0) page.action(45, Material.ARROW, "上一页", () -> report(player, data, 0));
         if (data.recent().size() > index + 27) page.action(53, Material.ARROW, "下一页", () -> report(player, data, 27));
-        page.action(47, Material.GOLD_INGOT, "胜场榜", () -> leaders(player, data.winners(), "胜场榜"));
-        page.action(51, Material.EMERALD, metric + "榜", () -> leaders(player, data.performers(), metric + "榜"));
+        Runnable back = () -> report(player, data, index);
+        page.action(47, Material.GOLD_INGOT, "胜场榜", () -> leaders(player, data.winners(), "胜场榜", back));
+        page.action(51, Material.EMERALD, metric + "榜", () -> leaders(player, data.performers(), metric + "榜", back));
         page.action(49, Material.ARROW, "返回", () -> open(player));
         player.openInventory(page.inventory);
     }
 
-    private void leaders(Player player, java.util.List<NetworkHistory.Leader> leaders, String title) {
-        Page page = new Page(title, false, state.get());
+    private void leaders(Player player, java.util.List<NetworkHistory.Leader> leaders, String title, Runnable back) {
+        Page page = new Page(title, PageKind.RECORDS, null);
         int index = 0;
         for (var leader : leaders) {
             page.button(index, Material.PLAYER_HEAD, (index + 1) + ". " + leader.name() + "，" + leader.value(), null);
             index++;
         }
         if (leaders.isEmpty()) page.button(22, Material.PAPER, "暂无记录", null);
-        page.action(49, Material.ARROW, "返回战绩", () -> history(player));
+        page.action(49, Material.ARROW, "返回战绩", back);
         player.openInventory(page.inventory);
     }
 
@@ -599,11 +608,12 @@ public final class NetworkGame implements Listener {
                 }
                 if (available) {
                     var holder = player.getOpenInventory().getTopInventory().getHolder(false);
-                    if (holder instanceof Page page && mode.waitingForPlayers()) {
+                    if (holder instanceof Page page && page.version == generation && mode.waitingForPlayers()) {
                         if (page.shownTeams != null && !page.shownTeams.equals(teams)) {
                             if (teams != null && page.shownTeams.size() != teams.size()) open(player);
                             else if (teams != null) drawTeams(player, page, teams);
                         }
+                        if (page.kind == PageKind.PLAYER) readyButton(page, player);
                         if (page.startSlot >= 0 && canManage(player)) startButton(page, player, page.startSlot);
                     }
                     if (current == null || current.getType().isAir()) inventory.setItem(slot, compass.clone());
@@ -675,6 +685,8 @@ public final class NetworkGame implements Listener {
         if (isMenu(event.getMainHandItem()) || isMenu(event.getOffHandItem())) event.setCancelled(true);
     }
 
+    private enum PageKind { PLAYER, ADMIN, CONFIRM, RECORDS }
+
     public final class Page implements InventoryHolder {
         private final long version = generation;
         private Teams shownTeams;
@@ -688,17 +700,25 @@ public final class NetworkGame implements Listener {
         }
         private final Map<Integer, String> actions = new HashMap<>();
         private final Inventory inventory;
-        private final boolean admin;
+        private final PageKind kind;
         private final String checkpoint;
 
-        private Page(String title, boolean admin, String checkpoint) {
-            this.admin = admin;
+        private Page(String title, PageKind kind, String checkpoint) {
+            this.kind = kind;
             this.checkpoint = checkpoint;
             inventory = Bukkit.createInventory(this, 54, Component.text(title));
         }
 
         @Override public Inventory getInventory() { return inventory; }
-        public boolean admin() { return admin; }
+        public boolean admin() { return kind == PageKind.ADMIN; }
+
+        private boolean allows(Player player, String action) {
+            // Rankings have no round-specific actions. The click handler still checks the match generation.
+            if (kind == PageKind.RECORDS) return true;
+            if (admin() && !canManage(player)) return false;
+            if (action.equals("cancel-ready")) return mode.waitingForPlayers();
+            return java.util.Objects.equals(checkpoint, state.get());
+        }
 
         public void button(int slot, Material icon, String title, String action) {
             var label = Component.text(title, action == null ? NamedTextColor.GRAY : NamedTextColor.YELLOW);
@@ -748,6 +768,19 @@ public final class NetworkGame implements Listener {
         });
     }
 
+    private boolean canUseReady(Player player) {
+        return mode.canReady(player) && (teamSize == null || team(player) != null);
+    }
+
+    private void readyButton(Page page, Player player) {
+        if (!canUseReady(player)) return;
+        boolean ready = prepared(player);
+        String action = ready ? "cancel-ready" : "ready";
+        if (action.equals(page.actions.get(22))) return;
+        String label = ready ? "已准备，点击取消" : "未准备，点击准备";
+        page.button(22, ready ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE, label, action);
+    }
+
     private void startButton(Page page, Player player, int slot) {
         String blocked = teamSize != null ? teams().required() : mode.startProblem();
         if (page.startSlot == slot && java.util.Objects.equals(page.startProblem, blocked)) return;
@@ -769,7 +802,7 @@ public final class NetworkGame implements Listener {
 
     private void confirmStop(Player player) {
         if (!canManage(player) || switching() || mode.waitingForPlayers()) return;
-        Page page = new Page("中止当前对局？", true, state.get());
+        Page page = new Page("中止当前对局？", PageKind.ADMIN, state.get());
         page.button(21, Material.REDSTONE_BLOCK, "确认中止，本局不计战绩", smallMode == null ? "stop" : "admin cancel");
         page.action(23, Material.ARROW, "取消，返回管理菜单", () -> openManagement(player));
         player.openInventory(page.inventory);
@@ -779,7 +812,7 @@ public final class NetworkGame implements Listener {
         if (switching() || !canManage(player)) return;
         String checkpoint = state.get();
         boolean waiting = checkpoint != null && checkpoint.startsWith("waiting:");
-        var page = new Page("管理菜单", true, checkpoint);
+        var page = new Page("管理菜单", PageKind.ADMIN, checkpoint);
         if (smallMode != null) {
             page.button(20, Material.PAPER, "查看对局状态", "admin status");
             if (waiting) {
@@ -817,7 +850,7 @@ public final class NetworkGame implements Listener {
         String title = menu.currentGame();
         if (smallMode != null) title += smallMode.getAsBoolean() ? "（少人数测试）" : "（4v4）";
         else title += "（" + teamSize.getAsInt() + "v" + teamSize.getAsInt() + "）";
-        Page page = new Page(title, false, checkpoint);
+        Page page = new Page(title, PageKind.PLAYER, checkpoint);
         if (smallMode != null) {
             page.button(13, Material.FEATHER, waiting || countdown ? mode.selection(player) : "职业与载具菜单", "");
         } else {
@@ -826,16 +859,7 @@ public final class NetworkGame implements Listener {
             extras.accept(player, page);
         }
         if (guide != null) page.action(24, Material.WRITTEN_BOOK, "玩法说明", () -> player.openBook(guide));
-        if (waiting || countdown) {
-            if (mode.canReady(player) && (teamSize == null || team(player) != null)) {
-                boolean ready = prepared(player);
-                String label = ready ? "已准备，点击取消" : "未准备，点击准备";
-                page.action(22, ready ? Material.LIME_DYE : Material.LIGHT_GRAY_DYE, label, () -> {
-                    if (mode.waitingForPlayers() && ready == prepared(player)) toggleReady(player);
-                    if (skyReady == null) open(player);
-                });
-            }
-        }
+        if (waiting || countdown) readyButton(page, player);
         if (manualStart() && waiting && canManage(player)) startButton(page, player, 31);
         page.action(46, Material.WRITABLE_BOOK, "战绩与排行榜", () -> history(player));
         if (team(player) != null) page.action(47, Material.OAK_SIGN, session.channel(player.getUniqueId()) == null
@@ -870,7 +894,7 @@ public final class NetworkGame implements Listener {
         int eventSlot = event.getRawSlot();
         String action = page.actions.get(eventSlot);
         var callback = page.callbacks.get(eventSlot);
-        boolean readBook = eventSlot == 24 && !page.admin && page.inventory.getItem(eventSlot) != null
+        boolean readBook = eventSlot == 24 && !page.admin() && page.inventory.getItem(eventSlot) != null
                 && page.inventory.getItem(eventSlot).getType() == Material.WRITTEN_BOOK
                 && event.getClick() == org.bukkit.event.inventory.ClickType.RIGHT;
         if (action == null || !readBook && event.getClick() != org.bukkit.event.inventory.ClickType.LEFT) return;
@@ -881,8 +905,14 @@ public final class NetworkGame implements Listener {
                 open(player);
             } else if (action.equals("lobby")) {
                 back(player);
-            } else if (!java.util.Objects.equals(page.checkpoint, state.get())
-                    || (page.admin && !canManage(player))) {
+            } else if (!page.allows(player, action)) {
+                open(player);
+            } else if (action.equals("ready") || action.equals("cancel-ready")) {
+                // Another player's ready click may have just started the same round's countdown.
+                if (mode.waitingForPlayers() && canUseReady(player) && prepared(player) == action.equals("cancel-ready")) {
+                    toggleReady(player);
+                    if (skyReady != null) return;
+                }
                 open(player);
             } else {
                 if (callback != null) {

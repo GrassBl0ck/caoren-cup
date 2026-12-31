@@ -24,23 +24,10 @@ public sealed record AbilityDefinition(
         _ => $"至少 {MinimumCharge} 点可用，发动后消耗当前全部充能。"
     };
 
-    public string ActiveDescription => Id switch
-    {
-        "medic" => "充满后恢复全部存活队友的生命。",
-        "berserker" => "消耗全部充能，在本回合获得无限弹药和射速提升。",
-        "assassin" => "充满后获得 短时间完全隐身。",
-        "tank" => "消耗充能暂时移除自身惩罚并强化正面减伤。",
-        "istaru" => "充满后将全体玩家回溯到 15 秒前的状态。",
-        "capitalist" => "消耗全部充能，按当前充能比例掠夺敌方金钱。",
-        "balance" => "充满后将所有存活敌人的基础生命调为自身当前生命。",
-        "glass_cannon" => "消耗充能进入死亡爆炸准备状态。",
-        "utility_specialist" => "发动后 10 秒内返还成功投出的道具。",
-        "commander" => "消耗充能显示所有存活敌人的姓名与距离。",
-        "sky_courier" => "充满后准备传送至自己诱饵弹的落点。",
-        "snow_golem" => "消耗全部充能，暂时恢复枪械伤害并保留击飞。",
-        "witch" => "充满后对附近中毒敌人造成真实伤害并加深中毒。",
-        _ => Name
-    };
+    private static readonly Dictionary<string, string> ActiveDescriptions =
+        AbilityCatalogContract.Roles.ToDictionary(role => role.Id, role => role.ActiveDescription, StringComparer.Ordinal);
+
+    public string ActiveDescription => ActiveDescriptions.GetValueOrDefault(Id, Name);
 }
 
 public sealed class AbilityDefinitionCatalog
@@ -86,7 +73,11 @@ public sealed class AbilityDefinitionCatalog
 public sealed record AbilityRuntimeIdentity(string MatchId, int Revision, string ContentDigest, long RuntimeEpoch = 1);
 public sealed record RuntimeOperationResult(bool Ok, string? Code = null, string? Message = null);
 public sealed record RuntimeActivationResult(bool Activated, bool Duplicate = false, bool ReplacedPreviousMatch = false, string? Code = null);
-public sealed record DeathSettlementResult(bool Counted);
+public sealed record DeathSettlementResult(bool Counted)
+{
+    internal int VictimGain { get; init; }
+    internal int? AttackerGain { get; init; }
+}
 public sealed record RoundSettlementResult(bool Counted);
 public sealed record SeatSyncResult(
     bool Ok,
@@ -342,15 +333,16 @@ public sealed class AbilityMatchRuntime(AbilityDefinitionCatalog catalog)
             return new(false);
 
         victim.IsAlive = false;
-        Charges.Add(victim, 2, ChargeReason.Death);
+        var victimGain = Charges.Add(victim, 2, ChargeReason.Death);
+        int? attackerGain = null;
         if (attackerSeatId is not null
             && attackerSeatId != victimSeatId
             && State.Seats.TryGetValue(attackerSeatId, out var attacker)
             && attacker.RosterTeam != victim.RosterTeam)
         {
-            Charges.Add(attacker, 2, ChargeReason.Kill);
+            attackerGain = Charges.Add(attacker, 2, ChargeReason.Kill);
         }
-        return new(true);
+        return new(true) { VictimGain = victimGain, AttackerGain = attackerGain };
     }
 
     public RoundSettlementResult CompleteRound(string roundKey, RoundOutcome outcome)

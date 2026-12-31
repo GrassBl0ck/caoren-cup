@@ -1,10 +1,15 @@
 using CaotaiCup.Contracts;
+using CounterStrikeSharp.API.Modules.Entities.Constants;
 using System.Numerics;
 
 namespace Caoren.AbilityMode;
 
 public static class CounterStrikeRoleAdapterRules
 {
+    internal static bool CanScore(bool engineWarmup, GameModeLifecycleState? localStage, int? reason = null) =>
+        !engineWarmup && localStage is null or GameModeLifecycleState.Live
+        && reason != (int)RoundEndReason.GameCommencing;
+
     internal static bool MatchesFirearm(string fired, string entityName, ushort itemDefinition)
     {
         // Several weapons share a base entity, but weapon_fire reports the actual item.

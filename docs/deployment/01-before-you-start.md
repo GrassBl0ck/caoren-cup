@@ -63,7 +63,7 @@ Node 20 已结束官方维护，新部署选择仍受支持的 LTS。教程采�
 Windows 下载文件后，在文件所在目录执行，替换文件名。
 
 ```powershell
-Get-FileHash -LiteralPath '.\CaotaiCupWeb-网页端-v2.10.0.zip' -Algorithm SHA256
+Get-FileHash -LiteralPath '.\CaotaiCupWeb-网页端-v2.10.1.zip' -Algorithm SHA256
 ```
 
 结果应为 64 位十六进制摘要。与发布者提供的摘要比较。仅自己计算出的摘要可用于核对传输前后的一致性，其可信来源仍需要确认。

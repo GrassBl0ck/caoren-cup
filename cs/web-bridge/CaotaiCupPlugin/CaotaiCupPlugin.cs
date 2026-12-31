@@ -24,7 +24,7 @@ namespace CaotaiCupPlugin;
 public sealed partial class CaotaiCupPlugin : BasePlugin, ICaotaiCupHostedMatchAdministration
 {
     public override string ModuleName => "CaotaiCup Command Center Bridge";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "CaotaiCup";
     public override string ModuleDescription => "Bridge trusted CS2 identity, score and match stats to the CaotaiCup web command center.";
 
@@ -200,12 +200,13 @@ public sealed partial class CaotaiCupPlugin : BasePlugin, ICaotaiCupHostedMatchA
         {
             if (!_isUnloading && ShouldPublishMatchTelemetry()) _ = SendSnapshotAsync();
         }, TimerFlags.REPEAT));
+        // 与桥接插件同寿命；换图不会重新 Load，也不能停掉后续地图的每秒采样。
         _timers.Add(AddTimer(1.0f, () =>
         {
             if (_isUnloading) return;
             QueueCrouchSamples();
             FlushTelemetryBatch();
-        }, TimerFlags.REPEAT | TimerFlags.STOP_ON_MAPCHANGE));
+        }, TimerFlags.REPEAT));
         StartTeamAssignmentsSafetyTimer();
         _timers.Add(AddTimer(5.0f, () =>
         {
@@ -1125,7 +1126,7 @@ public sealed partial class CaotaiCupPlugin : BasePlugin, ICaotaiCupHostedMatchA
         }
         if (heartbeatMatchId != null && heartbeatMatchId != _currentMatchId)
         {
-            _currentMatchId = heartbeatMatchId;
+            SwitchTelemetryMatch(heartbeatMatchId);
             if (!localMatchLive) _stats.Clear();
         }
 
@@ -1523,6 +1524,16 @@ public sealed partial class CaotaiCupPlugin : BasePlugin, ICaotaiCupHostedMatchA
         return waiting;
     }
 
+    private void SwitchTelemetryMatch(string? matchId)
+    {
+        // 批量消息在出队时才附上比赛 ID。先以上一场的身份发出，不能把未归属
+        // 或因队列已满而退回的旧事件挂到下一场。
+        if (_currentMatchId is not null) FlushTelemetryBatch();
+        _telemetryBatch.Drain();
+        _previousButtonsBySteamId.Clear();
+        _currentMatchId = matchId;
+    }
+
     private bool ObserveLocalMatchOnGameThread()
     {
         var active = CaotaiCupCoreAccess.TryGet()?.GameModes.IsLocalMatchActive == true;
@@ -1534,13 +1545,8 @@ public sealed partial class CaotaiCupPlugin : BasePlugin, ICaotaiCupHostedMatchA
         _heartbeatResponseOrder.BeginBarrier();
         if (active)
         {
-            // Preserve buffered events already attributable to a web match. Do not carry
-            // an unattributed batch (or a batch that could not be sent) over the boundary.
-            if (_currentMatchId is not null) FlushTelemetryBatch();
-            _telemetryBatch.Drain();
-            _currentMatchId = null;
+            SwitchTelemetryMatch(null);
             ResetLiveMatchStats(0);
-            _previousButtonsBySteamId.Clear();
         }
         return active;
     }

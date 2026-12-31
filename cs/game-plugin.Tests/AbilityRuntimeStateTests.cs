@@ -1,5 +1,7 @@
 using Caoren;
 using Caoren.AbilityMode;
+using CaotaiCup.Contracts;
+using CaotaiCup.Gamemodes.Ability;
 using Xunit;
 
 namespace CaotaiCup.GamePlugin.Tests;
@@ -270,6 +272,9 @@ public sealed class AbilityRuntimeStateTests
         var context = CounterStrikeAbilityRuntimeAdapter.CreateBoundChargePurchaseContext(runtime.State, isAlive: true,
             isInBuyZone: true, now, freezeEnd, frozen, closed, buySeconds: 20.5f);
 
+        var menu = CaotaiCupAbilityPlugin.BuildPersonalAbilityView(
+            new("坦克", "0/12", "", "", "", "", ""), runtime.State, seat, context, money.Balance);
+        Assert.Equal(shouldBuy ? "round-1" : null, menu.RoundKey);
         var result = command.BuyCharge(seat, context, money, () => { });
 
         Assert.Equal(shouldBuy ? "OK" : "OUTSIDE_BUY_TIME", result.Code);
@@ -326,6 +331,40 @@ public sealed class AbilityRuntimeStateTests
         Assert.True(runtime.BeginRound("round-3").Ok);
         Assert.Equal(1500, seat.NextChargePrice);
         Assert.Equal(2, seat.Charge);
+    }
+
+    [Fact]
+    public void Personal_menu_hides_unavailable_charge_and_recovers_without_spending()
+    {
+        var runtime = RunningRuntime();
+        var seat = runtime.State!.Seats["A2"];
+        var money = new PurchaseMoney();
+        var context = new ChargePurchaseContext(true, true, true, true, true);
+        PersonalAbilityMenuView Menu(ChargePurchaseContext current, int balance) =>
+            CaotaiCupAbilityPlugin.BuildPersonalAbilityView(
+                new("坦克", "0/12", "", "", "", "", ""), runtime.State, seat, current, balance);
+
+        Assert.Null(Menu(context with { IsAlive = false }, money.Balance).RoundKey);
+        Assert.Null(Menu(context with { IsInBuyZone = false }, money.Balance).RoundKey);
+        var poor = Menu(context, 999);
+        Assert.Null(poor.RoundKey);
+        Assert.Contains("$1000", poor.Status.Prompt);
+        var offer = Menu(context, money.Balance);
+        Assert.Equal("round-1", offer.RoundKey);
+        Assert.Equal(1000, offer.NextChargePrice);
+        Assert.Equal(0, seat.Charge);
+        Assert.False(seat.ChargePurchasedThisRound);
+        Assert.True(new AbilityCommandService(runtime.Charges).BuyCharge(seat, context, money, () => { }).Ok);
+        Assert.Null(Menu(context, 2000).RoundKey);
+        Assert.True(runtime.BeginRound("round-2").Ok);
+        Assert.Null(Menu(context, money.Balance).RoundKey);
+        var second = Menu(context, 1500);
+        Assert.Equal("round-2", second.RoundKey);
+        Assert.Equal(1500, second.NextChargePrice);
+        runtime.Charges.Add(seat, 12, ChargeReason.Test);
+        Assert.Null(Menu(context, 1500).RoundKey);
+        Assert.Contains("达到上限", Menu(context, 0).Status.Prompt);
+        Assert.Equal(1000, money.Balance);
     }
 
     private sealed class PurchaseMoney : IMoneyAccount

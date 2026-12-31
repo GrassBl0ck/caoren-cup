@@ -9,7 +9,7 @@
 安装 Git 后在自己的开发目录执行，标签改为目标 Release。
 
 ```text
-git clone --branch v2.10.0 https://github.com/GrassBl0ck/CaotaiCup.git
+git clone --branch v2.10.1 https://github.com/GrassBl0ck/CaotaiCup.git
 cd caotai-cup
 git rev-parse HEAD
 ```
@@ -45,7 +45,7 @@ dotnet test cs/mini-games-plugin/CS2MiniGames.sln -c Release
 
 CS 插件和测试统一使用 `net10.0`，包括小游戏与换肤。下载 SDK 与运行框架附带的运行时分别核对。[微软 .NET 安装说明](https://learn.microsoft.com/en-us/dotnet/core/install/windows)
 
-仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.10.0 使用 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
+仓库根目录 `Directory.Build.props` 的 `CounterStrikeSharpApiVersion` 统一指定 `CounterStrikeSharp.API`（2.10.1 使用 `1.0.381`）。保留仓库目录层级，还原后对比请求版本与实际解析版本：
 
 ```text
 dotnet list cs/game-plugin/CaotaiCup.csproj package --no-restore

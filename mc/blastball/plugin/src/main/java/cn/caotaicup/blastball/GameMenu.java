@@ -6,7 +6,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
@@ -89,7 +88,7 @@ final class GameMenu implements Listener, TabExecutor {
 
     void open(Player player) {
         if (!plugin.visits.member(player) || plugin.route.switching()) return;
-        var page = new Page("爆破球", plugin.checkpoint());
+        var page = new Page("爆破球", plugin.menuState());
         page.button(49, Material.OAK_DOOR, "返回大厅", "lobby");
         if (plugin.game != null) {
             if (plugin.seat(player) != null) {
@@ -154,7 +153,7 @@ final class GameMenu implements Listener, TabExecutor {
         if (plugin.game != null) return;
         for (Player player : plugin.players.values()) {
             var holder = player.getOpenInventory().getTopInventory().getHolder();
-            if (holder instanceof Page page) {
+            if (holder instanceof Page page && page.state.equals(plugin.menuState())) {
                 if (page.actions.containsKey(24)) waiting(page, player);
                 else if (page.actions.containsValue("map1")) startButton(page, 22);
             }
@@ -163,7 +162,7 @@ final class GameMenu implements Listener, TabExecutor {
 
     void admin(Player player) {
         if (!manager(player) || !plugin.visits.member(player) || plugin.route.switching()) return;
-        var page = new Page("管理菜单", plugin.checkpoint());
+        var page = new Page("管理菜单", plugin.menuState());
         if (plugin.game == null) {
             plugin.maps.display(page.inventory, page.actions, player.getUniqueId());
             startButton(page, 22);
@@ -182,7 +181,7 @@ final class GameMenu implements Listener, TabExecutor {
 
     private void confirm(Player player, boolean stop) {
         String title = stop ? "中止后本局无效" : plugin.game.practice ? "结束练习并返回大厅？" : "离场后本局只能观战";
-        var page = new Page(title, plugin.checkpoint());
+        var page = new Page(title, plugin.menuState());
         page.button(21, stop ? Material.REDSTONE_BLOCK : Material.OAK_DOOR,
                 stop ? "确认中止" : "确认离场并返回大厅", stop ? "stop" : "exit");
         page.button(23, Material.ARROW, stop ? "返回" : "取消，留在本局", stop ? "admin" : "cancel");
@@ -211,7 +210,7 @@ final class GameMenu implements Listener, TabExecutor {
             if (!player.isOnline() || !plugin.visits.member(player) || plugin.route.switching()
                     || player.getOpenInventory().getTopInventory() != page.inventory) return;
             player.closeInventory();
-            if (!Objects.equals(page.state, plugin.checkpoint())) open(player);
+            if (!page.state.equals(plugin.menuState())) open(player);
             else if (action.startsWith("map")) {
                 if (!manager(player) || plugin.game != null) return;
                 plugin.maps.vote(player, action, true);
@@ -262,7 +261,7 @@ final class GameMenu implements Listener, TabExecutor {
                     if (plugin.seat(player) == null) exit(player);
                     else if (plugin.game.practice) plugin.depart(player, true);
                     else {
-                        var page = new Page("退赛后本局只能观战", plugin.checkpoint());
+                        var page = new Page("退赛后本局只能观战", plugin.menuState());
                         page.button(21, Material.BARRIER, "确认退赛，前往看台", "withdraw");
                         page.button(23, Material.ARROW, "取消，留在本局", "cancel");
                         player.openInventory(page.inventory);

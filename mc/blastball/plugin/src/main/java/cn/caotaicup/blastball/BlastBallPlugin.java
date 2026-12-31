@@ -96,14 +96,19 @@ public final class BlastBallPlugin extends JavaPlugin {
     String checkpoint() {
         if (!bound || failed) return null;
         // The host keeps non-waiting backends alive through an empty-team reconnect window.
-        String phase = game != null ? "playing" : countdown > 0 ? "countdown" : "waiting";
-        return phase + ":" + generation;
+        return game == null && countdown > 0 ? "countdown:" + generation : menuState();
+    }
+
+    String menuState() {
+        // Starting or cancelling a countdown does not invalidate a live waiting-room menu.
+        return (game == null ? "waiting:" : "playing:") + generation;
     }
 
     private void clearQueue() {
         ready.clear();
         countdown = 0;
         players.values().forEach(visits::readyItem);
+        menu.refreshWaiting();
     }
 
     private boolean prepareSwitch() {
@@ -187,7 +192,15 @@ public final class BlastBallPlugin extends JavaPlugin {
 
     void depart(Player player, boolean voluntary) {
         UUID id = player.getUniqueId();
-        if (voluntary) forget(id);
+        if (voluntary) {
+            forget(id);
+            if (game == null) {
+                // A transfer request may fail without a quit event.
+                visits.readyItem(player);
+                menu.refreshWaiting();
+                return;
+            }
+        }
         if (seat(player) == null) return;
         game.disconnect(id, voluntary);
         if (voluntary && game.practice) {

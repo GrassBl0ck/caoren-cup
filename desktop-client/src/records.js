@@ -155,6 +155,15 @@
     s.onchange = () => run(() => fn(s.value));
     return s;
   }
+  function dateRange(days, onChange) {
+    const range = select(
+      [[0, '全部时间'], [7, '近 7 天'], [30, '近 30 天'], [90, '近 90 天']],
+      days || 0,
+      value => onChange(Number(value)),
+    );
+    range.setAttribute('aria-label', '时间范围');
+    return range;
+  }
   function grid(headers, rows) {
     const wrap = node('div', null, 'rc-scroll'),
       table = node('table');
@@ -260,8 +269,8 @@
     page.replaceChildren();
     page.scrollTop = 0;
   }
-  async function refresh() {
-    index = await api('list', filters);
+  async function refresh(query = filters) {
+    index = await api('list', query);
     owner = index.owner || owner;
   }
   function navigation(current) {
@@ -296,14 +305,19 @@
     controls.classList.add('rc-video');
     const local=recording?.local||[];
     if(!local.length||detail||recording.files?.some(file=>!local.some(entry=>entry.file===file)))controls.append(node('small','录像 · '+(labels[recording?.state]||'状态未知')));
-    for(const saved of local){
-      const reveal=button(local.length>1?'定位 '+saved.filename:'已下载 · 打开文件位置',async()=>{
-        if(!await window.caorenDesktop.revealDemo(saved.id)){
-          reveal.textContent='本地文件已移动，请刷新';
-          reveal.disabled=true;
+    for (const saved of local) {
+      const reveal = button(local.length > 1 ? '定位 ' + saved.filename : '已下载 · 打开文件位置', async () => {
+        if (await window.caorenDesktop.revealDemo(saved.id)) return;
+        if (!reveal.isConnected) return;
+        const index = recording.files?.indexOf(saved.file) ?? -1;
+        if (index >= 0) {
+          reveal.replaceWith(demoRow(id, saved.file, index, true));
+        } else {
+          const status = labels[recording.state] || '暂不可用';
+          reveal.replaceWith(node('small', '找不到本地录像，服务器录像' + status + '。'));
         }
       });
-      reveal.title=saved.filename;
+      reveal.title = saved.filename;
       controls.append(reveal);
     }
     for(const [i,file] of (recording?.files||[]).entries()){
@@ -351,6 +365,10 @@
         '全部地图',
       ),
       filter('player', index.people, '全部玩家'),
+      dateRange(filters.days, days => {
+        filters = { ...filters, days, page: 0 };
+        return list();
+      }),
       button('重置', () => {
         filters = {};
         return list();
@@ -1158,12 +1176,11 @@
 
   async function stats(player, peer) {
     open();
-    await refresh();
+    await refresh({ days: config.days });
     navigation(1);
     const options = { ...config, player, peer };
     const update = (k, v) => {
       config[k] = v;
-      filters.days = config.days;
       return stats(player, peer);
     };
     page.append(
@@ -1171,16 +1188,7 @@
         select([['', '全部模式'], ...index.modeOptions.map((k) => [k, modes[k]])], config.mode, (v) =>
           update('mode', v),
         ),
-        select(
-          [
-            [0, '全部时间'],
-            [7, '近 7 天'],
-            [30, '近 30 天'],
-            [90, '近 90 天'],
-          ],
-          config.days || 0,
-          (v) => update('days', +v),
-        ),
+        dateRange(config.days, days => update('days', days)),
         select([['', '好友交锋'], ...index.people.filter(([id]) => id !== owner)], peer, (v) => stats(null, v)),
       ),
     );

@@ -1,5 +1,5 @@
 name: CaotaiCupMenu
-version: '2.10.0'
+version: '2.10.1'
 main: cn.caotaicup.menu.CaotaiCupMenu
 api-version: '26.4'
 commands:

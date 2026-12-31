@@ -53,21 +53,29 @@ public sealed class AbilityCommandService
         _handlers = handlers ?? new Dictionary<string, IAbilityEffectHandler>(StringComparer.Ordinal);
     }
 
+    internal static AbilityCommandResult? ChargePurchaseBlock(
+        AbilitySeatState seat, ChargePurchaseContext context, int balance)
+    {
+        if (!context.IsValidMatch) return AbilityCommandResult.Fail("INVALID_MATCH", "当前不是有效异能比赛。");
+        if (!context.IsSeatBound || !seat.IsConnected) return AbilityCommandResult.Fail("SEAT_NOT_BOUND", "玩家未绑定合法比赛席位。");
+        if (!context.IsAlive) return AbilityCommandResult.Fail("PLAYER_DEAD", "存活时才能购买充能。");
+        if (!context.IsBuyTime) return AbilityCommandResult.Fail("OUTSIDE_BUY_TIME", "当前不在正常购买时间。");
+        if (!context.IsInBuyZone) return AbilityCommandResult.Fail("OUTSIDE_BUY_ZONE", "玩家不在购买区。");
+        if (seat.ChargePurchasedThisRound) return AbilityCommandResult.Fail("ALREADY_PURCHASED", "本回合已经购买过充能。");
+        if (seat.Charge >= seat.Definition.ChargeCap) return AbilityCommandResult.Fail("CHARGE_FULL", "充能已经达到上限。");
+        int price = seat.NextChargePrice;
+        if (balance < price) return AbilityCommandResult.Fail("INSUFFICIENT_MONEY", $"余额不足，本次购买需要 ${price}。");
+        return null;
+    }
+
     public AbilityCommandResult BuyCharge(
         AbilitySeatState seat,
         ChargePurchaseContext context,
         IMoneyAccount money,
         Action persistImmediately)
     {
-        if (!context.IsValidMatch) return AbilityCommandResult.Fail("INVALID_MATCH", "当前不是有效异能比赛。");
-        if (!context.IsSeatBound) return AbilityCommandResult.Fail("SEAT_NOT_BOUND", "玩家未绑定合法比赛席位。");
-        if (!context.IsAlive) return AbilityCommandResult.Fail("PLAYER_DEAD", "存活时才能购买充能。");
-        if (!context.IsBuyTime) return AbilityCommandResult.Fail("OUTSIDE_BUY_TIME", "当前不在正常购买时间。");
-        if (!context.IsInBuyZone) return AbilityCommandResult.Fail("OUTSIDE_BUY_ZONE", "玩家不在购买区。");
-        if (seat.ChargePurchasedThisRound) return AbilityCommandResult.Fail("ALREADY_PURCHASED", "本回合已经购买过充能。");
+        if (ChargePurchaseBlock(seat, context, money.Balance) is { } blocked) return blocked;
         int price = seat.NextChargePrice;
-        if (money.Balance < price) return AbilityCommandResult.Fail("INSUFFICIENT_MONEY", $"余额不足，本次购买需要 ${price}。");
-        if (seat.Charge >= seat.Definition.ChargeCap) return AbilityCommandResult.Fail("CHARGE_FULL", "充能已经达到上限。");
         if (!money.TryDebit(price)) return AbilityCommandResult.Fail("DEBIT_FAILED", "扣款失败，未增加充能。");
 
         var previousCharge = seat.Charge;

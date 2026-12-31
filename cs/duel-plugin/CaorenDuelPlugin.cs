@@ -15,7 +15,7 @@ namespace CaorenDuel;
 public sealed class CaorenDuelPlugin : BasePlugin
 {
     public override string ModuleName => "CaotaiCup Duel";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "CaotaiCup";
     public override string ModuleDescription => "Standalone game-managed duel mode for the CaotaiCup community servers.";
 

@@ -66,7 +66,12 @@ public sealed partial class CaotaiCupInGameMenuPlugin
             case AdminVoteView.Audio: trail = [root, "全服沟通", "音乐与音频"]; tab = "admin_audio_open"; break;
             case AdminVoteView.Ability:
                 var ability = GetAbilityMenuState(sid);
-                trail = ability.Mode == AbilityMenuMode.Players ? [root, "异能"] : [root, "异能", "为 " + ability.TargetName + " 选择职业"];
+                trail = ability.Mode switch
+                {
+                    AbilityMenuMode.ConfirmClear => [root, "异能", "确认清空"],
+                    AbilityMenuMode.Roles => [root, "异能", "为 " + ability.TargetName + " 选择职业"],
+                    _ => [root, "异能"]
+                };
                 tab = "admin_ability_open";
                 break;
             case AdminVoteView.Random:

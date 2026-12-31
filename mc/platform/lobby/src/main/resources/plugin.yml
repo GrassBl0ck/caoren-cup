@@ -1,5 +1,5 @@
 name: CaotaiCupLobby
 main: cn.caotaicup.lobby.CaotaiCupLobby
-version: '2.10.0'
+version: '2.10.1'
 api-version: '26.4'
 depend: [CaotaiCupMenu, CaotaiCupPlayers, CaotaiCupCore]

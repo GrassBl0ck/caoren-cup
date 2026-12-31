@@ -4,7 +4,7 @@
 
 ## 适用版本
 
-本指南的组件入口与示例对应 v2.10.0。下表中的历史环境只说明相应版本的验证范围。具体部署记录需同时包含草台杯 Release、CS2 build、MetaMod、CounterStrikeSharp、MAM、Paper、Java、Node 和资源版本。包内文档随该次打包固定，包外源码链接指向对应版本标签，未来发布时需先确保标签与产物一致。
+本指南的组件入口与示例对应 v2.10.1。下表中的历史环境只说明相应版本的验证范围。具体部署记录需同时包含草台杯 Release、CS2 build、MetaMod、CounterStrikeSharp、MAM、Paper、Java、Node 和资源版本。包内文档随该次打包固定，包外源码链接指向对应版本标签，未来发布时需先确保标签与产物一致。
 
 ## 证据范围
 

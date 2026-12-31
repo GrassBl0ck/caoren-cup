@@ -79,6 +79,7 @@ public sealed class AbilityRoleRegistryTests
             Assert.False(string.IsNullOrWhiteSpace(role.Name));
             Assert.False(string.IsNullOrWhiteSpace(role.PassiveDescription));
             Assert.False(string.IsNullOrWhiteSpace(role.ActiveDescription));
+            Assert.Equal(role.ActiveDescription, definitions[role.Id].ActiveDescription);
         });
         Assert.Equal("istaru", Assert.Single(AbilityCatalogContract.Roles, role => role.GlobalUnique).Id);
     }

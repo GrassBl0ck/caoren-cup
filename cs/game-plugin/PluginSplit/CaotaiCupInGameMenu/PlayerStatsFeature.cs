@@ -147,30 +147,36 @@ public sealed partial class CaotaiCupInGameMenuPlugin
     private void RefreshOpenPlayerStatsMenus()
     {
         if (!_personalViews.ContainsValue(PersonalView.Stats)) return;
+        // Changed 也会从结算和断线回调触发。这里只读一次快照，不重新进入会话切换或登记离线玩家。
+        var rows = _playerStats.Snapshot();
         foreach (var player in Utilities.GetPlayers())
         {
             if (player == null || !IsHuman(player)) continue;
             if (_personalViews.GetValueOrDefault(player.SteamID.ToString()) == PersonalView.Stats)
             {
-                RenderPersonalStats(player);
+                RenderPlayerStatsPage(player, rows, 0);
             }
         }
     }
 
-    private void RenderPersonalStats(CCSPlayerController player)
+    private void RenderPersonalStats(CCSPlayerController player, int step = 0)
     {
         ObservePlayerStatsLifecycle();
         if (_playerStatsSession.IsActive) SyncOnlinePlayerStats();
-        var sid = player.SteamID.ToString();
-        var rows = _playerStatsSession.IsActive
-            ? _playerStats.Snapshot()
-            : Array.Empty<PlayerStatsRow>();
-        var pageCount = GetPlayerStatsPageCount();
-        var page = Math.Clamp(_personalStatsPages.GetValueOrDefault(sid), 0, pageCount - 1);
-        _personalStatsPages[sid] = page;
-        var columnStart = page * PlayerStatsColumnsPerPage;
+        RenderPlayerStatsPage(player, _playerStats.Snapshot(), step);
+    }
 
-        _personalSurface.SetVariable(player, "player_stats_page", $"{page + 1}/{pageCount} 页 · {rows.Count} 名玩家");
+    private void RenderPlayerStatsPage(CCSPlayerController player, IReadOnlyList<PlayerStatsRow> rows, int step)
+    {
+        var sid = player.SteamID.ToString();
+        var (page, pageCount, rowStart, columnStart) = PlayerStatsPage(rows.Count, _personalStatsPages.GetValueOrDefault(sid) + step);
+        _personalStatsPages[sid] = page;
+
+        var range = rows.Count > PlayerStatsRowCapacity
+            ? $"第 {rowStart + 1}–{Math.Min(rows.Count, rowStart + PlayerStatsRowCapacity)} 位，共 {rows.Count} 人"
+            : $"{rows.Count} 名玩家";
+        _personalSurface.SetVariable(player, "player_stats_page", rows.Count == 0
+            ? "本局暂无统计数据" : $"{page + 1}/{pageCount} 页 · {range}");
         _personalSurface.SetClass(player, "player_stats_prev", "Hidden", page == 0);
         _personalSurface.SetClass(player, "player_stats_next", "Hidden", page >= pageCount - 1);
 
@@ -184,7 +190,8 @@ public sealed partial class CaotaiCupInGameMenuPlugin
 
         for (var rowIndex = 0; rowIndex < PlayerStatsRowCapacity; rowIndex++)
         {
-            var row = rowIndex < rows.Count ? rows[rowIndex] : null;
+            var index = rowStart + rowIndex;
+            var row = index < rows.Count ? rows[index] : null;
             _personalSurface.SetClass(player, $"player_stats_row_{rowIndex}", "Hidden", row == null);
             if (row == null) continue;
 
@@ -210,8 +217,15 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         }
     }
 
-    private static int GetPlayerStatsPageCount() =>
-        (PlayerStatsHeaders.Length + PlayerStatsColumnsPerPage - 1) / PlayerStatsColumnsPerPage;
+    internal static (int Page, int PageCount, int RowStart, int ColumnStart) PlayerStatsPage(int rowCount, int requested)
+    {
+        // 每组玩家先翻完所有指标，再进入下一组。沿用现有十行四列布局。
+        var columns = (PlayerStatsHeaders.Length + PlayerStatsColumnsPerPage - 1) / PlayerStatsColumnsPerPage;
+        var groups = (rowCount + PlayerStatsRowCapacity - 1) / PlayerStatsRowCapacity;
+        var pages = Math.Max(1, groups * columns);
+        var page = Math.Clamp(requested, 0, pages - 1);
+        return (page, pages, page / columns * PlayerStatsRowCapacity, page % columns * PlayerStatsColumnsPerPage);
+    }
 
     private static string FormatPlayerStatsName(PlayerStatsRow row)
     {

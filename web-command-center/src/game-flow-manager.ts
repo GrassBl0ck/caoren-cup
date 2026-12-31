@@ -279,15 +279,7 @@ const finishDraftPick = (reason: 'timeout' | 'manual' = 'timeout') => {
         }
     }
 
-    if (isDraftComplete()) {
-        session.draftPickTimeoutAt = null;
-        session.timerEndAt = null;
-        session.timerPhase = null;
-        broadcast?.();
-        waitForAdministratorRosterConfirmation();
-    } else {
-        startDraftPickTimerFunc(true);
-    }
+    startDraftPickTimerFunc(true);
 };
 
 const startCaptainDraftFunc = (shouldBroadcast = true) => {

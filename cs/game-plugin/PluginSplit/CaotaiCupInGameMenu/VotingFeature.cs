@@ -486,7 +486,8 @@ public sealed partial class CaotaiCupInGameMenuPlugin
     {
         var sid = player.SteamID.ToString();
         _votePages.Remove(sid);
-        _voteReturnViews.Remove(sid);
+        // 主动返回已取走来源页。其余关闭路径（如投票结束）不再保留未提交草稿。
+        if (_voteReturnViews.Remove(sid)) ClearPersonalPageState(sid);
         if (_voteSurface == null) return;
         _voteSurface.SetClass(player, "vote_page", "Hidden", true);
         _voteSurface.ReleaseInput(player);
@@ -539,7 +540,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
                 break;
             case AdminVoteView.Random: BackAdminRandom(player); break;
             case AdminVoteView.Ability:
-                if (_abilityMenuStates.TryGetValue(sid, out var abilityState) && abilityState.Mode == AbilityMenuMode.Roles)
+                if (_abilityMenuStates.TryGetValue(sid, out var abilityState) && abilityState.Mode != AbilityMenuMode.Players)
                 {
                     ResetAbilityMenuState(abilityState);
                     SetAdminVoteView(player, AdminVoteView.Ability);
@@ -595,6 +596,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         _helpListPages.Clear(); _helpDetails.Clear();
         _personalViews.Clear(); _personalPages.Clear(); _personalDetails.Clear(); _voteReturnViews.Clear();
         _playerAbilityMenus.Clear(); _personalSurface?.RemoveEntity();
+        _abilityMenuStates.Clear();
         _randomMenus.Clear();
         _randomAdminMenus.Clear();
         _publishedVoteResult = null;

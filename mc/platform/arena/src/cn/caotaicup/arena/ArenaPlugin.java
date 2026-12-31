@@ -420,8 +420,11 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
                 deck(player);
             }
         }
-        ready.remove(uuid);
-        countdown = 0;
+        if (ready.remove(uuid)) {
+            countdown = 0;
+            readyItem(player);
+            refreshWaiting();
+        }
         returning.remove(uuid);
         menu.travel(player, true);
     }
@@ -495,12 +498,26 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
 
     private void refreshWaiting() {
         for (Player player : Bukkit.getOnlinePlayers()) {
-            if (player.getOpenInventory().getTopInventory().getHolder() instanceof Page page
-                    && page.created == generation) {
-                if (page.actions.containsKey(24)) waitingPage(page, player);
-                else if (page.actions.containsValue("map1") && countdown == 0) startButton(page, 22);
+            if (!joined.contains(player.getUniqueId())
+                    || !(player.getOpenInventory().getTopInventory().getHolder() instanceof Page page)) continue;
+            if (page.created != generation) {
+                // An aborted countdown invalidates old actions. Reopen the current screen, not an old confirmation.
+                if (page.actions.containsValue("guide")) options(player);
+                else if (page.actions.containsValue("map1")) management(player);
+                else player.closeInventory();
+            } else if (page.actions.containsValue("guide")) {
+                waitingPage(page, player);
+            } else if (page.actions.containsValue("map1")) {
+                managementButton(page);
+            } else if (countdown == 0 && page.actions.containsValue("stop")) {
+                management(player);
             }
         }
+    }
+
+    private void managementButton(Page page) {
+        if (round == null && countdown == 0) startButton(page, 22);
+        else page.button(22, Material.REDSTONE_BLOCK, round == null ? "取消开局倒计时" : "中止本局", "confirm-stop");
     }
 
     private void management(Player player) {
@@ -510,16 +527,16 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
         }
         var page = new Page("管理菜单");
         if (round == null) maps.display(page.view, page.actions, player.getUniqueId());
-        if (round == null && countdown == 0) startButton(page, 22);
-        else page.button(22, Material.REDSTONE_BLOCK, "中止本局", "confirm-stop");
+        managementButton(page);
         page.button(49, Material.ARROW, "返回", "back");
         player.openInventory(page.view);
     }
 
     private void confirmStop(Player player) {
         if (!player.hasPermission("caotaicup.manage.match")) return;
-        var page = new Page("中止当前对局？");
-        page.button(21, Material.REDSTONE_BLOCK, "确认中止，全员返回候场", "stop");
+        var page = new Page(round == null ? "取消开局倒计时？" : "中止当前对局？");
+        page.button(21, Material.REDSTONE_BLOCK,
+                round == null ? "确认取消，全员重新准备" : "确认中止，全员返回候场", "stop");
         page.button(23, Material.ARROW, "取消，返回管理菜单", "admin");
         player.openInventory(page.view);
     }
@@ -531,7 +548,7 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
             if (!manager) CaotaiCupCore.commonReply(sender, "需要对局管理权限。");
             else if (action.equals("start")) start(sender, false);
             else if (round == null && countdown == 0) CaotaiCupCore.commonReply(sender, "当前没有对局。");
-            else finish("管理员已中止对局，返回候场。");
+            else finish(round == null ? "管理员已取消倒计时，请重新准备。" : "管理员已中止对局，返回候场。");
             return true;
         }
         if (!(sender instanceof Player p) || !joined.contains(p.getUniqueId())) {
@@ -597,6 +614,7 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
             for (Player player : Bukkit.getOnlinePlayers()) {
                 if (joined.contains(player.getUniqueId())) readyItem(player);
             }
+            refreshWaiting();
         } else {
             round = null;
             endGame();
@@ -614,7 +632,10 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
             if (menu.switching()) return;
             if (round == null) {
                 if (!menu.arcadeEnabled() && joined.size() >= 2 && joined.size() <= Round.CAPACITY && ready.containsAll(joined)) {
-                    if (countdown == 0) countdown = 100;
+                    if (countdown == 0) {
+                        countdown = 100;
+                        refreshWaiting();
+                    }
                     if (--countdown == 0) start(Bukkit.getConsoleSender(), false);
                 } else countdown = 0;
             } else play();
@@ -789,11 +810,13 @@ public abstract class ArenaPlugin extends JavaPlugin implements Listener {
         if (!(e.getWhoClicked() instanceof Player p) || !joined.contains(p.getUniqueId())) return;
         e.setCancelled(true);
         if (!(e.getView().getTopInventory().getHolder() instanceof Page page)) return;
-        String action = page.actions.get(e.getRawSlot());
+        int slot = e.getRawSlot();
+        String action = page.actions.get(slot);
         if (action == null || e.getClick() != org.bukkit.event.inventory.ClickType.LEFT
                 && !(action.equals("guide") && e.getClick() == org.bukkit.event.inventory.ClickType.RIGHT)) return;
         Bukkit.getScheduler().runTask(this, () -> {
-            if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder() != page) return;
+            if (!p.isOnline() || p.getOpenInventory().getTopInventory().getHolder() != page
+                    || !action.equals(page.actions.get(slot))) return;
             p.closeInventory();
             if (page.created != generation || !joined.contains(p.getUniqueId()) || menu.switching()) return;
             if (action.equals("cancel")) returning.remove(p.getUniqueId());

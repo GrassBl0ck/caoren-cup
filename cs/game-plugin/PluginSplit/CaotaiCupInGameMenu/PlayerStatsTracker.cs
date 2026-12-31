@@ -12,6 +12,7 @@ public sealed class PlayerStatsTracker
         "m4a1_silencer", "mac10", "mag7", "mp5sd", "mp7", "mp9", "negev",
         "nova", "p250", "p90", "revolver", "sawedoff", "scar20", "sg556",
         "ssg08", "tec9", "ump45", "usp_silencer", "xm1014",
+        "usp_silencer_off", "m4a1_silencer_off",
     };
 
     private static readonly HashSet<string> UtilityDamageWeapons = new(StringComparer.OrdinalIgnoreCase)
@@ -68,7 +69,7 @@ public sealed class PlayerStatsTracker
         foreach (var participant in participants)
         {
             if (!seen.Add(participant.SteamId)) continue;
-            RegisterPlayer(participant.SteamId, participant.Name, participant.Team, connected: true);
+            RegisterPlayer(participant.SteamId, participant.Name, participant.Team, connected: true, notify: false);
             if (_players.TryGetValue(participant.SteamId, out var state)) state.RoundsParticipated++;
         }
 

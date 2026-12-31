@@ -1,4 +1,6 @@
 using Caoren.AbilityMode;
+using CaotaiCup.Contracts;
+using CounterStrikeSharp.API.Modules.Entities.Constants;
 using System.Numerics;
 using Xunit;
 
@@ -6,6 +8,19 @@ namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class AbilityRoleAdapterTests
 {
+    [Fact]
+    public void Only_real_rounds_can_award_charge_or_settle_the_round()
+    {
+        Assert.False(CounterStrikeRoleAdapterRules.CanScore(false, GameModeLifecycleState.Warmup));
+        Assert.False(CounterStrikeRoleAdapterRules.CanScore(true, GameModeLifecycleState.Live));
+        Assert.False(CounterStrikeRoleAdapterRules.CanScore(false, GameModeLifecycleState.Live,
+            (int)RoundEndReason.GameCommencing));
+        Assert.True(CounterStrikeRoleAdapterRules.CanScore(false, GameModeLifecycleState.Live));
+        // 正式服自行管理比赛阶段，没有本地模式。
+        Assert.True(CounterStrikeRoleAdapterRules.CanScore(false, null));
+        Assert.False(CounterStrikeRoleAdapterRules.CanScore(true, null));
+    }
+
     [Theory]
     [InlineData("weapon_ak47", RoleDamageKind.Firearm)]
     [InlineData("weapon_knife", RoleDamageKind.Knife)]

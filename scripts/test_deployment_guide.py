@@ -4,6 +4,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 import hashlib
 import json
+import re
 import subprocess
 import tempfile
 import unittest
@@ -12,6 +13,22 @@ import deployment_guide as guide
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class BridgeExampleTests(unittest.TestCase):
+    def test_documented_heartbeat_arrives_before_website_timeout(self):
+        example = ROOT / 'cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json'
+        seconds = json.loads(example.read_text(encoding='utf-8-sig'))['HeartbeatSeconds']
+        constants = (ROOT / 'web-command-center/src/game-constants.ts').read_text(encoding='utf-8')
+        ttl = re.search(r'process\.env\.PLUGIN_ONLINE_TTL_MS,\s*([\d_]+)', constants)
+        self.assertIsNotNone(ttl, '找不到网站默认的心跳过期时间')
+        self.assertGreaterEqual(seconds, 3, '桥接插件的最短间隔是 3 秒')
+        self.assertLess(seconds * 1000, int(ttl[1]), '下次心跳到达前网站已经判定离线')
+        for name in ['docs/deployment.md', 'docs/deployment/06-integration.md', 'docs/plugin-web-bridge.md']:
+            with self.subTest(guide=name):
+                text = (ROOT / name).read_text(encoding='utf-8')
+                intervals = re.findall(r'"HeartbeatSeconds"\s*:\s*([\d.]+)', text)
+                self.assertEqual(list(map(float, intervals)), [seconds])
 
 
 class DeploymentGuideTests(unittest.TestCase):

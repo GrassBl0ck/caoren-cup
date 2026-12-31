@@ -34,7 +34,9 @@
     const desktop = profile.desktopPlayEnabled === true && !!window.caorenDesktop;
     const pending = profile.desktopPlayEnabled === true && profile.hasPendingDesktopBinding === true;
     let bindingHint = '';
-    if (pending || (desktop && profile.hasSteamBinding)) {
+    if (pending && !profile.hasSteamBinding) {
+      bindingHint = '请等管理员开放直连，用同一 Steam 账号在客户端首页点「进入游戏」，进服一次后再参赛。';
+    } else if (pending || (desktop && profile.hasSteamBinding)) {
       bindingHint = '请核对当前 Steam 账号，再从客户端连接游戏服。';
     } else if (desktop) {
       bindingHint = '请在客户端首页右上角「账户中心」点「绑定此账号」。';
@@ -42,7 +44,7 @@
     document.body.dataset.desktopBindingHint = bindingHint;
     reasons.game_binding_required = bindingHint || '参加比赛前，请在个人资料中绑定 CS 游戏身份。';
     if (byId('player-center-home')) byId('player-center-home').hidden = false;
-    if (byId('player-center-steam-nickname')) byId('player-center-steam-nickname').textContent = profile.steamNickname || (profile.hasSteamBinding || pending ? '已绑定' : '未绑定');
+    if (byId('player-center-steam-nickname')) byId('player-center-steam-nickname').textContent = profile.steamNickname || (profile.hasSteamBinding ? '已绑定' : pending ? '已登记' : '未绑定');
     if (byId('player-center-account-name')) byId('player-center-account-name').textContent = profile.email || '';
     if (byId('player-center-match-status')) byId('player-center-match-status').textContent = ({ waiting: '等待中', started: '已开始', ended: '已结束' })[data.matchStatus] || '状态待刷新';
     var button = byId('player-center-join-btn');

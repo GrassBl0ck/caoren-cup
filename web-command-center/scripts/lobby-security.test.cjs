@@ -224,6 +224,32 @@ for (const isAdmin of [false, true]) test('nicknames remain literal text through
     }
 });
 
+test('completed teams show only roster confirmation, including restored or pre-assigned teams', () => {
+    const state = {
+        phase: 'PlayerDraft', players: {
+            a: { playerId: 'a', name: '队长甲', role: 'Player', rosterTeam: 'A' },
+            b: { playerId: 'b', name: '队长乙', role: 'Player', rosterTeam: 'B' },
+        },
+        teams: { A: { players: ['a'] }, B: { players: ['b'] } },
+        captains: { A: 'a', B: 'b' }, draftOrder: ['A'], draftIndex: 1,
+    };
+    for (const isAdmin of [true, false]) {
+        const extraDiv = { innerHTML: '' };
+        const ctx = vm.createContext({ state, extraDiv, isAdmin, myPlayerId: 'a',
+            phaseAction: () => ({}), getTimerSecondsText: () => '0' });
+        vm.runInContext(helpers, ctx);
+        for (const active of [true, false]) {
+            state.draftCaptainsActive = active;
+            vm.runInContext(renderPhases, ctx);
+            assert.doesNotMatch(extraDiv.innerHTML, /倒计时|等待房主开始|等待管理员开始|当前轮次|本轮选人|预分队/);
+            assert.match(extraDiv.innerHTML, /确认分队/);
+            assert.equal(extraDiv.innerHTML.includes('advancePhase()'), isAdmin);
+        }
+        assert.match(extraDiv.innerHTML, /队长甲/);
+        assert.match(extraDiv.innerHTML, /队长乙/);
+    }
+});
+
 test('the kick button resolves the display name as data when clicked', () => {
     const buttonTemplate = between('const kickOp =', 'const adminOps =');
     assert.ok(buttonTemplate.includes('data-kick-player='));

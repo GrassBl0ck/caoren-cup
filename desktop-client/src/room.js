@@ -70,7 +70,7 @@ let legacyRoomSnapshot = false;
 let bindingFlow;
 let bindingInProgress = false;
 let keySteamId;
-let profileSteamId;
+let profileSteamId, homeProfileNotice;
 let menuSteam;
 let accountSteamCheck = 0;
 let scope = 'room';
@@ -385,7 +385,7 @@ function render() {
     action = '重新检测';
   } else if (profilePending) {
     title = 'Steam 账号已登记';
-    description = '从客户端进入游戏后自动关联原资料，再回来参赛。';
+    description = '等管理员开放直连，用当前 Steam 账号在首页点「进入游戏」。进服一次，关联原资料后再参赛。';
     action = '返回首页';
   } else if (!activeSteamBound) {
     title = '绑定当前 Steam 账号';
@@ -541,7 +541,7 @@ function canSync(id) {
   return !!account && !!id && !!bindings?.profileSteamIds.includes(id);
 }
 
-const pendingText = '已登记，从客户端进入游戏后自动关联原资料。';
+const pendingText = '已登记。等管理员开放直连，点首页「进入游戏」，进服一次后再参赛。';
 function showKeySync(steamId) {
   const switched = steam?.ok && steam.steamId !== steamId;
   let note = '绑定上方的 Steam 账号，游戏里也能显示技能键。';
@@ -636,6 +636,8 @@ function resetIdentity() {
   syncIssue = lastKeySync = lastSteamUpload = undefined;
   retrySteamUploadAt = 0;
   clearHistoryView();
+  if (homeProfileNotice && byId('entry-message').textContent === homeProfileNotice) byId('entry-message').textContent = '';
+  homeProfileNotice = undefined;
   if (byId('profile-dialog').open) byId('profile-dialog').close();
   if (byId('keybinds-dialog').open) byId('keybinds-dialog').close();
 }
@@ -730,6 +732,10 @@ async function refresh() {
     }
     // A restored roster entry can outlive the account's actual match membership.
     if (room && joined === false) room.playerId = undefined;
+    if (previousRoom?.playerId !== room.playerId || previousRoom?.selectedSteamId !== room.selectedSteamId) {
+      autoJoinMatch = undefined;
+      if (room.playerId) feedback('');
+    }
     if (previousRoom?.playerId && !room.playerId) void desktop.openRoomPage('close-player');
     if (previousRoom?.hosting && !room.hosting) void desktop.openRoomPage('close-host');
     const couldSync = canSync(steam?.steamId);
@@ -1208,7 +1214,7 @@ function clearHistoryView() {
 function scoreLabel(match) {
   return `${match.mapName || '地图未记录'} · ${match.scoreA ?? '—'} 比 ${match.scoreB ?? '—'}`;
 }
-function demoRow(matchId, file, index) {
+function demoRow(matchId, file, index, missing = false) {
   const key = matchId + '/' + file;
   const row = textElement('div', '', 'demo-download');
   const label = '下载录像 ' + (index + 1);
@@ -1218,6 +1224,13 @@ function demoRow(matchId, file, index) {
   const message = textElement('p', '', 'demo-status');
   message.setAttribute('role', 'status');
   let completedId;
+  function offerRetry() {
+    completedId = undefined;
+    demoTransfers.delete(key);
+    message.textContent = '找不到已下载的文件，可重新下载。';
+    button.textContent = '重试：' + label;
+    button.dataset.roomIcon = 'download';
+  }
   async function showTransfer(transfer) {
     button.disabled = true;
     message.textContent = '等待保存或下载完成…';
@@ -1242,11 +1255,7 @@ function demoRow(matchId, file, index) {
       try { if (await desktop.revealDemo(completedId)) return; }
       catch { /* The saved file may no longer be accessible. */ }
       finally { button.disabled = false; }
-      completedId = undefined;
-      demoTransfers.delete(key);
-      message.textContent = '找不到已下载的文件，可重新下载。';
-      button.textContent = '重试：' + label;
-      button.dataset.roomIcon = 'download';
+      offerRetry();
       return;
     }
     const transfer = desktop.downloadDemo(matchId, file).catch(() => ({ status: 'failed' }));
@@ -1256,6 +1265,7 @@ function demoRow(matchId, file, index) {
     });
     await showTransfer(transfer);
   };
+  if (missing) offerRetry();
   const previous = demoTransfers.get(key);
   if (previous) void showTransfer(previous);
   row.append(button, message);
@@ -1435,9 +1445,13 @@ byId('profile-save').onclick = async () => {
     profileMessage('当前头像还不能使用，请重新读取，或选择别的头像。');
     return;
   }
+  const identity = account?.identityId;
+  const revision = uploadRevision;
+  const current = () => identity === account?.identityId && revision === uploadRevision && byId('profile-dialog').open;
   busy = true;
   try {
     const result = await desktop.roomRequest('profile', { name: byId('profile-name').value, avatarJpeg: uploadAvatar, avatarMode: avatarEdited ? avatarMode : undefined });
+    if (!current()) return;
     if (!result.body.success) {
       if (result.body.error === 'nickname_in_use') return profileMessage('本场已有同名玩家，换个昵称再试。');
       profileMessage(result.body.error === 'display_name_invalid'
@@ -1452,8 +1466,13 @@ byId('profile-save').onclick = async () => {
       sync?.nickname ? '昵称在候场更新，正式对局中等本局结束。' : '',
       sync?.avatarSyncPending ? '服内头像暂未同步。' : sync?.avatar ? '头像在下次进服时生效。' : '',
     ];
-    feedback('资料已保存。' + timings.join(''));
-  } catch { profileMessage('保存失败，请重试。'); }
+    const message = '资料已保存。' + timings.join('');
+    if (inRoom) feedback(message);
+    else {
+      homeProfileNotice = message;
+      byId('entry-message').textContent = message;
+    }
+  } catch { if (current()) profileMessage('保存失败，请重试。'); }
   finally { busy = false; await refresh(); }
 };
 byId('phase-page').onclick = () => desktop.openRoomPage(room?.hosting && scope !== 'player' ? 'host' : 'phase');
@@ -1490,6 +1509,7 @@ byId('leave-confirm').onclick = async () => {
     if (status === 404) return feedback('本站暂不支持在这里退出，请到参赛视图取消参赛。');
     if (!body.success) return feedback(errors[body.error] || '退出失败，请重试。');
     if (room?.state.matchId === seat.matchId && room.playerId === seat.playerId) {
+      autoJoinMatch = undefined;
       void desktop.openRoomPage('close-player');
       feedback('已退出本场，账号仍保持登录。');
     }

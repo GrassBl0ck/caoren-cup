@@ -48,7 +48,7 @@ final class ArcadePage implements InventoryHolder {
         left.put(slot, click);
     }
 
-    void categories(Consumer<ArcadeCategory> open, Consumer<ArcadeCategory> visit, List<Game> available,
+    void categories(Player player, ArcadeHalls halls, Consumer<ArcadeCategory> open, List<Game> available,
                     Map<String, ArcadeActivity> activity) {
         for (var category : ArcadeCategory.values()) {
             Material icon = switch (category) {
@@ -77,14 +77,16 @@ final class ArcadePage implements InventoryHolder {
                 lines.add(line("可直接进入：" + what, GREEN));
             }
             lines.add(line("左键选游戏", GREEN));
-            lines.add(line("右键前往主题厅", YELLOW));
+            if (halls.configured(category)) {
+                lines.add(line("右键前往主题厅", YELLOW));
+                right.put(category.slot, () -> halls.visit(player, category));
+            }
             button(category.slot, icon, category.title, () -> open.accept(category), lines.toArray(Component[]::new));
             if (!occupied.isEmpty() || activity.isEmpty() && !options.isEmpty()) {
                 var item = inventory.getItem(category.slot);
                 item.editMeta(meta -> meta.setEnchantmentGlintOverride(true));
                 inventory.setItem(category.slot, item);
             }
-            right.put(category.slot, () -> visit.accept(category));
         }
     }
 
@@ -100,7 +102,7 @@ final class ArcadePage implements InventoryHolder {
         boolean manager = player.hasPermission("caotaicup.manage.match");
         int index = 0;
         for (Game game : games) {
-            if (!category.includes(game.category(), game.original())) continue;
+            if (!category.includes(game.category(), game.original()) || !menu.supports(game.backend())) continue;
             boolean current = label.equals(menu.games().get(game.backend()));
             int slot = ArcadeCategory.gameSlot(index++);
             var room = current ? activity.get(game.key()) : null;
@@ -154,5 +156,6 @@ final class ArcadePage implements InventoryHolder {
                 }
             });
         }
+        if (index == 0) inventory.setItem(22, MenuIcon.of(Material.CLOCK, line("这个分类暂时没有开放的游戏", GRAY)));
     }
 }

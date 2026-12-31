@@ -47,6 +47,14 @@ for (const obsolete of [
   assert.ok(!source.includes(obsolete), `仍包含旧默认绑定说明：${obsolete}`);
 }
 
+const { roles } = require('../src/ability-catalog-contract.json');
+for (const role of roles) {
+  const row = '| ' + [role.name, role.passiveDescription, role.activeDescription].join(' | ') + ' |';
+  assert.ok(source.includes(row), '职业目录和规则表不一致：' + role.name);
+}
+assert.match(source, /已登记[^\n]*开放直连[^\n]*进入游戏/);
+assert.match(source, /选人[^\n]*倒计时[^\n]*剩余名额/);
+
 assert.match(source, /客户端点「进入游戏」/);
 assert.match(source, /「绑定此账号」[^\n]*头像和键位/);
 assert.doesNotMatch(source, /\/ccbind|网页|游戏码登录|用 Steam 连接|一键绑定只用于参赛/);

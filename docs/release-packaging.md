@@ -1,4 +1,4 @@
-# 草台杯 v2.10.0 版本包构建说明
+# 草台杯 v2.10.1 版本包构建说明
 
 本文供维护者构建版本包；安装者请阅读[安装说明](release-installation.md)。包内容以 [server-package-manifest.json](../scripts/server-package-manifest.json) 和对应版本的打包脚本为准。
 
@@ -58,15 +58,15 @@ addons/counterstrikesharp/
 只检查，不构建或生成 ZIP：
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version v2.10.0 -ValidateOnly
-.\scripts\package-caoren-web.ps1 -Version v2.10.0 -ValidateOnly
+.\scripts\package-caoren-server.ps1 -Version v2.10.1 -ValidateOnly
+.\scripts\package-caoren-web.ps1 -Version v2.10.1 -ValidateOnly
 ```
 
-v2.10.0 保留 CaotaiCupFunCommands 的既有性能统计调用。使用同一次已核对资源构建产生的两个完整音频清单：
+v2.10.1 保留 CaotaiCupFunCommands 的既有性能统计调用。使用同一次已核对资源构建产生的两个完整音频清单：
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version v2.10.0 -RetainPerformanceCalls -AudioEventsPath '填写audio-events.json路径' -AudioAssetsPath '填写audio-assets.json路径'
-.\scripts\package-caoren-web.ps1 -Version v2.10.0 -SkinImageRoot '填写缩略图清单根目录' -ClientImageBundle '填写客户端图库目录'
+.\scripts\package-caoren-server.ps1 -Version v2.10.1 -RetainPerformanceCalls -AudioEventsPath '填写audio-events.json路径' -AudioAssetsPath '填写audio-assets.json路径' -InfectionSelectorAssetPath '填写caoren_infection_select_rifle.vjs_c路径' -InfectionSelectorSourcePath '填写caoren_infection_select_rifle.js路径' -InfectionSelectorReceiptPath '填写同次编译回执路径'
+.\scripts\package-caoren-web.ps1 -Version v2.10.1 -SkinImageRoot '填写缩略图清单根目录' -ClientImageBundle '填写客户端图库目录'
 ```
 
 不能用仓库空数组替代已验收的完整音频清单。独立诊断工具不随包分发。
@@ -76,8 +76,8 @@ v2.10.0 保留 CaotaiCupFunCommands 的既有性能统计调用。使用同一�
 ## 局部更新
 
 ```powershell
-.\scripts\package-caoren-server.ps1 -Version v2.10.0 -Modules CaotaiCupGamemode_Duel
-.\scripts\package-caoren-minigames.ps1 -Version v2.10.0 -ValidateOnly
+.\scripts\package-caoren-server.ps1 -Version v2.10.1 -Modules CaotaiCupGamemode_Duel
+.\scripts\package-caoren-minigames.ps1 -Version v2.10.1 -ValidateOnly
 ```
 
 第二条是旧小游戏入口的兼容检查；实际构建转到服务器打包器，生成明确标注的 CS2MiniGames 局部包。局部包可能需要配套的共享契约或音频清单，只安装包内明确列出的变更组件。

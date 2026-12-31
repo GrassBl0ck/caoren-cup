@@ -14,43 +14,90 @@
 
   var latestServerStatus = null;
   var statusRequest = 0;
+  var homeBusy = false;
+  var quickPlay;
 
-  async function refreshServerStatus() {
+  function homeNotice() {
+    var status = latestServerStatus;
+    if (!status) return '暂时无法读取服务器状态，正在重试。';
+    if (status.quickPlayOpen === false) return '首页直连未开放，参赛请从房间进入。';
+    if (!(status.online ?? status.pluginReady)) return '服务器暂未就绪，请稍候。';
+    if (!status.joinAllowed || status.casualJoinAllowed === false) return '普通服暂不可用，参赛请从房间进入。';
+    return '';
+  }
+
+  function connectMessage(text) {
+    if (byId('server-connect-message')) byId('server-connect-message').textContent = text;
+  }
+
+  function connectCommand() {
+    if (quickPlay && homeNotice()) return '';
+    var url = latestServerStatus?.connectUrl || '';
+    var match = /^steam:\/\/connect\/([a-zA-Z0-9.:\[\]_-]+)\/?$/.exec(url);
+    return match ? 'connect ' + match[1] : '';
+  }
+
+  function renderServerStatus() {
+    var command = connectCommand();
+    var buttons = [byId('v1333-connect-server-btn'), byId('v1333-lobby-connect-server-btn')];
+    buttons.forEach(function (button) {
+      if (button) button.disabled = homeBusy || !latestServerStatus?.joinAllowed || !command;
+    });
+    if (byId('copy-server-command')) byId('copy-server-command').disabled = homeBusy || !command;
+    if (byId('server-connect-command')) byId('server-connect-command').textContent =
+      command || (quickPlay ? '' : '暂无可用服务器地址');
+    if (quickPlay) {
+      var hint = homeNotice() || (command ? '只想玩一局？无需注册，直接进服。' : '服务器地址暂不可用。');
+      var caption = quickPlay.querySelector('p');
+      if (caption.textContent !== hint) caption.textContent = hint;
+      if (!command) connectMessage('');
+    }
+  }
+
+  async function refreshServerStatus(recheck = false) {
+    if (homeBusy && !recheck) return;
     var request = ++statusRequest;
     var status = byId('v1333-server-status');
     var dot = byId('v1333-server-dot');
-    var buttons = [byId('v1333-connect-server-btn'), byId('v1333-lobby-connect-server-btn')];
     try {
-      var response = await fetch('/api/public/server-status', { credentials: 'same-origin' });
+      var response = await fetch('/api/public/server-status', {
+        credentials: 'same-origin', cache: 'no-store', signal: window.AbortSignal?.timeout?.(8000),
+      });
       var result = await response.json();
       if (request !== statusRequest) return;
+      if (!response.ok || !result?.success) throw new Error('status_unavailable');
+      if (quickPlay && latestServerStatus?.connectUrl !== result.connectUrl) connectMessage('');
       latestServerStatus = result;
-      if (!response.ok || !latestServerStatus.success) throw new Error('status_unavailable');
-      if (status) status.textContent = latestServerStatus.pluginReady ? '服务器在线' : '服务器暂未就绪';
-      if (dot) dot.classList.toggle('is-online', latestServerStatus.pluginReady === true);
-      buttons.forEach(function (button) {
-        if (button) button.disabled = !latestServerStatus.joinAllowed || !connectCommand();
-      });
+      if (status) status.textContent = result.pluginReady ? '服务器在线' : '服务器暂未就绪';
+      if (dot) dot.classList.toggle('is-online', result.pluginReady === true);
     } catch (_error) {
       if (request !== statusRequest) return;
       latestServerStatus = null;
       if (status) status.textContent = '服务器状态读取失败';
       if (dot) dot.classList.remove('is-online');
-      buttons.forEach(function (button) {
-        if (button) button.disabled = true;
-      });
     }
-    var command = connectCommand();
-    if (byId('server-connect-command')) byId('server-connect-command').textContent = command || '暂无可用服务器地址';
-    if (byId('copy-server-command')) byId('copy-server-command').disabled = !command;
+    renderServerStatus();
   }
 
-  function connectMessage(text) { if (byId('server-connect-message')) byId('server-connect-message').textContent = text; }
-  function connectCommand() {
-    var url = latestServerStatus?.connectUrl || '';
-    var match = /^steam:\/\/connect\/([a-zA-Z0-9.:\[\]_-]+)\/?$/.exec(url);
-    return match ? 'connect ' + match[1] : '';
+  async function withCurrentServer(action) {
+    // Only the public home page follows the casual-play switch. Match entries use their own gate.
+    if (!quickPlay) return action();
+    if (homeBusy || !connectCommand()) return;
+    var address = latestServerStatus.connectUrl;
+    homeBusy = true;
+    renderServerStatus();
+    connectMessage('正在确认直连状态…');
+    try {
+      await refreshServerStatus(true);
+      if (!connectCommand()) return;
+      if (latestServerStatus.connectUrl !== address) return connectMessage('服务器地址已变化，请核对后重试。');
+      await action();
+    } finally {
+      homeBusy = false;
+      renderServerStatus();
+    }
   }
+
   async function connectServer() {
     if (!latestServerStatus?.joinAllowed || !/^steam:\/\/connect\/[a-zA-Z0-9.:\[\]_-]+\/?$/.test(latestServerStatus.connectUrl || '')) return connectMessage('连接地址暂不可用，请联系服主。');
     try {
@@ -87,15 +134,18 @@
 
   Object.assign(window, { refreshIdentityAdmin });
 
+  async function copyServerCommand() {
+    var command = connectCommand();
+    if (!command) return connectMessage('暂无可复制的服务器地址。');
+    try { await navigator.clipboard.writeText(command); connectMessage('连接命令已复制，请粘贴到 CS2 控制台。'); }
+    catch (_) { connectMessage('请手动复制：' + command); }
+  }
+
   function boot() {
-    byId('copy-server-command')?.addEventListener('click', async function () {
-      var command = connectCommand();
-      if (!command) return connectMessage('暂无可复制的服务器地址。');
-      try { await navigator.clipboard.writeText(command); connectMessage('连接命令已复制，请粘贴到 CS2 控制台。'); }
-      catch (_) { connectMessage('请手动复制：' + connectCommand()); }
-    });
+    quickPlay = document.querySelector?.('.quick-play');
+    byId('copy-server-command')?.addEventListener('click', () => withCurrentServer(copyServerCommand));
     [byId('v1333-connect-server-btn'), byId('v1333-lobby-connect-server-btn')].forEach(function (button) {
-      button?.addEventListener('click', connectServer);
+      button?.addEventListener('click', () => withCurrentServer(connectServer));
     });
     var loginSocket = socket();
     if (loginSocket?.on) {

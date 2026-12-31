@@ -26,7 +26,7 @@
       "id": "tank",
       "name": "坦克",
       "passiveDescription": "拥有更高生命和减伤，但移动与跳跃较慢。",
-      "activeDescription": "消耗充能暂时移除自身惩罚并强化正面减伤。",
+      "activeDescription": "发动后 5 秒内恢复正常移动和跳跃，强化正面枪伤减免；自身枪、刀和手雷造成的生命伤害降至 25%。",
       "chargeModel": "B"
     },
     {
@@ -48,7 +48,7 @@
       "id": "balance",
       "name": "天平",
       "passiveDescription": "在符合条件的回合开始时获得固定金钱。",
-      "activeDescription": "充满后将所有存活敌人的基础生命调为自身当前生命。",
+      "activeDescription": "将所有存活敌人的基础生命调至你的当前基础生命，不超过各自上限。敌人另获 40 点临时生命，优先抵伤，每秒减少 1 点。",
       "chargeModel": "A"
     },
     {
@@ -62,7 +62,7 @@
       "id": "utility_specialist",
       "name": "道具手",
       "passiveDescription": "可携带更多道具，并强化道具效果。",
-      "activeDescription": "充满后在持续时间内返还成功投出的道具。",
+      "activeDescription": "充满后发动，接下来 10 秒内成功投出的道具会返还。",
       "chargeModel": "A"
     },
     {

@@ -72,6 +72,11 @@ public sealed class RandomSaleTests
         Buy(match, "purchase");
 
         var before = View(match);
+        var denied = match.UndoPurchase(Player, "rebate", before.Revision, freeze: true);
+        Assert.False(denied.Success);
+        Assert.Contains("归还 7", denied.Message);
+        Assert.Contains("目前有 3", denied.Message);
+        Assert.Equal(before.Revision, View(match).Revision);
         Assert.False(match.Sell(Player, "rebate", before.Revision, freeze: true).Success);
         Assert.Equal(3, View(match).Coupons);
         Assert.Contains(View(match).Owned, card => card.Key == "rebate");

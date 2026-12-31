@@ -201,6 +201,41 @@ public sealed class DuelTelemetryGateTests
     }
 
     [Fact]
+    public void Back_to_back_web_matches_never_relabel_buffered_telemetry()
+    {
+        var bridge = CreateBridgeWithoutEngine();
+        var outbound = Field<Channel<PluginOutboundMessage>>(bridge, "_outboundQueue").Reader;
+        var batch = Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch");
+        var buttons = Field<Dictionary<ulong, PlayerButtons>>(bridge, "_previousButtonsBySteamId");
+        buttons.Add(1, PlayerButtons.Jump);
+        SetField(bridge, "_currentMatchId", "first");
+        Assert.True(batch.TryAdd("player_jump", new { round = 10 }));
+        Call(bridge, "SwitchTelemetryMatch", "second");
+        Assert.True(batch.TryAdd("player_crouch_sample", new { round = 1 }));
+        Call(bridge, "FlushTelemetryBatch");
+
+        Assert.True(outbound.TryRead(out var previous));
+        Assert.Equal("first", previous.MatchId);
+        Assert.Equal("player_jump", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PluginTelemetryEvent>>(previous.Body)).Type);
+        Assert.True(outbound.TryRead(out var current));
+        Assert.Equal("second", current.MatchId);
+        Assert.Equal("player_crouch_sample", Assert.Single(Assert.IsAssignableFrom<IReadOnlyList<PluginTelemetryEvent>>(current.Body)).Type);
+        Assert.False(outbound.TryRead(out _));
+        Assert.Empty(buttons);
+    }
+
+    [Fact]
+    public void An_unattributed_batch_is_not_attached_to_the_first_web_match()
+    {
+        var bridge = CreateBridgeWithoutEngine();
+        var batch = Field<PluginTelemetryBatchBuffer>(bridge, "_telemetryBatch");
+        Assert.True(batch.TryAdd("weapon_fire", new { round = 7 }));
+        Call(bridge, "SwitchTelemetryMatch", "first");
+        Assert.Equal(0, batch.Count);
+        Assert.False(Field<Channel<PluginOutboundMessage>>(bridge, "_outboundQueue").Reader.TryRead(out _));
+    }
+
+    [Fact]
     public void Active_nonlocal_mode_still_publishes_match_telemetry()
     {
         using var core = new CoreFixture(local: false);

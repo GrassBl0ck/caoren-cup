@@ -5,6 +5,28 @@ namespace CaotaiCup.GamePlugin.Tests;
 
 public sealed class PlayerStatsTrackerTests
 {
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(10, 2)]
+    [InlineData(11, 4)]
+    [InlineData(16, 4)]
+    public void Stats_menu_visits_every_player_and_metric_once_including_the_host(int players, int pages)
+    {
+        var shown = new HashSet<(int Player, int Metric)>();
+        for (int index = 0; index < pages; index++)
+        {
+            var page = CaotaiCupInGameMenuPlugin.PlayerStatsPage(players, index);
+            Assert.Equal(index, page.Page);
+            Assert.Equal(pages, page.PageCount);
+            for (int row = page.RowStart; row < Math.Min(page.RowStart + 10, players); row++)
+                for (int column = page.ColumnStart; column < Math.Min(page.ColumnStart + 4, 6); column++)
+                    Assert.True(shown.Add((row, column)));
+        }
+        Assert.Equal(players * 6, shown.Count);
+        Assert.Equal(0, CaotaiCupInGameMenuPlugin.PlayerStatsPage(players, -1).Page);
+        Assert.Equal(pages - 1, CaotaiCupInGameMenuPlugin.PlayerStatsPage(players, pages).Page);
+    }
+
     [Fact]
     public void Accumulates_total_and_utility_damage()
     {
@@ -116,6 +138,8 @@ public sealed class PlayerStatsTrackerTests
     [InlineData("ak47", true)]
     [InlineData("hkp2000", true)]
     [InlineData("m4a1_silencer", true)]
+    [InlineData("weapon_m4a1_silencer_off", true)]
+    [InlineData("usp_silencer_off", true)]
     [InlineData("weapon_awp", true)]
     [InlineData("weapon_nova", true)]
     [InlineData("weapon_knife_karambit", false)]
@@ -137,6 +161,17 @@ public sealed class PlayerStatsTrackerTests
     [InlineData("decoy")]
     public void Classifies_utility_damage_event_names(string weapon)
         => Assert.True(PlayerStatsTracker.IsUtilityDamageWeapon(weapon));
+
+    [Fact]
+    public void A_new_round_refreshes_the_stats_once_after_everyone_is_registered()
+    {
+        var tracker = new PlayerStatsTracker();
+        var refreshes = new List<int>();
+        tracker.Changed += () => refreshes.Add(tracker.Snapshot().Sum(player => player.RoundsParticipated));
+        tracker.BeginRound([new("p1", "Alpha", 2), new("p2", "Bravo", 3)]);
+        tracker.BeginRound([new("p1", "Alpha", 3), new("p2", "Bravo", 2)]);
+        Assert.Equal([2, 4], refreshes);
+    }
 
     [Fact]
     public void Repeated_metadata_updates_do_not_emit_duplicate_notifications()

@@ -25,7 +25,7 @@ public sealed partial class CaotaiCupAbilityPlugin : BasePlugin, ICaotaiCupAbili
     public IReadOnlyList<GameAbilityRole> AbilityCatalog { get; private set; } = [];
 
     public override string ModuleName => "CaotaiCup Ability";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)
@@ -100,7 +100,18 @@ public sealed partial class CaotaiCupAbilityPlugin : BasePlugin, ICaotaiCupAbili
         var ability = _adapter.ReadHud(player, includeHidden: true);
         var seat = _adapter.FindSeat(player);
         return ability is null || state is null || seat is null
-            ? null : new(ability, state.MatchId, state.CurrentRoundKey, seat.NextChargePrice);
+            ? null : BuildPersonalAbilityView(ability, state, seat, _adapter.ReadChargePurchaseContext(player),
+                player.InGameMoneyServices?.Account ?? 0);
+    }
+
+    internal static PersonalAbilityMenuView BuildPersonalAbilityView(
+        CombatAbilityView ability, AbilityMatchState state, AbilitySeatState seat, ChargePurchaseContext context, int balance)
+    {
+        var blocked = AbilityCommandService.ChargePurchaseBlock(seat, context, balance);
+        var price = seat.NextChargePrice;
+        var hint = blocked?.Message ?? $"购买 1 点充能需要 ${price}，每回合限买 1 次。";
+        // 只在报价有效时给出确认所需的回合键；状态变化会自动收起旧确认框。
+        return new(ability with { Prompt = hint }, state.MatchId, blocked is null ? state.CurrentRoundKey : null, price);
     }
 
     public void PurchaseCharge(CCSPlayerController player, string matchId, string roundKey, int expectedPrice)

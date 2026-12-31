@@ -328,9 +328,7 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
             }
             else if (expectedAction == "round_control")
             {
-                _roles.OnRoundEnded();
-                ApplyAllRolePlayers();
-                Controller.FlushNowAsync().GetAwaiter().GetResult();
+                FinishRoleRound();
             }
     }
 
@@ -387,11 +385,18 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
         return new(round, Math.Max(1, maxRounds / 2), round > maxRounds);
     }
 
+    private bool IsScoringEvent(int? reason = null)
+    {
+        // 本地模式热身时就绑定职业。只有正式对局能计分，换场信号不能结算第一回合。
+        var localStage = LocalRoundAuthority ? CaotaiCupCoreAccess.TryGet()?.GameModes.State.Lifecycle : null;
+        return CounterStrikeRoleAdapterRules.CanScore(ReadGameRules()?.WarmupPeriod == true, localStage, reason);
+    }
+
     private HookResult OnRoundEnd(EventRoundEnd @event, GameEventInfo info)
     {
         var state = Controller.Runtime.State;
-        if (state?.Lifecycle != AbilityRuntimeLifecycle.Running || state.CurrentRoundKey is null)
-            return HookResult.Continue;
+        if (state?.Lifecycle != AbilityRuntimeLifecycle.Running || state.CurrentRoundKey is null
+            || !IsScoringEvent(@event.Reason)) return HookResult.Continue;
         foreach (var player in Utilities.GetPlayers())
             if (TryRealPlayer(player, out var realPlayer)) ObserveCapitalistReward(realPlayer!, EconomySource.RoundReward);
         var winner = ResolveRosterWinner(@event.Winner);
@@ -406,10 +411,16 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
         ClearIstaruHistory();
         foreach (var rolePlayer in _roles.Players)
             _roles.GlassCannon.OnRoundEnded(rolePlayer.Seat);
-        _roles.OnRoundEnded();
-        ApplyAllRolePlayers();
-        Controller.FlushNowAsync().GetAwaiter().GetResult();
+        FinishRoleRound();
         return HookResult.Continue;
+    }
+
+    private void FinishRoleRound()
+    {
+        _roles.OnRoundEnded();
+        // 最后一击和奖励可能晚于上次 HUD 采样。回合收尾只同步现场，不把旧血量、金钱写回玩家。
+        SynchronizeAllOnlineRolePlayers();
+        Controller.FlushNowAsync().GetAwaiter().GetResult();
     }
 
     private HookResult OnPlayerSpawn(EventPlayerSpawn @event, GameEventInfo info)
@@ -444,7 +455,7 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
         if (!IsRunning() || !TryParticipant(@event.Userid, out var victim)) return HookResult.Continue;
         var victimSeat = FindSeat(victim!);
         var state = Controller.Runtime.State;
-        if (victimSeat is null || state?.CurrentRoundKey is null) return HookResult.Continue;
+        if (victimSeat is null || state?.CurrentRoundKey is null || !IsScoringEvent()) return HookResult.Continue;
         var lifeKey = victimSeat.CurrentLifeKey ?? victimSeat.BeginLife(state.CurrentRoundKey);
         AbilitySeatState? attackerSeat = null;
         if (TryParticipant(@event.Attacker, out var attacker))
@@ -473,9 +484,6 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
                 && attackerSeat.RosterTeam != victimSeat.RosterTeam && IsCurrentRoundOngoing(state))
                 QueueCapitalistKillReward(attacker, attackerSeat, state);
             Controller.ScheduleCurrent();
-            Controller.Hud.SetPrompt(victimSeat.SeatId, "死亡，充能 +2", DateTimeOffset.UtcNow);
-            if (attackerSeat is not null && attackerSeat.RosterTeam != victimSeat.RosterTeam)
-                Controller.Hud.SetPrompt(attackerSeat.SeatId, "击杀敌人，充能 +2", DateTimeOffset.UtcNow);
         }
         if (_lastDamageByVictim.Remove(victimSeat.SeatId, out var lastDamage))
             _damagePipeline.ConfirmDeath(lastDamage, attackerSeat?.SeatId);
@@ -677,18 +685,8 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
             return;
         }
         SynchronizeRolePlayer(player, seat, restoreLedgerOnReconnect: false);
-        var pawn = player.PlayerPawn?.Value;
         var price = seat.NextChargePrice;
-        var buyTime = ManagedCvarScope.FindVariable("mp_buytime") switch
-        {
-            { Type: ConVarType.Float32 } cvar => cvar.As<float>().Value,
-            { Type: ConVarType.Int32 } cvar => cvar.As<int>().Value,
-            _ => 20f
-        };
-        var rules = ReadGameRules();
-        var context = CreateBoundChargePurchaseContext(Controller.Runtime.State, player.PawnIsAlive,
-            pawn is { IsValid: true, InBuyZone: true }, Server.CurrentTime, _freezeEndedAt ?? rules?.RoundStartTime,
-            rules?.FreezePeriod == true, rules is not { WarmupPeriod: false, BuyTimeEnded: false }, buyTime);
+        var context = ReadChargePurchaseContext(player);
         var money = new CounterStrikeMoneyAccount(player);
         var result = _commands.BuyCharge(
             seat,
@@ -699,6 +697,21 @@ public sealed partial class CounterStrikeAbilityRuntimeAdapter
             rolePlayer.Money = Math.Max(0, money.Balance);
         CaotaiCupChat.PrintToChat(player, result.Message);
         if (result.Ok) Controller.Hud.SetPrompt(seat.SeatId, $"购买充能 +1（-${price}）", DateTimeOffset.UtcNow);
+    }
+
+    internal ChargePurchaseContext ReadChargePurchaseContext(CCSPlayerController player)
+    {
+        var pawn = player.PlayerPawn?.Value;
+        var buyTime = ManagedCvarScope.FindVariable("mp_buytime") switch
+        {
+            { Type: ConVarType.Float32 } cvar => cvar.As<float>().Value,
+            { Type: ConVarType.Int32 } cvar => cvar.As<int>().Value,
+            _ => 20f
+        };
+        var rules = ReadGameRules();
+        return CreateBoundChargePurchaseContext(Controller.Runtime.State, player.PawnIsAlive,
+            pawn is { IsValid: true, InBuyZone: true }, Server.CurrentTime, _freezeEndedAt ?? rules?.RoundStartTime,
+            rules?.FreezePeriod == true, rules is not { WarmupPeriod: false, BuyTimeEnded: false }, buyTime);
     }
 
     private void OnUltCommand(CCSPlayerController? player, CommandInfo info)

@@ -1490,31 +1490,30 @@ document.addEventListener('caoren:terminate-confirmed', event => {
                 const batchLeft = Math.max(0, batchEnd - state.draftIndex);
 
                 let html = '<div class="draft-board">';
-                html += '<div class="draft-header">';
-                html += '<div><h2 class="draft-title">队长轮流选人</h2>';
-                const draftHint = draftActive
-                    ? (batchLeft ? '本轮还要选 ' + batchLeft + ' 人，共用一次倒计时。' : '选人结束，等待确认分队。')
-                    : (isAdmin ? '你可以先分队，也可以直接让队长选人。' : '等待房主开始选人。');
-                html += '<p class="draft-subtitle">' + draftHint + '</p>';
-                if (isAdmin && !draftActive && available.length > 0) {
-                    html += '<button onclick="adminStartCaptainDraft()" style="margin-top:10px;background:#16a34a;color:#fff;">\u5f00\u59cb\u961f\u957f\u9009\u4eba\u8ba1\u65f6</button>';
-                }
-                html += '</div>';
-                html += `<div class="map-bp-turn-wrap">
-                            <div class="draft-turn-card"><span style="display:block;color:#607086;font-size:13px;margin-bottom:6px;">当前轮次</span><b>${currentTeam || '-'}队</b><div style="font-size:13px;color:#607086;margin-top:4px;">队长：${htmlEscape(currentCaptain?.name || '-')}</div></div>
-                            <div class="bp-inline-timer"><span>${draftActive ? '\u9009\u4eba\u5012\u8ba1\u65f6' : '\u7ba1\u7406\u5458\u9884\u5206\u961f'}</span><strong class="inline-timer-text">${draftActive ? getTimerSecondsText() : '\u4e0d\u9650\u65f6'}</strong></div>
-                         </div>`;
-                html += '</div>';
-
-                html += '<div class="map-bp-summary">';
-                html += `<div class="map-bp-summary-card"><span>选人进度</span><strong>${donePicks} / ${totalPicks}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>本轮选人</span><strong>${currentTeam || '-'}队 ${batchDone}/${batchTotal}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>A 队队长</span><strong>${htmlEscape(capA?.name || '-')}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>B 队队长</span><strong>${htmlEscape(capB?.name || '-')}</strong></div>`;
-                html += `<div class="map-bp-summary-card"><span>\u4f60\u7684\u72b6\u6001</span><strong>${!draftActive ? '\u7b49\u5f85\u7ba1\u7406\u5458\u5f00\u59cb' : (isMyTurn ? '\u8f6e\u5230\u4f60\u9009\u4eba' : (currentTeam ? '\u7b49\u5f85\u961f\u957f\u9009\u62e9' : '\u9009\u4eba\u5b8c\u6210'))}</strong></div>`;
-                html += '</div>';
-
                 if (available.length > 0) {
+                    html += '<div class="draft-header">';
+                    html += '<div><h2 class="draft-title">队长轮流选人</h2>';
+                    const draftHint = draftActive
+                        ? (batchLeft ? '本轮还要选 ' + batchLeft + ' 人，共用一次倒计时。' : '选人结束，等待确认分队。')
+                        : (isAdmin ? '你可以先分队，也可以直接让队长选人。' : '等待房主开始选人。');
+                    html += '<p class="draft-subtitle">' + draftHint + '</p>';
+                    if (isAdmin && !draftActive) {
+                        html += '<button onclick="adminStartCaptainDraft()" style="margin-top:10px;background:#16a34a;color:#fff;">\u5f00\u59cb\u961f\u957f\u9009\u4eba\u8ba1\u65f6</button>';
+                    }
+                    html += '</div>';
+                    html += `<div class="map-bp-turn-wrap">
+                                <div class="draft-turn-card"><span style="display:block;color:#607086;font-size:13px;margin-bottom:6px;">当前轮次</span><b>${currentTeam || '-'}队</b><div style="font-size:13px;color:#607086;margin-top:4px;">队长：${htmlEscape(currentCaptain?.name || '-')}</div></div>
+                                <div class="bp-inline-timer"><span>${draftActive ? '\u9009\u4eba\u5012\u8ba1\u65f6' : '\u7ba1\u7406\u5458\u9884\u5206\u961f'}</span><strong class="inline-timer-text">${draftActive ? getTimerSecondsText() : '\u4e0d\u9650\u65f6'}</strong></div>
+                             </div>`;
+                    html += '</div>';
+
+                    html += '<div class="map-bp-summary">';
+                    html += `<div class="map-bp-summary-card"><span>选人进度</span><strong>${donePicks} / ${totalPicks}</strong></div>`;
+                    html += `<div class="map-bp-summary-card"><span>本轮选人</span><strong>${currentTeam || '-'}队 ${batchDone}/${batchTotal}</strong></div>`;
+                    html += `<div class="map-bp-summary-card"><span>A 队队长</span><strong>${htmlEscape(capA?.name || '-')}</strong></div>`;
+                    html += `<div class="map-bp-summary-card"><span>B 队队长</span><strong>${htmlEscape(capB?.name || '-')}</strong></div>`;
+                    html += `<div class="map-bp-summary-card"><span>\u4f60\u7684\u72b6\u6001</span><strong>${!draftActive ? '\u7b49\u5f85\u7ba1\u7406\u5458\u5f00\u59cb' : (isMyTurn ? '\u8f6e\u5230\u4f60\u9009\u4eba' : (currentTeam ? '\u7b49\u5f85\u961f\u957f\u9009\u62e9' : '\u9009\u4eba\u5b8c\u6210'))}</strong></div>`;
+                    html += '</div>';
                     html += '<h3 style="margin-top:18px;">可选玩家</h3>';
                     html += '<div class="draft-pick-grid">';
                     available.forEach(p => {
@@ -1526,13 +1525,22 @@ document.addEventListener('caoren:terminate-confirmed', event => {
                     });
                     html += '</div>';
                 } else {
-                    html += '<div class="soft-block" style="margin-top:14px;">人员分配完毕，等待管理员确认分队。</div>';
-                    if (isAdmin && !phaseAction(state).reason) html += '<button class="primary-btn" onclick="advancePhase()">确认分队并进入地图选择</button>';
+                    const blocked = isAdmin && phaseAction(state).reason;
+                    html += '<div class="draft-header"><div><h2 class="draft-title">分队完成</h2>';
+                    html += '<p class="draft-subtitle">' + (isAdmin
+                        ? htmlEscape(blocked || '请核对双方阵容，确认分队后进入地图选择。')
+                        : '等待管理员确认分队。') + '</p></div>';
+                    if (isAdmin && !blocked) html += '<button class="primary-btn" onclick="advancePhase()">确认分队并进入地图选择</button>';
+                    html += '</div>';
                 }
 
                 html += '<div class="draft-team-panels">';
-                html += '<div class="draft-team-panel a"><b>A队阵容</b><br><br>' + state.teams.A.players.map(id => htmlEscape(state.players[id]?.name || '-')).join('<br>') + '</div>';
-                html += '<div class="draft-team-panel b"><b>B队阵容</b><br><br>' + state.teams.B.players.map(id => htmlEscape(state.players[id]?.name || '-')).join('<br>') + '</div>';
+                for (const team of ['A', 'B']) {
+                    const lineup = state.teams[team].players.map(id =>
+                        htmlEscape(state.players[id]?.name || '-') + (id === state.captains[team] ? '（队长）' : '')
+                    );
+                    html += '<div class="draft-team-panel ' + team.toLowerCase() + '"><b>' + team + ' 队阵容</b><br><br>' + lineup.join('<br>') + '</div>';
+                }
                 html += '</div>';
                 html += '</div>';
                 extraDiv.innerHTML = html;

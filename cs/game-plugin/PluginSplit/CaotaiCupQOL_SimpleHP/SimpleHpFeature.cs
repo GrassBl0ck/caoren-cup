@@ -14,7 +14,7 @@ namespace CaotaiCup.QOL.SimpleHP;
 public sealed class CaotaiCupSimpleHpPlugin : BasePlugin
 {
     public override string ModuleName => "CaotaiCup Simple HP";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
     private const string FeatureName = "Simple HP (伤害查询)";
     private const string ChatShortcut = ".hp";

@@ -4,6 +4,7 @@ import {
     advancePhase,
     applyDraftPick,
     finishDraftPick,
+    injectFlowBroadcast,
     finishMapVote,
     finishSideVote,
     resumeRestoredPregameFlow,
@@ -50,6 +51,40 @@ test('finishing a manual draft batch preserves the next captain choices', () => 
     assert.equal(session.draftIndex, 3);
     assert.equal(session.teams.B.players.length, 3);
 });
+
+for (const reason of ['manual', 'timeout'] as const) {
+    test(`last ${reason} pick broadcasts a completed draft, not a running timer`, t => {
+        const session = createInitialSession();
+        session.phase = GamePhase.PlayerDraft;
+        session.captains = { A: 'capA', B: 'capB' };
+        session.draftOrder = ['A', 'B', 'B'];
+        session.draftOriginalOrder = [...session.draftOrder];
+        session.draftIndex = 1;
+        session.draftCaptainsActive = true;
+        session.teams.A.players = ['capA', 'a'];
+        session.teams.B.players = ['capB'];
+        for (const id of ['capA', 'capB', 'a', 'b', 'c']) {
+            session.players[id] = { playerId: id, name: id, role: 'Player', isReady: false };
+        }
+        session.players.capA.rosterTeam = session.players.a.rosterTeam = 'A';
+        session.players.capB.rosterTeam = 'B';
+        session.playerOrder = Object.keys(session.players);
+        setSession(session);
+        const snapshots: unknown[] = [];
+        injectFlowBroadcast(() => snapshots.push({
+            active: session.draftCaptainsActive, end: session.timerEndAt, picks: session.draftIndex,
+        }));
+        t.after(() => injectFlowBroadcast(() => {}));
+        if (reason === 'manual') {
+            applyDraftPick('b');
+            applyDraftPick('c');
+        }
+        finishDraftPick(reason);
+        assert.deepEqual(snapshots, [{ active: false, end: null, picks: 3 }]);
+        assert.equal(session.phase, GamePhase.PlayerDraft);
+        assert.equal(getDraftPickTimer(), null);
+    });
+}
 
 test('manual phase advance records one unified checkpoint with its actor', () => {
     const session = createInitialSession();

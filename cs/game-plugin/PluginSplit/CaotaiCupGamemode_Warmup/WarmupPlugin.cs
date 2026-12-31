@@ -6,7 +6,7 @@ namespace CaotaiCup.Gamemodes.Warmup;
 public sealed class WarmupPlugin : BasePlugin, ICaotaiCupWaitingModeProvider
 {
     public override string ModuleName => "CaotaiCup 无限热身";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
 
     public GameModeDescriptor Descriptor => Mode;

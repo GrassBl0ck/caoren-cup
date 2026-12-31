@@ -58,6 +58,23 @@ public sealed class PlayerStatsMatchSessionTests
     }
 
     [Fact]
+    public void Reset_notification_cannot_export_the_just_finished_session_twice()
+    {
+        var session = new PlayerStatsMatchSession();
+        session.Observe(State("competitive", GameModeLifecycleState.Live), "de_dust2", Start);
+        session.Tracker.RegisterPlayer("p1", "Player", 2);
+        var stopped = State("competitive", GameModeLifecycleState.Stopped);
+        var end = Start.AddMinutes(5);
+        PlayerStatsMatchExport? nested = null;
+        session.Tracker.Changed += () => nested = session.Observe(stopped, "de_dust2", end);
+
+        var export = session.Observe(stopped, "de_dust2", end);
+        Assert.Single(export!.Rows);
+        Assert.Null(nested);
+        Assert.False(session.IsActive);
+    }
+
+    [Fact]
     public void Map_change_can_finish_an_active_session_without_duplicate_export()
     {
         var session = new PlayerStatsMatchSession();

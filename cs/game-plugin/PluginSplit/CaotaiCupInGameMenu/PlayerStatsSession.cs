@@ -63,8 +63,8 @@ public sealed class PlayerStatsMatchSession
             endedAt,
             string.IsNullOrWhiteSpace(reason) ? "stopped" : reason,
             Tracker.Snapshot().ToArray());
-        Tracker.Reset();
         _current = null;
+        Tracker.Reset();
         return export;
     }
 

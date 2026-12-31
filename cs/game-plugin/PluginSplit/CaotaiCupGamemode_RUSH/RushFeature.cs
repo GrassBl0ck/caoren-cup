@@ -15,7 +15,7 @@ public sealed class CaotaiCupRushPlugin : BasePlugin
     private bool _loaded;
 
     public override string ModuleName => "CaotaiCup RUSH";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     public override void Load(bool hotReload)

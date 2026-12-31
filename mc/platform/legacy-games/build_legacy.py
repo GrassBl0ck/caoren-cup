@@ -26,7 +26,7 @@ def build_adapters(libraries, common, combat, dest):
         compile_sources(sources, classes, shared + ([combat] if mode == "crossage" else []))
         plugin = f"CaotaiCupGamemode_{mode}"
         descriptor = (f"name: {plugin}\nmain: cn.caotaicup.legacy.{entry}\n"
-                      "version: '2.10.0'\napi-version: '26.4'\n"
+                      "version: '2.10.1'\napi-version: '26.4'\n"
                       f"depend: [{', '.join(dependencies)}]\n")
         with ZipFile(dest / f"{plugin}.jar", "x") as archive:
             archive.writestr(ZipInfo("plugin.yml"), descriptor.encode(), compress_type=ZIP_DEFLATED)

@@ -7,6 +7,58 @@
   },
   {
     "module": "ability",
+    "id": "scoring.boundary",
+    "expected": "热身击杀和开赛重置信号不结算首回合；死亡、击杀提示按实际到账充能显示。另用回调模拟核查收尾不回写旧余额和血量。",
+    "test": "cs/game-plugin.Tests/AbilityRoleAdapterTests.cs",
+    "inputs": [
+      "cs/game-plugin.Tests/AbilityRuntimeControllerTests.cs"
+    ]
+  },
+  {
+    "module": "ability",
+    "id": "charge.offer",
+    "expected": "菜单与实际购买共用存活、购买时间、区域、次数、余额、充能上限判断；条件变化撤销旧确认，恢复后可重新购买。个人技能描述与公共职业目录一致。",
+    "test": "cs/game-plugin.Tests/AbilityRuntimeStateTests.cs",
+    "inputs": [
+      "cs/game-plugin.Tests/AbilityRoleRegistryTests.cs",
+      "cs/game-plugin.Tests/AbilityCommandAndServiceTests.cs"
+    ]
+  },
+  {
+    "module": "menu",
+    "id": "ability.navigation",
+    "expected": "图鉴不把已禁用或占用的职业标为可选。快捷分配绑定已显示玩家和连接，换序、离服、双击不误派；清空需确认。投票返回重绘原页，另用模拟界面检查未保存的 HUD 草稿可继续编辑。",
+    "test": "cs/game-plugin.Tests/AbilityMenuTests.cs"
+  },
+  {
+    "module": "menu",
+    "id": "stats.pages",
+    "expected": "有主持和观战者时仍能翻到所有玩家的各项数据，空表不能空翻；带消音器枪械拆下消音器后仍计数。交接回合只刷新一次，停局时刷新不得重复导出。",
+    "test": "cs/game-plugin.Tests/PlayerStatsTrackerTests.cs",
+    "inputs": [
+      "cs/game-plugin.Tests/PlayerStatsSessionTests.cs"
+    ]
+  },
+  {
+    "module": "random",
+    "id": "shop.undo-lock",
+    "expected": "跳过本轮再撤销购卡保留合法锁牌到下一轮，不重新开放选牌；撤销购卡获券时券不足须说明所需数量并保持原交易。",
+    "test": "cs/game-plugin.Tests/RandomShopTests.cs",
+    "inputs": [
+      "cs/game-plugin.Tests/RandomSaleTests.cs"
+    ]
+  },
+  {
+    "module": "bridge",
+    "id": "telemetry.boundary",
+    "expected": "切换网站比赛时按原比赛发送缓冲事件，不串用旧输入或无归属批次；另查跨图每秒采样和批量发送不中断。",
+    "test": "cs/web-bridge/CaotaiCupPlugin.Tests/DuelTelemetryGateTests.cs",
+    "inputs": [
+      "cs/web-bridge/CaotaiCupPlugin.Tests/PluginTelemetryBatchTests.cs"
+    ]
+  },
+  {
+    "module": "ability",
     "id": "assignment.save",
     "expected": "分配、撤销、清空失败后内存与原件不变，重试重启一致",
     "test": "cs/game-plugin.Tests/AssignmentPersistenceTests.cs"
@@ -100,11 +152,12 @@
   {
     "module": "desktop",
     "id": "room.epoch",
-    "expected": "同一场次重进，旧响应不干预新请求。换房或窗口重载时取消旧连接准备，不执行迟到的自动申请，首页断线可恢复，确认名册不跨房间。",
+    "expected": "同一场次重进，旧响应不干预新请求。换房或窗口重载时取消旧连接准备，不执行迟到的自动申请，首页断线可恢复，确认名册不跨房间。退出本场或更换席位后不自动进服；取消和退出失败保留预约。首页和房间都能看到资料保存结果。",
     "test": "desktop-client/test/desktop-room-polling.test.js",
     "inputs": [
       "desktop-client/src/main.js",
-      "desktop-client/src/room.js"
+      "desktop-client/src/room.js",
+      "desktop-client/src/room.html"
     ]
   },
   {
@@ -188,6 +241,44 @@
     "id": "mc.history",
     "expected": "分开验收入口、结局、地图出生、选项；保留辅助和差异",
     "test": "scripts/audit_mc_history.py"
+  },
+  {
+    "module": "mc",
+    "id": "mc.lobby.selection",
+    "expected": "普通玩家预览锁定玩法后仍能直接进入当前玩法；管理入口只展示已配置的玩法与主题厅，空分类可返回。",
+    "test": "mc/platform/menu/tests/replay.py",
+    "inputs": [
+      "mc/platform/menu/tests/replay/MenuRoom.java",
+      "mc/platform/menu/tests/replay/LobbyMenuTest.java",
+      "mc/bedwars/build.py"
+    ]
+  },
+  {
+    "module": "mc",
+    "id": "mc.waiting.reuse",
+    "expected": "倒计时开始后首次取消生效，中止后可再次准备；回厅未到时按钮、热栏与候场名单一致；地形武器人数变化后区分普通和分类大厅开局。",
+    "test": "mc/platform/menu/tests/replay.py",
+    "inputs": [
+      "mc/platform/menu/tests/replay/MenuRoom.java",
+      "mc/platform/menu/tests/replay/ArenaMenuTest.java",
+      "mc/platform/menu/tests/replay/BlastBallMenuTest.java",
+      "mc/platform/menu/tests/replay/CushionMenuTest.java",
+      "mc/platform/menu/tests/replay/TerrainMenuTest.java",
+      "mc/platform/menu/tests/replay/NetworkMenuTest.java",
+      "mc/bedwars/build.py"
+    ]
+  },
+  {
+    "module": "mc",
+    "id": "mc.records.navigation",
+    "expected": "战绩读取失败保留原地重试与返回；关闭后不再收到过期失败通知；从排行榜返回保留原页及筛选。",
+    "test": "mc/platform/menu/tests/replay.py",
+    "inputs": [
+      "mc/platform/menu/tests/replay/MenuRoom.java",
+      "mc/platform/menu/tests/replay/BedWarsMenuTest.java",
+      "mc/platform/menu/tests/replay/NetworkMenuTest.java",
+      "mc/bedwars/build.py"
+    ]
   },
   {
     "module": "chaos",
@@ -679,19 +770,22 @@
   {
     "module": "desktop",
     "id": "records.view",
-    "expected": "切换游戏档案、取消、关闭重开、请求失败重试与通知乱序时，只更新当前档案和窗口。",
+    "expected": "切换游戏档案、取消、关闭重开、请求失败重试与通知乱序时，只更新当前档案和窗口。统计时间与历史筛选独立，查看共同比赛保留可见的时间范围。录像移动后仅在仍可下载时提供重试。",
     "test": "desktop-client/scripts/test-records.cjs",
     "inputs": [
-      "desktop-client/src/room.html"
+      "desktop-client/src/room.html",
+      "desktop-client/src/room.js",
+      "desktop-client/test/records-centre.test.js"
     ]
   },
   {
     "module": "web",
     "id": "room.windows",
-    "expected": "连点、迟到的确认及延迟推进不能跳阶段或操作新房；退出保存失败允许重试，关闭房间撤回过期命令并保留停止请求。",
+    "expected": "连点、迟到的确认及延迟推进不能跳阶段或操作新房；退出保存失败允许重试，关闭房间撤回过期命令并保留停止请求。最后一轮手选或超时补齐后，广播、队长和管理员视图均进入分队确认，不显示旧轮次或倒计时。",
     "test": "web-command-center/src/flow-undo-integration.test.ts",
     "inputs": [
-      "web-command-center/scripts/lobby-security.test.cjs"
+      "web-command-center/scripts/lobby-security.test.cjs",
+      "web-command-center/src/flow-runtime.test.ts"
     ]
   },
   {
@@ -750,14 +844,17 @@
   {
     "module": "web",
     "id": "rules.download",
-    "expected": "完整规则原稿、指引和下载件同步；原稿变化必须重新生成并校验 PDF，再复核下载内容及版式。",
+    "expected": "完整规则原稿、指引和下载件同步；原稿变化必须重新生成并校验 PDF，再复核下载内容及版式。核对职业目录与规则表、绑定与候场、超时补选、撤销条件。",
     "test": "web-command-center/scripts/check-rules-pdf.cjs",
     "inputs": [
       "web-command-center/scripts/check-rules-content.cjs",
       "scripts/build-rules-pdf.py",
       "docs/rules/caotai-cup-full-rules.md",
       "web-command-center/public/downloads/caotai-cup-full-rules.pdf",
-      "cs/README.md"
+      "cs/README.md",
+      "web-command-center/scripts/check-rules-guide.cjs",
+      "web-command-center/src/ability-catalog-contract.json",
+      "docs/random-brawl/README.md"
     ]
   },
   {
@@ -778,10 +875,12 @@
   {
     "module": "web",
     "id": "home.poll",
-    "expected": "首页进服状态仅使用最新轮询；失败后允许恢复。禁图动效只对新增项播放，尊重减少动效偏好。",
+    "expected": "首页进服状态仅使用最新轮询；失败后允许恢复。禁图动效只对新增项播放，尊重减少动效偏好。官网首页普通服入口跟随直连开关，连接与复制时复查占服、地址、离线和失败恢复，比赛入口独立。",
     "test": "web-command-center/scripts/test-surface-dom.cjs",
     "inputs": [
-      "web-command-center/public/index.html"
+      "web-command-center/public/index.html",
+      "web-command-center/src/server-activity.test.ts",
+      "web-command-center/scripts/account-entry.test.cjs"
     ]
   },
   {
@@ -866,6 +965,41 @@
     "test": "web-command-center/src/formal-server-lifecycle.test.ts",
     "inputs": [
       "web-command-center/src/formal-server-lifecycle.ts"
+    ]
+  },
+  {
+    "module": "web",
+    "id": "room.account-switch",
+    "expected": "同账号保留草稿，换号清空旧资料、录像、操作确认与迟到的结果；仅登记旧档案不提示已绑定，个人资料读取失败可重试。",
+    "test": "web-command-center/scripts/room-recovery.test.cjs",
+    "inputs": [
+      "web-command-center/scripts/portal-session.test.cjs",
+      "web-command-center/scripts/player-center-login-session.test.cjs",
+      "web-command-center/pages/room.html",
+      "web-command-center/pages/profile.html"
+    ]
+  },
+  {
+    "module": "web",
+    "id": "announcement.refresh",
+    "expected": "公告写入失败保留草稿，写入成功但列表读取失败时不再提供过期操作，刷新不重复写入。",
+    "test": "web-command-center/scripts/test-surface-dom.cjs",
+    "inputs": [
+      "web-command-center/pages/cs.html",
+      "web-command-center/scripts/check-update-announcement-ui.cjs"
+    ]
+  },
+  {
+    "module": "bridge",
+    "id": "heartbeat.example",
+    "expected": "桥接示例的心跳间隔短于网站默认在线时限，公开配置示例一致。",
+    "test": "scripts/test_deployment_guide.py",
+    "inputs": [
+      "docs/deployment.md",
+      "docs/plugin-web-bridge.md",
+      "docs/deployment/06-integration.md",
+      "cs/web-bridge/CaotaiCupPlugin/caoren_config.example.json",
+      "web-command-center/src/game-constants.ts"
     ]
   }
 ]

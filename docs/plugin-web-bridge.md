@@ -40,12 +40,12 @@ cp caoren_config.example.json caoren_config.json
 {
   "CommandCenterBaseUrl": "http://127.0.0.1:3000",
   "PluginToken": "CHANGE_ME_TO_THE_SAME_VALUE_AS_BACKEND_PLUGIN_TOKEN",
-  "HeartbeatSeconds": 30,
+  "HeartbeatSeconds": 5,
   "EnableDebugLog": false
 }
 ```
 
-`PluginToken` 必须与网页端 `PLUGIN_TOKEN` 一致。
+`PluginToken` 必须与网页端 `PLUGIN_TOKEN` 一致。`HeartbeatSeconds` 以秒计，须短于网站的在线判定时间（默认 15 秒）。旧配置若为 30 秒，请调整为 5 秒，否则网站可能反复显示离线。
 
 网页登录还需要在网页端环境变量中配置服务器连接地址：
 

@@ -337,7 +337,7 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         String current = menu.currentGame();
         var available = catalog.stream().filter(game -> current.equals(menu.games().get(game.backend()))).toList();
         var activity = menu.activity();
-        page.categories(category -> category(player, category), category -> halls.visit(player, category), available, activity);
+        page.categories(player, halls, category -> category(player, category), available, activity);
         var active = available.stream().filter(game -> game.quickplay() == 0 || activity.containsKey(game.key())).toList();
         if (ready() && active.size() == 1) {
             var game = active.getFirst();
@@ -371,7 +371,9 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
     private void category(Player player, ArcadeCategory category) {
         halls.cancel(player);
         var page = new ArcadePage(category.title);
-        page.button(4, Material.ENDER_PEARL, "前往" + category.title + "大厅", () -> halls.visit(player, category));
+        if (halls.configured(category)) {
+            page.button(4, Material.ENDER_PEARL, "前往" + category.title + "大厅", () -> halls.visit(player, category));
+        }
         page.button(45, Material.COMPASS, "全部分类", () -> categories(player));
         backButton(player, page);
         page.games(player, category, catalog, menu, ready(), () -> category(player, category));
@@ -610,22 +612,21 @@ public final class CaotaiCupLobby extends JavaPlugin implements Listener {
         Bukkit.getScheduler().runTask(this, () -> {
             if (player.isOnline() && members.contains(player.getUniqueId())
                     && player.getOpenInventory().getTopInventory() == page.inventory) {
+                if (target != null && !page.label.equals(menu.currentGame())) {
+                    player.sendMessage(ChatIcon.CUP.line(NamedTextColor.GREEN, "当前玩法已切换，请重新选择"));
+                    show(player);
+                    return;
+                }
+                // As in a category menu, a grey entry previews the game without dismissing the list.
+                boolean current = target != null && page.label.equals(menu.games().get(target));
+                if (target != null && !current && !player.hasPermission("caotaicup.manage.match")) return;
                 player.closeInventory();
                 if (destination != null) activities.visit(player, destination);
                 else if (slot == 49) returnHome(player);
                 else if (page.home && slot == 22) enterHall(player);
                 else if (slot == 53) manage(player);
-                else if (!page.label.equals(menu.currentGame())) {
-                    player.sendMessage(ChatIcon.CUP.line(NamedTextColor.GREEN, "当前玩法已切换，请重新选择"));
-                    show(player);
-                } else if (page.label.equals(menu.games().get(target))) {
-                    menu.travel(player, false);
-                } else if (player.hasPermission("caotaicup.manage.match")) {
-                    page.switchGame.accept(player, target);
-                } else {
-                    player.sendMessage(ChatIcon.CUP.line(NamedTextColor.GREEN,
-                            "请管理员切换到" + menu.games().get(target)));
-                }
+                else if (current) menu.travel(player, false);
+                else if (target != null) page.switchGame.accept(player, target);
             }
         });
     }

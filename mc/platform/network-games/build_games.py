@@ -21,7 +21,7 @@ MODES = {
 def descriptor(text, mode, entry, label):
     text = re.sub(r"(?m)^main: (.*\.)\w+$", rf"main: \g<1>{entry}", text)
     text = re.sub(r"(?m)^description: .*", "description: " + label, text)
-    text = re.sub(r"(?m)^version: .*", "version: '2.10.0'", text)
+    text = re.sub(r"(?m)^version: .*", "version: '2.10.1'", text)
     text = re.sub(r"(?m)^api-version: .*", "api-version: '26.4.1'", text)
     if mode == "cushion_a":
         # The proxy owns travel; never register the old shutdown command or debug command.

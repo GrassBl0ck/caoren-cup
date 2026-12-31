@@ -14,7 +14,7 @@
 
 | 变量 | 用途 |
 |---|---|
-| `CAOTAI_INSTALLER_PATH`、`CAOTAI_INSTALLER_VERSION` | 本地安装包路径与三段版本号，例如 `2.10.0` |
+| `CAOTAI_INSTALLER_PATH`、`CAOTAI_INSTALLER_VERSION` | 本地安装包路径与三段版本号，例如 `2.10.1` |
 | `CAOTAI_DESKTOP_MIN_VERSION` | 最低可用版本。发布强制更新时应与签名清单和目标版本一致，且高于待升级版本 |
 | `CAOTAI_DESKTOP_PATCH_PATH`、`CAOTAI_DESKTOP_MANIFEST_PATH` | 本地增量程序和配套签名清单 |
 | `CAOTAI_DESKTOP_PUBLIC_KEY_PATH` | 与客户端信任的签名密钥配套的 Ed25519 公钥文件。私钥由打包端保管 |
@@ -26,7 +26,7 @@
 新安装先确认 `web` 目录为空。Ubuntu SSH 终端执行，文件名替换为所选 Release。
 
 ```bash
-unzip "$HOME/caoren/downloads/CaotaiCupWeb-网页端-v2.10.0.zip" -d "$HOME/caoren/web"
+unzip "$HOME/caoren/downloads/CaotaiCupWeb-网页端-v2.10.1.zip" -d "$HOME/caoren/web"
 cd "$HOME/caoren/web"
 ls package.json package-lock.json src/server.ts pages/cs.html
 npm ci
@@ -35,7 +35,7 @@ npm ci
 Windows 服务端路线未验证。在开服机器 PowerShell 执行。
 
 ```powershell
-Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaotaiCupWeb-网页端-v2.10.0.zip' -DestinationPath 'C:\Caoren\web'
+Expand-Archive -LiteralPath 'C:\Caoren\downloads\CaotaiCupWeb-网页端-v2.10.1.zip' -DestinationPath 'C:\Caoren\web'
 Set-Location 'C:\Caoren\web'
 Get-Item package.json, package-lock.json, src/server.ts, pages/cs.html
 npm.cmd ci

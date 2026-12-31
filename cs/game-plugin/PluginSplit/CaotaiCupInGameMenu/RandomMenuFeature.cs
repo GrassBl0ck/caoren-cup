@@ -170,7 +170,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
                 if (undoKey != null && shown.Undoable.Contains(undoKey))
                 {
                     var result = api.UndoPurchase(player, undoKey, shown.Revision);
-                    if (result.Success) Tip(player, "undo", "撤销退回实付购卡费用和次数，手动刷新结果会保留。");
+                    if (result.Success) Tip(player, "undo", "撤销按实付结算，购卡领的券要归还。手动刷新结果和费用保留，跳过后不再选牌。");
                     Chat(sid, result.Message);
                     if (result.Success)
                     {
@@ -489,13 +489,21 @@ public sealed partial class CaotaiCupInGameMenuPlugin
                 Text("random_card_name" + i, RandomMenuPresentation.CardTitle(card));
                 Text("random_card_category" + i, card.CategoryLabel);
                 PaintRandomCardArt(player, "random_offer_art_" + i, card);
+                var canBuy = data.CanPurchase && data.Coupons >= card.Cost
+                    && (long)data.Coupons - card.Cost <= int.MaxValue;
                 var locked = data.LockedKey == card.Key;
                 var showLock = data.CanLock || locked;
                 Hide("random_lock_" + i + "_host", !showLock);
                 _personalSurface.SetClass(player, "random_lock_" + i, "RbLocked", locked);
-                Text("random_lock_label" + i, !locked ? "锁定 · " + card.Name :
-                    data.Coupons >= card.Cost ? "已锁定 · 可购买" : $"已锁定 · 还差 {card.Cost - data.Coupons} 券");
-                _personalSurface.SetClass(player, "random_lock_" + i, "RbAffordableLock", locked && data.Coupons >= card.Cost);
+                var lockLabel = "锁定 · " + card.Name;
+                if (locked)
+                {
+                    lockLabel = "已锁定";
+                    if (canBuy) lockLabel += " · 可购买";
+                    else if (data.CanLock && data.Coupons < card.Cost) lockLabel += $" · 还差 {card.Cost - data.Coupons} 券";
+                }
+                Text("random_lock_label" + i, lockLabel);
+                _personalSurface.SetClass(player, "random_lock_" + i, "RbAffordableLock", locked && canBuy);
                 var description = RandomMenuPresentation.OfferDescription(card, data.Owned, descriptionMode);
                 Text("random_card_description" + i, description);
                 {
@@ -513,8 +521,6 @@ public sealed partial class CaotaiCupInGameMenuPlugin
                     _personalSurface.SetClass(player, "random_offer_next_" + i, "RbPageEnd", page == pages.Count - 1);
                     showOfferActions |= showLock || multiPage;
                 }
-                var canBuy = data.CanPurchase && data.Coupons >= card.Cost
-                    && (long)data.Coupons - card.Cost <= int.MaxValue;
                 var action = canBuy ? RandomMenuPresentation.SelectAction(card.Cost) :
                     data.Coupons < card.Cost ? "强化券不足" : "当前不可购买";
                 Text("random_card_action" + i, action);

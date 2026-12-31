@@ -41,3 +41,12 @@ test('pending desktop players get a reconnect hint, not a manual code form', asy
   assert.match(p.element('player-center-home-message').textContent, /客户端连接游戏服/);
   assert.equal(p.element('player-center-steam-nickname').textContent, '已绑定');
 });
+
+test('registration pending old profile confirmation is not a playable account', async () => {
+  const p = await page({ reason: 'game_binding_required', desktopProfile: {
+    desktopPlayEnabled: true, hasSteamBinding: false, hasPendingDesktopBinding: true,
+  } });
+  assert.equal(p.element('player-center-steam-nickname').textContent, '已登记');
+  assert.match(p.element('player-center-home-message').textContent, /开放直连.*进入游戏/);
+  assert.equal(p.element('player-center-join-btn').disabled, true);
+});

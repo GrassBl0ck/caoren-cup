@@ -84,7 +84,7 @@
     } else if (awaitingEntry) {
       status.textContent = profile.hasSteamBinding
         ? '已绑定，可设置头像和键位。从客户端进服后自动关联旧战绩、录像和换肤。'
-        : '已登记。从客户端进服后自动关联原资料。';
+        : '已登记。等管理员开放直连，用同一 Steam 账号在首页点「进入游戏」。从客户端进服一次，关联原资料后即可参赛。';
     } else if (linked) {
       status.textContent = '已关联游戏档案。可在「战绩与录像」和「换肤中心」查看。';
     } else if (bound) {
@@ -104,7 +104,7 @@
     if (byId('logout')) byId('logout').hidden = false;
     if (byId('profile-link')) byId('profile-link').hidden = false;
     var profile = data.profile || {};
-    if (byId('account-name')) byId('account-name').textContent = profile.steamNickname || profile.email || '玩家';
+    if (byId('account-name')) byId('account-name').textContent = profile.steamNickname || profile.displayName || profile.email || '玩家';
     var gameOnly = profile.hasBackupPassword === false && !profile.emailVerified;
     if (byId('login-name-status')) byId('login-name-status').textContent = profile.email || (gameOnly ? '当前使用游戏身份登录。' : '尚未绑定邮箱。');
     if (byId('device-settings')) byId('device-settings').hidden = gameOnly;
@@ -126,11 +126,28 @@
     }
     if (['cs', 'profile', 'room', 'phase', 'skins'].includes(next)) window.location.replace('/' + next);
   }
+  const retryProfile = byId('retry-profile');
+  retryProfile?.addEventListener('click', async () => {
+    if (retryProfile.disabled) return;
+    retryProfile.disabled = true;
+    try { await refresh(); }
+    finally { retryProfile.disabled = false; }
+  });
   async function refresh() {
-    try { setSignedIn(await request('/api/player-center/me')); lastSessionFailureStatus = undefined; return true; }
-    catch (error) {
+    try {
+      setSignedIn(await request('/api/player-center/me'));
+      if (retryProfile && !retryProfile.hidden) {
+        retryProfile.hidden = true;
+        message('auth-message', '');
+      }
+      lastSessionFailureStatus = undefined;
+      return true;
+    } catch (error) {
       lastSessionFailureStatus = error.status;
-      if (error.status !== 401) message('auth-message', error.message, true);
+      if (error.status !== 401) {
+        if (retryProfile) retryProfile.hidden = false;
+        message('auth-message', retryProfile ? '暂时无法读取个人资料，请检查网络后重试。' : error.message, true);
+      }
       document.body.classList.remove('signed-in');
       if (byId('account-auth')) byId('account-auth').hidden = false;
       if (byId('profile-link')) byId('profile-link').hidden = true;

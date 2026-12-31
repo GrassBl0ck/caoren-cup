@@ -1,6 +1,6 @@
 name: CaotaiCupGamemode_grapple
 main: cn.caotaicup.grapple.GrapplePlugin
-version: '2.10.0'
+version: '2.10.1'
 api-version: '26.4'
 depend: [CaotaiCupCore, CaotaiCupPlayers, CaotaiCupMenu]
 commands:

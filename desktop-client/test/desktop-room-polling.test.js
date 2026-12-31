@@ -229,3 +229,65 @@ test('home retries failed account reads without replacing newer entry feedback',
   assert.equal(reads, 3);
   assert.equal(message.textContent, '正在连接');
 });
+
+test('auto-join survives cancel or failed leave, not a successful leave or seat change', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  const get = context.document.getElementById;
+  const read = desktop.roomRequest;
+  let accepted = false;
+  let seat = 'seat';
+  desktop.openRoomPage = () => {};
+  desktop.roomRequest = async route => {
+    if (route === 'leave') return { body: { success: accepted } };
+    const reply = await read(route);
+    if (route === 'room') {
+      reply.body.state.phase = 'Lobby';
+      reply.body.playerId = seat;
+    }
+    return reply;
+  };
+  const dialog = get('leave-dialog');
+  dialog.showModal = () => { dialog.open = true; };
+  dialog.close = () => { dialog.open = false; };
+  get('connect').hidden = true;
+  const refresh = () => vm.runInContext('refresh()', context);
+  const reserve = () => get('auto-join').onchange({ target: { checked: true } });
+  const reserved = () => vm.runInContext('autoJoinMatch', context);
+  await refresh();
+  reserve();
+  get('leave-player').onclick();
+  get('leave-cancel').onclick();
+  assert.equal(reserved(), 'm1');
+  get('leave-player').onclick();
+  await get('leave-confirm').onclick();
+  assert.equal(reserved(), 'm1');
+  accepted = true;
+  get('leave-player').onclick();
+  await get('leave-confirm').onclick();
+  assert.equal(reserved(), undefined, 'clear even when the next snapshot still shows the old seat');
+  reserve();
+  seat = 'another-seat';
+  await refresh();
+  assert.equal(reserved(), undefined);
+  reserve();
+  seat = undefined;
+  await refresh();
+  assert.equal(reserved(), undefined);
+});
+
+test('home profile save reports sync delays outside the hidden room floor', async () => {
+  const { context, desktop } = await joinedRoom({ modern: true });
+  const get = context.document.getElementById;
+  vm.runInContext('inRoom = false; room = undefined; refresh = async () => {};', context);
+  const dialog = get('profile-dialog');
+  dialog.open = true;
+  dialog.close = () => { dialog.open = false; };
+  desktop.roomRequest = async () => ({ body: { success: false, error: 'nickname_in_use' } });
+  await get('profile-save').onclick();
+  assert.equal(dialog.open, true);
+  assert.match(get('profile-message').textContent, /同名/);
+  desktop.roomRequest = async () => ({ body: { success: true, gameProfileSync: { avatarSyncPending: true } } });
+  await get('profile-save').onclick();
+  assert.equal(dialog.open, false);
+  assert.match(get('entry-message').textContent, /资料已保存。服内头像暂未同步/);
+});

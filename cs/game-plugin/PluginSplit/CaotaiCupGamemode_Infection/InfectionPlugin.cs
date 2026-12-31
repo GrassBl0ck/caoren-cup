@@ -101,7 +101,7 @@ public sealed class InfectionPlugin : BasePlugin, ICaotaiCupLocalGameModeProvide
     private readonly InfectionC4Map _c4Map = new();
 
     public override string ModuleName => "CaotaiCup 生化（领地首测）";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "GrassBl0ck + AI";
     public InfectionConfig Config { get; set; } = new();
     public void OnConfigParsed(InfectionConfig config) => Config = config;

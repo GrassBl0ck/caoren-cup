@@ -26,7 +26,7 @@ ROLES = {
     "lobby": (*COMMON, "CaotaiCupLobby"),
     "game": (*COMMON, "CaotaiCupGamemode_BedWars"),
 }
-PLUGIN_VERSION = "2.10.0"
+PLUGIN_VERSION = "2.10.1"
 BEDWARS_VERSION = PLUGIN_VERSION
 OPTIONAL_GAMES = {
     "spiritsky": ("CaorenSpiritSky", "SkyNetwork"),

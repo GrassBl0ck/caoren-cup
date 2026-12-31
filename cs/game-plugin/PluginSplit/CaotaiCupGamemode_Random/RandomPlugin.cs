@@ -11,7 +11,7 @@ namespace CaotaiCup.Gamemodes.Random;
 public sealed partial class CaotaiCupRandomPlugin : BasePlugin, ICaotaiCupRandomApi, ICaotaiCupPlayerEffectsSource
 {
     public override string ModuleName => "CaotaiCup Random";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
     private readonly RandomMatch _match = new();
     private readonly MatchBook _book = new();

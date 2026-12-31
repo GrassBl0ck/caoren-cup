@@ -72,6 +72,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         _personalSurface.SetClass(player, "dialog", "WideMenu", view == PersonalView.Random);
         _personalSurface.SetClass(player, "dialog", "RbFloatingOffers", false);
         _personalSurface.SetClass(player, "dialog", "RbFloatingOwned", false);
+        _personalSurface.SetClass(player, "dialog", "RbReplacing", false);
         _personalSurface.SetClass(player, "dialog", "CompactDetail", view == PersonalView.Detail);
         _personalSurface.SetClass(player, "player_back", "Hidden", view == PersonalView.Home);
         foreach (var pair in new[] { (PersonalView.Home, "player_home"), (PersonalView.Commands, "player_commands"),
@@ -118,9 +119,8 @@ public sealed partial class CaotaiCupInGameMenuPlugin
         if (view == PersonalView.Settings && HandlePreferenceClick(player, id, _personalSurface)) return;
         if (view == PersonalView.Stats && (id is "player_stats_prev" or "player_stats_next"))
         {
-            var pageCount = GetPlayerStatsPageCount();
-            _personalStatsPages[sid] = Math.Clamp(_personalStatsPages.GetValueOrDefault(sid) + (id == "player_stats_prev" ? -1 : 1), 0, pageCount - 1);
-            RenderPersonalStats(player); return;
+            RenderPersonalStats(player, id == "player_stats_prev" ? -1 : 1);
+            return;
         }
         if (view == PersonalView.Commands)
         {
@@ -217,10 +217,14 @@ public sealed partial class CaotaiCupInGameMenuPlugin
     private void ClosePersonalMenu(CCSPlayerController player, bool preservePage = false)
     {
         var sid = player.SteamID.ToString();
-        _editorStates.Remove(sid);
         _personalViews.Remove(sid);
         _playerTrails.Remove(sid);
         if (!preservePage) ClearPersonalPageState(sid);
+        else if (_playerAbilityMenus.TryGetValue(sid, out var ability))
+        {
+            // 临时切到投票时可能销毁整个布局。保留页码和选择，返回时完整重绘。
+            ability.InvalidateSurface();
+        }
         if (_personalSurface == null) return;
         _personalSurface.SetClass(player, "dialog", "Hidden", true); _personalSurface.ReleaseInput(player);
         if (_personalViews.Count == 0) { _personalSurface.RemoveEntity(); _cardPaint.Clear(); ClearHelpRenderCache(_personalSurface); }
@@ -228,6 +232,7 @@ public sealed partial class CaotaiCupInGameMenuPlugin
 
     private void ClearPersonalPageState(string steamId)
     {
+        _editorStates.Remove(steamId);
         _personalPages.Remove(steamId);
         _personalDetails.Remove(steamId);
         _personalStatsPages.Remove(steamId);

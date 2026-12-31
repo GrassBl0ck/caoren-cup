@@ -65,6 +65,10 @@ final class ArcadeHalls {
         return pending.containsKey(player.getUniqueId());
     }
 
+    boolean configured(ArcadeCategory category) {
+        return halls.containsKey(category);
+    }
+
     private static void unavailable(Player player) {
         CaotaiCupCore.commonReply(player, "暂时无法到达主题厅，可以直接从菜单选游戏。");
     }

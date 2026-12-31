@@ -8,7 +8,7 @@ namespace CaotaiCup.Effects;
 public sealed class CaotaiCupEffectsPlugin : BasePlugin
 {
     public override string ModuleName => "CaotaiCup Effects";
-    public override string ModuleVersion => "2.10.0";
+    public override string ModuleVersion => "2.10.1";
     public override string ModuleAuthor => "Graslock + AI";
 
     private readonly ParticleWorld _world = new();
